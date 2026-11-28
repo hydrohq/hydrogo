@@ -236,8 +236,8 @@ By import path prefix, with the number of repository packages that import them.
 | Module | Packages |
 |---|---:|
 | `gopkg.in/yaml.v3` | 9 |
+| `golang.org/x/net` | 6 |
 | `github.com/redis/go-redis` | 5 |
-| `golang.org/x/net` | 5 |
 | `github.com/go-sql-driver/mysql` | 4 |
 | `golang.org/x/sync` | 3 |
 | `github.com/minio/minio-go` | 2 |

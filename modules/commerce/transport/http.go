@@ -58,6 +58,8 @@ type Handler struct {
 	DefaultCurrency       string
 	CartLimiter           security.RateLimiter
 	CheckoutLimiter       security.RateLimiter
+	FeedLimiter           security.RateLimiter
+	MerchantFeed          commerce.MerchantFeedProvider
 	MaxPendingOrdersPerIP int
 	MaxLineQuantity       int
 	PendingTracker        *PendingOrderTracker
@@ -105,6 +107,8 @@ func (h Handler) Routes() []Route {
 		{Pattern: "GET /api/v1/commerce/stock", Handler: http.HandlerFunc(h.getStockBatch)},
 		{Pattern: "GET /api/v1/commerce/currencies", Handler: http.HandlerFunc(h.getCurrencies)},
 		{Pattern: "GET /api/v1/commerce/checkout-config", Handler: http.HandlerFunc(h.getCheckoutConfig)},
+		{Pattern: "GET /api/v1/commerce/google-shopping.xml", Handler: http.HandlerFunc(h.getGoogleShoppingFeed)},
+		{Pattern: "GET /google-shopping.xml", Handler: http.HandlerFunc(h.getGoogleShoppingFeed)},
 		{Pattern: "POST /api/v1/commerce/orders/lookup", Handler: http.HandlerFunc(h.lookupOrder)},
 		{Pattern: "GET /api/v1/commerce/orders/{id}", Handler: http.HandlerFunc(h.getOrder)},
 		{Pattern: "POST /api/v1/commerce/orders/{id}/payment", Handler: http.HandlerFunc(h.startOrderPayment)},

@@ -1,4 +1,13 @@
 {
+  "admin/src/lib/schema/GenericFormView.svelte": {
+    "lines": 819
+  },
+  "admin/src/routes/commerce/ProductEditorView.svelte": {
+    "lines": 904
+  },
+  "admin/src/routes/commerce/product/VariantsTab.svelte": {
+    "lines": 880
+  },
   "tools/devserver/main.go": {
     "html_strings": 10
   }

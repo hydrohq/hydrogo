@@ -120,11 +120,14 @@ func (a *serveApp) commerceRoutes() []router.Route {
 	if !a.modules["commerce"] {
 		return nil
 	}
+	svc := a.commerceService()
 	handler := commercetransport.Handler{
-		Service:               a.commerceService(),
+		Service:               svc,
 		Secure:                a.cfg.Security.SecureCookies,
 		CartLimiter:           a.newRateLimiter(60, time.Minute), // generous for normal browsing, still bounded
 		CheckoutLimiter:       a.newRateLimiter(10, time.Minute),
+		FeedLimiter:           a.newRateLimiter(60, time.Minute),
+		MerchantFeed:          a.commerceMerchantFeedProvider(svc),
 		PendingTracker:        commercetransport.NewPendingOrderTracker(),
 		MaxPendingOrdersPerIP: a.cfg.Commerce.MaxPendingOrdersPerIP,
 		MaxLineQuantity:       a.cfg.Commerce.MaxLineQuantity,
