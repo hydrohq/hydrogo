@@ -101,12 +101,12 @@ func activePlatformAdmin(user *auth.User) bool {
 // fields and API path, the content types behind them, the enabled modules,
 // the site locales and the permission catalog.
 type adminSchema struct {
-	Version      int                      `json:"version"`
-	Resources    []adminstudio.Collection `json:"resources"`
-	ContentTypes []adminSchemaContentType `json:"content_types"`
-	Modules      map[string]bool          `json:"modules"`
-	Locales      adminSchemaLocales       `json:"locales"`
-	Permissions  []string                 `json:"permissions"`
+	Version            int                      `json:"version"`
+	Resources          []adminstudio.Collection `json:"resources"`
+	ContentTypes       []adminSchemaContentType `json:"content_types"`
+	Modules            map[string]bool          `json:"modules"`
+	Locales            adminSchemaLocales       `json:"locales"`
+	Permissions        []string                 `json:"permissions"`
 	Branding           adminBranding            `json:"branding"`
 	Platform           bool                     `json:"platform"`
 	SiteURL            string                   `json:"site_url"`
@@ -212,12 +212,12 @@ func (a *serveApp) buildAdminSchemaForTypes(defs []contenttypes.Definition) admi
 	resources := contenttypes.AdminCollections(defs, localized)
 	resources = append(resources, a.activeStudioCollections()...)
 	schema := adminSchema{
-		Version:      1,
-		Resources:    resources,
-		ContentTypes: make([]adminSchemaContentType, 0, len(defs)),
-		Modules:      make(map[string]bool, len(a.modules)),
-		Locales:      adminSchemaLocales{Enabled: localized, Default: a.contentLocales.Default, All: append([]string{}, a.contentLocales.All...)},
-		Permissions:  a.authSvc.AvailablePermissions(),
+		Version:            1,
+		Resources:          resources,
+		ContentTypes:       make([]adminSchemaContentType, 0, len(defs)),
+		Modules:            make(map[string]bool, len(a.modules)),
+		Locales:            adminSchemaLocales{Enabled: localized, Default: a.contentLocales.Default, All: append([]string{}, a.contentLocales.All...)},
+		Permissions:        a.authSvc.AvailablePermissions(),
 		Platform:           a.isPlatformMode(),
 		SiteURL:            a.resolvedSiteURL(),
 		ExternalStorefront: a.cfg.Storefront.External.Enabled,
