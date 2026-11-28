@@ -1,6 +1,9 @@
 package commerce
 
-import "math"
+import (
+	"math"
+	"strings"
+)
 
 // PricingConfig is operator-set, not per-order: cmd/hydro builds one from
 // config.Commerce and gives every Service the same values. The zero value
@@ -23,6 +26,9 @@ type PricingConfig struct {
 	// pre-discount subtotal reaches it. Zero means no free-shipping
 	// threshold (shipping, if configured, always applies).
 	ShippingFreeAboveCents int64
+	// ShippingFreeSKUPrefixes waives ShippingFlatRateCents when any line
+	// item's SKU begins with one of these prefixes (case-insensitive).
+	ShippingFreeSKUPrefixes []string
 	// MethodDiscountPercent maps a payment method to a percentage taken off
 	// the subtotal when the shopper chooses it at checkout (for example a
 	// bank-transfer discount). It never combines with a discount code, and
@@ -59,6 +65,13 @@ type PricingBreakdown struct {
 // ordinary rule business tax law expects, and can never push the taxable
 // base below zero.
 func (p PricingConfig) Price(subtotalCents, discountCents int64) PricingBreakdown {
+	return p.PriceWithSKUs(subtotalCents, discountCents, nil)
+}
+
+// PriceWithSKUs computes a full breakdown like Price, additionally checking
+// whether any line SKU starts with one of ShippingFreeSKUPrefixes to waive
+// the flat shipping fee.
+func (p PricingConfig) PriceWithSKUs(subtotalCents, discountCents int64, skus []string) PricingBreakdown {
 	taxableBase := subtotalCents - discountCents
 	if taxableBase < 0 {
 		taxableBase = 0
@@ -78,7 +91,7 @@ func (p PricingConfig) Price(subtotalCents, discountCents int64) PricingBreakdow
 	}
 
 	var shippingCents int64
-	if p.ShippingFlatRateCents > 0 && (p.ShippingFreeAboveCents <= 0 || subtotalCents < p.ShippingFreeAboveCents) {
+	if p.ShippingFlatRateCents > 0 && (p.ShippingFreeAboveCents <= 0 || subtotalCents < p.ShippingFreeAboveCents) && !p.hasFreeShippingSKU(skus) {
 		shippingCents = p.ShippingFlatRateCents
 	}
 
@@ -89,4 +102,23 @@ func (p PricingConfig) Price(subtotalCents, discountCents int64) PricingBreakdow
 		ShippingCents: shippingCents,
 		TotalCents:    afterTax + shippingCents,
 	}
+}
+
+func (p PricingConfig) hasFreeShippingSKU(skus []string) bool {
+	if len(p.ShippingFreeSKUPrefixes) == 0 || len(skus) == 0 {
+		return false
+	}
+	for _, rawSKU := range skus {
+		sku := strings.ToUpper(strings.TrimSpace(rawSKU))
+		if sku == "" {
+			continue
+		}
+		for _, rawPrefix := range p.ShippingFreeSKUPrefixes {
+			prefix := strings.ToUpper(strings.TrimSpace(rawPrefix))
+			if prefix != "" && strings.HasPrefix(sku, prefix) {
+				return true
+			}
+		}
+	}
+	return false
 }

@@ -260,13 +260,18 @@ func (h Handler) getCurrencies(w http.ResponseWriter, r *http.Request) {
 // total; the checkout response is authoritative.
 func (h Handler) getCheckoutConfig(w http.ResponseWriter, r *http.Request) {
 	pricing := h.Service.Pricing
+	freeSKUPrefixes := pricing.ShippingFreeSKUPrefixes
+	if freeSKUPrefixes == nil {
+		freeSKUPrefixes = []string{}
+	}
 	config := map[string]any{
-		"tax_rate":                  pricing.TaxRate,
-		"tax_inclusive":             pricing.TaxInclusive,
-		"shipping_flat_rate_cents":  pricing.ShippingFlatRateCents,
-		"shipping_free_above_cents": pricing.ShippingFreeAboveCents,
-		"payment_methods":           []string{},
-		"method_discount_percent":   pricing.MethodDiscountPercent,
+		"tax_rate":                   pricing.TaxRate,
+		"tax_inclusive":              pricing.TaxInclusive,
+		"shipping_flat_rate_cents":   pricing.ShippingFlatRateCents,
+		"shipping_free_above_cents":  pricing.ShippingFreeAboveCents,
+		"shipping_free_sku_prefixes": freeSKUPrefixes,
+		"payment_methods":            []string{},
+		"method_discount_percent":    pricing.MethodDiscountPercent,
 	}
 	// A provider that multiplexes methods (the payments module's Router)
 	// says which ones a shopper can choose from.

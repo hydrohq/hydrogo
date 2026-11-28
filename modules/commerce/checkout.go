@@ -179,6 +179,7 @@ func (s Service) PlaceOrder(ctx context.Context, req CheckoutRequest) (Order, bo
 
 		var subtotal int64
 		orderItems := make([]OrderItem, 0, len(items))
+		orderSKUs := make([]string, 0, len(items))
 		for _, item := range items {
 			unitPrice := prices[item.VariantID]
 			lineTotal := unitPrice * int64(item.Quantity)
@@ -187,9 +188,11 @@ func (s Service) PlaceOrder(ctx context.Context, req CheckoutRequest) (Order, bo
 			if err != nil {
 				return err
 			}
+			itemSKU := req.ItemSKUs[item.VariantID]
+			orderSKUs = append(orderSKUs, itemSKU)
 			orderItems = append(orderItems, OrderItem{
 				ID: itemID, OrderID: orderID, VariantID: item.VariantID,
-				SKU: req.ItemSKUs[item.VariantID], Title: req.ItemTitles[item.VariantID],
+				SKU: itemSKU, Title: req.ItemTitles[item.VariantID],
 				Quantity: item.Quantity, UnitPriceCents: unitPrice, TotalCents: lineTotal,
 			})
 		}
@@ -205,7 +208,7 @@ func (s Service) PlaceOrder(ctx context.Context, req CheckoutRequest) (Order, bo
 				methodMarker = MethodDiscountPrefix + req.PaymentMethod
 			}
 		}
-		breakdown := s.Pricing.Price(subtotal, discountCents)
+		breakdown := s.Pricing.PriceWithSKUs(subtotal, discountCents, orderSKUs)
 
 		order := Order{
 			ID: orderID, OrderNumber: newOrderNumber(now), MemberID: req.MemberID,
