@@ -352,7 +352,7 @@
       description: t('schema.deleteDescription'),
       confirmLabel: t('schema.deleteItem'),
       cancelLabel: t('common.cancel'),
-      variant: 'danger',
+      variant: 'destructive',
     });
     if (!ok) return;
     saving = true;

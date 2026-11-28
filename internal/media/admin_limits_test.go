@@ -2,9 +2,9 @@ package media
 
 import "testing"
 
-// sqlstore refuses list windows above 200; the admin list must stay within it.
+// sqlstore refuses list windows above 500; the admin list must stay within it.
 func TestAdminListScanLimitStaysWithinTheStoreCap(t *testing.T) {
-	if adminListScanLimit > 200 {
-		t.Fatalf("adminListScanLimit = %d exceeds the store's cap of 200", adminListScanLimit)
+	if adminListScanLimit > 500 {
+		t.Fatalf("adminListScanLimit = %d exceeds the store's cap of 500", adminListScanLimit)
 	}
 }

@@ -15,6 +15,7 @@
     url?: string;
     path?: string;
     size_bytes?: number;
+    tags?: string[];
     created_at?: string;
   }
 
@@ -54,7 +55,11 @@
   const filteredItems = $derived.by(() => {
     if (!search.trim()) return mediaItems;
     const q = search.toLowerCase();
-    return mediaItems.filter((i) => getName(i).toLowerCase().includes(q));
+    return mediaItems.filter(
+      (i) =>
+        getName(i).toLowerCase().includes(q) ||
+        (Array.isArray(i.tags) && i.tags.some((tag) => tag.toLowerCase().includes(q)))
+    );
   });
 
   const selectedItem = $derived(mediaItems.find((m) => m.id === selectedId));

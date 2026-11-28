@@ -63,7 +63,7 @@
           q: search || undefined,
           folder: selectedFolder || undefined,
           kind: selectedKind === 'all' ? undefined : selectedKind,
-          limit: 100,
+          limit: 200,
         },
       });
       if (res && res.data) {

@@ -91,7 +91,7 @@ func (a *serveApp) initMedia() error {
 	}
 	mediaHTTP := media.HTTPHandler{Service: mediaService, DB: db, HotlinkProtection: cfg.Media.HotlinkProtection, CanonicalOrigin: cfg.HTTP.PublicOrigin, AllowedRefererHosts: cfg.Media.AllowedRefererHosts, SettingsRepository: mediaStore, SettingsCache: media.NewAdminSettingsCache(), SettingsDefaults: media.AdminSettings{HotlinkProtection: cfg.Media.HotlinkProtection, AllowedRefererHosts: cfg.Media.AllowedRefererHosts, WatermarkEnabled: configuredWatermark != nil, WatermarkText: cfg.Media.WatermarkText, WatermarkPosition: cfg.Media.WatermarkPosition, WatermarkOpacity: cfg.Media.WatermarkOpacity, WatermarkMargin: cfg.Media.WatermarkMargin}, RequireTenantScope: requireTenantScope}
 	if modules["media"] {
-		mediaHTTP.Garbage = &media.GarbageCollector{DB: db, Repository: mediaStore, References: mediastore.MediaReferences{Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope, Pages: modules["pages"], News: modules["news"], Site: modules["site"], Forms: modules["forms"]}, BlobStore: mediaService.BlobStore, StorageDir: cfg.Media.Dir, Retention: 7 * 24 * time.Hour}
+		mediaHTTP.Garbage = &media.GarbageCollector{DB: db, Repository: mediaStore, References: mediastore.MediaReferences{Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope, Pages: modules["pages"], News: modules["news"], Site: modules["site"], Forms: modules["forms"], Collections: modules["collections"]}, BlobStore: mediaService.BlobStore, StorageDir: cfg.Media.Dir, Retention: 7 * 24 * time.Hour}
 	}
 	a.mediaService, a.mediaHTTP = mediaService, mediaHTTP
 	return nil

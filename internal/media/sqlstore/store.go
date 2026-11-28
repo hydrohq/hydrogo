@@ -186,8 +186,8 @@ func (s Store) List(ctx context.Context, db database.Executor, limit int) ([]med
 	if err := database.RequireExecutor(db); err != nil {
 		return nil, err
 	}
-	if limit < 1 || limit > 200 {
-		return nil, fmt.Errorf("media list limit must be between 1 and 200")
+	if limit < 1 || limit > 500 {
+		return nil, fmt.Errorf("media list limit must be between 1 and 500")
 	}
 	query := "SELECT id, storage_key, original_filename, mime_type, size_bytes, width, height, visibility, status, blur_hash, focal_x, focal_y, dominant_colors, folder_id, tags_json FROM media_assets WHERE deleted_at IS NULL"
 	args := []any{}
