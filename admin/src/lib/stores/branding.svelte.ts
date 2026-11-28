@@ -1,10 +1,40 @@
 import { api } from '$lib/api/client';
 import type { AdminBranding, ApiResponse } from '$lib/api/types';
 
-/** The project's admin name, logo and accent colour. Loaded before sign-in. */
+function readServerBrandingMeta(): { branding: AdminBranding | null; locale: string | null } {
+  if (typeof document === 'undefined') {
+    return { branding: null, locale: null };
+  }
+  const get = (name: string) =>
+    document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content?.trim() || '';
+  const name = get('hydro-brand-name');
+  const logo_url = get('hydro-brand-logo');
+  const color = get('hydro-brand-color');
+  const favicon_url = get('hydro-brand-favicon');
+  const locale = get('hydro-default-locale') || null;
+  if (!name && !logo_url && !color && !favicon_url) {
+    return { branding: null, locale };
+  }
+  return {
+    branding: { name, logo_url, color, favicon_url },
+    locale,
+  };
+}
+
+/** The project's admin name, logo and accent colour. Seeded from SSR meta tags and refreshed via API. */
 class BrandingState {
   branding = $state<AdminBranding | null>(null);
   defaultLocale = $state<string | null>(null);
+
+  constructor() {
+    const initial = readServerBrandingMeta();
+    if (initial.branding) {
+      this.branding = initial.branding;
+    }
+    if (initial.locale) {
+      this.defaultLocale = initial.locale;
+    }
+  }
 
   async load(): Promise<void> {
     try {

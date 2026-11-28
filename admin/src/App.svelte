@@ -48,6 +48,10 @@
 
   let initializing = $state(true);
   let fatalError = $state<{ message: string; code?: string; requestId?: string; status?: number } | null>(null);
+
+  if (brandingStore.defaultLocale && isLocale(brandingStore.defaultLocale)) {
+    i18n.setProjectDefault(brandingStore.defaultLocale);
+  }
   // Pages a person reaches from an e-mail before they have a session.
   const publicPaths = ['/login', '/reset-password', '/accept-invite'];
   const isPublicPath = (p: string) => publicPaths.some((x) => p === x || p.startsWith(`${x}?`));

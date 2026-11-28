@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/adminstudio"
+	"github.com/hydrohq/hydrogo/internal/adminui"
 	"github.com/hydrohq/hydrogo/internal/api"
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
@@ -185,22 +188,67 @@ func (a *serveApp) adminBranding(ctx context.Context) adminBranding {
 		return adminBranding{}
 	}
 	get := func(key string) string {
+		if a.db == nil {
+			return ""
+		}
 		setting, found, err := a.siteStore.GetSetting(ctx, a.db, key)
 		if err != nil || !found {
 			return ""
 		}
-		return setting.Value
+		return strings.TrimSpace(setting.Value)
 	}
+	var bizName string
+	if rawBiz := get("site.business_profile"); rawBiz != "" {
+		var profile map[string]any
+		if json.Unmarshal([]byte(rawBiz), &profile) == nil {
+			bizName = firstNonEmpty(asFeedString(profile["brand_name"]), asFeedString(profile["name"]))
+		}
+	}
+
+	name := firstNonEmpty(get("admin.brand_name"), get("site.name"), get("site.title"), bizName)
+	logoURL := firstNonEmpty(
+		resolveFeedMediaURL("", get("admin.brand_logo_url")),
+		resolveFeedMediaURL("", get("appearance.logo_url")),
+	)
+	faviconURL := resolveFeedMediaURL("", get("appearance.favicon_url"))
+	if faviconURL == "" && (a.cfg.Storefront.External.Enabled || strings.TrimSpace(a.cfg.HTTP.SiteURL) != "") && name != "" {
+		faviconURL = "/favicon.svg"
+	}
+
 	branding := adminBranding{
-		Name:       get("admin.brand_name"),
-		LogoURL:    get("admin.brand_logo_url"),
+		Name:       name,
+		LogoURL:    logoURL,
 		Color:      get("admin.brand_color"),
-		FaviconURL: get("appearance.favicon_url"),
+		FaviconURL: faviconURL,
 	}
 	if !sitetransport.ValidBrandColor(branding.Color) {
 		branding.Color = ""
 	}
 	return branding
+}
+
+func (a *serveApp) adminHeadMeta(r *http.Request) adminui.HeadMeta {
+	branding := a.adminBranding(r.Context())
+	locale := a.adminDefaultLocale(r.Context())
+	title := strings.TrimSpace(branding.Name)
+	if title != "" {
+		lower := strings.ToLower(title)
+		if !strings.Contains(lower, "yönetim") && !strings.Contains(lower, "admin") {
+			if locale == "tr" {
+				title += " Yönetim"
+			} else {
+				title += " Admin"
+			}
+		}
+	}
+	return adminui.HeadMeta{
+		Title:         title,
+		BrandName:     branding.Name,
+		LogoURL:       branding.LogoURL,
+		Color:         branding.Color,
+		FaviconURL:    branding.FaviconURL,
+		DefaultLocale: locale,
+	}
 }
 
 func (a *serveApp) buildAdminSchema() adminSchema {
