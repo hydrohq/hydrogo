@@ -98,7 +98,7 @@ func (c *routeChecker) load() *routeManifest {
 	if c.manifest != nil && stat.ModTime().Equal(c.modTime) {
 		return c.manifest
 	}
-	raw, err := os.ReadFile(file)
+	raw, err := os.ReadFile(file) // #nosec G304 -- file name is the constant RoutesManifestFile joined to the operator-configured content dir; no request input reaches the path
 	if err != nil {
 		return c.manifest
 	}
