@@ -12,14 +12,14 @@
   },
   "dependencies": {
     "@tiptap/core": "^3.32.0",
-    "@tiptap/extension-link": "^3.34.0",
+    "@tiptap/extension-link": "^3.35.0",
     "@tiptap/extension-placeholder": "^3.34.0",
-    "@tiptap/starter-kit": "^3.34.0",
+    "@tiptap/starter-kit": "^3.35.0",
     "clsx": "^2.1.1",
     "tailwind-merge": "^3.0.1"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/svelte": "^5.2.8",
     "jsdom": "^31.0.1",
