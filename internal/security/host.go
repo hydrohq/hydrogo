@@ -36,7 +36,7 @@ func NewHostMiddleware(publicOrigin string) (func(http.Handler) http.Handler, er
 				// The www./apex twin of the public origin is the same site:
 				// send the visitor to the canonical host instead of an error page.
 				if isWWWSibling(r.Host, expected) {
-					http.Redirect(w, r, expected.origin+r.URL.RequestURI(), http.StatusPermanentRedirect)
+					http.Redirect(w, r, expected.origin+r.URL.RequestURI(), http.StatusPermanentRedirect) // #nosec G710 -- target origin comes from the validated public-origin config, not from the request; only the path/query is carried over
 					return
 				}
 				http.Error(w, hostMismatchMessage(r.Host, expected), http.StatusMisdirectedRequest)
