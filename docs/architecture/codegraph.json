@@ -173,13 +173,14 @@
       "id": "internal/adminui",
       "layer": "internal",
       "files": 1,
-      "fan_in": 1,
+      "fan_in": 2,
       "fan_out": 1,
       "imports": [
         "internal/router"
       ],
       "imported_by": [
-        "cmd/hydro"
+        "cmd/hydro",
+        "internal/storefront"
       ]
     },
     {
@@ -252,7 +253,7 @@
       "id": "internal/api",
       "layer": "internal",
       "files": 1,
-      "fan_in": 13,
+      "fan_in": 14,
       "fan_out": 1,
       "imports": [
         "internal/security"
@@ -260,6 +261,7 @@
       "imported_by": [
         "cmd/hydro",
         "internal/auth",
+        "internal/billing",
         "internal/contenttypes",
         "internal/media",
         "internal/push",
@@ -317,7 +319,7 @@
       "id": "internal/auth",
       "layer": "internal",
       "files": 26,
-      "fan_in": 21,
+      "fan_in": 22,
       "fan_out": 10,
       "imports": [
         "internal/api",
@@ -336,6 +338,7 @@
         "internal/audit",
         "internal/audit/sqlstore",
         "internal/auth/sqlstore",
+        "internal/billing",
         "internal/contenttypes",
         "internal/mcp",
         "internal/media",
@@ -387,6 +390,20 @@
       "imported_by": [
         "cmd/hydro"
       ]
+    },
+    {
+      "id": "internal/billing",
+      "layer": "internal",
+      "files": 6,
+      "fan_in": 0,
+      "fan_out": 4,
+      "imports": [
+        "internal/api",
+        "internal/auth",
+        "internal/database",
+        "internal/router"
+      ],
+      "imported_by": []
     },
     {
       "id": "internal/blueprints",
@@ -454,6 +471,15 @@
         "cmd/hydro",
         "internal/config"
       ]
+    },
+    {
+      "id": "internal/cloud",
+      "layer": "internal",
+      "files": 1,
+      "fan_in": 0,
+      "fan_out": 0,
+      "imports": [],
+      "imported_by": []
     },
     {
       "id": "internal/collections",
@@ -587,8 +613,8 @@
     {
       "id": "internal/database",
       "layer": "internal",
-      "files": 14,
-      "fan_in": 51,
+      "files": 15,
+      "fan_in": 52,
       "fan_out": 3,
       "imports": [
         "internal/storage/sqlite",
@@ -605,6 +631,7 @@
         "internal/auth",
         "internal/auth/sqlstore",
         "internal/backup",
+        "internal/billing",
         "internal/collections",
         "internal/collections/sqlstore",
         "internal/config",
@@ -663,6 +690,15 @@
         "tools/baselinegen",
         "tools/migrationguard"
       ]
+    },
+    {
+      "id": "internal/dns",
+      "layer": "internal",
+      "files": 1,
+      "fan_in": 0,
+      "fan_out": 0,
+      "imports": [],
+      "imported_by": []
     },
     {
       "id": "internal/erasure",
@@ -1196,7 +1232,7 @@
       "id": "internal/router",
       "layer": "internal",
       "files": 1,
-      "fan_in": 9,
+      "fan_in": 10,
       "fan_out": 2,
       "imports": [
         "internal/api",
@@ -1206,6 +1242,7 @@
         "cmd/hydro",
         "internal/adminui",
         "internal/auth",
+        "internal/billing",
         "internal/contenttypes",
         "internal/modules",
         "internal/push",
@@ -1389,10 +1426,11 @@
     {
       "id": "internal/storefront",
       "layer": "internal",
-      "files": 4,
+      "files": 8,
       "fan_in": 1,
-      "fan_out": 1,
+      "fan_out": 2,
       "imports": [
+        "internal/adminui",
         "internal/config"
       ],
       "imported_by": [
@@ -2197,6 +2235,10 @@
     },
     {
       "path": "github.com/fsnotify/fsnotify",
+      "packages": 1
+    },
+    {
+      "path": "github.com/golang-jwt/jwt",
       "packages": 1
     },
     {

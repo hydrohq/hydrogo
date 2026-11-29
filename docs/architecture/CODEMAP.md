@@ -11,7 +11,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 |---|---:|---|
 | `cmd` | 1 | Binary entry points: CLI commands, server composition, HTTP routes and admin APIs. |
 | `extension` | 2 | Public extension SDK. |
-| `internal` | 86 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
+| `internal` | 89 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
 | `other` | 2 |  |
 | `tests` | 3 | Contract and end-to-end tests. |
@@ -42,15 +42,15 @@ Changing one of these touches the most code.
 
 | Package | Imported by | Imports |
 |---|---:|---:|
-| `internal/database` | 51 | 3 |
+| `internal/database` | 52 | 3 |
 | `internal/tenant` | 40 | 0 |
-| `internal/auth` | 21 | 10 |
+| `internal/auth` | 22 | 10 |
 | `internal/security` | 16 | 3 |
+| `internal/api` | 14 | 1 |
 | `internal/guards` | 14 | 0 |
-| `internal/api` | 13 | 1 |
 | `internal/canonical` | 12 | 0 |
 | `internal/requestmeta` | 12 | 0 |
-| `internal/router` | 9 | 2 |
+| `internal/router` | 10 | 2 |
 | `internal/realtime` | 8 | 2 |
 | `internal/pathguard` | 7 | 0 |
 | `internal/audit` | 6 | 5 |
@@ -69,7 +69,7 @@ Usually composition code: the place to look when wiring changes.
 | `modules/site/transport` | 18 | 1 |
 | `modules/news` | 13 | 3 |
 | `modules/news/transport` | 12 | 1 |
-| `internal/auth` | 10 | 21 |
+| `internal/auth` | 10 | 22 |
 | `internal/server` | 10 | 1 |
 | `modules/members/transport` | 10 | 1 |
 | `internal/mcp` | 8 | 1 |
@@ -98,21 +98,23 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 - `internal/adminstudio`: Package adminstudio provides the metadata boundary used by generated admin surfaces. (in 5, out 0)
 - `internal/adminstudio/sqlstore`: (no package comment) (in 2, out 3)
-- `internal/adminui`: (no package comment) (in 1, out 1)
+- `internal/adminui`: (no package comment) (in 2, out 1)
 - `internal/ai`: Package ai contains the provider-neutral, opt-in content assistance boundary. (in 2, out 3)
 - `internal/ai/prompts`: (no package comment) (in 2, out 0)
 - `internal/analytics`: (no package comment) (in 3, out 6)
 - `internal/analytics/sqlstore`: Package sqlstore provides the optional, aggregate-only analytics store. (in 1, out 4)
-- `internal/api`: (no package comment) (in 13, out 1)
+- `internal/api`: (no package comment) (in 14, out 1)
 - `internal/audit`: (no package comment) (in 6, out 5)
 - `internal/audit/sqlstore`: (no package comment) (in 3, out 4)
-- `internal/auth`: (no package comment) (in 21, out 10)
+- `internal/auth`: (no package comment) (in 22, out 10)
 - `internal/auth/sqlstore`: (no package comment) (in 3, out 3)
 - `internal/backup`: Package backup contains bounded, staging-first recovery primitives. (in 1, out 3)
+- `internal/billing`: (no package comment) (in 0, out 4)
 - `internal/blueprints`: (no package comment) (in 1, out 3)
 - `internal/cache`: (no package comment) (in 3, out 3)
 - `internal/canonical`: (no package comment) (in 12, out 0)
 - `internal/capacity`: Package capacity defines topology profiles and their bounded local budgets. (in 2, out 0)
+- `internal/cloud`: (no package comment) (in 0, out 0)
 - `internal/collections`: Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables. (in 5, out 2)
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
 - `internal/config`: (no package comment) (in 2, out 5)
@@ -121,8 +123,9 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 2, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
-- `internal/database`: (no package comment) (in 51, out 3)
+- `internal/database`: (no package comment) (in 52, out 3)
 - `internal/database/baselinegen`: Package baselinegen builds and verifies the schema baseline (ADR 0009). (in 2, out 1)
+- `internal/dns`: (no package comment) (in 0, out 0)
 - `internal/erasure`: Package erasure stores durable, replayable deletion intents outside the application DB. (in 1, out 2)
 - `internal/eventcatalog`: Package eventcatalog defines the stable event names that may cross the HydroGo Core boundary through the durable outbox and signed webhook layer. (in 3, out 0)
 - `internal/forms`: Package forms defines a bounded, provider-neutral form contract. (in 4, out 0)
@@ -156,7 +159,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/release`: Package release builds deterministic release manifests and signatures. (in 1, out 1)
 - `internal/requestmeta`: Package requestmeta derives request metadata at the HTTP trust boundary. (in 12, out 0)
 - `internal/richtext`: Package richtext holds the server-side helpers for stored rich text: the HTML sanitizer applied on save and a plain-text projection of the Quill Delta format... (in 4, out 0)
-- `internal/router`: (no package comment) (in 9, out 2)
+- `internal/router`: (no package comment) (in 10, out 2)
 - `internal/scaffold`: Package scaffold creates the files of a new HydroGo project: a config, the content types of a chosen preset, a .gitignore and a short README. (in 1, out 1)
 - `internal/sdkdist`: (no package comment) (in 1, out 0)
 - `internal/search`: Package search defines the provider-neutral search boundary. (in 1, out 5)
@@ -168,7 +171,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/server`: (no package comment) (in 1, out 10)
 - `internal/storage`: Package storage contains bounded filesystem protection primitives. (in 2, out 0)
 - `internal/storage/sqlite`: (no package comment) (in 2, out 0)
-- `internal/storefront`: (no package comment) (in 1, out 1)
+- `internal/storefront`: (no package comment) (in 1, out 2)
 - `internal/taxonomy`: Package taxonomy contains the provider-neutral taxonomy contract. (in 0, out 1)
 - `internal/telemetry`: Package telemetry contains dependency-light tracing primitives usable by low-level packages without importing HTTP/auth observability middleware. (in 1, out 0)
 - `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 40, out 0)
@@ -252,6 +255,7 @@ By import path prefix, with the number of repository packages that import them.
 | `github.com/andybalholm/brotli` | 1 |
 | `github.com/deepteams/webp` | 1 |
 | `github.com/fsnotify/fsnotify` | 1 |
+| `github.com/golang-jwt/jwt` | 1 |
 | `github.com/jackc/pgx` | 1 |
 | `github.com/microcosm-cc/bluemonday` | 1 |
 | `github.com/oschwald/maxminddb-golang` | 1 |
@@ -259,4 +263,3 @@ By import path prefix, with the number of repository packages that import them.
 | `go.opentelemetry.io/otel/attribute` | 1 |
 | `go.opentelemetry.io/otel/exporters` | 1 |
 | `go.opentelemetry.io/otel/sdk` | 1 |
-| `modernc.org/sqlite` | 1 |
