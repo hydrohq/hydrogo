@@ -43,11 +43,15 @@
   const loadSubscriptionView = cloudLoader('subscription');
 
   import { i18n, isLocale } from '$lib/i18n/index.svelte';
-  import { applyBrandColor } from '$lib/branding';
+  import { applyBrandColor, applyBrandFavicon } from '$lib/branding';
   import { brandingStore } from '$lib/stores/branding.svelte';
 
   let initializing = $state(true);
   let fatalError = $state<{ message: string; code?: string; requestId?: string; status?: number } | null>(null);
+
+  if (brandingStore.defaultLocale && isLocale(brandingStore.defaultLocale)) {
+    i18n.setProjectDefault(brandingStore.defaultLocale);
+  }
   // Pages a person reaches from an e-mail before they have a session.
   const publicPaths = ['/login', '/reset-password', '/accept-invite'];
   const isPublicPath = (p: string) => publicPaths.some((x) => p === x || p.startsWith(`${x}?`));
@@ -76,7 +80,7 @@
     } catch (err: any) {
       if (!isPublicPath(router.path)) {
         fatalError = {
-          message: err?.message || 'Failed to initialize application.',
+          message: err?.message || t('error.initFailed'),
           code: err?.code || (err?.status ? `HTTP_${err.status}` : undefined),
           requestId: err?.requestId || err?.request_id || undefined,
           status: err?.status,
@@ -103,6 +107,7 @@
   $effect(() => {
     const branding = brandingStore.branding ?? schema.schema?.branding;
     applyBrandColor(branding?.color);
+    applyBrandFavicon(branding?.favicon_url);
     const name = branding?.name;
     if (name) document.title = name;
   });
@@ -291,7 +296,7 @@
   <ConfirmDialog
     open={router.showUnsavedModal}
     title={t('error.unsavedTitle')}
-    description={router.dirtyMessage}
+    description={router.dirtyMessage || t('error.unsavedDefault')}
     confirmLabel={t('error.leaveAnyway')}
     cancelLabel={t('error.stayAndEdit')}
     variant="destructive"

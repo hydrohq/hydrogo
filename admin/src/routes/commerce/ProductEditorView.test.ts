@@ -27,6 +27,7 @@ vi.mock('$lib/api/client', () => {
       get: vi.fn(),
       post: vi.fn(),
       put: vi.fn(),
+      delete: vi.fn().mockResolvedValue({}),
     },
     ApiClientError: MockApiClientError,
   };
@@ -110,6 +111,9 @@ describe('ProductEditorView', () => {
 
     // Publish/Unpublish toggle button is present
     expect(screen.getByRole('button', { name: /taslağa al/i })).toBeTruthy();
+
+    // Genuine leather checkbox is hidden when products schema does not define genuine_leather
+    expect(screen.queryByText('Hakiki deri')).toBeNull();
   });
 
   it('slug auto-generates from name input for new products until manually edited', async () => {

@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import { api, ApiClientError } from '$lib/api/client';
   import { auth } from '$lib/stores/auth.svelte';
+  import { schema } from '$lib/stores/schema.svelte';
   import { router } from '$lib/router.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Badge from '$lib/components/ui/Badge.svelte';
@@ -17,6 +18,7 @@
 
   interface Order {
     id: string;
+    order_number?: string;
     member_id?: string;
     guest_name?: string;
     guest_email?: string;
@@ -85,7 +87,13 @@
   const visibleOrders = $derived.by(() => {
     const q = search.trim().toLowerCase();
     if (!q) return orders;
-    return orders.filter((o) => o.id.toLowerCase().includes(q) || (o.guest_email ?? '').toLowerCase().includes(q) || (o.guest_name ?? '').toLowerCase().includes(q));
+    return orders.filter(
+      (o) =>
+        o.id.toLowerCase().includes(q) ||
+        (o.order_number ?? '').toLowerCase().includes(q) ||
+        (o.guest_email ?? '').toLowerCase().includes(q) ||
+        (o.guest_name ?? '').toLowerCase().includes(q)
+    );
   });
 
   function errorText(err: unknown, fallback: string): string {
@@ -255,7 +263,7 @@
 
 <Modal
   open={detailOpen}
-  title={selected?.id ?? t('commerce.order.detail')}
+  title={selected ? (selected.order_number || selected.id) : t('commerce.order.detail')}
   description={selected?.created_at ? `${selected.member_id ? t('commerce.order.member') : t('commerce.order.guest')} · ${new Date(selected.created_at).toLocaleString()}` : ''}
   size="xl"
   onclose={() => {
@@ -335,7 +343,7 @@
       <div class="pt-3 border-t border-border space-y-3">
         {#if canWrite && selected.payment_status === 'paid'}
           <Button variant="danger" size="sm" class="w-full mb-2" loading={actionLoading} onclick={refundSelected}>
-            {t('commerce.order.refund')} (Refund Payment)
+            {t('commerce.order.refund')}
           </Button>
         {:else if canWrite && selected.payment_status === 'pending'}
           <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs space-y-2">
@@ -346,16 +354,16 @@
                 <line x1="12" y1="16" x2="12.01" y2="16"></line>
               </svg>
               <div>
-                <p class="font-medium">Awaiting Payment</p>
+                <p class="font-medium">{t('commerce.order.awaitingPayment')}</p>
                 <p class="text-[11px] text-muted-foreground mt-0.5 leading-relaxed">
-                  This order has not been paid yet, so a bank or card refund is not possible. Once the customer completes payment and the order becomes "Paid", the <strong>Refund</strong> button appears here automatically.
+                  {t('commerce.order.awaitingPaymentHint')}
                 </p>
               </div>
             </div>
           </div>
         {:else if selected.payment_status === 'refunded'}
           <div class="p-3 rounded-lg bg-muted text-xs text-muted-foreground text-center">
-            This order has already been refunded.
+            {t('commerce.order.alreadyRefunded')}
           </div>
         {/if}
         <OrderShippingPanel
@@ -409,16 +417,18 @@
         </div>
 
         <div class="flex items-center gap-2 w-full sm:w-auto">
-          <a
-            href="/admin/content/return_requests"
-            class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-border bg-background hover:bg-muted text-xs font-medium text-foreground transition-colors shrink-0 shadow-xs"
-          >
-            <svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="9 14 4 9 9 4"></polyline>
-              <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
-            </svg>
-            Refund and Cancellation Requests
-          </a>
+          {#if schema.getCollection('return_requests')}
+            <a
+              href="/admin/content/return_requests"
+              class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-border bg-background hover:bg-muted text-xs font-medium text-foreground transition-colors shrink-0 shadow-xs"
+            >
+              <svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="9 14 4 9 9 4"></polyline>
+                <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+              </svg>
+              {t('commerce.orders.returnRequests')}
+            </a>
+          {/if}
           <div class="relative w-full sm:w-64">
             <svg class="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="8"></circle>
@@ -459,7 +469,7 @@
                 <tbody class="divide-y divide-border">
                   {#each visibleOrders as o (o.id)}
                     <tr class="hover:bg-muted/50 transition-colors cursor-pointer" onclick={() => openOrder(o)}>
-                      <td class="px-4 py-3 font-mono text-xs text-foreground">{o.id}</td>
+                      <td class="px-4 py-3 font-mono text-xs text-foreground">{o.order_number || `#${o.id.replace('order_', '').slice(0, 8).toUpperCase()}`}</td>
                       <td class="px-4 py-3">
                         <div class="text-foreground font-medium text-xs">{o.guest_name || '—'}</div>
                         <div class="text-muted-foreground text-xs">{o.guest_email || ''}</div>

@@ -21,8 +21,8 @@ import (
 const AdminBasePath = "/api/v1/admin/media"
 
 const (
-	adminListScanLimit = 200 // must not exceed the store's list cap (sqlstore: 200)
-	adminListMaxLimit  = 100
+	adminListScanLimit = 500 // must not exceed the store's list cap (sqlstore: 500)
+	adminListMaxLimit  = 200
 	adminJSONBodyBytes = 8 << 10
 )
 

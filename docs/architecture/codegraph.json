@@ -4,9 +4,9 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 70,
+      "files": 71,
       "fan_in": 0,
-      "fan_out": 81,
+      "fan_out": 82,
       "imports": [
         "internal/adminstudio",
         "internal/adminstudio/sqlstore",
@@ -35,6 +35,7 @@
         "internal/forms/sqlstore",
         "internal/geolocation",
         "internal/i18n",
+        "internal/jobs",
         "internal/jobs/sqlstore",
         "internal/linkcheck",
         "internal/mailer",
@@ -172,13 +173,14 @@
       "id": "internal/adminui",
       "layer": "internal",
       "files": 1,
-      "fan_in": 1,
+      "fan_in": 2,
       "fan_out": 1,
       "imports": [
         "internal/router"
       ],
       "imported_by": [
-        "cmd/hydro"
+        "cmd/hydro",
+        "internal/storefront"
       ]
     },
     {
@@ -251,7 +253,7 @@
       "id": "internal/api",
       "layer": "internal",
       "files": 1,
-      "fan_in": 13,
+      "fan_in": 14,
       "fan_out": 1,
       "imports": [
         "internal/security"
@@ -259,6 +261,7 @@
       "imported_by": [
         "cmd/hydro",
         "internal/auth",
+        "internal/billing",
         "internal/contenttypes",
         "internal/media",
         "internal/push",
@@ -316,7 +319,7 @@
       "id": "internal/auth",
       "layer": "internal",
       "files": 26,
-      "fan_in": 21,
+      "fan_in": 22,
       "fan_out": 10,
       "imports": [
         "internal/api",
@@ -335,6 +338,7 @@
         "internal/audit",
         "internal/audit/sqlstore",
         "internal/auth/sqlstore",
+        "internal/billing",
         "internal/contenttypes",
         "internal/mcp",
         "internal/media",
@@ -386,6 +390,20 @@
       "imported_by": [
         "cmd/hydro"
       ]
+    },
+    {
+      "id": "internal/billing",
+      "layer": "internal",
+      "files": 6,
+      "fan_in": 0,
+      "fan_out": 4,
+      "imports": [
+        "internal/api",
+        "internal/auth",
+        "internal/database",
+        "internal/router"
+      ],
+      "imported_by": []
     },
     {
       "id": "internal/blueprints",
@@ -453,6 +471,15 @@
         "cmd/hydro",
         "internal/config"
       ]
+    },
+    {
+      "id": "internal/cloud",
+      "layer": "internal",
+      "files": 1,
+      "fan_in": 0,
+      "fan_out": 0,
+      "imports": [],
+      "imported_by": []
     },
     {
       "id": "internal/collections",
@@ -587,7 +614,7 @@
       "id": "internal/database",
       "layer": "internal",
       "files": 15,
-      "fan_in": 51,
+      "fan_in": 52,
       "fan_out": 3,
       "imports": [
         "internal/storage/sqlite",
@@ -604,6 +631,7 @@
         "internal/auth",
         "internal/auth/sqlstore",
         "internal/backup",
+        "internal/billing",
         "internal/collections",
         "internal/collections/sqlstore",
         "internal/config",
@@ -662,6 +690,15 @@
         "tools/baselinegen",
         "tools/migrationguard"
       ]
+    },
+    {
+      "id": "internal/dns",
+      "layer": "internal",
+      "files": 1,
+      "fan_in": 0,
+      "fan_out": 0,
+      "imports": [],
+      "imported_by": []
     },
     {
       "id": "internal/erasure",
@@ -795,10 +832,11 @@
       "layer": "internal",
       "doc": "Package jobs contains bounded, idempotent in-process job lease primitives.",
       "files": 1,
-      "fan_in": 3,
+      "fan_in": 4,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
+        "cmd/hydro",
         "internal/jobs/sqlstore",
         "internal/media/sqlstore",
         "modules/news"
@@ -1194,7 +1232,7 @@
       "id": "internal/router",
       "layer": "internal",
       "files": 1,
-      "fan_in": 9,
+      "fan_in": 10,
       "fan_out": 2,
       "imports": [
         "internal/api",
@@ -1204,6 +1242,7 @@
         "cmd/hydro",
         "internal/adminui",
         "internal/auth",
+        "internal/billing",
         "internal/contenttypes",
         "internal/modules",
         "internal/push",
@@ -1387,10 +1426,11 @@
     {
       "id": "internal/storefront",
       "layer": "internal",
-      "files": 3,
+      "files": 8,
       "fan_in": 1,
-      "fan_out": 1,
+      "fan_out": 2,
       "imports": [
+        "internal/adminui",
         "internal/config"
       ],
       "imported_by": [
@@ -1630,7 +1670,7 @@
       "id": "modules/commerce",
       "layer": "modules",
       "doc": "Package commerce is the cart, checkout and order lifecycle module.",
-      "files": 17,
+      "files": 18,
       "fan_in": 3,
       "fan_out": 3,
       "imports": [
@@ -1664,7 +1704,7 @@
       "id": "modules/commerce/transport",
       "layer": "modules",
       "doc": "Package transport exposes modules/commerce over HTTP: a public cart and checkout API (an anonymous visitor needs no account, see identity) and protected admi...",
-      "files": 8,
+      "files": 9,
       "fan_in": 1,
       "fan_out": 6,
       "imports": [
@@ -2134,11 +2174,11 @@
       "packages": 9
     },
     {
-      "path": "github.com/redis/go-redis",
-      "packages": 5
+      "path": "golang.org/x/net",
+      "packages": 6
     },
     {
-      "path": "golang.org/x/net",
+      "path": "github.com/redis/go-redis",
       "packages": 5
     },
     {
@@ -2195,6 +2235,10 @@
     },
     {
       "path": "github.com/fsnotify/fsnotify",
+      "packages": 1
+    },
+    {
+      "path": "github.com/golang-jwt/jwt",
       "packages": 1
     },
     {

@@ -15,6 +15,7 @@
     url?: string;
     path?: string;
     size_bytes?: number;
+    tags?: string[];
     created_at?: string;
   }
 
@@ -33,6 +34,7 @@
   let mediaItems = $state<MediaAsset[]>([]);
   let loading = $state(false);
   let uploading = $state(false);
+  let uploadError = $state<string | null>(null);
   let fileInput: HTMLInputElement | null = $state(null);
   let selectedId = $state<string | null>(null);
   let search = $state('');
@@ -53,7 +55,11 @@
   const filteredItems = $derived.by(() => {
     if (!search.trim()) return mediaItems;
     const q = search.toLowerCase();
-    return mediaItems.filter((i) => getName(i).toLowerCase().includes(q));
+    return mediaItems.filter(
+      (i) =>
+        getName(i).toLowerCase().includes(q) ||
+        (Array.isArray(i.tags) && i.tags.some((tag) => tag.toLowerCase().includes(q)))
+    );
   });
 
   const selectedItem = $derived(mediaItems.find((m) => m.id === selectedId));
@@ -61,7 +67,7 @@
   async function loadMedia() {
     loading = true;
     try {
-      const res = await api.get<ApiResponse<MediaAsset[]>>('/api/v1/admin/media');
+      const res = await api.get<ApiResponse<MediaAsset[]>>('/api/v1/admin/media', { params: { limit: 200 } });
       if (res && res.data) {
         mediaItems = Array.isArray(res.data) ? res.data : [];
       }
@@ -77,17 +83,21 @@
     if (!target.files || target.files.length === 0) return;
 
     uploading = true;
+    uploadError = null;
     try {
       // Several files at once; the last one uploaded is left selected.
       for (const file of [...target.files]) {
         const formData = new FormData();
         formData.append('file', file);
-        const res = await api.upload<ApiResponse<MediaAsset>>('/api/v1/admin/media', formData);
-        if (res && res.data) selectedId = res.data.id;
+        formData.append('visibility', 'public');
+        formData.append('ready', 'true');
+        const res = await api.upload<ApiResponse<MediaAsset & { asset_id?: string }>>('/api/v1/admin/media', formData);
+        if (res && res.data) selectedId = res.data.asset_id || res.data.id;
       }
       await loadMedia();
-    } catch (e) {
+    } catch (e: any) {
       console.error('Upload failed:', e);
+      uploadError = e?.message ? `${t('media.upload.failed')} (${e.message})` : t('media.upload.failed');
     } finally {
       uploading = false;
       if (target) target.value = '';
@@ -159,6 +169,12 @@
         {/if}
       </button>
     </div>
+
+    {#if uploadError}
+      <div class="p-2.5 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs" role="alert">
+        {uploadError}
+      </div>
+    {/if}
 
     {#if loading}
       <div class="py-16 flex flex-col items-center justify-center text-muted-foreground text-xs gap-2">

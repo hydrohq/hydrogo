@@ -136,8 +136,9 @@ type Tax struct {
 // with carriers. The yaml key stays `shipping:` -- only the Go type name
 // changed.
 type ShippingFee struct {
-	FlatRateCents  int64 `yaml:"flat_rate_cents"`
-	FreeAboveCents int64 `yaml:"free_above_cents"`
+	FlatRateCents   int64    `yaml:"flat_rate_cents"`
+	FreeAboveCents  int64    `yaml:"free_above_cents"`
+	FreeSKUPrefixes []string `yaml:"free_sku_prefixes"`
 }
 
 // Currencies configures the storefront's display-currency switcher. This

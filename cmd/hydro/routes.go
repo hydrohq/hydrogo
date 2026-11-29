@@ -40,7 +40,7 @@ func (a *serveApp) routes() ([]router.Route, error) {
 	routes = append(routes, a.superadminRoutes()...)
 	routes = append(routes, a.storefrontRoutes()...)
 	routes = append(routes, a.billingRoutes()...)
-	routes = append(routes, adminui.Routes()...)
+	routes = append(routes, adminui.RoutesWithMeta(a.adminHeadMeta)...)
 	assetRoutes, err := a.assetRoutes()
 	if err != nil {
 		return nil, err

@@ -169,13 +169,76 @@ func FormatMoney(cents int64, currency string) string {
 	return fmt.Sprintf("%.2f %s", float64(cents)/100, currency)
 }
 
-// getOrder is an order confirmation/status read. A guest has no account, so
-// knowing the order's unguessable id is the access check; admins reach the
-// same handler through the protected route.
+// authorizeOrderAccess enforces member ownership when an order belongs to a
+// registered member account; guest orders remain accessible via their
+// 120-bit unguessable order ID.
+func (h Handler) authorizeOrderAccess(w http.ResponseWriter, r *http.Request, order commerce.Order) bool {
+	if order.MemberID == "" {
+		return true
+	}
+	if h.MemberID == nil {
+		api.WriteError(w, r, http.StatusForbidden, "sign in as the owning member to access this order", nil)
+		return false
+	}
+	memberID, ok := h.MemberID(r)
+	if !ok || memberID != order.MemberID {
+		api.WriteError(w, r, http.StatusForbidden, "sign in as the owning member to access this order", nil)
+		return false
+	}
+	return true
+}
+
+// lookupOrder resolves a short order_number (or legacy order_... id) plus the
+// matching guest e-mail to the order's canonical unguessable ID. Both values
+// must match so short order numbers cannot be probed.
+func (h Handler) lookupOrder(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		OrderNumber string `json:"order_number"`
+		Email       string `json:"email"`
+	}
+	if !api.DecodeJSON(w, r, &input, api.DefaultMaxBodyBytes) {
+		return
+	}
+	code := strings.TrimSpace(input.OrderNumber)
+	email := strings.TrimSpace(input.Email)
+	if code == "" || email == "" {
+		api.WriteError(w, r, http.StatusNotFound, "order not found", nil)
+		return
+	}
+	order, err := h.Service.OrderByNumber(r.Context(), code)
+	if err != nil || !strings.EqualFold(strings.TrimSpace(order.GuestEmail), email) {
+		api.WriteError(w, r, http.StatusNotFound, "order not found", nil)
+		return
+	}
+	if !h.authorizeOrderAccess(w, r, order) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	api.WriteData(w, http.StatusOK, map[string]string{
+		"id":           order.ID,
+		"order_number": order.OrderNumber,
+	}, nil)
+}
+
+// getOrder is an order confirmation/status read. Member orders require the
+// owning member session; guest orders rely on the unguessable order id.
 func (h Handler) getOrder(w http.ResponseWriter, r *http.Request) {
+	h.serveOrder(w, r, true)
+}
+
+// adminGetOrder is the protected admin order detail read; admin permissions are
+// enforced by the router, so member ownership is not required.
+func (h Handler) adminGetOrder(w http.ResponseWriter, r *http.Request) {
+	h.serveOrder(w, r, false)
+}
+
+func (h Handler) serveOrder(w http.ResponseWriter, r *http.Request, requireMember bool) {
 	order, items, err := h.Service.OrderWithItems(r.Context(), r.PathValue("id"))
 	if err != nil {
 		writeServiceError(w, r, err)
+		return
+	}
+	if requireMember && !h.authorizeOrderAccess(w, r, order) {
 		return
 	}
 	views := make([]orderItemView, 0, len(items))
@@ -187,10 +250,18 @@ func (h Handler) getOrder(w http.ResponseWriter, r *http.Request) {
 }
 
 // startOrderPayment restarts a payment for a pending order after the first
-// attempt failed. Same id-knowledge trust model as getOrder.
+// attempt failed. Member orders require the owning member session.
 func (h Handler) startOrderPayment(w http.ResponseWriter, r *http.Request) {
 	if h.PaymentProvider == nil {
 		api.WriteError(w, r, http.StatusServiceUnavailable, "no payment provider is configured", nil)
+		return
+	}
+	order, err := h.Service.Order(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	if !h.authorizeOrderAccess(w, r, order) {
 		return
 	}
 	var input struct {
@@ -215,13 +286,26 @@ func (h Handler) startOrderPayment(w http.ResponseWriter, r *http.Request) {
 }
 
 // cancelOrder lets a shopper abandon a still-unpaid order at once instead of
-// waiting for the expiry sweep: pending -> failed, stock released. Same
-// id-knowledge trust model as startOrderPayment; a payment that still lands
-// afterwards takes the existing late-payment (refund required) path.
+// waiting for the expiry sweep: pending -> failed, stock released. Member
+// orders require the owning member session.
 func (h Handler) cancelOrder(w http.ResponseWriter, r *http.Request) {
+	h.serveCancelOrder(w, r, true)
+}
+
+// adminCancelOrder is the protected admin cancel endpoint; admin permissions
+// are enforced by the router, so member ownership is not required.
+func (h Handler) adminCancelOrder(w http.ResponseWriter, r *http.Request) {
+	h.serveCancelOrder(w, r, false)
+}
+
+func (h Handler) serveCancelOrder(w http.ResponseWriter, r *http.Request, requireMember bool) {
 	id := r.PathValue("id")
-	if _, err := h.Service.Order(r.Context(), id); err != nil {
+	order, err := h.Service.Order(r.Context(), id)
+	if err != nil {
 		writeServiceError(w, r, err)
+		return
+	}
+	if requireMember && !h.authorizeOrderAccess(w, r, order) {
 		return
 	}
 	applied, err := h.Service.ExpireOrder(r.Context(), id)

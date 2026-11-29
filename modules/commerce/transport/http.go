@@ -58,6 +58,8 @@ type Handler struct {
 	DefaultCurrency       string
 	CartLimiter           security.RateLimiter
 	CheckoutLimiter       security.RateLimiter
+	FeedLimiter           security.RateLimiter
+	MerchantFeed          commerce.MerchantFeedProvider
 	MaxPendingOrdersPerIP int
 	MaxLineQuantity       int
 	PendingTracker        *PendingOrderTracker
@@ -105,6 +107,9 @@ func (h Handler) Routes() []Route {
 		{Pattern: "GET /api/v1/commerce/stock", Handler: http.HandlerFunc(h.getStockBatch)},
 		{Pattern: "GET /api/v1/commerce/currencies", Handler: http.HandlerFunc(h.getCurrencies)},
 		{Pattern: "GET /api/v1/commerce/checkout-config", Handler: http.HandlerFunc(h.getCheckoutConfig)},
+		{Pattern: "GET /api/v1/commerce/google-shopping.xml", Handler: http.HandlerFunc(h.getGoogleShoppingFeed)},
+		{Pattern: "GET /google-shopping.xml", Handler: http.HandlerFunc(h.getGoogleShoppingFeed)},
+		{Pattern: "POST /api/v1/commerce/orders/lookup", Handler: http.HandlerFunc(h.lookupOrder)},
 		{Pattern: "GET /api/v1/commerce/orders/{id}", Handler: http.HandlerFunc(h.getOrder)},
 		{Pattern: "POST /api/v1/commerce/orders/{id}/payment", Handler: http.HandlerFunc(h.startOrderPayment)},
 		{Pattern: "POST /api/v1/commerce/orders/{id}/cancel", Handler: http.HandlerFunc(h.cancelOrder)},
@@ -115,7 +120,7 @@ func (h Handler) Routes() []Route {
 		{Pattern: "GET /api/v1/admin/commerce/discount-codes", Handler: http.HandlerFunc(h.listDiscountCodes), Protected: true, Permission: PermissionRead},
 		{Pattern: "POST /api/v1/admin/commerce/discount-codes/{id}/active", Handler: http.HandlerFunc(h.setDiscountCodeActive), Protected: true, Permission: PermissionWrite},
 		{Pattern: "POST /api/v1/admin/commerce/orders/{id}/refund", Handler: http.HandlerFunc(h.refundOrder), Protected: true, Permission: PermissionWrite},
-		{Pattern: "POST /api/v1/admin/commerce/orders/{id}/cancel", Handler: http.HandlerFunc(h.cancelOrder), Protected: true, Permission: PermissionWrite},
+		{Pattern: "POST /api/v1/admin/commerce/orders/{id}/cancel", Handler: http.HandlerFunc(h.adminCancelOrder), Protected: true, Permission: PermissionWrite},
 		{Pattern: "GET /api/v1/admin/commerce/shipping/carriers", Handler: http.HandlerFunc(h.getShippingCarriers), Protected: true, Permission: PermissionRead},
 		{Pattern: "POST /api/v1/admin/commerce/orders/{id}/shipment/offers", Handler: http.HandlerFunc(h.listShipmentOffers), Protected: true, Permission: PermissionWrite},
 		{Pattern: "POST /api/v1/admin/commerce/orders/{id}/shipment", Handler: http.HandlerFunc(h.createShipment), Protected: true, Permission: PermissionWrite},
@@ -123,7 +128,7 @@ func (h Handler) Routes() []Route {
 		{Pattern: "GET /api/v1/admin/commerce/invoicing/status", Handler: http.HandlerFunc(h.getInvoicingStatus), Protected: true, Permission: PermissionRead},
 		{Pattern: "POST /api/v1/admin/commerce/orders/{id}/invoice", Handler: http.HandlerFunc(h.issueOrderInvoice), Protected: true, Permission: PermissionWrite},
 		{Pattern: "GET /api/v1/admin/commerce/orders", Handler: http.HandlerFunc(h.listOrdersAdmin), Protected: true, Permission: PermissionRead},
-		{Pattern: "GET /api/v1/admin/commerce/orders/{id}", Handler: http.HandlerFunc(h.getOrder), Protected: true, Permission: PermissionRead},
+		{Pattern: "GET /api/v1/admin/commerce/orders/{id}", Handler: http.HandlerFunc(h.adminGetOrder), Protected: true, Permission: PermissionRead},
 		{Pattern: "GET /api/v1/admin/commerce/refunds-required", Handler: http.HandlerFunc(h.listRefundsRequired), Protected: true, Permission: PermissionRead},
 		{Pattern: "GET /api/v1/admin/commerce/refunds-required/count", Handler: http.HandlerFunc(h.countRefundsRequired), Protected: true, Permission: PermissionRead},
 		{Pattern: "POST /api/v1/admin/commerce/refunds-required/{id}/resolve", Handler: http.HandlerFunc(h.resolveRefundRequired), Protected: true, Permission: PermissionWrite},
@@ -255,13 +260,18 @@ func (h Handler) getCurrencies(w http.ResponseWriter, r *http.Request) {
 // total; the checkout response is authoritative.
 func (h Handler) getCheckoutConfig(w http.ResponseWriter, r *http.Request) {
 	pricing := h.Service.Pricing
+	freeSKUPrefixes := pricing.ShippingFreeSKUPrefixes
+	if freeSKUPrefixes == nil {
+		freeSKUPrefixes = []string{}
+	}
 	config := map[string]any{
-		"tax_rate":                  pricing.TaxRate,
-		"tax_inclusive":             pricing.TaxInclusive,
-		"shipping_flat_rate_cents":  pricing.ShippingFlatRateCents,
-		"shipping_free_above_cents": pricing.ShippingFreeAboveCents,
-		"payment_methods":           []string{},
-		"method_discount_percent":   pricing.MethodDiscountPercent,
+		"tax_rate":                   pricing.TaxRate,
+		"tax_inclusive":              pricing.TaxInclusive,
+		"shipping_flat_rate_cents":   pricing.ShippingFlatRateCents,
+		"shipping_free_above_cents":  pricing.ShippingFreeAboveCents,
+		"shipping_free_sku_prefixes": freeSKUPrefixes,
+		"payment_methods":            []string{},
+		"method_discount_percent":    pricing.MethodDiscountPercent,
 	}
 	// A provider that multiplexes methods (the payments module's Router)
 	// says which ones a shopper can choose from.

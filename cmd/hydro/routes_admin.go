@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/adminstudio"
+	"github.com/hydrohq/hydrogo/internal/adminui"
 	"github.com/hydrohq/hydrogo/internal/api"
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
@@ -101,23 +104,25 @@ func activePlatformAdmin(user *auth.User) bool {
 // fields and API path, the content types behind them, the enabled modules,
 // the site locales and the permission catalog.
 type adminSchema struct {
-	Version      int                      `json:"version"`
-	Resources    []adminstudio.Collection `json:"resources"`
-	ContentTypes []adminSchemaContentType `json:"content_types"`
-	Modules      map[string]bool          `json:"modules"`
-	Locales      adminSchemaLocales       `json:"locales"`
-	Permissions  []string                 `json:"permissions"`
-	Branding     adminBranding            `json:"branding"`
-	Platform     bool                     `json:"platform"`
-	SiteURL      string                   `json:"site_url"`
+	Version            int                      `json:"version"`
+	Resources          []adminstudio.Collection `json:"resources"`
+	ContentTypes       []adminSchemaContentType `json:"content_types"`
+	Modules            map[string]bool          `json:"modules"`
+	Locales            adminSchemaLocales       `json:"locales"`
+	Permissions        []string                 `json:"permissions"`
+	Branding           adminBranding            `json:"branding"`
+	Platform           bool                     `json:"platform"`
+	SiteURL            string                   `json:"site_url"`
+	ExternalStorefront bool                     `json:"external_storefront"`
 }
 
-// adminBranding is the name, logo and accent colour an administrator set in
-// Site settings; empty fields mean the HydroGo defaults.
+// adminBranding is the name, logo, accent colour and favicon an administrator
+// set in Site settings; empty fields mean the HydroGo defaults.
 type adminBranding struct {
-	Name    string `json:"name"`
-	LogoURL string `json:"logo_url"`
-	Color   string `json:"color"`
+	Name       string `json:"name"`
+	LogoURL    string `json:"logo_url"`
+	Color      string `json:"color"`
+	FaviconURL string `json:"favicon_url"`
 }
 
 type adminSchemaContentType struct {
@@ -183,17 +188,67 @@ func (a *serveApp) adminBranding(ctx context.Context) adminBranding {
 		return adminBranding{}
 	}
 	get := func(key string) string {
+		if a.db == nil {
+			return ""
+		}
 		setting, found, err := a.siteStore.GetSetting(ctx, a.db, key)
 		if err != nil || !found {
 			return ""
 		}
-		return setting.Value
+		return strings.TrimSpace(setting.Value)
 	}
-	branding := adminBranding{Name: get("admin.brand_name"), LogoURL: get("admin.brand_logo_url"), Color: get("admin.brand_color")}
+	var bizName string
+	if rawBiz := get("site.business_profile"); rawBiz != "" {
+		var profile map[string]any
+		if json.Unmarshal([]byte(rawBiz), &profile) == nil {
+			bizName = firstNonEmpty(asFeedString(profile["brand_name"]), asFeedString(profile["name"]))
+		}
+	}
+
+	name := firstNonEmpty(get("admin.brand_name"), get("site.name"), get("site.title"), bizName)
+	logoURL := firstNonEmpty(
+		resolveFeedMediaURL("", get("admin.brand_logo_url")),
+		resolveFeedMediaURL("", get("appearance.logo_url")),
+	)
+	faviconURL := resolveFeedMediaURL("", get("appearance.favicon_url"))
+	if faviconURL == "" && (a.cfg.Storefront.External.Enabled || strings.TrimSpace(a.cfg.HTTP.SiteURL) != "") && name != "" {
+		faviconURL = "/favicon.svg"
+	}
+
+	branding := adminBranding{
+		Name:       name,
+		LogoURL:    logoURL,
+		Color:      get("admin.brand_color"),
+		FaviconURL: faviconURL,
+	}
 	if !sitetransport.ValidBrandColor(branding.Color) {
 		branding.Color = ""
 	}
 	return branding
+}
+
+func (a *serveApp) adminHeadMeta(r *http.Request) adminui.HeadMeta {
+	branding := a.adminBranding(r.Context())
+	locale := a.adminDefaultLocale(r.Context())
+	title := strings.TrimSpace(branding.Name)
+	if title != "" {
+		lower := strings.ToLower(title)
+		if !strings.Contains(lower, "yönetim") && !strings.Contains(lower, "admin") {
+			if locale == "tr" {
+				title += " Yönetim"
+			} else {
+				title += " Admin"
+			}
+		}
+	}
+	return adminui.HeadMeta{
+		Title:         title,
+		BrandName:     branding.Name,
+		LogoURL:       branding.LogoURL,
+		Color:         branding.Color,
+		FaviconURL:    branding.FaviconURL,
+		DefaultLocale: locale,
+	}
 }
 
 func (a *serveApp) buildAdminSchema() adminSchema {
@@ -205,14 +260,15 @@ func (a *serveApp) buildAdminSchemaForTypes(defs []contenttypes.Definition) admi
 	resources := contenttypes.AdminCollections(defs, localized)
 	resources = append(resources, a.activeStudioCollections()...)
 	schema := adminSchema{
-		Version:      1,
-		Resources:    resources,
-		ContentTypes: make([]adminSchemaContentType, 0, len(defs)),
-		Modules:      make(map[string]bool, len(a.modules)),
-		Locales:      adminSchemaLocales{Enabled: localized, Default: a.contentLocales.Default, All: append([]string{}, a.contentLocales.All...)},
-		Permissions:  a.authSvc.AvailablePermissions(),
-		Platform:     a.isPlatformMode(),
-		SiteURL:      a.resolvedSiteURL(),
+		Version:            1,
+		Resources:          resources,
+		ContentTypes:       make([]adminSchemaContentType, 0, len(defs)),
+		Modules:            make(map[string]bool, len(a.modules)),
+		Locales:            adminSchemaLocales{Enabled: localized, Default: a.contentLocales.Default, All: append([]string{}, a.contentLocales.All...)},
+		Permissions:        a.authSvc.AvailablePermissions(),
+		Platform:           a.isPlatformMode(),
+		SiteURL:            a.resolvedSiteURL(),
+		ExternalStorefront: a.cfg.Storefront.External.Enabled,
 	}
 	for _, definition := range defs {
 		schema.ContentTypes = append(schema.ContentTypes, adminSchemaContentType{

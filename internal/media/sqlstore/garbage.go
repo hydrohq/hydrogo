@@ -205,6 +205,7 @@ type MediaReferences struct {
 	News               bool
 	Site               bool
 	Forms              bool
+	Collections        bool
 }
 
 func (s MediaReferences) ReferencedMediaIDs(ctx context.Context, db database.Executor) (map[string]struct{}, error) {
@@ -242,6 +243,9 @@ func (s MediaReferences) referencedMediaIDs(ctx context.Context, db database.Exe
 	}
 	if s.Forms {
 		queryTexts = append(queryTexts, "SELECT payload FROM form_inbox")
+	}
+	if s.Collections {
+		queryTexts = append(queryTexts, "SELECT data_json FROM hydro_collection_records", "SELECT data_json FROM hydro_collection_revisions")
 	}
 	var err error
 	for _, query := range queryTexts {

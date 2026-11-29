@@ -179,10 +179,10 @@ func TestListAcceptsTheLargestAdminScanWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := Store{Dialect: database.SQLite}
-	if _, err := store.List(ctx, db, 200); err != nil {
-		t.Fatalf("a window of 200 must work: %v", err)
+	if _, err := store.List(ctx, db, 500); err != nil {
+		t.Fatalf("a window of 500 must work: %v", err)
 	}
-	if _, err := store.List(ctx, db, 201); err == nil {
+	if _, err := store.List(ctx, db, 501); err == nil {
 		t.Fatal("a window over the cap must be refused")
 	}
 }

@@ -96,3 +96,18 @@ func TestMethodDiscount(t *testing.T) {
 		t.Fatalf("total = %d, want 95000", b.TotalCents)
 	}
 }
+
+func TestPricingFreeShippingSKUPrefixWaivesFlatRate(t *testing.T) {
+	pricing := PricingConfig{
+		ShippingFlatRateCents:   7990,
+		ShippingFreeSKUPrefixes: []string{"BYD-KMR-"},
+	}
+	buckleOnly := pricing.PriceWithSKUs(19990, 0, []string{"BYD-TKA-OTM-35-T01"})
+	if buckleOnly.ShippingCents != 7990 || buckleOnly.TotalCents != 27980 {
+		t.Fatalf("buckle-only should charge shipping: got %+v", buckleOnly)
+	}
+	withBelt := pricing.PriceWithSKUs(94990, 0, []string{"BYD-TKA-OTM-35-T01", "BYD-KMR-KLS-35-SYH-105"})
+	if withBelt.ShippingCents != 0 || withBelt.TotalCents != 94990 {
+		t.Fatalf("order with belt should waive shipping: got %+v", withBelt)
+	}
+}

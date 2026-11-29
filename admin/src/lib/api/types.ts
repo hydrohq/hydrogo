@@ -161,6 +161,7 @@ export interface AdminBranding {
   name: string;
   logo_url: string;
   color: string;
+  favicon_url?: string;
 }
 
 export interface AdminSchema {
@@ -173,6 +174,7 @@ export interface AdminSchema {
   branding?: AdminBranding;
   platform?: boolean;
   site_url?: string;
+  external_storefront?: boolean;
 }
 
 export interface ContentItem {

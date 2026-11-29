@@ -318,11 +318,11 @@ func (h *Handler) handleToolsCall(ctx context.Context, w http.ResponseWriter, re
 			res, err = h.toolMutateRecord(ctx, callParams.Arguments)
 		}
 	case "system_info":
-		if err = h.requireScope(ctx, "agent:read"); err == nil {
+		if err = h.requireScope(ctx, "agent:ops"); err == nil {
 			res, err = h.toolSystemInfo(ctx)
 		}
 	case "system_verify_audit":
-		if err = h.requireScope(ctx, "agent:read"); err == nil {
+		if err = h.requireScope(ctx, "agent:ops"); err == nil {
 			res, err = h.toolSystemVerifyAudit(ctx)
 		}
 	default:
@@ -485,9 +485,11 @@ func (h *Handler) toolDefineContentType(ctx context.Context, args json.RawMessag
 		dir = "content-types"
 	}
 	if h.cfg.RequireTenantScope {
-		if scope, err := tenant.FromContext(ctx); err == nil && scope.TenantID != "" {
-			dir = filepath.Join(dir, "tenants", scope.TenantID)
+		scope, err := tenant.FromContext(ctx)
+		if err != nil || scope.TenantID == "" {
+			return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: "tenant scope required to define content type"}}}, nil
 		}
+		dir = filepath.Join(dir, "tenants", scope.TenantID)
 	}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("failed to create directory: %v", err)}}}, nil
@@ -680,6 +682,9 @@ func (h *Handler) requireScope(ctx context.Context, scope string) error {
 			return nil
 		}
 		if (scope == "agent:mutate" || scope == "agent:schema") && auth.Can(user, auth.PermissionContentWrite) {
+			return nil
+		}
+		if scope == "agent:ops" && auth.Can(user, auth.PermissionOperations) {
 			return nil
 		}
 		return fmt.Errorf("insufficient user permissions: requires %s scope", scope)

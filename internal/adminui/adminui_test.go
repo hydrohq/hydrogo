@@ -30,6 +30,9 @@ func TestAdminUIRoutes(t *testing.T) {
 		if etag := rec.Header().Get("ETag"); etag == "" {
 			t.Errorf("expected ETag header to be set")
 		}
+		if robots := rec.Header().Get("X-Robots-Tag"); !strings.Contains(robots, "noindex") || !strings.Contains(robots, "nofollow") {
+			t.Errorf("expected X-Robots-Tag noindex,nofollow, got %q", robots)
+		}
 		if !strings.Contains(rec.Body.String(), "HydroGo Admin") {
 			t.Errorf("expected body to contain HydroGo Admin, got %q", rec.Body.String())
 		}
@@ -61,6 +64,43 @@ func TestAdminUIRoutes(t *testing.T) {
 
 		if rec2.Code != http.StatusNotModified {
 			t.Fatalf("expected 304, got %d", rec2.Code)
+		}
+	})
+
+	t.Run("RoutesWithMeta injects tenant title, favicon and branding meta on F5", func(t *testing.T) {
+		brandedRoutes := RoutesWithMeta(func(*http.Request) HeadMeta {
+			return HeadMeta{
+				Title:         "BEYOND Leather Yönetim",
+				BrandName:     "BEYOND Leather",
+				LogoURL:       "/brand/logo.svg",
+				Color:         "#1F1B16",
+				FaviconURL:    "/favicon.svg?v=2",
+				DefaultLocale: "tr",
+			}
+		})
+		brandedHandler, err := router.New(brandedRoutes, func(r *http.Request) bool { return true })
+		if err != nil {
+			t.Fatalf("router.New failed: %v", err)
+		}
+		rec := httptest.NewRecorder()
+		brandedHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/login", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", rec.Code)
+		}
+		body := rec.Body.String()
+		if strings.Contains(body, "HydroGo Admin") || strings.Contains(body, "/admin/favicon.svg") {
+			t.Fatalf("default HydroGo title or favicon leaked into branded HTML:\n%s", body)
+		}
+		for _, want := range []string{
+			`lang="tr"`,
+			`<title>BEYOND Leather Yönetim</title>`,
+			`href="/favicon.svg?v=2"`,
+			`<meta name="hydro-brand-name" content="BEYOND Leather" />`,
+			`<meta name="hydro-default-locale" content="tr" />`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("missing %s in rendered HTML:\n%s", want, body)
+			}
 		}
 	})
 }

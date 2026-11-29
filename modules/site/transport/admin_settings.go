@@ -18,28 +18,33 @@ import (
 // one of them is public. Structured settings (maintenance, staff notice,
 // social links, business profile, translations) have their own endpoints.
 var plainSettingKeys = map[string]func(string) bool{
-	"site.name":                   maxLen(200),
-	"site.title":                  maxLen(200),
-	"site.description":            maxLen(1000),
-	"site.home_path":              func(string) bool { return true }, // ValidateSetting checks the path.
-	"seo.llms_excluded_paths":     validExcludedPaths,
-	"appearance.logo_url":         validAssetURL,
-	"appearance.favicon_url":      validAssetURL,
-	"appearance.social_image_url": validAssetURL,
-	"storefront.announcement_bar": maxLen(2000),
-	"storefront.footer_tagline":   maxLen(300),
-	"storefront.whatsapp_number":  validOptionalPhone,
-	"storefront.hero_eyebrow":     maxLen(120),
-	"storefront.hero_title":       maxLen(200),
-	"storefront.hero_subtitle":    maxLen(500),
-	"storefront.hero_image_url":   validAssetURL,
-	"storefront.hero_cta_label":   maxLen(80),
-	"storefront.hero_cta_href":    validInternalOrHTTPSURL,
-	"storefront.popup_enabled":    func(v string) bool { return v == "" || v == "true" || v == "false" },
-	"storefront.popup_code":       maxLen(40),
-	"storefront.popup_percent":    validPercentOption,
-	site.ThemeSettingIDKey:        site.ValidateThemeID,
-	site.ThemeSettingTokensKey:    site.ValidateThemeTokensJSON,
+	"site.name":                      maxLen(200),
+	"site.title":                     maxLen(200),
+	"site.description":               maxLen(1000),
+	"site.home_path":                 func(string) bool { return true }, // ValidateSetting checks the path.
+	"seo.llms_excluded_paths":        validExcludedPaths,
+	"appearance.logo_url":            validAssetURL,
+	"appearance.favicon_url":         validAssetURL,
+	"appearance.social_image_url":    validAssetURL,
+	"storefront.announcement_bar":    maxLen(2000),
+	"storefront.footer_tagline":      maxLen(300),
+	"storefront.whatsapp_number":     validOptionalPhone,
+	"storefront.hero_eyebrow":        maxLen(120),
+	"storefront.hero_title":          maxLen(200),
+	"storefront.hero_subtitle":       maxLen(500),
+	"storefront.hero_image_url":      validAssetURL,
+	"storefront.hero_cta_label":      maxLen(80),
+	"storefront.hero_cta_href":       validInternalOrHTTPSURL,
+	"storefront.popup_enabled":       func(v string) bool { return v == "" || v == "true" || v == "false" },
+	"storefront.popup_code":          maxLen(40),
+	"storefront.popup_percent":       validPercentOption,
+	"storefront.popup_trigger":       func(v string) bool { return v == "" || v == "scroll" || v == "delay" || v == "immediate" },
+	"storefront.popup_delay_seconds": validIntRange(0, 120),
+	"storefront.popup_dismiss_days":  validIntRange(0, 365),
+	"storefront.popup_starts_at":     validOptionalDate,
+	"storefront.popup_ends_at":       validOptionalDate,
+	site.ThemeSettingIDKey:           site.ValidateThemeID,
+	site.ThemeSettingTokensKey:       site.ValidateThemeTokensJSON,
 	// The language the admin panel opens in for users who did not pick one.
 	// Admin panel branding (see ValidBrandColor); empty values mean the HydroGo defaults.
 	"admin.brand_name":     maxLen(60),
@@ -66,6 +71,26 @@ func validPercentOption(value string) bool {
 	}
 	n, err := strconv.Atoi(value)
 	return err == nil && n >= 1 && n <= 99
+}
+
+func validIntRange(minVal, maxVal int) func(string) bool {
+	return func(value string) bool {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			return true
+		}
+		n, err := strconv.Atoi(value)
+		return err == nil && n >= minVal && n <= maxVal
+	}
+}
+
+func validOptionalDate(value string) bool {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return true
+	}
+	_, err := time.Parse("2006-01-02", value)
+	return err == nil
 }
 
 // ValidBrandColor accepts an empty value or a #rrggbb colour.

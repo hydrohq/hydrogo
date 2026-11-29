@@ -94,6 +94,13 @@ func TestAdminSchemaListsContentTypesAndModules(t *testing.T) {
 	if !app.buildAdminSchema().Modules["hooks"] {
 		t.Fatal("configured hook services are not announced to the admin")
 	}
+	if app.buildAdminSchema().ExternalStorefront {
+		t.Fatal("external_storefront should default to false")
+	}
+	app.cfg.Storefront.External.Enabled = true
+	if !app.buildAdminSchema().ExternalStorefront {
+		t.Fatal("external_storefront should be true when storefront.external.enabled is set")
+	}
 }
 
 func TestAdminBrandingIsPublicAndEmptyWithoutTheSiteModule(t *testing.T) {
@@ -109,7 +116,7 @@ func TestAdminBrandingIsPublicAndEmptyWithoutTheSiteModule(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"name", "logo_url", "color", "default_locale"} {
+	for _, key := range []string{"name", "logo_url", "color", "favicon_url", "default_locale"} {
 		if value, ok := body.Data[key]; !ok || value != "" {
 			t.Errorf("%s = %q (present %v), want empty", key, value, ok)
 		}

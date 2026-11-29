@@ -3,9 +3,11 @@
   import { api } from '$lib/api/client';
   import { router } from '$lib/router.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { schema } from '$lib/stores/schema.svelte';
 
   interface Order {
     id: string;
+    order_number?: string;
     created_at: string;
     currency: string;
     total_cents: number;
@@ -47,14 +49,21 @@
 
   const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => { partial = true; return fallback; });
 
+  const hasReviews = $derived(Boolean(schema.getCollection('reviews')));
+  const hasReturnRequests = $derived(Boolean(schema.getCollection('return_requests')));
+
   onMount(() => {
     void load();
     void safe(api.get<{ data: { count: number } }>('/api/v1/admin/commerce/refunds-required/count'), { data: { count: 0 } }).then((r) => (refunds = r.data.count));
-    void safe(api.get<{ data: unknown[] }>('/api/v1/admin/content/reviews?status=draft&limit=100'), { data: [] }).then((r) => (pendingReviews = r.data.length));
+    if (schema.getCollection('reviews')) {
+      void safe(api.get<{ data: unknown[] }>('/api/v1/admin/content/reviews?status=draft&limit=100'), { data: [] }).then((r) => (pendingReviews = r.data.length));
+    }
     void safe(api.get<{ data: { variant_id: string; available: number }[] }>('/api/v1/admin/commerce/stock/low?threshold=3'), { data: [] }).then((r) => (lowStock = r.data));
-    void safe(api.get<{ data: { status?: string }[] }>('/api/v1/admin/content/return_requests?limit=100'), { data: [] }).then(
-      (r) => (openReturns = r.data.filter((x) => !x.status || x.status === 'beklemede' || x.status === 'onaylandi' || x.status === 'kargoda').length)
-    );
+    if (schema.getCollection('return_requests')) {
+      void safe(api.get<{ data: { status?: string }[] }>('/api/v1/admin/content/return_requests?limit=100'), { data: [] }).then(
+        (r) => (openReturns = r.data.filter((x) => !x.status || x.status === 'beklemede' || x.status === 'onaylandi' || x.status === 'kargoda').length)
+      );
+    }
   });
 
   const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -77,8 +86,13 @@
 
   const money = (cents: number) => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 }).format(cents / 100);
   const day = (ms: number) => new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' }).format(ms);
-  const shortId = (id: string) => id.replace('order_', '').slice(0, 8).toUpperCase();
-  const statusLabel: Record<string, string> = { paid: 'Paid', pending: 'Pending', failed: 'Failed', refunded: 'Refunded' };
+  const shortId = (o: Order) => o.order_number || `#${o.id.replace('order_', '').slice(0, 8).toUpperCase()}`;
+  const statusLabel = (s: string) => {
+    if (s === 'paid' || s === 'pending' || s === 'failed' || s === 'refunded') {
+      return t(`commerce.payment.${s}` as Parameters<typeof t>[0]);
+    }
+    return s;
+  };
   const statusTone: Record<string, string> = { paid: 'text-emerald-600', pending: 'text-amber-600', failed: 'text-destructive', refunded: 'text-muted-foreground' };
 
   const go = (path: string) => router.navigate(path);
@@ -90,10 +104,10 @@
   ]);
   const queueItems = $derived([
     { label: t('dashboard.commerce.refunds'), value: String(refunds), note: t('dashboard.commerce.refundsNote'), to: '/commerce/refunds-required', alert: refunds > 0, tone: 'bg-destructive' },
-    { label: t('dashboard.commerce.reviews'), value: String(pendingReviews), note: t('dashboard.commerce.reviewsNote'), to: '/content/reviews', alert: pendingReviews > 0, tone: 'bg-amber-500' },
-    { label: t('dashboard.commerce.returns'), value: String(openReturns), note: t('dashboard.commerce.returnsNote'), to: '/content/return_requests', alert: openReturns > 0, tone: 'bg-amber-500' },
+    ...(hasReviews ? [{ label: t('dashboard.commerce.reviews'), value: String(pendingReviews), note: t('dashboard.commerce.reviewsNote'), to: '/content/reviews', alert: pendingReviews > 0, tone: 'bg-amber-500' }] : []),
+    ...(hasReturnRequests ? [{ label: t('dashboard.commerce.returns'), value: String(openReturns), note: t('dashboard.commerce.returnsNote'), to: '/content/return_requests', alert: openReturns > 0, tone: 'bg-amber-500' }] : []),
     { label: t('dashboard.commerce.lowStock'), value: String(lowStock.length), note: t('dashboard.commerce.lowStockNote'), to: '/commerce/stock', alert: lowStock.length > 0, tone: 'bg-amber-500' },
-    { label: t('dashboard.commerce.members'), value: members.toLocaleString(), note: visitors > 0 ? `${visitors} visitors today` : t('dashboard.commerce.membersNote'), to: '/members', alert: false, tone: 'bg-muted-foreground' },
+    { label: t('dashboard.commerce.members'), value: members.toLocaleString(), note: visitors > 0 ? t('dashboard.commerce.visitorsToday', { count: visitors }) : t('dashboard.commerce.membersNote'), to: '/members', alert: false, tone: 'bg-muted-foreground' },
   ]);
   const periodTotal = $derived(days.reduce((acc, d) => acc + d.total, 0));
 </script>
@@ -188,9 +202,9 @@
               class="border-t border-border hover:bg-muted/40 transition-colors cursor-pointer"
               onclick={() => go(`/commerce?order=${encodeURIComponent(o.id)}`)}
             >
-              <td class="px-4 py-3 sm:px-5"><span class="font-mono text-xs text-foreground">#{shortId(o.id)}</span>{#if o.guest_name}<span class="ml-2 block text-muted-foreground sm:inline">{o.guest_name}</span>{/if}<span class="mt-0.5 block text-[11px] text-muted-foreground sm:hidden">{day(new Date(o.created_at).getTime())}</span></td>
+              <td class="px-4 py-3 sm:px-5"><span class="font-mono text-xs text-foreground">{shortId(o)}</span>{#if o.guest_name}<span class="ml-2 block text-muted-foreground sm:inline">{o.guest_name}</span>{/if}<span class="mt-0.5 block text-[11px] text-muted-foreground sm:hidden">{day(new Date(o.created_at).getTime())}</span></td>
               <td class="hidden px-5 py-3 text-muted-foreground sm:table-cell">{day(new Date(o.created_at).getTime())}</td>
-              <td class="px-4 py-3 sm:px-5 {statusTone[o.payment_status] ?? ''}">{statusLabel[o.payment_status] ?? o.payment_status}</td>
+              <td class="px-4 py-3 sm:px-5 {statusTone[o.payment_status] ?? ''}">{statusLabel(o.payment_status)}</td>
               <td class="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums sm:px-5">{money(o.total_cents)}</td>
             </tr>
           {/each}
