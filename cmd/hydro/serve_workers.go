@@ -6,7 +6,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"time"
 
 	adminstudiosql "github.com/hydrohq/hydrogo/internal/adminstudio/sqlstore"
@@ -17,7 +16,6 @@ import (
 	outboxstore "github.com/hydrohq/hydrogo/internal/outbox/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/telemetry"
 	"github.com/hydrohq/hydrogo/internal/tenant"
-	"github.com/hydrohq/hydrogo/internal/updater"
 	"github.com/hydrohq/hydrogo/internal/webhooks"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 )
@@ -203,13 +201,7 @@ func (a *serveApp) startWorkers() {
 		a.spawn(func() { a.externalStorefront.RunSupervisor(ctx) })
 	}
 	if !a.devMode && !cgiMode {
-		telemetry.Start(ctx, a.spawn, telemetry.PingConfig{
-			DataDir: filepath.Dir(cfg.Media.Dir),
-			Version: version,
-			Edition: edition,
-			Runtime: string(updater.DetectCurrentRuntime(cgiMode)),
-			Dialect: string(cfg.Database.Dialect),
-		})
+		telemetry.Start(ctx, a.spawn, a.telemetryPingConfig())
 	}
 }
 

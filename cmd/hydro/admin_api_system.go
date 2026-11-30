@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/i18n"
 	"github.com/hydrohq/hydrogo/internal/security"
+	"github.com/hydrohq/hydrogo/internal/telemetry"
 	"github.com/hydrohq/hydrogo/internal/tenant"
 	"github.com/hydrohq/hydrogo/internal/updater"
 )
@@ -372,4 +374,92 @@ func (a *serveApp) adminSystemUpdatesApplyHandler(w http.ResponseWriter, r *http
 			a.stop()
 		}()
 	}
+}
+
+func (a *serveApp) telemetryPingConfig() telemetry.PingConfig {
+	dataDir := ""
+	if d := strings.TrimSpace(a.cfg.Media.Dir); d != "" {
+		dataDir = filepath.Dir(d)
+	}
+	return telemetry.PingConfig{
+		DataDir: dataDir,
+		Version: version,
+		Edition: edition,
+		Runtime: string(updater.DetectCurrentRuntime(a.opts.cgi)),
+		Dialect: string(a.cfg.Database.Dialect),
+		MetricsProvider: func() (uint64, int64, int64) {
+			if a.metrics == nil {
+				var ms runtime.MemStats
+				runtime.ReadMemStats(&ms)
+				return ms.HeapInuse, 0, 0
+			}
+			snap := a.metrics.Snapshot()
+			return snap.HeapInUseBytes, int64(snap.Requests), int64(snap.Errors5xx) // #nosec G115 -- bounded telemetry counters
+		},
+	}
+}
+
+// adminSystemTelemetryHandler returns current consent state and the exact live payload preview.
+func (a *serveApp) adminSystemTelemetryHandler(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if !activePlatformAdmin(user) {
+		api.WriteError(w, r, http.StatusForbidden, "forbidden", nil)
+		return
+	}
+	cfg := a.telemetryPingConfig()
+	state, envLocked := telemetry.PreferenceState(cfg.DataDir)
+	preview := telemetry.BuildPayload(cfg)
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusOK, map[string]any{
+		"state":           state,
+		"enabled":         state == telemetry.StateEnabled,
+		"env_locked":      envLocked,
+		"endpoint":        telemetry.Endpoint(""),
+		"preview_payload": preview,
+	}, nil)
+}
+
+// adminSystemTelemetrySetHandler updates explicit opt-in consent and optionally deletes past telemetry.
+func (a *serveApp) adminSystemTelemetrySetHandler(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if !activePlatformAdmin(user) {
+		api.WriteError(w, r, http.StatusForbidden, "forbidden", nil)
+		return
+	}
+	var payload struct {
+		Enabled    bool `json:"enabled"`
+		DeletePast bool `json:"delete_past"`
+	}
+	if !api.DecodeJSON(w, r, &payload, 4<<10) {
+		return
+	}
+	cfg := a.telemetryPingConfig()
+	if _, locked := telemetry.PreferenceState(cfg.DataDir); !locked {
+		if err := telemetry.SetPreference(cfg.DataDir, payload.Enabled); err != nil {
+			api.WriteInternalError(w, r, "save telemetry preference failed", err)
+			return
+		}
+	}
+	if payload.Enabled {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+			defer cancel()
+			_ = telemetry.SendPing(ctx, nil, telemetry.Endpoint(""), telemetry.BuildPayload(cfg))
+		}()
+	} else if payload.DeletePast {
+		installID := telemetry.ResolveInstallID(cfg.DataDir)
+		if err := telemetry.DeleteRecord(r.Context(), nil, telemetry.Endpoint(""), installID); err != nil {
+			api.WriteError(w, r, http.StatusBadGateway, err.Error(), nil)
+			return
+		}
+	}
+	state, envLocked := telemetry.PreferenceState(cfg.DataDir)
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusOK, map[string]any{
+		"state":           state,
+		"enabled":         state == telemetry.StateEnabled,
+		"env_locked":      envLocked,
+		"deleted_past":    !payload.Enabled && payload.DeletePast,
+		"preview_payload": telemetry.BuildPayload(cfg),
+	}, nil)
 }

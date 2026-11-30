@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hydrohq/hydrogo/internal/auth"
@@ -194,5 +195,46 @@ func TestAdminSystemUpdatesHandlerWithManifest(t *testing.T) {
 	}
 	if envelope.Data.Notes != "### Added\n- Release changelog in admin panel" {
 		t.Fatalf("unexpected changelog notes: %q", envelope.Data.Notes)
+	}
+}
+
+func TestAdminSystemTelemetryHandlers(t *testing.T) {
+	t.Setenv("HYDRO_TELEMETRY", "")
+	t.Setenv("DO_NOT_TRACK", "")
+
+	var deleted atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			deleted.Store(true)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	t.Setenv("HYDRO_TELEMETRY_URL", srv.URL)
+
+	app := &serveApp{}
+	app.cfg.Media.Dir = filepath.Join(t.TempDir(), "media")
+
+	// GET returns pending + live JSON preview
+	getRec := httptest.NewRecorder()
+	app.adminSystemTelemetryHandler(getRec, adminAPIRequest(http.MethodGet, "/api/v1/admin/system/telemetry", "", &auth.User{ID: "a1", Role: auth.RoleAdmin, Active: true}))
+	if getRec.Code != http.StatusOK || !strings.Contains(getRec.Body.String(), `"state":"pending"`) || !strings.Contains(getRec.Body.String(), `"mem_bucket"`) {
+		t.Fatalf("unexpected GET telemetry response (%d): %s", getRec.Code, getRec.Body.String())
+	}
+
+	// POST enables consent
+	enRec := httptest.NewRecorder()
+	app.adminSystemTelemetrySetHandler(enRec, adminAPIRequest(http.MethodPost, "/api/v1/admin/system/telemetry", `{"enabled":true}`, &auth.User{ID: "a1", Role: auth.RoleAdmin, Active: true}))
+	if enRec.Code != http.StatusOK || !strings.Contains(enRec.Body.String(), `"state":"enabled"`) {
+		t.Fatalf("unexpected POST enable response (%d): %s", enRec.Code, enRec.Body.String())
+	}
+
+	// POST disables + deletes past telemetry
+	delRec := httptest.NewRecorder()
+	app.adminSystemTelemetrySetHandler(delRec, adminAPIRequest(http.MethodPost, "/api/v1/admin/system/telemetry", `{"enabled":false,"delete_past":true}`, &auth.User{ID: "a1", Role: auth.RoleAdmin, Active: true}))
+	if delRec.Code != http.StatusOK || !strings.Contains(delRec.Body.String(), `"deleted_past":true`) || !deleted.Load() {
+		t.Fatalf("unexpected POST delete response (%d deleted=%v): %s", delRec.Code, deleted.Load(), delRec.Body.String())
 	}
 }
