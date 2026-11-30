@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-01
+
+- **System Updates & Changelog admin tab:** Added a dedicated **System Updates** (`Sistem Güncellemesi`) tab inside the Admin System view with manual update refresh (`?refresh=1`), current/latest version and edition metadata, full release changelog viewer, and one-click self-update trigger.
+
 ## [0.7.0] - 2026-11-30
 
 - **Signed self-update manifests (`hydro-update.json`):** Added `tools/release-manifest` to build and Ed25519-sign update manifests (including per-platform SHA256/sizes and `CHANGELOG.md` notes) and updated `.github/workflows/release.yml` to publish raw platform binaries alongside signed manifests.
