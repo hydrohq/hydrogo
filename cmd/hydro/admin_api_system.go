@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -237,7 +239,7 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	rt := updater.DetectCurrentRuntime(false)
-	manifestURL, publicKeyB64, enabled := resolveUpdateConfig()
+	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
 
 	status := updater.UpdateStatus{
 		CurrentVersion: version,
@@ -251,7 +253,8 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 		status.Reason = "In-place updates are disabled inside containers; pull the new container image instead."
 	}
 	if enabled {
-		cacheKey := manifestURL + "|" + publicKeyB64
+		tokenHash := sha256.Sum256([]byte(authToken))
+		cacheKey := manifestURL + "|" + publicKeyB64 + "|" + hex.EncodeToString(tokenHash[:])
 		forceRefresh := r.URL.Query().Get("refresh") == "1"
 		if !forceRefresh {
 			a.updateCacheMu.Lock()
@@ -272,6 +275,7 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 				Runtime:          rt,
 				ManifestURL:      manifestURL,
 				TrustedPublicKey: pub,
+				AuthToken:        authToken,
 			}); err == nil {
 				status = checked
 				a.updateCacheMu.Lock()
@@ -306,7 +310,7 @@ func (a *serveApp) adminSystemUpdatesApplyHandler(w http.ResponseWriter, r *http
 		api.WriteValidation(w, r, map[string]string{"confirm": "must be true"})
 		return
 	}
-	manifestURL, publicKeyB64, enabled := resolveUpdateConfig()
+	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
 	if !enabled {
 		api.WriteError(w, r, http.StatusBadRequest, "update manifest not configured", nil)
 		return
@@ -330,6 +334,7 @@ func (a *serveApp) adminSystemUpdatesApplyHandler(w http.ResponseWriter, r *http
 			Runtime:          rt,
 			ManifestURL:      manifestURL,
 			TrustedPublicKey: pub,
+			AuthToken:        authToken,
 		},
 		ExecutablePath: exePath,
 	})

@@ -306,3 +306,113 @@ func TestCheckAndApplyRejectSDKIncompatible(t *testing.T) {
 		t.Fatalf("Apply err = %v, want ErrSDKIncompatible", err)
 	}
 }
+
+func TestCheckAndApplyBearerTokenSameOriginOnly(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wantToken = "hgl_test_token_123"
+	newBinary := []byte("signed-modules-binary-v0.6.0")
+	sum := sha256.Sum256(newBinary)
+	sumHex := hex.EncodeToString(sum[:])
+	platformKey := runtime.GOOS + "/" + runtime.GOARCH
+
+	var externalSawAuth string
+	extSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		externalSawAuth = r.Header.Get("Authorization")
+		_, _ = w.Write(newBinary)
+	}))
+	defer extSrv.Close()
+
+	var sameSrv *httptest.Server
+	useExternalDownload := false
+	sameSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+wantToken {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/manifest.json":
+			dlURL := sameSrv.URL + "/hydro"
+			if useExternalDownload {
+				dlURL = extSrv.URL + "/hydro"
+			}
+			manifest := UpdateManifest{
+				FormatVersion: 1,
+				Version:       "0.6.0",
+				Edition:       "modules",
+				Assets: map[string]Asset{
+					platformKey: {
+						URL:    dlURL,
+						SHA256: sumHex,
+						Size:   int64(len(newBinary)),
+					},
+				},
+			}
+			raw, _ := json.Marshal(manifest)
+			sig := ed25519.Sign(priv, raw)
+			_ = json.NewEncoder(w).Encode(SignedUpdateManifest{
+				Manifest:  raw,
+				PublicKey: base64.StdEncoding.EncodeToString(pub),
+				Signature: base64.StdEncoding.EncodeToString(sig),
+			})
+		case "/hydro":
+			_, _ = w.Write(newBinary)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer sameSrv.Close()
+
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	exePath := filepath.Join(dir, "hydro")
+	if err := os.WriteFile(exePath, []byte("old-bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Same host receives Bearer token
+	res, err := Apply(context.Background(), sameSrv.Client(), ApplyOptions{
+		CheckOptions: CheckOptions{
+			CurrentVersion:   "0.5.0",
+			Edition:          "modules",
+			Runtime:          RuntimeStandalone,
+			ManifestURL:      sameSrv.URL + "/manifest.json",
+			TrustedPublicKey: pub,
+			AuthToken:        wantToken,
+		},
+		ExecutablePath: exePath,
+	})
+	if err != nil {
+		t.Fatalf("same-host Apply failed: %v", err)
+	}
+	if res.Version != "0.6.0" {
+		t.Fatalf("got version %q, want 0.6.0", res.Version)
+	}
+
+	// Cross-origin download host must NOT receive Authorization header
+	useExternalDownload = true
+	if err := os.WriteFile(exePath, []byte("old-bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Apply(context.Background(), sameSrv.Client(), ApplyOptions{
+		CheckOptions: CheckOptions{
+			CurrentVersion:   "0.5.0",
+			Edition:          "modules",
+			Runtime:          RuntimeStandalone,
+			ManifestURL:      sameSrv.URL + "/manifest.json",
+			TrustedPublicKey: pub,
+			AuthToken:        wantToken,
+		},
+		ExecutablePath: exePath,
+	})
+	if err != nil {
+		t.Fatalf("external Apply failed: %v", err)
+	}
+	if externalSawAuth != "" {
+		t.Fatalf("cross-origin download leaked Authorization header: %q", externalSawAuth)
+	}
+}
