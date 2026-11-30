@@ -107,6 +107,7 @@ type CheckOptions struct {
 	ManifestURL      string
 	TrustedPublicKey ed25519.PublicKey
 	AuthToken        string
+	SiteHost         string
 }
 
 type UpdateStatus struct {
@@ -193,6 +194,9 @@ func Check(ctx context.Context, client *http.Client, opts CheckOptions) (UpdateS
 	req.Header.Set("Accept", "application/json")
 	if tok := strings.TrimSpace(opts.AuthToken); tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	if host := normalizeSiteHost(opts.SiteHost); host != "" {
+		req.Header.Set("X-Hydro-Site", host)
 	}
 	resp, err := client.Do(req) // #nosec G107 -- operator-configured manifest URL
 	if err != nil {
@@ -310,6 +314,9 @@ func Apply(ctx context.Context, client *http.Client, opts ApplyOptions) (ApplyRe
 		}
 		if sameOriginURL(manifestURL, status.DownloadURL) {
 			req.Header.Set("Authorization", "Bearer "+tok)
+			if host := normalizeSiteHost(opts.SiteHost); host != "" {
+				req.Header.Set("X-Hydro-Site", host)
+			}
 		}
 	}
 	resp, err := client.Do(req) // #nosec G107 -- verified URL from signed update manifest
@@ -376,6 +383,22 @@ func sameOriginURL(a, b string) bool {
 		return false
 	}
 	return strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
+}
+
+func normalizeSiteHost(raw string) string {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return ""
+	}
+	if strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://") {
+		if u, err := url.Parse(v); err == nil && u.Hostname() != "" {
+			return strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+		}
+	}
+	if i := strings.IndexByte(v, ':'); i >= 0 {
+		v = v[:i]
+	}
+	return strings.ToLower(strings.TrimSuffix(v, "."))
 }
 
 // Rollback restores the .prev binary created by Apply.

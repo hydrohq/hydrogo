@@ -240,6 +240,7 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 	}
 	rt := updater.DetectCurrentRuntime(false)
 	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
+	siteHost := resolveUpdateSiteHost(a.cfg.HTTP.PublicOrigin, a.cfg.HTTP.SiteURL, a.cfg.HTTP.Domain, r.Host)
 
 	status := updater.UpdateStatus{
 		CurrentVersion: version,
@@ -254,7 +255,7 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 	}
 	if enabled {
 		tokenHash := sha256.Sum256([]byte(authToken))
-		cacheKey := manifestURL + "|" + publicKeyB64 + "|" + hex.EncodeToString(tokenHash[:])
+		cacheKey := manifestURL + "|" + publicKeyB64 + "|" + hex.EncodeToString(tokenHash[:]) + "|" + siteHost
 		forceRefresh := r.URL.Query().Get("refresh") == "1"
 		if !forceRefresh {
 			a.updateCacheMu.Lock()
@@ -276,6 +277,7 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 				ManifestURL:      manifestURL,
 				TrustedPublicKey: pub,
 				AuthToken:        authToken,
+				SiteHost:         siteHost,
 			}); err == nil {
 				status = checked
 				a.updateCacheMu.Lock()
@@ -326,6 +328,7 @@ func (a *serveApp) adminSystemUpdatesApplyHandler(w http.ResponseWriter, r *http
 		return
 	}
 	rt := updater.DetectCurrentRuntime(a.opts.cgi)
+	siteHost := resolveUpdateSiteHost(a.cfg.HTTP.PublicOrigin, a.cfg.HTTP.SiteURL, a.cfg.HTTP.Domain, r.Host)
 	res, err := updater.Apply(r.Context(), nil, updater.ApplyOptions{
 		CheckOptions: updater.CheckOptions{
 			CurrentVersion:   version,
@@ -335,6 +338,7 @@ func (a *serveApp) adminSystemUpdatesApplyHandler(w http.ResponseWriter, r *http
 			ManifestURL:      manifestURL,
 			TrustedPublicKey: pub,
 			AuthToken:        authToken,
+			SiteHost:         siteHost,
 		},
 		ExecutablePath: exePath,
 	})

@@ -23,7 +23,7 @@ The number is how many package-to-package imports cross that line.
 
 ```mermaid
 flowchart LR
-  cmd -->|64| internal
+  cmd -->|65| internal
   cmd -->|17| modules
   cmd -->|1| other
   extension -->|1| internal
@@ -64,7 +64,7 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 82 | 0 |
+| `cmd/hydro` | 83 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
 | `modules/news` | 13 | 3 |
@@ -87,7 +87,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 82)
+- `cmd/hydro`: (no package comment) (in 0, out 83)
 
 ### extension
 
@@ -170,7 +170,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/storage/sqlite`: (no package comment) (in 2, out 0)
 - `internal/storefront`: (no package comment) (in 1, out 1)
 - `internal/taxonomy`: Package taxonomy contains the provider-neutral taxonomy contract. (in 0, out 1)
-- `internal/telemetry`: Package telemetry contains dependency-light tracing primitives usable by low-level packages without importing HTTP/auth observability middleware. (in 1, out 0)
+- `internal/telemetry`: Package telemetry contains dependency-light tracing primitives usable by low-level packages without importing HTTP/auth observability middleware. (in 2, out 0)
 - `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 40, out 0)
 - `internal/testgen`: Package testgen turns content-type definitions into Playwright specs that prove every admin role gets exactly the read/write access its declared permissions ... (in 1, out 1)
 - `internal/testhttp`: Package testhttp contains in-memory HTTP transports for tests that do not need to exercise socket behavior. (in 0, out 0)

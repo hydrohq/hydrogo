@@ -319,8 +319,10 @@ func TestCheckAndApplyBearerTokenSameOriginOnly(t *testing.T) {
 	platformKey := runtime.GOOS + "/" + runtime.GOARCH
 
 	var externalSawAuth string
+	var externalSawSite string
 	extSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		externalSawAuth = r.Header.Get("Authorization")
+		externalSawSite = r.Header.Get("X-Hydro-Site")
 		_, _ = w.Write(newBinary)
 	}))
 	defer extSrv.Close()
@@ -330,6 +332,10 @@ func TestCheckAndApplyBearerTokenSameOriginOnly(t *testing.T) {
 	sameSrv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+wantToken {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if r.Header.Get("X-Hydro-Site") != "beyond.ardalabs.dev" {
+			http.Error(w, "forbidden site", http.StatusForbidden)
 			return
 		}
 		switch r.URL.Path {
@@ -383,6 +389,7 @@ func TestCheckAndApplyBearerTokenSameOriginOnly(t *testing.T) {
 			ManifestURL:      sameSrv.URL + "/manifest.json",
 			TrustedPublicKey: pub,
 			AuthToken:        wantToken,
+			SiteHost:         "https://Beyond.ArdaLabs.dev:443",
 		},
 		ExecutablePath: exePath,
 	})
@@ -406,13 +413,14 @@ func TestCheckAndApplyBearerTokenSameOriginOnly(t *testing.T) {
 			ManifestURL:      sameSrv.URL + "/manifest.json",
 			TrustedPublicKey: pub,
 			AuthToken:        wantToken,
+			SiteHost:         "https://Beyond.ArdaLabs.dev:443",
 		},
 		ExecutablePath: exePath,
 	})
 	if err != nil {
 		t.Fatalf("external Apply failed: %v", err)
 	}
-	if externalSawAuth != "" {
-		t.Fatalf("cross-origin download leaked Authorization header: %q", externalSawAuth)
+	if externalSawAuth != "" || externalSawSite != "" {
+		t.Fatalf("cross-origin download leaked headers auth=%q site=%q", externalSawAuth, externalSawSite)
 	}
 }

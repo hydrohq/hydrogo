@@ -6,7 +6,7 @@
       "layer": "cmd",
       "files": 71,
       "fan_in": 0,
-      "fan_out": 82,
+      "fan_out": 83,
       "imports": [
         "internal/adminstudio",
         "internal/adminstudio/sqlstore",
@@ -65,6 +65,7 @@
         "internal/server",
         "internal/storage",
         "internal/storefront",
+        "internal/telemetry",
         "internal/tenant",
         "internal/testgen",
         "internal/trash",
@@ -1415,11 +1416,12 @@
       "id": "internal/telemetry",
       "layer": "internal",
       "doc": "Package telemetry contains dependency-light tracing primitives usable by low-level packages without importing HTTP/auth observability middleware.",
-      "files": 1,
-      "fan_in": 1,
+      "files": 2,
+      "fan_in": 2,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
+        "cmd/hydro",
         "internal/database"
       ]
     },

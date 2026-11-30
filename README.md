@@ -254,4 +254,5 @@ We welcome community contributions! Please review:
 ## Community & License
 
 - **Questions & Showcases:** Share what you are building or ask questions in [GitHub Discussions](https://github.com/hydrohq/hydrogo/discussions), or file bugs via [GitHub Issues](https://github.com/hydrohq/hydrogo/issues) (include `hydro version --json` and `hydro doctor` output for faster triage).
+- **Telemetry:** `hydro serve` sends a lightweight, anonymous daily installation ping (random install ID, version, edition, OS/arch, runtime, DB dialect — no IP, domain, or PII) to help prioritize platform support. Opt out anytime by setting `HYDRO_TELEMETRY=0` or `DO_NOT_TRACK=1`.
 - **License:** [PolyForm Shield License 1.0.0](LICENSE). The source is public and this is a source-available license, not an OSI-approved open-source one. Free to use, modify, and self-host for your own applications, websites, stores, and client projects. You may not offer HydroGo as a competing managed CMS product or hosted CMS service.
