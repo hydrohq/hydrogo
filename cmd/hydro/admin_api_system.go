@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -237,8 +239,7 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	rt := updater.DetectCurrentRuntime(false)
-	manifestURL := strings.TrimSpace(os.Getenv("HYDRO_UPDATE_MANIFEST_URL"))
-	publicKeyB64 := strings.TrimSpace(os.Getenv("HYDRO_UPDATE_PUBLIC_KEY"))
+	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
 
 	status := updater.UpdateStatus{
 		CurrentVersion: version,
@@ -251,7 +252,21 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 	if rt == updater.RuntimeDocker {
 		status.Reason = "In-place updates are disabled inside containers; pull the new container image instead."
 	}
-	if manifestURL != "" && publicKeyB64 != "" {
+	if enabled {
+		tokenHash := sha256.Sum256([]byte(authToken))
+		cacheKey := manifestURL + "|" + publicKeyB64 + "|" + hex.EncodeToString(tokenHash[:])
+		forceRefresh := r.URL.Query().Get("refresh") == "1"
+		if !forceRefresh {
+			a.updateCacheMu.Lock()
+			if a.updateCacheKey == cacheKey && !a.updateCacheAt.IsZero() && time.Since(a.updateCacheAt) < 10*time.Minute {
+				status = a.updateCacheStatus
+				a.updateCacheMu.Unlock()
+				w.Header().Set("Cache-Control", "private, no-store")
+				api.WriteData(w, http.StatusOK, status, nil)
+				return
+			}
+			a.updateCacheMu.Unlock()
+		}
 		if pub, err := decodeUpdatePublicKey(publicKeyB64); err == nil {
 			if checked, err := updater.Check(r.Context(), nil, updater.CheckOptions{
 				CurrentVersion:   version,
@@ -260,8 +275,14 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 				Runtime:          rt,
 				ManifestURL:      manifestURL,
 				TrustedPublicKey: pub,
+				AuthToken:        authToken,
 			}); err == nil {
 				status = checked
+				a.updateCacheMu.Lock()
+				a.updateCacheKey = cacheKey
+				a.updateCacheStatus = checked
+				a.updateCacheAt = time.Now()
+				a.updateCacheMu.Unlock()
 			} else {
 				status.Reason = err.Error()
 			}
@@ -289,9 +310,8 @@ func (a *serveApp) adminSystemUpdatesApplyHandler(w http.ResponseWriter, r *http
 		api.WriteValidation(w, r, map[string]string{"confirm": "must be true"})
 		return
 	}
-	manifestURL := strings.TrimSpace(os.Getenv("HYDRO_UPDATE_MANIFEST_URL"))
-	publicKeyB64 := strings.TrimSpace(os.Getenv("HYDRO_UPDATE_PUBLIC_KEY"))
-	if manifestURL == "" || publicKeyB64 == "" {
+	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
+	if !enabled {
 		api.WriteError(w, r, http.StatusBadRequest, "update manifest not configured", nil)
 		return
 	}
@@ -314,6 +334,7 @@ func (a *serveApp) adminSystemUpdatesApplyHandler(w http.ResponseWriter, r *http
 			Runtime:          rt,
 			ManifestURL:      manifestURL,
 			TrustedPublicKey: pub,
+			AuthToken:        authToken,
 		},
 		ExecutablePath: exePath,
 	})

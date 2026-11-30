@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
+- **Signed self-update manifests (`hydro-update.json`):** Added `tools/release-manifest` to build and Ed25519-sign update manifests (including per-platform SHA256/sizes and `CHANGELOG.md` notes) and updated `.github/workflows/release.yml` to publish raw platform binaries alongside signed manifests.
+- **Default update check and cache:** Configured `DefaultManifestURL`, embedded the Ed25519 release public key in `cmd/hydro`, added `HYDRO_UPDATE_CHECK=0/false/off` opt-out, and added a 10-minute status cache (`?refresh=1` bypass) in `adminSystemUpdatesHandler`.
+- **Admin panel changelog display:** Added release notes display and Docker/edition update status messaging in the Admin System view (`SystemView.svelte`).
+- **Private gateway Bearer auth:** Added `AuthToken` (`HYDRO_UPDATE_TOKEN` / `--token`) support in `internal/updater` and `cmd/hydro`, restricted to same-origin download URLs so credentials are never leaked to external hosts.
+
 ## [0.6.0] - 2026-11-25
 
 - **Security: every tenant table fails closed on shared PostgreSQL.** The push subscriptions, admin notifications and digest preferences, analytics feedback and content-view aggregates and the outbox dead letters now carry the canonical fail-closed row-level security policy, and a contract test fails for any table with a `tenant_id` column that has none (the platform and billing tables that are cross-tenant by design are listed with a reason). The analytics and admin studio stores bind their tenant per transaction. Single-tenant notifications used a `NULL` tenant id that no policy can match; the migration rewrites them to `''`. Single-tenant deployments are unaffected.

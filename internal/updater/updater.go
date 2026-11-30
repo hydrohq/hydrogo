@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -105,6 +106,7 @@ type CheckOptions struct {
 	Runtime          RuntimeMode
 	ManifestURL      string
 	TrustedPublicKey ed25519.PublicKey
+	AuthToken        string
 }
 
 type UpdateStatus struct {
@@ -189,6 +191,9 @@ func Check(ctx context.Context, client *http.Client, opts CheckOptions) (UpdateS
 		return UpdateStatus{}, err
 	}
 	req.Header.Set("Accept", "application/json")
+	if tok := strings.TrimSpace(opts.AuthToken); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
 	resp, err := client.Do(req) // #nosec G107 -- operator-configured manifest URL
 	if err != nil {
 		return UpdateStatus{}, err
@@ -298,6 +303,15 @@ func Apply(ctx context.Context, client *http.Client, opts ApplyOptions) (ApplyRe
 	if err != nil {
 		return ApplyResult{}, err
 	}
+	if tok := strings.TrimSpace(opts.AuthToken); tok != "" {
+		manifestURL := strings.TrimSpace(opts.ManifestURL)
+		if manifestURL == "" {
+			manifestURL = DefaultManifestURL
+		}
+		if sameOriginURL(manifestURL, status.DownloadURL) {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+	}
 	resp, err := client.Do(req) // #nosec G107 -- verified URL from signed update manifest
 	if err != nil {
 		return ApplyResult{}, err
@@ -350,6 +364,18 @@ func Apply(ctx context.Context, client *http.Client, opts ApplyOptions) (ApplyRe
 		BackupPath: backupPath,
 		Runtime:    status.RuntimeMode,
 	}, nil
+}
+
+func sameOriginURL(a, b string) bool {
+	ua, err := url.Parse(strings.TrimSpace(a))
+	if err != nil || ua.Scheme == "" || ua.Host == "" {
+		return false
+	}
+	ub, err := url.Parse(strings.TrimSpace(b))
+	if err != nil || ub.Scheme == "" || ub.Host == "" {
+		return false
+	}
+	return strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
 }
 
 // Rollback restores the .prev binary created by Apply.

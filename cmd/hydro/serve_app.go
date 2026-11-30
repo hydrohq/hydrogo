@@ -38,6 +38,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/server"
 	"github.com/hydrohq/hydrogo/internal/storefront"
 	"github.com/hydrohq/hydrogo/internal/tenant"
+	"github.com/hydrohq/hydrogo/internal/updater"
 	"github.com/hydrohq/hydrogo/internal/webhooks"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 	"github.com/hydrohq/hydrogo/modules/members"
@@ -81,6 +82,11 @@ type serveApp struct {
 
 	restartMu         sync.Mutex
 	restartExecutable string
+
+	updateCacheMu     sync.Mutex
+	updateCacheStatus updater.UpdateStatus
+	updateCacheAt     time.Time
+	updateCacheKey    string
 
 	tenantResolver      *tenant.HostResolver
 	tenantGovernor      *tenant.Governor

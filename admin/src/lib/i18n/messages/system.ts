@@ -142,6 +142,8 @@ export const en = {
   'system.updatedTo': 'Updated to {version}',
   'system.restartRequested': 'Restart requested ({version})',
   'system.updateFailed': 'Update failed',
+  'system.changelog': 'Changelog',
+  'system.upToDate': 'Up to date',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -288,4 +290,6 @@ export const tr: Record<keyof typeof en, string> = {
   'system.updatedTo': '{version} sürümüne güncellendi',
   'system.restartRequested': 'Yeniden başlatma istendi ({version})',
   'system.updateFailed': 'Güncelleme başarısız',
+  'system.changelog': 'Değişiklik Notları',
+  'system.upToDate': 'Güncel',
 };

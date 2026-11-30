@@ -306,6 +306,26 @@ func upgradeCheck(args []string, stdout, stderr io.Writer) error {
 	return err
 }
 
+func resolveUpdateConfig() (manifestURL, publicKeyB64, authToken string, enabled bool) {
+	checkEnv := strings.ToLower(strings.TrimSpace(os.Getenv("HYDRO_UPDATE_CHECK")))
+	if checkEnv == "0" || checkEnv == "false" || checkEnv == "off" {
+		return "", "", "", false
+	}
+	manifestURL = strings.TrimSpace(os.Getenv("HYDRO_UPDATE_MANIFEST_URL"))
+	if manifestURL == "" {
+		manifestURL = strings.TrimSpace(defaultUpdateManifestURL)
+	}
+	publicKeyB64 = strings.TrimSpace(os.Getenv("HYDRO_UPDATE_PUBLIC_KEY"))
+	if publicKeyB64 == "" {
+		publicKeyB64 = strings.TrimSpace(defaultUpdatePublicKey)
+	}
+	authToken = strings.TrimSpace(os.Getenv("HYDRO_UPDATE_TOKEN"))
+	if manifestURL == "" || publicKeyB64 == "" {
+		return "", "", "", false
+	}
+	return manifestURL, publicKeyB64, authToken, true
+}
+
 func decodeUpdatePublicKey(raw string) (ed25519.PublicKey, error) {
 	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(raw))
 	if err != nil || len(b) != ed25519.PublicKeySize {
@@ -315,10 +335,12 @@ func decodeUpdatePublicKey(raw string) (ed25519.PublicKey, error) {
 }
 
 func upgradeStatus(args []string, stdout, stderr io.Writer) error {
+	defaultURL, defaultKey, defaultToken, _ := resolveUpdateConfig()
 	flags := flag.NewFlagSet("upgrade status", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	manifestURL := flags.String("manifest-url", os.Getenv("HYDRO_UPDATE_MANIFEST_URL"), "Signed update manifest URL")
-	publicKeyB64 := flags.String("public-key", os.Getenv("HYDRO_UPDATE_PUBLIC_KEY"), "Base64 Ed25519 public key")
+	manifestURL := flags.String("manifest-url", defaultURL, "Signed update manifest URL")
+	publicKeyB64 := flags.String("public-key", defaultKey, "Base64 Ed25519 public key")
+	token := flags.String("token", defaultToken, "Bearer token for private update gateways")
 	asJSON := flags.Bool("json", false, "Output JSON")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -334,6 +356,7 @@ func upgradeStatus(args []string, stdout, stderr io.Writer) error {
 		Runtime:          updater.DetectCurrentRuntime(false),
 		ManifestURL:      *manifestURL,
 		TrustedPublicKey: pub,
+		AuthToken:        *token,
 	})
 	if err != nil {
 		return err
@@ -346,10 +369,12 @@ func upgradeStatus(args []string, stdout, stderr io.Writer) error {
 }
 
 func upgradeApply(args []string, stdout, stderr io.Writer) error {
+	defaultURL, defaultKey, defaultToken, _ := resolveUpdateConfig()
 	flags := flag.NewFlagSet("upgrade apply", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	manifestURL := flags.String("manifest-url", os.Getenv("HYDRO_UPDATE_MANIFEST_URL"), "Signed update manifest URL")
-	publicKeyB64 := flags.String("public-key", os.Getenv("HYDRO_UPDATE_PUBLIC_KEY"), "Base64 Ed25519 public key")
+	manifestURL := flags.String("manifest-url", defaultURL, "Signed update manifest URL")
+	publicKeyB64 := flags.String("public-key", defaultKey, "Base64 Ed25519 public key")
+	token := flags.String("token", defaultToken, "Bearer token for private update gateways")
 	exePath := flags.String("executable", "", "Target executable path (defaults to current binary)")
 	yes := flags.Bool("yes", false, "Confirm applying the binary update")
 	if err := flags.Parse(args); err != nil {
@@ -370,6 +395,7 @@ func upgradeApply(args []string, stdout, stderr io.Writer) error {
 			Runtime:          updater.DetectCurrentRuntime(false),
 			ManifestURL:      *manifestURL,
 			TrustedPublicKey: pub,
+			AuthToken:        *token,
 		},
 		ExecutablePath: *exePath,
 	})
