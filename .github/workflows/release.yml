@@ -183,12 +183,50 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          check-latest: false
       - name: Download all build outputs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir dl
           mkdir assets && find dl -type f -exec mv {} assets/ \;
+      - name: Extract raw binaries and release notes
+        run: |
+          set -euo pipefail
+          for pair in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            goos="${pair%/*}"; goarch="${pair#*/}"
+            name="hydrogo_${TAG}_${goos}_${goarch}"
+            tar -xzf "assets/${name}.tar.gz" -O "${name}/hydro" > "assets/${name}"
+            chmod +x "assets/${name}"
+          done
+          for arch in amd64 arm64; do
+            name="hydrogo_${TAG}_windows_${arch}"
+            unzip -p "assets/${name}.zip" "${name}/hydro.exe" > "assets/${name}.exe"
+          done
+          notes="$(awk -v v="${TAG#v}" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md)"
+          [ -n "$notes" ] || notes="See CHANGELOG.md."
+          printf '%s\n' "$notes" > release-notes.md
+      - name: Build signed update manifest
+        env:
+          HYDRO_UPDATE_SIGNING_KEY: ${{ secrets.HYDRO_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "${HYDRO_UPDATE_SIGNING_KEY:-}" ]; then
+            go run ./tools/release-manifest \
+              --version "${TAG#v}" \
+              --tag "${TAG}" \
+              --edition core \
+              --sdk-version 1.0.0 \
+              --notes-file release-notes.md \
+              --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" \
+              --assets-dir assets \
+              --out assets/hydro-update.json
+          else
+            echo "HYDRO_UPDATE_SIGNING_KEY not set; skipping hydro-update.json"
+          fi
       - name: Checksums
         run: |
           cd assets
@@ -199,13 +237,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          notes="$(awk -v v="${TAG#v}" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md)"
-          [ -n "$notes" ] || notes="See CHANGELOG.md."
           prerelease=""; case "$TAG" in *-*) prerelease="--prerelease";; esac
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" assets/* --clobber
           else
-            gh release create "$TAG" assets/* --title "HydroGo $TAG" --notes "$notes" $prerelease
+            gh release create "$TAG" assets/* --title "HydroGo $TAG" --notes-file release-notes.md $prerelease
           fi
 
   image:

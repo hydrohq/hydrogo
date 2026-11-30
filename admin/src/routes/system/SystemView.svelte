@@ -425,9 +425,20 @@
                       {updating ? t('system.updating') : t('system.updateTo', { version: updates.latest_version })}
                     </Button>
                   {/if}
+                {:else if updates}
+                  <Badge variant="outline" class="text-[10px] text-emerald-600 dark:text-emerald-400 border-emerald-500/30">{t('system.upToDate')}</Badge>
                 {/if}
               </div>
             </div>
+            {#if updates?.update_available && updates.notes}
+              <div class="py-2.5 space-y-1.5">
+                <div class="text-[11px] font-semibold text-foreground">{t('system.changelog')} ({updates.latest_version})</div>
+                <div class="rounded-lg border border-border/70 bg-muted/40 p-2.5 text-[11px] text-muted-foreground whitespace-pre-wrap leading-relaxed max-h-40 overflow-y-auto">{updates.notes}</div>
+              </div>
+            {/if}
+            {#if updates?.update_available && !updates.can_self_update && updates.reason}
+              <div class="py-2 text-[11px] text-amber-600 dark:text-amber-400">{updates.reason}</div>
+            {/if}
             {#if updateMessage}
               <div class="py-2 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">{updateMessage}</div>
             {/if}

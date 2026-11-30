@@ -120,6 +120,7 @@ func TestUpgradeStatusApplyAndRollbackCLI(t *testing.T) {
 }
 
 func TestAdminSystemUpdatesHandler(t *testing.T) {
+	t.Setenv("HYDRO_UPDATE_CHECK", "0")
 	app := &serveApp{}
 
 	// Non-admin is forbidden
@@ -137,5 +138,61 @@ func TestAdminSystemUpdatesHandler(t *testing.T) {
 	}
 	if !strings.Contains(adminRec.Body.String(), `"runtime_mode"`) {
 		t.Fatalf("missing runtime_mode in response: %s", adminRec.Body.String())
+	}
+}
+
+func TestAdminSystemUpdatesHandlerWithManifest(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubB64 := base64.StdEncoding.EncodeToString(pub)
+	platformKey := runtime.GOOS + "/" + runtime.GOARCH
+
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		manifest := updater.UpdateManifest{
+			FormatVersion: 1,
+			Version:       "9.9.9",
+			Edition:       edition,
+			Notes:         "### Added\n- Release changelog in admin panel",
+			Assets: map[string]updater.Asset{
+				platformKey: {
+					URL:    srv.URL + "/hydro",
+					SHA256: strings.Repeat("a", 64),
+					Size:   123,
+				},
+			},
+		}
+		raw, _ := json.Marshal(manifest)
+		sig := ed25519.Sign(priv, raw)
+		_ = json.NewEncoder(w).Encode(updater.SignedUpdateManifest{
+			Manifest:  raw,
+			PublicKey: pubB64,
+			Signature: base64.StdEncoding.EncodeToString(sig),
+		})
+	}))
+	defer srv.Close()
+
+	t.Setenv("HYDRO_UPDATE_MANIFEST_URL", srv.URL)
+	t.Setenv("HYDRO_UPDATE_PUBLIC_KEY", pubB64)
+
+	app := &serveApp{}
+	rec := httptest.NewRecorder()
+	app.adminSystemUpdatesHandler(rec, adminAPIRequest(http.MethodGet, "/api/v1/admin/system/updates", "", &auth.User{ID: "a1", Role: auth.RoleAdmin, Active: true}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200 (%s)", rec.Code, rec.Body.String())
+	}
+	var envelope struct {
+		Data updater.UpdateStatus `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	if !envelope.Data.UpdateAvailable || envelope.Data.LatestVersion != "9.9.9" {
+		t.Fatalf("unexpected update status: %+v", envelope.Data)
+	}
+	if envelope.Data.Notes != "### Added\n- Release changelog in admin panel" {
+		t.Fatalf("unexpected changelog notes: %q", envelope.Data.Notes)
 	}
 }

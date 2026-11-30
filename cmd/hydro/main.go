@@ -17,6 +17,7 @@ import (
 
 	"github.com/hydrohq/hydrogo/internal/cache"
 	"github.com/hydrohq/hydrogo/internal/server"
+	"github.com/hydrohq/hydrogo/internal/updater"
 	"github.com/hydrohq/hydrogo/migrations"
 	"github.com/hydrohq/hydrogo/modules/news"
 	"github.com/hydrohq/hydrogo/modules/pages"
@@ -49,12 +50,14 @@ func clearPublicCaches(page pageCache, newsItems newsCache, html *server.PublicH
 }
 
 var (
-	// version, edition, and sdkVersion are overridden at release time via -ldflags.
-	version     = "0.4.1"
-	edition     = "core"
-	sdkVersion  = "1.0.0"
-	buildCommit = "unknown"
-	buildTime   = "unknown"
+	// version, edition, sdkVersion, and default update coordinates are overridden at release time via -ldflags.
+	version                  = "0.4.1"
+	edition                  = "core"
+	sdkVersion               = "1.0.0"
+	buildCommit              = "unknown"
+	buildTime                = "unknown"
+	defaultUpdateManifestURL = updater.DefaultManifestURL
+	defaultUpdatePublicKey   = "5Bs/m0R+qLXj5vOBW4kB1g17Wls0gySO1xPh/27xP0Q="
 )
 
 type versionInfo struct {
