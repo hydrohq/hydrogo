@@ -124,12 +124,13 @@
   let metrics = $state<RuntimeMetrics | null>(null);
   let updates = $state<UpdateStatus | null>(null);
   let updating = $state(false);
+  let checkingUpdates = $state(false);
   let updateMessage = $state<string | null>(null);
   let updateError = $state<string | null>(null);
   let loading = $state(true);
   let autoRefresh = $state(false);
   let refreshTimer: any = null;
-  let activeTab = $state<'overview' | 'memory' | 'database' | 'jobs' | 'paths' | 'backups' | 'services'>('overview');
+  let activeTab = $state<'overview' | 'updates' | 'memory' | 'database' | 'jobs' | 'paths' | 'backups' | 'services'>('overview');
   let services = $state<HookService[]>([]);
 
   async function loadData() {
@@ -159,6 +160,22 @@
       console.warn('System telemetry load error:', e);
     } finally {
       loading = false;
+    }
+  }
+
+  async function checkUpdatesNow() {
+    if (checkingUpdates) return;
+    checkingUpdates = true;
+    updateError = null;
+    try {
+      const res = await api.get<ApiResponse<UpdateStatus>>('/api/v1/admin/system/updates?refresh=1');
+      if (res?.data) {
+        updates = res.data;
+      }
+    } catch (e: any) {
+      updateError = e?.message || t('system.updateFailed');
+    } finally {
+      checkingUpdates = false;
     }
   }
 
@@ -360,6 +377,16 @@
       </button>
       <button
         type="button"
+        onclick={() => (activeTab = 'updates')}
+        class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 {activeTab === 'updates' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
+      >
+        <span>{t('system.tab.updates')}</span>
+        {#if updates?.update_available}
+          <span class="size-2 rounded-full bg-amber-500"></span>
+        {/if}
+      </button>
+      <button
+        type="button"
         onclick={() => (activeTab = 'memory')}
         class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'memory' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
       >
@@ -428,6 +455,13 @@
                 {:else if updates}
                   <Badge variant="outline" class="text-[10px] text-emerald-600 dark:text-emerald-400 border-emerald-500/30">{t('system.upToDate')}</Badge>
                 {/if}
+                <button
+                  type="button"
+                  onclick={() => (activeTab = 'updates')}
+                  class="text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                >
+                  {t('system.updates.viewTab')}
+                </button>
               </div>
             </div>
             {#if updates?.update_available && updates.notes}
@@ -632,6 +666,74 @@
       <BackupsSecurityTab />
     {:else if activeTab === 'services'}
       <ServicesTab {services} />
+    {:else if activeTab === 'updates'}
+      <div class="space-y-4">
+        <div class="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/60 pb-4">
+            <div>
+              <h3 class="text-sm font-semibold text-foreground">{t('system.updates.title')}</h3>
+              <p class="text-xs text-muted-foreground mt-0.5">{t('system.updates.subtitle')}</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <Button size="sm" variant="outline" onclick={checkUpdatesNow} disabled={checkingUpdates || updating}>
+                {checkingUpdates ? t('system.updates.checking') : t('system.updates.checkNow')}
+              </Button>
+              {#if updates?.update_available && updates?.can_self_update}
+                <Button size="sm" variant="primary" onclick={applySelfUpdate} disabled={updating}>
+                  {updating ? t('system.updating') : t('system.updateTo', { version: updates.latest_version })}
+                </Button>
+              {/if}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+            <div class="rounded-lg border border-border/60 bg-muted/30 p-3">
+              <div class="text-[11px] text-muted-foreground">{t('system.coreVersion')}</div>
+              <div class="font-mono font-semibold text-foreground mt-1">{updates?.current_version || info?.version || 'dev'}</div>
+            </div>
+            <div class="rounded-lg border border-border/60 bg-muted/30 p-3">
+              <div class="text-[11px] text-muted-foreground">{t('system.updates.latestVersion')}</div>
+              <div class="font-mono font-semibold text-foreground mt-1">{updates?.latest_version || info?.version || '-'}</div>
+            </div>
+            <div class="rounded-lg border border-border/60 bg-muted/30 p-3">
+              <div class="text-[11px] text-muted-foreground">{t('system.updates.edition')}</div>
+              <div class="font-mono font-semibold text-foreground mt-1">{updates?.edition || '-'}</div>
+            </div>
+            <div class="rounded-lg border border-border/60 bg-muted/30 p-3">
+              <div class="text-[11px] text-muted-foreground">{t('system.updates.runtime')}</div>
+              <div class="font-mono font-semibold text-foreground uppercase mt-1">{updates?.runtime_mode || '-'}</div>
+            </div>
+            <div class="rounded-lg border border-border/60 bg-muted/30 p-3">
+              <div class="text-[11px] text-muted-foreground">{t('system.updates.lastChecked')}</div>
+              <div class="font-mono text-[11px] text-foreground mt-1 truncate" title={updates?.checked_at || ''}>{updates?.checked_at ? new Date(updates.checked_at).toLocaleString() : '-'}</div>
+            </div>
+          </div>
+
+          {#if updateMessage}
+            <div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300 font-medium">{updateMessage}</div>
+          {/if}
+          {#if updateError}
+            <div class="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive font-medium">{updateError}</div>
+          {/if}
+          {#if updates?.reason}
+            <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{updates.reason}</div>
+          {/if}
+
+          <div class="space-y-2 pt-1">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-semibold text-foreground">
+                {updates?.update_available ? t('system.updates.availableTitle', { version: updates.latest_version }) : t('system.updates.upToDateMessage')}
+              </h4>
+              {#if updates?.notes}
+                <Badge variant="outline" class="text-[10px]">{t('system.changelog')}</Badge>
+              {/if}
+            </div>
+            <div class="rounded-lg border border-border bg-muted/30 p-4 text-xs text-muted-foreground whitespace-pre-wrap leading-relaxed min-h-24 max-h-96 overflow-y-auto">
+              {updates?.notes || t('system.updates.noNotes')}
+            </div>
+          </div>
+        </div>
+      </div>
     {/if}
   </div>
 </div>
