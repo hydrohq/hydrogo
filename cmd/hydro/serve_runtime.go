@@ -85,12 +85,12 @@ func (a *serveApp) openDatabase() error {
 			_, _ = fmt.Fprintln(stderr, `{"event":"sqlite_recovery","integrity":"ok","wal_checkpoint":"restart"}`)
 		}
 	}
-	if a.opts.cgi || a.opts.fastCGI {
+	if a.opts.cgi || a.opts.fastCGI || a.opts.zeroConfig {
 		if err := database.ApplyMigrationsForModules(ctx, db, cfg.Database.Dialect, migrations.FS, a.modules); err != nil {
 			return fmt.Errorf("auto-migration failed: %w", err)
 		}
 	}
-	if !a.opts.cgi && !a.opts.fastCGI {
+	if !a.opts.cgi && !a.opts.fastCGI && !a.opts.zeroConfig {
 		// Without this, an unmigrated database fails on whichever table is read first
 		// ("no such table: security_ip_bans"), which reads like a bug in HydroGo.
 		if err := database.CheckCompatibilityForModules(ctx, db, cfg.Database.Dialect, migrations.FS, a.modules); err != nil {
@@ -166,8 +166,9 @@ func (a *serveApp) initAuth() error {
 	newRateLimiter := a.newRateLimiter
 	auditRecorder := newAuditRecorder(db, cfg.Database.Dialect, requireTenantScope)
 	var socialOAuth *auth.SocialOAuthHandler
+	isProd := isProductionEnvironment()
 	if !cfg.SafeMode {
-		socialOAuth, err = configuredSocialOAuth(db, cfg.Database.Dialect, authSvc, auditRecorder, cfg.Security.SecureCookies, requireTenantScope)
+		socialOAuth, err = configuredSocialOAuth(db, cfg.Database.Dialect, authSvc, auditRecorder, cfg.Security.SecureCookies, requireTenantScope, cfg.HTTP.PublicOrigin, cfg.HTTP.Address, isProd, a.logger)
 		if err != nil {
 			return fmt.Errorf("configure social sign-in: %w", err)
 		}
@@ -300,7 +301,7 @@ func (a *serveApp) initOptionalModules() error {
 			a.memberHTTP.Orders = commerce.MemberOrdersReader{Repository: commercestore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope}}
 		}
 		if !cfg.SafeMode {
-			memberOAuth, err := configuredMemberSocialOAuth(db, cfg.Database.Dialect, a.memberService, newAuditRecorder(db, cfg.Database.Dialect, requireTenantScope), cfg.Security.SecureCookies, requireTenantScope)
+			memberOAuth, err := configuredMemberSocialOAuth(db, cfg.Database.Dialect, a.memberService, newAuditRecorder(db, cfg.Database.Dialect, requireTenantScope), cfg.Security.SecureCookies, requireTenantScope, cfg.HTTP.PublicOrigin, cfg.HTTP.Address, isProductionEnvironment(), a.logger)
 			if err != nil {
 				return fmt.Errorf("configure member social sign-in: %w", err)
 			}

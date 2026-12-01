@@ -2,6 +2,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { schema } from '$lib/stores/schema.svelte';
+  import { brandingStore } from '$lib/stores/branding.svelte';
   import { router } from '$lib/router.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
@@ -18,7 +19,12 @@
     import.meta.env.VITE_DEMO_MODE === 'true' ||
       (typeof window !== 'undefined' && (window.location.hostname === 'demo.hydrogo.dev' || router.query.get('demo') === '1'))
   );
-  // Shown after the page that sets a new password sends people back here.
+  const providerLabels: Record<string, string> = {
+    google: 'Google',
+    github: 'GitHub',
+    apple: 'Apple',
+  };
+  const oauthProviders = $derived(brandingStore.oauthProviders);
   const notice = $derived(
     router.query.get('password_reset') === '1' ? t('login.passwordReset') : router.query.get('invite_accepted') === '1' ? t('login.inviteAccepted') : null
   );
@@ -150,6 +156,29 @@
           </svg>
         </Button>
       </form>
+
+      {#if oauthProviders.length > 0}
+        <div class="w-full mt-6">
+          <div class="relative flex items-center justify-center mb-4">
+            <span class="border-t border-border w-full"></span>
+            <span class="px-2.5 text-[11px] text-muted-foreground bg-background whitespace-nowrap">
+              {t('login.orContinueWith')}
+            </span>
+            <span class="border-t border-border w-full"></span>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            {#each oauthProviders as provider (provider)}
+              <a
+                href={`/auth/oauth/${provider}/start`}
+                class="inline-flex items-center justify-center gap-2 h-9 px-3 rounded-md border border-input bg-background text-xs font-medium text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground transition-colors"
+              >
+                <span>{t('login.continueWithProvider', { provider: providerLabels[provider] ?? provider })}</span>
+              </a>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </div>
   </div>
 </div>

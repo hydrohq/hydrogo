@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-01
+
+- **Zero-config `hydro serve` & `/admin/setup` wizard:** Running `hydro serve` without `config.yaml` automatically initializes `./hydro_data/hydro.db` (SQLite WAL), `./hydro_data/media`, and `./content-types`, runs pending migrations, generates a 15-minute SHA-256 one-time setup token, and opens `/admin/setup` (`GET/POST /api/v1/admin/setup`, rate-limited and permanently locked to `410 Gone` after first admin creation) with starter presets (`minimal`, `blog`, `commerce`, `crm`).
+- **Admin Studio Access Rules UI & API Preview modal:** Added visual Access Rules selectors (`public`, `authenticated`, `owner_only`, `admin`, plus `"authenticated"` alias in `internal/contenttypes`) to `ContentTypeSchemaModal.svelte` and a PocketBase-style **API Preview** modal (`ApiPreviewModal.svelte`) showing copyable `cURL`, `@hydrogo/client`, and MCP tool snippets for each content type.
+- **2-minute OAuth2 setup:** Added env-var OAuth2 defaults in dev (`HYDRO_OAUTH_GOOGLE_*`, `HYDRO_OAUTH_GITHUB_*`), live **Site → Auth & OAuth2** admin configuration (`AuthTab.svelte`, `/api/v1/admin/site/oauth`), and dynamic OAuth buttons on `/admin/login`.
+- **`@hydrogo/client` ergonomics & SDK generator:** Added fluent `client.collection<T>(name)` (`list`, `get`, `create`, `update`, `delete`, `subscribe`, `iterate`) helpers, aligned `hydro sdk generate` output (`internal/sdkdist`), prepared `packages/client/package.json` for public publishing, and refreshed `README.md`.
+- **Commerce, Admin & Security fixes since v0.7.3:** Cloudflare Web Analytics CSP allowance under `trust_cf_connecting_ip`, CSRF header on signed backup downloads, SQLite deadlock prevention in dynamic pricing checkout, shipping fee & free-shipping threshold management in Site Settings, Havale transfer confirmation & shipped refund approval, member order metadata/tracking, unique outbox IDs for replacement shipments, and RichTextEditor mount dirty-state fix.
+
 ## [0.7.1] - 2026-12-01
 
 - **System Updates & Changelog admin tab:** Added a dedicated **System Updates** (`Sistem Güncellemesi`) tab inside the Admin System view with manual update refresh (`?refresh=1`), current/latest version and edition metadata, full release changelog viewer, and one-click self-update trigger.

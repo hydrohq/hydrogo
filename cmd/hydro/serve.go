@@ -85,6 +85,7 @@ func serve(args []string, stderr io.Writer) (serveErr error) {
 		app.initNews,
 		app.initAdminStudio,
 		app.initStorefront,
+		app.initFirstRunSetup,
 	} {
 		if err := step(); err != nil {
 			return err

@@ -25,6 +25,7 @@ function readServerBrandingMeta(): { branding: AdminBranding | null; locale: str
 class BrandingState {
   branding = $state<AdminBranding | null>(null);
   defaultLocale = $state<string | null>(null);
+  oauthProviders = $state<string[]>([]);
 
   constructor() {
     const initial = readServerBrandingMeta();
@@ -38,7 +39,7 @@ class BrandingState {
 
   async load(): Promise<void> {
     try {
-      const res = await api.get<ApiResponse<AdminBranding & { default_locale?: string }>>('/api/v1/admin/branding');
+      const res = await api.get<ApiResponse<AdminBranding & { default_locale?: string; oauth_providers?: string[] }>>('/api/v1/admin/branding');
       if (res?.data) {
         this.branding = {
           name: res.data.name,
@@ -47,6 +48,7 @@ class BrandingState {
           favicon_url: res.data.favicon_url || '',
         };
         this.defaultLocale = res.data.default_locale || null;
+        this.oauthProviders = Array.isArray(res.data.oauth_providers) ? res.data.oauth_providers : [];
       }
     } catch {
       // Branding is cosmetic: the HydroGo defaults apply when it cannot load.

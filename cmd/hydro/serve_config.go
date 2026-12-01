@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/pprof"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -26,6 +27,7 @@ type serveOptions struct {
 	fastCGI        bool
 	fastCGIAddress string
 	dev            bool
+	zeroConfig     bool
 	runtime        runtimeFlags
 }
 
@@ -50,11 +52,39 @@ func parseServeArgs(args []string, stderr io.Writer) (serveOptions, config.Confi
 	if *cgiMode && *fastCGIMode {
 		return serveOptions{}, config.Config{}, errors.New("--cgi and --fastcgi cannot be combined")
 	}
-	opts := serveOptions{cgi: *cgiMode, fastCGI: *fastCGIMode, fastCGIAddress: *fastCGIAddress, dev: *devFlag, runtime: values}
 
-	cfg, err := loadRuntimeConfig(flags, values)
+	set := make(map[string]bool)
+	flags.Visit(func(item *flag.Flag) { set[item.Name] = true })
+	explicitConfig := set["config"] || strings.TrimSpace(*values.configPath) != ""
+	explicitDSN := set["database-dsn"] || strings.TrimSpace(*values.databaseDSN) != "" || strings.TrimSpace(os.Getenv("HYDRO_DATABASE_DSN")) != ""
+	explicitDialect := strings.TrimSpace(os.Getenv("HYDRO_DATABASE_DIALECT"))
+	if set["database-dialect"] {
+		explicitDialect = strings.TrimSpace(*values.databaseDialect)
+	}
+	nonSQLiteDialect := explicitDialect != "" && !strings.EqualFold(explicitDialect, string(database.SQLite))
+	_, configStatErr := os.Stat("config.yaml")
+	zeroConfig := !explicitConfig && !explicitDSN && !nonSQLiteDialect && !isProductionEnvironment() && errors.Is(configStatErr, os.ErrNotExist)
+
+	opts := serveOptions{cgi: *cgiMode, fastCGI: *fastCGIMode, fastCGIAddress: *fastCGIAddress, dev: *devFlag, zeroConfig: zeroConfig, runtime: values}
+	if zeroConfig {
+		for _, dir := range []string{"hydro_data", filepath.Join("hydro_data", "media"), "content-types"} {
+			if err := os.MkdirAll(dir, 0o750); err != nil { // #nosec G301 -- local zero-config runtime directories
+				return serveOptions{}, config.Config{}, fmt.Errorf("create zero-config directory %s: %w", dir, err)
+			}
+		}
+	}
+
+	cfg, err := loadRuntimeConfigWithZeroConfig(flags, values, zeroConfig)
 	if err != nil {
 		return serveOptions{}, config.Config{}, err
+	}
+	if zeroConfig {
+		if strings.TrimSpace(os.Getenv("HYDRO_MEDIA_DIR")) == "" {
+			cfg.Media.Dir = filepath.Join(".", "hydro_data", "media")
+		}
+		if strings.TrimSpace(os.Getenv("HYDRO_CONTENT_TYPES_DIR")) == "" {
+			cfg.ContentTypesDir = "content-types"
+		}
 	}
 	if *sslMode != "" {
 		if *sslMode != "auto" || strings.TrimSpace(*sslDomain) == "" {
@@ -226,14 +256,18 @@ func addRuntimeFlags(flags *flag.FlagSet) runtimeFlags {
 // loadMaintenanceConfig is loadRuntimeConfig for commands that never deliver to
 // a hook or webhook, so they do not need those secrets in their environment.
 func loadMaintenanceConfig(flags *flag.FlagSet, values runtimeFlags) (config.Config, error) {
-	return loadConfig(flags, values, true)
+	return loadConfig(flags, values, true, false)
 }
 
 func loadRuntimeConfig(flags *flag.FlagSet, values runtimeFlags) (config.Config, error) {
-	return loadConfig(flags, values, false)
+	return loadConfig(flags, values, false, false)
 }
 
-func loadConfig(flags *flag.FlagSet, values runtimeFlags, skipDeliverySecrets bool) (config.Config, error) {
+func loadRuntimeConfigWithZeroConfig(flags *flag.FlagSet, values runtimeFlags, zeroConfig bool) (config.Config, error) {
+	return loadConfig(flags, values, false, zeroConfig)
+}
+
+func loadConfig(flags *flag.FlagSet, values runtimeFlags, skipDeliverySecrets, zeroConfig bool) (config.Config, error) {
 	set := make(map[string]bool)
 	flags.Visit(func(item *flag.Flag) { set[item.Name] = true })
 	overrides := config.Overrides{SkipDeliverySecrets: skipDeliverySecrets}
@@ -245,9 +279,15 @@ func loadConfig(flags *flag.FlagSet, values runtimeFlags, skipDeliverySecrets bo
 	}
 	if set["database-dialect"] {
 		overrides.DatabaseDialect = values.databaseDialect
+	} else if zeroConfig {
+		sqliteDialect := string(database.SQLite)
+		overrides.DatabaseDialect = &sqliteDialect
 	}
 	if set["database-dsn"] {
 		overrides.DatabaseDSN = values.databaseDSN
+	} else if zeroConfig {
+		defaultDSN := filepath.Join(".", "hydro_data", "hydro.db")
+		overrides.DatabaseDSN = &defaultDSN
 	}
 	if set["safe-mode"] {
 		overrides.SafeMode = values.safeMode

@@ -1,62 +1,108 @@
 # HydroGo
 
-**Single-binary headless CMS and application engine written in Go.**
+**Single-binary headless Go CMS and BaaS engine.**
 
 [![Release](https://img.shields.io/github/v/release/hydrohq/hydrogo)](https://github.com/hydrohq/hydrogo/releases/latest)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-blue.svg)](LICENSE)
 [![Go Reference](https://pkg.go.dev/badge/github.com/hydrohq/hydrogo.svg)](https://pkg.go.dev/github.com/hydrohq/hydrogo)
 [![Architecture: Single Binary](https://img.shields.io/badge/Architecture-Single%20Binary-darkgreen)](docs/decisions/0005-admin-svelte-spa.md)
 
-HydroGo is a self-contained, high-performance headless CMS and application engine. It combines declarative YAML content modeling, real-time Server-Sent Events (SSE), an embedded Svelte 5 admin panel, and an AI-native Model Context Protocol (MCP) server into one single executable.
+HydroGo compiles a full backend into one static Go executable: SQLite WAL (or PostgreSQL forced RLS / MySQL), declarative YAML + visual Studio collections, row-level access rules, Server-Sent Events (SSE), OAuth2 (PKCE + Apple JWT), OpenAPI 3.1, automatic Let's Encrypt HTTPS (`--ssl=auto`), an embedded Svelte 5 Admin Studio, and a native MCP server for AI agents.
 
-Run it on SQLite with zero external dependencies, or connect to PostgreSQL or MySQL for distributed workloads.
-
-[Documentation](https://hydrogo.dev/docs) &bull; [Getting Started](docs/getting-started.md) &bull; [Architecture Vision](docs/VISION.md)
+[Try Live API Explorer & Demo](https://hydrogo.dev/#api-explorer) &bull; [Documentation](https://hydrogo.dev/docs) &bull; [Coming from PocketBase](https://hydrogo.dev/docs/getting-started/coming-from-pocketbase) &bull; [Architecture Vision](docs/VISION.md)
 
 ---
 
-## How People Use HydroGo
+## 5-Second Quick Start (Zero Config)
 
-1. **Single-Binary Headless CMS (`hydro new`):**
-   Scaffold a domain preset (`saas`, `blog`, `commerce`, `crm`, `corporate`, etc.), run `hydro serve`, and manage content at `/admin` while your frontend consumes `/api/v1` and `/api/v1/openapi.json` with zero rebuilds on publish.
-2. **AI-Assisted Development (`hydro mcp`):**
-   Connect Cursor, Windsurf, or Claude Desktop via `hydro mcp --config config.yaml`. AI agents inspect schemas (`schema_get`), create or update `content-types/*.yaml`, manage records, and verify audit logs.
-3. **Start on SQLite, Scale to PostgreSQL or MySQL:**
-   Begin with embedded SQLite WAL for zero-dependency local development, then switch to PostgreSQL (with opt-in Row-Level Security for multi-tenant isolation) or MySQL in `config.yaml` without changing application code.
+Download the binary and run `hydro serve` in an empty folder — no `config.yaml` required:
+
+```bash
+curl -fsSL https://github.com/hydrohq/hydrogo/releases/latest/download/install.sh | sh
+hydro serve
+```
+
+On first boot, HydroGo creates `./hydro_data/hydro.db` (SQLite WAL), `./hydro_data/media`, and `./content-types`, applies migrations, and prints your one-time browser setup link:
+
+```text
+Admin setup: http://127.0.0.1:8080/admin/setup?token=...
+API & Docs:  http://127.0.0.1:8080/api/v1/openapi.json
+```
+
+Prefer scaffolding a full domain preset up front? Use `hydro new`:
+
+```bash
+hydro new mysite --preset saas --admin-email admin@example.com
+cd mysite && hydro serve --config config.yaml
+```
+
+Available presets (`hydro new --list-presets`): `minimal`, `blog`, `corporate`, `docs`, `news`, `tr-news`, `saas`, `commerce`, `boutique`, `restaurant`, `crm`, `erp-lite`.
 
 ---
 
-## Architectural Highlights
+## Fluent TypeScript SDK (`@hydrogo/client`)
 
-```
-+-------------------------------------------------------------------------+
-|                           HydroGo Single Binary                         |
-|                                                                         |
-|  +--------------------+  +--------------------+  +-------------------+  |
-|  | Embedded Admin SPA |  | REST & Realtime    |  | Native MCP Server |  |
-|  | Svelte 5 + Tailwind|  | JSON API + SSE Bus |  | AI Tooling Engine |  |
-|  +---------+----------+  +---------+----------+  +---------+---------+  |
-|            |                       |                       |            |
-|  +---------v-----------------------v-----------------------v---------+  |
-|  |               Core Engine, Cache & Collection Bus                 |  |
-|  |   Singleflight Dedup | ETag Caching | Rate Limiter | Pub/Sub     |  |
-|  +---------------------------------+---------------------------------+  |
-|                                    |                                    |
-|  +---------------------------------v---------------------------------+  |
-|  |                 Pluggable Storage Layer                           |  |
-|  |   SQLite (WAL + 0-copy) | PostgreSQL (RLS) | MySQL / MariaDB      |  |
-|  +-------------------------------------------------------------------+  |
-+-------------------------------------------------------------------------+
+Query any collection with typed filters, relation expansion, keyset cursor pagination, and realtime SSE:
+
+```ts
+import { createHydroGoClient } from "@hydrogo/client";
+
+const hydro = createHydroGoClient("http://127.0.0.1:8080");
+
+const { data, metadata } = await hydro
+  .collection<Article>("articles")
+  .list({
+    locale: "en",
+    filter: { status: "published" },
+    expand: ["author"],
+    limit: 20,
+  });
+
+const unsub = hydro.collection("articles").subscribe((event) => {
+  console.log(event.action, event.record);
+});
 ```
 
-- **Single Binary Simplicity:** Backend services and the modern Svelte 5 admin interface are compiled directly into a single binary via Go `embed.FS`. No Node.js runtime or NPM dependencies required in production.
-- **Declarative YAML Content Modeling:** Define schemas in `content-types/*.yaml`. HydroGo automatically generates typed admin screens, REST CRUD endpoints, search filters, and real-time subscription streams.
-- **Model Context Protocol (MCP) Built-In:** First-class native MCP server (`hydro mcp`) allows AI agents (Cursor, Windsurf, Claude Desktop) to inspect schemas, query content, execute workflows, and verify cryptographic audit trails.
-- **Self-Healing Diagnostics (`hydro doctor`):** Automated health checks verify database schema integrity, SQLite WAL pragmas, content-type schemas, media permissions, and port availability with optional automatic repairs (`--fix`).
-- **High-Performance Read/Write Pipeline:** Zero-copy database row scanning, `singleflight` query deduplication, conditional `ETag` / `304 Not Modified` caching, and optimized SQLite pragmas. See [Performance Benchmarks](#performance-benchmarks) for measured throughput and memory.
-- **Zero Build on Publish:** Content edits and publications take effect immediately in the database and API. No static site generator rebuilds or deployment delays.
-- **Multi-Tenant Agency Isolation:** Opt-in multi-tenancy with fail-closed PostgreSQL Row-Level Security (RLS) and tenant-scoped connection pools.
-- **Unslop Design Standard:** Admin UI crafted with Quiet Chrome, Zinc tokens, strict 4px layout grids, and zero visual noise.
+Generate typed schemas directly from your live OpenAPI 3.1 spec:
+
+```bash
+hydro sdk generate --content-types-dir content-types --out ./sdk --lang typescript
+```
+
+---
+
+## Coming from PocketBase?
+
+| PocketBase | HydroGo | What Changes |
+|---|---|---|
+| `pb_data/data.db` | `hydro_data/hydro.db` | Same single-binary SQLite WAL simplicity out of the box |
+| UI-only collections | Studio + `content-types/*.yaml` | Edit in the browser or commit plain YAML schemas to git |
+| `@request.auth.id` rules | `access_rules` (`public`, `member`, `admin`, `@auth.id`) | Visual preset selector in Studio + expression evaluator |
+| `pb.collection(...)` | `@hydrogo/client` `.collection(...)` | Keyset cursor paging, `expand`, `iterate()`, SSE `subscribe()` |
+| SQLite only | SQLite WAL, PostgreSQL (forced RLS), MySQL | Graduate to Postgres RLS without rewriting application code |
+| Manual upgrades | Ed25519 updates + 60s `.prev` rollback | Automatic pre-upgrade snapshot and boot-failure recovery |
+
+---
+
+## Production Highlights
+
+- **Standalone Auto-TLS (`--ssl=auto`):** Run `hydro serve --config config.yaml --ssl=auto --domain cms.example.com` for automatic Let's Encrypt HTTPS, HSTS, and secure cookies without a reverse proxy.
+- **OAuth2 in 2 Minutes:** Set `HYDRO_OAUTH_GOOGLE_CLIENT_ID` & `SECRET` (or GitHub / Apple) and toggle providers live in **Site → Auth & OAuth2**.
+- **Native MCP Server:** Built-in `stdio` (`hydro mcp --config config.yaml`) and HTTP (`/api/v1/mcp`) JSON-RPC server so Claude Code, Cursor, and Codex inspect schemas (`schema_get`), query/mutate records (`content_list`, `content_create`), and verify audit trails (`system_verify_audit`).
+- **Tamper-Evident Audit & Forced RLS:** Fail-closed `app.tenant_id` PostgreSQL Row-Level Security and SHA-256 hash-chained audit logs (`hydro audit verify`).
+- **S3 / R2 Media & Scheduled Backups:** Local disk or S3-compatible object storage with automatic WebP processing and signed snapshots.
+
+```json
+// .cursor/mcp.json
+{
+  "mcpServers": {
+    "hydrogo": {
+      "command": "hydro",
+      "args": ["mcp", "--config", "/path/to/config.yaml"]
+    }
+  }
+}
+```
 
 ---
 
@@ -73,8 +119,6 @@ Measured with `go run ./tools/bench` on one machine (Apple M4, 10 cores, 16 GB),
 | Linux arm64 container, 1 CPU, 512 MB | Public content reads | 30 | **1,815 req/s** | 10.1 ms | 53.2 ms | 62.5 ms |
 | | Record writes (authenticated) | 50 | **1,320 writes/s** | 34.7 ms | 71.0 ms | 91.5 ms |
 
-The container row is the closest to a small VPS: Docker Desktop on the same Mac, with the load generator on the host going through Docker's port forwarding, so it understates what a Linux host does. The single-thread row shares that thread between server and load generator; its p99 is dominated by pauses under contention, not steady-state latency. Realtime: 20 of 20 SSE streams opened, p95 about 1 ms to establish (the tool measures connection setup, not message fan-out).
-
 ### Resource use
 
 | Measure | Value |
@@ -84,141 +128,7 @@ The container row is the closest to a small VPS: Docker Desktop on the same Mac,
 | Memory at idle (RSS) | about 105 MB (Linux container with `standard`; macOS measured 104 to 105 MB for both `compact` and `standard`) |
 | Memory under load (RSS) | 95 to 107 MB in the 1 CPU container; up to about 190 MB natively with 30 to 50 concurrent clients |
 
-CPU use is not reported: the single-CPU rows already show the throughput one core delivers. Your numbers will depend on hardware, content size and disk. Run `go run ./tools/bench` to measure your own machine, or point it at a running server with `-target`, `-token` and `-host`.
-
----
-
-## Quick Start
-
-### 1. Installation
-
-Download the binary from the [latest release](https://github.com/hydrohq/hydrogo/releases/latest) or install via terminal:
-
-**macOS / Linux:**
-```bash
-curl -fsSL https://github.com/hydrohq/hydrogo/releases/latest/download/install.sh | sh
-```
-
-**Windows (PowerShell):**
-```powershell
-irm https://github.com/hydrohq/hydrogo/releases/latest/download/install.ps1 | iex
-```
-
-**Docker:**
-```bash
-docker run -p 8080:8080 -e HYDRO_HTTP_ADDRESS=0.0.0.0:8080 -v "$PWD/config.yaml:/app/config.yaml:ro" -v hydro-data:/app/data ghcr.io/hydrohq/hydrogo:latest serve --config /app/config.yaml
-```
-*(Or download a platform installer - macOS `.pkg`, Windows `Setup.exe`, Linux `.deb`/`.rpm` - from [Releases](https://github.com/hydrohq/hydrogo/releases/latest). See [Getting Started](docs/getting-started.md) for details.)*
-
-**From Source (Go 1.27+):**
-```bash
-git clone https://github.com/hydrohq/hydrogo.git
-cd hydrogo
-go build -o bin/hydro ./cmd/hydro
-```
-
-### 2. Scaffold a Project
-
-Use `hydro new` (or `hydro init` in an existing directory) to initialize a project with a domain preset:
-
-```bash
-hydro new mysite --preset saas --admin-email admin@example.com
-cd mysite
-```
-
-Available presets (`hydro new --list-presets`):
-- `minimal`: Pages, media, and site settings only.
-- `blog`: News/blog posts, pages, media, comments, galleries, and FAQ.
-- `corporate`: Company site with pages, team, testimonials, and FAQ.
-- `docs`: Documentation site with pages, FAQ, and navigation.
-- `news` / `tr-news`: High-throughput journalism with homepage sections, masthead, columnists, polls, videos, and ads.
-- `saas`: SaaS landing & leads with features, pricing tiers, FAQs, waitlist, and settings.
-- `commerce`: Storefront catalog (categories, products, variants) plus cart, checkout, and orders.
-- `boutique`: Digital boutique & storefront with catalog, categories, mobile cart, and orders.
-- `restaurant`: Restaurant & QR digital menu with categories, items, and reservations.
-- `crm`: Customer accounts, contacts, deals, and activities (with audit request-body logging).
-- `erp-lite`: Light ERP back office (products, warehouses, accounts, sales orders, invoices, payments, tamper-evident audit chain).
-
-### 3. Verify System Health
-
-Run the diagnostic suite before starting your server:
-
-```bash
-hydro doctor --config config.yaml
-# Or automatically repair safe local issues (directory permissions, SQLite pragmas):
-hydro doctor --config config.yaml --fix
-```
-
-### 4. Start the Engine
-
-```bash
-hydro serve --config config.yaml
-```
-
-- **Admin Panel:** [http://127.0.0.1:8080/admin](http://127.0.0.1:8080/admin)
-- **Public REST API:** [http://127.0.0.1:8080/api/v1](http://127.0.0.1:8080/api/v1)
-- **OpenAPI Documentation:** [http://127.0.0.1:8080/api/v1/openapi.json](http://127.0.0.1:8080/api/v1/openapi.json)
-
----
-
-## Declarative Content Modeling
-
-HydroGo replaces manual database migrations for application data with declarative YAML files in `content-types/`:
-
-```yaml
-# content-types/features.yaml
-id: features
-label: Product Features
-public: true
-drafts: true
-revisions: true
-realtime: true
-
-fields:
- - {id: name, label: Feature Name, kind: text, required: true, list: true, searchable: true}
- - {id: slug, label: Slug, kind: text, required: true}
- - {id: summary, label: Summary, kind: text, required: true}
- - {id: tier, label: Plan Tier, kind: select, options: [free, pro, enterprise], list: true, filterable: true}
- - {id: description, label: Description, kind: richtext}
- - {id: active, label: Active, kind: boolean, list: true}
-```
-
-Saving this file automatically registers:
-1. An admin CRUD panel with search, sorting, filtering, and revision history.
-2. A typed REST endpoint at `GET /api/v1/content/features` with `?search=`, `?filter[tier]=`, and pagination.
-3. A real-time SSE event stream at `GET /api/v1/content/features/subscribe`.
-
----
-
-## Model Context Protocol (MCP)
-
-HydroGo includes a built-in MCP server for seamless integration with AI coding assistants and autonomous agents:
-
-```bash
-# Run standalone MCP stdio server
-hydro mcp --config config.yaml
-```
-
-### Cursor & Windsurf Configuration
-
-Add HydroGo to your `.cursor/mcp.json` or Claude Desktop configuration:
-
-```json
-{
-  "mcpServers": {
-    "hydrogo": {
-      "command": "hydro",
-      "args": ["mcp", "--config", "/path/to/hydro.yaml"]
-    }
-  }
-}
-```
-
-AI agents can automatically:
-- Discover registered content types and schemas (`schema_get`).
-- Query, filter, and mutate content records (`content_list`, `content_create`, `content_update`).
-- Inspect runtime health and memory metrics (`system_info`).
-- Verify cryptographic audit log integrity (`system_verify_audit`).
+Run `go run ./tools/bench` to measure your own machine, or point it at a running server with `-target`, `-token` and `-host`.
 
 ---
 
@@ -226,7 +136,7 @@ AI agents can automatically:
 
 | Directory | Purpose |
 |---|---|
-| `cmd/hydro/` | CLI commands (`serve`, `new`, `doctor`, `mcp`, `migrate`, `backup`, `token`) |
+| `cmd/hydro/` | CLI commands (`serve`, `new`, `doctor`, `mcp`, `migrate`, `backup`, `sdk`, `token`) |
 | `admin/` | Svelte 5 + TypeScript + Tailwind embedded admin panel SPA |
 | `internal/` | Engine core: database abstraction, collections, cache, security, MCP, media, auth |
 | `modules/` | Domain modules: `pages`, `news`, `members`, `site`, `seo`, `commerce` |
@@ -255,4 +165,4 @@ We welcome community contributions! Please review:
 
 - **Questions & Showcases:** Share what you are building or ask questions in [GitHub Discussions](https://github.com/hydrohq/hydrogo/discussions), or file bugs via [GitHub Issues](https://github.com/hydrohq/hydrogo/issues) (include `hydro version --json` and `hydro doctor` output for faster triage).
 - **Telemetry:** Disabled by default (`pending` until you review the exact JSON payload in Admin **System → System Updates** or set `HYDRO_TELEMETRY=1`). Sends only anonymous installation counts (`install_id`, version, edition, OS/arch, runtime, DB dialect, coarse RAM/traffic/5xx buckets, and edge-derived country code — zero IP, domain, or PII) for product improvement, with one-click past record deletion and `HYDRO_TELEMETRY=0` / `DO_NOT_TRACK=1` opt-out.
-- **License:** [PolyForm Shield License 1.0.0](LICENSE). The source is public and this is a source-available license, not an OSI-approved open-source one. Free to use, modify, and self-host for your own applications, websites, stores, and client projects. You may not offer HydroGo as a competing managed CMS product or hosted CMS service.
+- **License:** [PolyForm Shield License 1.0.0](LICENSE). The source is public and this is a source-available license, not an OSI-approved open-source one. Free to use, modify, and self-host for your own personal, agency, client, and SaaS app backends. You may not offer HydroGo as a competing managed CMS product or hosted CMS service.

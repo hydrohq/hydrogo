@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"strings"
 	"time"
 
 	pushservice "github.com/hydrohq/hydrogo/internal/push"
@@ -9,7 +11,20 @@ import (
 
 // authRoutes registers the admin auth API.
 func (a *serveApp) authRoutes() []router.Route {
-	return append([]router.Route{}, a.authHTTP.RouterRoutes()...)
+	routes := append([]router.Route{}, a.authHTTP.RouterRoutes()...)
+	for i := range routes {
+		if strings.HasPrefix(routes[i].Pattern, "GET /auth/oauth/") {
+			next := routes[i].Handler
+			routes[i].Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !a.isOAuthProviderEnabled(r.Context(), r.PathValue("provider")) {
+					http.NotFound(w, r)
+					return
+				}
+				next.ServeHTTP(w, r)
+			})
+		}
+	}
+	return routes
 }
 
 func (a *serveApp) pushRoutes() []router.Route {

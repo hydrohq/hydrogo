@@ -95,7 +95,7 @@ func ValidateAccessRule(rule string, schema collections.Schema) error {
 		return nil
 	}
 	switch strings.ToLower(rule) {
-	case "public", "true", "false", "admin", "member":
+	case "public", "true", "false", "admin", "member", "authenticated":
 		return nil
 	}
 	normalized := normalizeRule(rule)
@@ -142,7 +142,7 @@ func EvaluateRule(rule string, principal Principal, record map[string]any, isRea
 		return false, nil
 	case "admin":
 		return principal.IsAdmin, nil
-	case "member":
+	case "member", "authenticated":
 		return !principal.Anonymous && (principal.IsMember || principal.IsAdmin), nil
 	}
 

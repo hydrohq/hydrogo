@@ -174,6 +174,8 @@ type serveApp struct {
 	hookStatus       *hookStatus
 	hookCall         contenttypes.HookCaller
 	webhookEndpoints []webhooks.Endpoint
+	setupState       *adminSetupState
+	setupURL         string
 	logger           *slog.Logger
 }
 

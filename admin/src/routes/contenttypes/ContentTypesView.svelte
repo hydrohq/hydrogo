@@ -9,6 +9,7 @@
   import Badge from '$lib/components/ui/Badge.svelte';
   import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
   import ContentTypeSchemaModal, { type ContentTypeDefinition } from './ContentTypeSchemaModal.svelte';
+  import ApiPreviewModal from './ApiPreviewModal.svelte';
 
   let { mode = 'list' }: { mode?: string } = $props();
 
@@ -19,6 +20,7 @@
 
   let modalOpen = $state(false);
   let editingTarget = $state<ContentTypeDefinition | null>(null);
+  let previewTarget = $state<ContentTypeDefinition | null>(null);
 
   let deleteTarget = $state<ContentTypeDefinition | null>(null);
   let deleting = $state(false);
@@ -134,6 +136,12 @@
   onsaved={handleSaved}
 />
 
+<ApiPreviewModal
+  open={!!previewTarget}
+  collection={previewTarget}
+  onclose={() => { previewTarget = null; }}
+/>
+
 <ConfirmDialog
   open={!!deleteTarget}
   title={t('ct.deleteTitle', { label: deleteTarget?.label ?? '' })}
@@ -157,18 +165,32 @@
               <span class="font-mono text-[11px] text-muted-foreground">/api/v1/content/{ct.id}</span>
             </div>
 
-            <button
-              type="button"
-              class="size-7 rounded hover:bg-muted text-muted-foreground hover:text-destructive flex items-center justify-center transition-colors cursor-pointer shrink-0"
-              title={t('ct.deleteDefinition')}
-              aria-label={t('ct.deleteDefinition')}
-              onclick={() => { deleteTarget = ct; }}
-            >
-              <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="3 6 5 6 21 6"></polyline>
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-              </svg>
-            </button>
+            <div class="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                class="h-7 px-2 rounded border border-border bg-muted/40 hover:bg-muted text-[11px] font-medium text-foreground flex items-center gap-1 transition-colors cursor-pointer"
+                title={t('ct.apiPreview')}
+                onclick={() => { previewTarget = ct; }}
+              >
+                <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <polyline points="16 18 22 12 16 6"></polyline>
+                  <polyline points="8 6 2 12 8 18"></polyline>
+                </svg>
+                <span>{t('ct.apiPreview')}</span>
+              </button>
+              <button
+                type="button"
+                class="size-7 rounded hover:bg-muted text-muted-foreground hover:text-destructive flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                title={t('ct.deleteDefinition')}
+                aria-label={t('ct.deleteDefinition')}
+                onclick={() => { deleteTarget = ct; }}
+              >
+                <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                </svg>
+              </button>
+            </div>
           </div>
 
           {#if ct.description}

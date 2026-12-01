@@ -182,7 +182,7 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
   return body as T;
 }
 
-const SIGNED_OUT_PAGES = ['/login', '/reset-password', '/accept-invite'];
+const SIGNED_OUT_PAGES = ['/login', '/setup', '/reset-password', '/accept-invite'];
 
 /** Pages a person reaches without a session; a 401 there is expected, not a reason to redirect. */
 export function isSignedOutPage(pathname: string, hash = ''): boolean {

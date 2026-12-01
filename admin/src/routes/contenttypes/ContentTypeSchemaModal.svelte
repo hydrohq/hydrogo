@@ -6,6 +6,13 @@
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
   import Modal from '$lib/components/ui/Modal.svelte';
+  import {
+    parseAccessRule,
+    pickDefaultOwnerField,
+    serializeAccessRule,
+    type AccessRuleMode,
+    type AccessRuleState,
+  } from './accessRuleHelpers';
 
   export interface ContentTypeField {
     id: string;
@@ -82,13 +89,35 @@
   let revisions = $state(true);
   let realtime = $state(false);
   let singleton = $state(false);
+  type RuleOp = 'list' | 'read' | 'create' | 'update' | 'delete';
+  const RULE_OPS: Array<{ op: RuleOp; labelKey: 'ct.rule.list' | 'ct.rule.read' | 'ct.rule.create' | 'ct.rule.update' | 'ct.rule.delete' }> = [
+    { op: 'list', labelKey: 'ct.rule.list' },
+    { op: 'read', labelKey: 'ct.rule.read' },
+    { op: 'create', labelKey: 'ct.rule.create' },
+    { op: 'update', labelKey: 'ct.rule.update' },
+    { op: 'delete', labelKey: 'ct.rule.delete' },
+  ];
+
+  function emptyRuleStates(fallbackOwner: string): Record<RuleOp, AccessRuleState> {
+    return {
+      list: { mode: 'default', ownerField: fallbackOwner, customExpr: '' },
+      read: { mode: 'default', ownerField: fallbackOwner, customExpr: '' },
+      create: { mode: 'default', ownerField: fallbackOwner, customExpr: '' },
+      update: { mode: 'default', ownerField: fallbackOwner, customExpr: '' },
+      delete: { mode: 'default', ownerField: fallbackOwner, customExpr: '' },
+    };
+  }
+
   let showAccessRules = $state(false);
-  let ruleList = $state('');
-  let ruleRead = $state('');
-  let ruleCreate = $state('');
-  let ruleUpdate = $state('');
-  let ruleDelete = $state('');
+  let ruleStates = $state<Record<RuleOp, AccessRuleState>>(emptyRuleStates('author_id'));
   let fields = $state<EditableField[]>([]);
+
+  const ownerFieldOptions = $derived.by(() => {
+    const ids = fields
+      .map((f) => slugifyKey(f.id || f.label))
+      .filter((fid) => fid !== '');
+    return ids.length > 0 ? Array.from(new Set(ids)) : ['author_id'];
+  });
 
   function slugifyKey(text: string): string {
     return text
@@ -113,13 +142,7 @@
       realtime = !!editing.realtime;
       singleton = !!editing.singleton;
       const rules = editing.access_rules ?? {};
-      ruleList = rules.list || '';
-      ruleRead = rules.read || '';
-      ruleCreate = rules.create || '';
-      ruleUpdate = rules.update || '';
-      ruleDelete = rules.delete || '';
-      showAccessRules = Object.values(rules).some(Boolean);
-      fields = (editing.fields || []).map((f) => ({
+      const mappedFields = (editing.fields || []).map((f) => ({
         id: f.id,
         label: f.label,
         kind: f.kind,
@@ -134,6 +157,16 @@
         value_field: f.value_field || '',
         locked: true,
       }));
+      const fallbackOwner = pickDefaultOwnerField(mappedFields);
+      ruleStates = {
+        list: parseAccessRule(rules.list, fallbackOwner),
+        read: parseAccessRule(rules.read, fallbackOwner),
+        create: parseAccessRule(rules.create, fallbackOwner),
+        update: parseAccessRule(rules.update, fallbackOwner),
+        delete: parseAccessRule(rules.delete, fallbackOwner),
+      };
+      showAccessRules = Object.values(rules).some(Boolean);
+      fields = mappedFields;
     } else {
       label = '';
       id = '';
@@ -146,11 +179,7 @@
       revisions = true;
       realtime = false;
       singleton = false;
-      ruleList = '';
-      ruleRead = '';
-      ruleCreate = '';
-      ruleUpdate = '';
-      ruleDelete = '';
+      ruleStates = emptyRuleStates('title');
       showAccessRules = false;
       fields = [
         {
@@ -305,11 +334,10 @@
     }
 
     const accessRules: Record<string, string> = {};
-    if (ruleList.trim()) accessRules.list = ruleList.trim();
-    if (ruleRead.trim()) accessRules.read = ruleRead.trim();
-    if (ruleCreate.trim()) accessRules.create = ruleCreate.trim();
-    if (ruleUpdate.trim()) accessRules.update = ruleUpdate.trim();
-    if (ruleDelete.trim()) accessRules.delete = ruleDelete.trim();
+    for (const { op } of RULE_OPS) {
+      const serialized = serializeAccessRule(ruleStates[op]);
+      if (serialized) accessRules[op] = serialized;
+    }
 
     const payload: ContentTypeDefinition = editing
       ? { ...editing }
@@ -433,27 +461,59 @@
         >{showAccessRules ? t('ct.hide') : t('ct.configure')}</button>
       </div>
       {#if showAccessRules}
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
-          <div>
-            <label for="rule-list" class="text-[11px] text-muted-foreground">{t('ct.rule.list')}</label>
-            <input id="rule-list" bind:value={ruleList} placeholder="true" class="w-full rounded border border-input bg-background px-2.5 py-1 text-xs font-mono text-foreground" />
-          </div>
-          <div>
-            <label for="rule-read" class="text-[11px] text-muted-foreground">{t('ct.rule.read')}</label>
-            <input id="rule-read" bind:value={ruleRead} placeholder="true" class="w-full rounded border border-input bg-background px-2.5 py-1 text-xs font-mono text-foreground" />
-          </div>
-          <div>
-            <label for="rule-create" class="text-[11px] text-muted-foreground">{t('ct.rule.create')}</label>
-            <input id="rule-create" bind:value={ruleCreate} placeholder="auth.is_admin" class="w-full rounded border border-input bg-background px-2.5 py-1 text-xs font-mono text-foreground" />
-          </div>
-          <div>
-            <label for="rule-update" class="text-[11px] text-muted-foreground">{t('ct.rule.update')}</label>
-            <input id="rule-update" bind:value={ruleUpdate} placeholder="auth.is_admin" class="w-full rounded border border-input bg-background px-2.5 py-1 text-xs font-mono text-foreground" />
-          </div>
-          <div class="sm:col-span-2">
-            <label for="rule-delete" class="text-[11px] text-muted-foreground">{t('ct.rule.delete')}</label>
-            <input id="rule-delete" bind:value={ruleDelete} placeholder="auth.is_admin" class="w-full rounded border border-input bg-background px-2.5 py-1 text-xs font-mono text-foreground" />
-          </div>
+        <div class="space-y-2.5 pt-1 text-xs">
+          {#each RULE_OPS as item (item.op)}
+            {@const rule = ruleStates[item.op]}
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+              <label for={`rule-${item.op}`} class="sm:col-span-4 text-[11px] text-muted-foreground">
+                {t(item.labelKey)}
+              </label>
+              <div class="sm:col-span-8 flex flex-col sm:flex-row gap-1.5">
+                <select
+                  id={`rule-${item.op}`}
+                  value={rule.mode}
+                  onchange={(e) => {
+                    const nextMode = (e.currentTarget as HTMLSelectElement).value as AccessRuleMode;
+                    const fallback = rule.ownerField || pickDefaultOwnerField(fields);
+                    ruleStates[item.op] = { ...rule, mode: nextMode, ownerField: fallback };
+                  }}
+                  class="flex-1 rounded border border-input bg-background px-2.5 py-1 text-xs text-foreground"
+                >
+                  <option value="default">{t('ct.rule.preset.default')}</option>
+                  <option value="public">{t('ct.rule.preset.public')}</option>
+                  <option value="authenticated">{t('ct.rule.preset.authenticated')}</option>
+                  <option value="owner">{t('ct.rule.preset.owner')}</option>
+                  <option value="admin">{t('ct.rule.preset.admin')}</option>
+                  <option value="custom">{t('ct.rule.preset.custom')}</option>
+                </select>
+                {#if rule.mode === 'owner'}
+                  <select
+                    aria-label={`${t('ct.rule.ownerField')} (${item.op})`}
+                    value={rule.ownerField}
+                    onchange={(e) => {
+                      ruleStates[item.op] = { ...rule, ownerField: (e.currentTarget as HTMLSelectElement).value };
+                    }}
+                    class="sm:w-40 rounded border border-input bg-background px-2 py-1 text-xs font-mono text-foreground"
+                  >
+                    {#each Array.from(new Set([...ownerFieldOptions, rule.ownerField].filter(Boolean))) as fid}
+                      <option value={fid}>{fid} == @auth.id</option>
+                    {/each}
+                  </select>
+                {:else if rule.mode === 'custom'}
+                  <input
+                    aria-label={`${t(item.labelKey)} expression`}
+                    value={rule.customExpr}
+                    oninput={(e) => {
+                      ruleStates[item.op] = { ...rule, customExpr: (e.currentTarget as HTMLInputElement).value };
+                    }}
+                    placeholder="status == 'published' || @auth.id == author_id"
+                    class="flex-1 rounded border border-input bg-background px-2.5 py-1 text-xs font-mono text-foreground"
+                  />
+                {/if}
+              </div>
+            </div>
+          {/each}
+          <p class="text-[11px] text-muted-foreground pt-0.5">{t('ct.rule.exprHint')}</p>
         </div>
       {/if}
     </div>

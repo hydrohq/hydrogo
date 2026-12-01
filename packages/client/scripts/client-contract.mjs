@@ -464,6 +464,65 @@ assert.ok(
   "Expected specific record query key to be invalidated on SSE event"
 );
 
+// 4. Ergonomic string origin shorthand, expand on get, options-object mutations, and iterate()
+const shorthandClient = createHydroGoClient("https://hydrogo.example");
+assert.equal(shorthandClient.mediaUrl("photo.webp"), "https://hydrogo.example/media/photo.webp");
+
+let seenUrls = [];
+let seenHeaders = [];
+let iterateCalls = 0;
+const ergonomicClient = createHydroGoClient({
+  origin: "https://hydrogo.example",
+  fetch: async (url, init) => {
+    seenUrls.push(String(url));
+    seenHeaders.push(new Headers(init?.headers));
+    if (String(url).includes("/api/v1/content/articles/art-1")) {
+      return new Response(JSON.stringify({ data: { id: "art-1", title: "One" } }));
+    }
+    if (init?.method === "POST") {
+      return new Response(JSON.stringify({ data: { id: "art-2", title: "Created" } }));
+    }
+    if (init?.method === "PUT") {
+      return new Response(JSON.stringify({ data: { id: "art-2", title: "Updated" } }));
+    }
+    if (init?.method === "DELETE") {
+      return new Response(null, { status: 204 });
+    }
+    iterateCalls++;
+    if (iterateCalls === 1) {
+      return new Response(JSON.stringify({
+        data: [{ id: "a1" }, { id: "a2" }],
+        metadata: { limit: 2, has_more: true, next_cursor: "cur-2" },
+      }));
+    }
+    return new Response(JSON.stringify({
+      data: [{ id: "a3" }],
+      metadata: { limit: 2, has_more: false },
+    }));
+  },
+});
+
+const articles = ergonomicClient.collection("articles");
+const single = await articles.get("art-1", { locale: "en", expand: ["author"] });
+assert.equal(single.id, "art-1");
+assert.equal(seenUrls[0], "https://hydrogo.example/api/v1/content/articles/art-1?locale=en&expand=author");
+
+const createdArt = await articles.create({ title: "Created" }, { token: "tok_opt" });
+assert.equal(createdArt.id, "art-2");
+assert.equal(seenHeaders[1].get("authorization"), "Bearer tok_opt");
+
+const updatedArt = await articles.update("art-2", { title: "Updated" }, { token: "tok_opt" });
+assert.equal(updatedArt.title, "Updated");
+await articles.delete("art-2", { token: "tok_opt" });
+
+const iteratedIds = [];
+for await (const rec of articles.iterate({ limit: 2 })) {
+  iteratedIds.push(rec.id);
+}
+assert.deepEqual(iteratedIds, ["a1", "a2", "a3"]);
+console.log("PASS: fluent collection & iterate contract");
+
+
 
 
 

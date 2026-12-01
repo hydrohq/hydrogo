@@ -4,10 +4,11 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 71,
+      "files": 73,
       "fan_in": 0,
-      "fan_out": 83,
+      "fan_out": 84,
       "imports": [
+        "content-types",
         "internal/adminstudio",
         "internal/adminstudio/sqlstore",
         "internal/adminui",
@@ -99,10 +100,11 @@
       "layer": "other",
       "doc": "Package contenttypedata embeds the stock content type definitions so the hydro binary can scaffold new projects without the source tree.",
       "files": 1,
-      "fan_in": 1,
+      "fan_in": 2,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
+        "cmd/hydro",
         "internal/scaffold"
       ]
     },

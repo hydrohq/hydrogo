@@ -5,6 +5,7 @@
   import { router } from '$lib/router.svelte';
   import AppLayout from '$lib/components/shell/AppLayout.svelte';
   import LoginView from './routes/login/LoginView.svelte';
+  import SetupView from './routes/setup/SetupView.svelte';
   import SetPasswordView from './routes/account/SetPasswordView.svelte';
   import PageSpinner from '$lib/components/ui/PageSpinner.svelte';
   import AppErrorScreen from '$lib/components/shell/AppErrorScreen.svelte';
@@ -52,8 +53,8 @@
   if (brandingStore.defaultLocale && isLocale(brandingStore.defaultLocale)) {
     i18n.setProjectDefault(brandingStore.defaultLocale);
   }
-  // Pages a person reaches from an e-mail before they have a session.
-  const publicPaths = ['/login', '/reset-password', '/accept-invite'];
+  // Pages a person reaches from an e-mail or one-time link before they have a session.
+  const publicPaths = ['/login', '/setup', '/reset-password', '/accept-invite'];
   const isPublicPath = (p: string) => publicPaths.some((x) => p === x || p.startsWith(`${x}?`));
 
   onMount(async () => {
@@ -213,6 +214,8 @@
   <PageSpinner fullscreen />
 {:else if fatalError}
   <AppErrorScreen error={fatalError} onretry={() => window.location.reload()} />
+{:else if router.path.startsWith('/setup')}
+  <SetupView />
 {:else if router.path.startsWith('/reset-password')}
   <SetPasswordView mode="reset" />
 {:else if router.path.startsWith('/accept-invite')}

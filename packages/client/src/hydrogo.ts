@@ -39,6 +39,8 @@ export type ContentSubscribeOptions = {
   maxRetries?: number;
 };
 export type HydroGoRequestOptions = { signal?: AbortSignal };
+export type ContentGetOptions = HydroGoRequestOptions & { locale?: string; expand?: string[] };
+export type ContentMutationOptions = HydroGoRequestOptions & { token?: string };
 
 export interface AuthStore {
   token: string;
@@ -160,20 +162,34 @@ export class RecordService<T = Record<string, unknown>> {
     return this.client.listContent<T>(this.collectionName, query, options);
   }
 
-  async get(id: string, options?: { locale?: string } & HydroGoRequestOptions): Promise<T> {
-    return this.client.getContent<T>(this.collectionName, id, options?.locale, options);
+  async get(id: string, options?: ContentGetOptions): Promise<T> {
+    return this.client.getContent<T>(this.collectionName, id, options, options);
   }
 
-  async create(data: Partial<T>, token?: string, options?: HydroGoRequestOptions): Promise<T> {
-    return this.client.createContent<T>(this.collectionName, data, token, options);
+  async create(data: Partial<T>, tokenOrOptions?: string | ContentMutationOptions, options?: HydroGoRequestOptions): Promise<T> {
+    return this.client.createContent<T>(this.collectionName, data, tokenOrOptions, options);
   }
 
-  async update(id: string, data: Partial<T>, token?: string, options?: HydroGoRequestOptions): Promise<T> {
-    return this.client.updateContent<T>(this.collectionName, id, data, token, options);
+  async update(id: string, data: Partial<T>, tokenOrOptions?: string | ContentMutationOptions, options?: HydroGoRequestOptions): Promise<T> {
+    return this.client.updateContent<T>(this.collectionName, id, data, tokenOrOptions, options);
   }
 
-  async delete(id: string, token?: string, options?: HydroGoRequestOptions): Promise<void> {
-    return this.client.deleteContent(this.collectionName, id, token, options);
+  async delete(id: string, tokenOrOptions?: string | ContentMutationOptions, options?: HydroGoRequestOptions): Promise<void> {
+    return this.client.deleteContent(this.collectionName, id, tokenOrOptions, options);
+  }
+
+  async *iterate(query: ContentQuery = {}, options?: HydroGoRequestOptions): AsyncGenerator<T, void, unknown> {
+    let after = query.after;
+    while (true) {
+      const page = await this.list({ ...query, after }, options);
+      for (const item of page.data) {
+        yield item;
+      }
+      if (!page.metadata.has_more || !page.metadata.next_cursor || page.data.length === 0) {
+        break;
+      }
+      after = page.metadata.next_cursor;
+    }
   }
 
   subscribe(
@@ -231,8 +247,9 @@ export class HydroGoClient {
   private readonly externalSignal?: AbortSignal;
   readonly authStore: AuthStore;
 
-  constructor(options: HydroGoClientOptions) {
-    const rawOrigin = options.origin.trim();
+  constructor(options: string | HydroGoClientOptions) {
+    const resolved: HydroGoClientOptions = typeof options === "string" ? { origin: options } : options;
+    const rawOrigin = resolved.origin.trim();
     // An empty origin means "same origin as the page" (a relative request) --
     // the common case for a static SPA served from the same domain HydroGo's
     // own API answers on (the usual CGI/static-hosting deployment).
@@ -244,13 +261,13 @@ export class HydroGoClient {
       }
     }
     this.origin = rawOrigin.replace(/\/$/, "");
-    this.requestFetch = options.fetch ?? fetch;
-    const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.requestFetch = resolved.fetch ?? fetch;
+    const timeout = resolved.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     if (!Number.isInteger(timeout) || timeout < 1 || timeout > MAX_TIMEOUT_MS) throw new RangeError("timeoutMs must be between 1 and 120000");
     this.timeoutMs = timeout;
-    this.externalSignal = options.signal;
-    if (options.authStore) {
-      this.authStore = options.authStore;
+    this.externalSignal = resolved.signal;
+    if (resolved.authStore) {
+      this.authStore = resolved.authStore;
     } else if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
       this.authStore = new LocalStorageAuthStore();
     } else {
@@ -343,12 +360,38 @@ export class HydroGoClient {
     return this.request<ContentList<T>>(`/api/v1/content/${encodeURIComponent(type)}${suffix}`, {}, options);
   }
 
-  async getContent<T = Record<string, unknown>>(type: string, id: string, locale?: string, options?: HydroGoRequestOptions): Promise<T> {
-    const suffix = locale ? `?locale=${encodeURIComponent(locale)}` : "";
-    return this.getData<T>(`/api/v1/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}${suffix}`, options);
+  async getContent<T = Record<string, unknown>>(
+    type: string,
+    id: string,
+    localeOrOptions?: string | ContentGetOptions,
+    options?: HydroGoRequestOptions,
+  ): Promise<T> {
+    const getOpts: ContentGetOptions = typeof localeOrOptions === "string" ? { locale: localeOrOptions, ...options } : { ...localeOrOptions, ...options };
+    const params = new URLSearchParams();
+    if (getOpts.locale) params.set("locale", getOpts.locale);
+    if (getOpts.expand?.length) params.set("expand", getOpts.expand.join(","));
+    const suffix = params.size > 0 ? `?${params}` : "";
+    return this.getData<T>(`/api/v1/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}${suffix}`, getOpts);
   }
 
-  async createContent<T = Record<string, unknown>>(type: string, data: Partial<T>, token?: string, options?: HydroGoRequestOptions): Promise<T> {
+  private resolveMutationArgs(
+    tokenOrOptions?: string | ContentMutationOptions,
+    options?: HydroGoRequestOptions,
+  ): { token?: string; requestOptions?: HydroGoRequestOptions } {
+    if (typeof tokenOrOptions === "string") {
+      return { token: tokenOrOptions, requestOptions: options };
+    }
+    const token = tokenOrOptions?.token ?? (this.authStore.isValid ? this.authStore.token : undefined);
+    return { token, requestOptions: tokenOrOptions ?? options };
+  }
+
+  async createContent<T = Record<string, unknown>>(
+    type: string,
+    data: Partial<T>,
+    tokenOrOptions?: string | ContentMutationOptions,
+    options?: HydroGoRequestOptions,
+  ): Promise<T> {
+    const { token, requestOptions } = this.resolveMutationArgs(tokenOrOptions, options);
     const effectiveToken = token ?? (this.authStore.isValid ? this.authStore.token : undefined);
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (effectiveToken) headers["Authorization"] = `Bearer ${effectiveToken}`;
@@ -356,11 +399,18 @@ export class HydroGoClient {
       method: "POST",
       headers,
       body: JSON.stringify(data),
-    }, options);
+    }, requestOptions);
     return response.data;
   }
 
-  async updateContent<T = Record<string, unknown>>(type: string, id: string, data: Partial<T>, token?: string, options?: HydroGoRequestOptions): Promise<T> {
+  async updateContent<T = Record<string, unknown>>(
+    type: string,
+    id: string,
+    data: Partial<T>,
+    tokenOrOptions?: string | ContentMutationOptions,
+    options?: HydroGoRequestOptions,
+  ): Promise<T> {
+    const { token, requestOptions } = this.resolveMutationArgs(tokenOrOptions, options);
     const effectiveToken = token ?? (this.authStore.isValid ? this.authStore.token : undefined);
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (effectiveToken) headers["Authorization"] = `Bearer ${effectiveToken}`;
@@ -368,18 +418,24 @@ export class HydroGoClient {
       method: "PUT",
       headers,
       body: JSON.stringify(data),
-    }, options);
+    }, requestOptions);
     return response.data;
   }
 
-  async deleteContent(type: string, id: string, token?: string, options?: HydroGoRequestOptions): Promise<void> {
+  async deleteContent(
+    type: string,
+    id: string,
+    tokenOrOptions?: string | ContentMutationOptions,
+    options?: HydroGoRequestOptions,
+  ): Promise<void> {
+    const { token, requestOptions } = this.resolveMutationArgs(tokenOrOptions, options);
     const effectiveToken = token ?? (this.authStore.isValid ? this.authStore.token : undefined);
     const headers: Record<string, string> = {};
     if (effectiveToken) headers["Authorization"] = `Bearer ${effectiveToken}`;
     await this.request<{ data: { id: string } }>(`/api/v1/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, {
       method: "DELETE",
       headers,
-    }, options);
+    }, requestOptions);
   }
 
   subscribeContent<T = Record<string, unknown>>(
@@ -565,4 +621,4 @@ export class HydroGoClient {
   }
 }
 
-export function createHydroGoClient(options: HydroGoClientOptions): HydroGoClient { return new HydroGoClient(options); }
+export function createHydroGoClient(options: string | HydroGoClientOptions): HydroGoClient { return new HydroGoClient(options); }

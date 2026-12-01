@@ -5,26 +5,28 @@ Typed fetch client for the [HydroGo](https://github.com/hydrohq/hydrogo) REST AP
 ```ts
 import { createHydroGoClient } from "@hydrogo/client";
 
-const hydro = createHydroGoClient({ origin: "https://cms.example.com" });
+const hydro = createHydroGoClient("https://cms.example.com");
 
 const page = await hydro.getPage("en", "about");
 const posts = await hydro.listNews("en", 10);
 
-// Any content type from content-types/*.yaml
-const faq = await hydro.listContent<{ id: string; question: string }>("faq", { limit: 20, search: "refund" });
-const one = await hydro.getContent("faq", faq.data[0].id);
+// Fluent collection client for any content-types/*.yaml schema
+const deals = hydro.collection<Deal>("deals");
+const list = await deals.list({ filter: { amount: { gte: "100" } }, expand: ["company"], limit: 50 });
+const one = await deals.get(list.data[0].id, { expand: ["company"] });
 
-// Filters with operators, related records and keyset paging
-const deals = await hydro.listContent("deals", { filter: { amount: { gte: "100" } }, expand: ["company"], limit: 50 });
-const next = await hydro.listContent("deals", { after: deals.metadata.next_cursor, limit: 50 });
+// Stream all pages automatically using keyset cursor pagination
+for await (const deal of deals.iterate({ limit: 50 })) {
+  console.log(deal.id);
+}
 
 // Full BaaS CRUD with row-level access rules
-const created = await hydro.createContent("messages", { text: "Hello", sender_id: "u1" }, memberToken);
-const updated = await hydro.updateContent("messages", created.id, { text: "Updated" }, memberToken);
-await hydro.deleteContent("messages", created.id, memberToken);
+const created = await hydro.collection("messages").create({ text: "Hello", sender_id: "u1" }, { token: memberToken });
+const updated = await hydro.collection("messages").update(created.id, { text: "Updated" }, { token: memberToken });
+await hydro.collection("messages").delete(created.id, { token: memberToken });
 
 // Realtime subscriptions via SSE
-const unsubscribe = hydro.subscribeContent("messages", (event) => {
+const unsubscribe = hydro.collection("messages").subscribe((event) => {
   console.log(`Live event ${event.action} on ${event.type}:`, event.record);
 }, memberToken);
 
@@ -34,7 +36,7 @@ unsubscribe();
 
 Errors are `HydroGoError` with `status`, `code`, `message` and `requestId` (quote the request id when reporting a problem). Requests time out after 15 s (`timeoutMs`, max 120 s), response bodies are size-capped, and member methods never send browser cookies.
 
-The client is hand-written for the public surface; the full admin/OpenAPI types for admin tooling come from `hydro sdk generate --lang typescript`.
+The client is hand-written for the public surface; generated per-schema TypeScript types and helpers come from `hydro sdk generate --lang typescript`.
 
 ## Develop
 
@@ -42,6 +44,10 @@ The client is hand-written for the public surface; the full admin/OpenAPI types 
 npm ci && npm test
 ```
 
-## Publish
+## Install / Publish
 
-This package is private and is never published to npm or any public registry. Frontends use it from the repository: frontend starters (outside this repository) vendor a copy of `src/hydrogo.ts`, or install it from a checkout with `npm install ../path/to/hydrogo/packages/client`.
+```bash
+npm install @hydrogo/client
+```
+
+Pre-publish verification runs automatically via `npm test` (`prepublishOnly`).

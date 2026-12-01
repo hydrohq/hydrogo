@@ -29,6 +29,9 @@ func TestEvaluateRule_Keywords(t *testing.T) {
 		{"member", anon, false, false},
 		{"member", member, false, true},
 		{"member", admin, false, true},
+		{"authenticated", anon, false, false},
+		{"authenticated", member, false, true},
+		{"authenticated", admin, false, true},
 		{"", anon, true, true},   // Empty for read/list is allowed
 		{"", anon, false, false}, // Empty for mutation is denied
 		{"", member, false, false},
@@ -100,6 +103,7 @@ func TestValidateAccessRule(t *testing.T) {
 		"public",
 		"admin",
 		"member",
+		"authenticated",
 		"@auth.id != ''",
 		"@auth.id == record.author_id",
 		"@auth.role == 'admin'",

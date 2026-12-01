@@ -53,6 +53,8 @@ func (a *serveApp) adminRoutes() []router.Route {
 		protected("DELETE /api/v1/admin/security/ip-bans", a.adminIPBanMutationHandler(true)),
 		protected("GET /api/v1/admin/users", a.adminUsersListHandler),
 		protected("GET /api/v1/admin/users/{id}", a.adminUserGetHandler),
+		protected("GET /api/v1/admin/auth/oauth", a.adminOAuthListHandler),
+		protected("PUT /api/v1/admin/auth/oauth", a.adminOAuthToggleHandler),
 		protected("GET /api/v1/admin/roles", a.adminRolesListHandler),
 		protected("POST /api/v1/admin/roles", a.adminRoleSaveHandler),
 		protected("GET /api/v1/admin/roles/{id}", a.adminRoleGetHandler),
@@ -97,6 +99,7 @@ func (a *serveApp) adminRoutes() []router.Route {
 	// wait for pages: crm and erp-lite have none and still show the Audit button.
 	routes = append(routes, protected("GET /api/v1/admin/audit", a.adminAuditHandler))
 	routes = append(routes, protected("POST /api/v1/admin/audit/verify", a.adminAuditVerifyHandler))
+	routes = append(routes, a.setupRoutes()...)
 	return routes
 }
 
@@ -183,8 +186,9 @@ func (a *serveApp) adminBrandingHandler(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Cache-Control", "no-cache")
 	api.WriteData(w, http.StatusOK, struct {
 		adminBranding
-		DefaultLocale string `json:"default_locale"`
-	}{a.adminBranding(r.Context()), a.adminDefaultLocale(r.Context())}, nil)
+		DefaultLocale  string   `json:"default_locale"`
+		OAuthProviders []string `json:"oauth_providers,omitempty"`
+	}{a.adminBranding(r.Context()), a.adminDefaultLocale(r.Context()), a.activeOAuthProviders(r.Context())}, nil)
 }
 
 func (a *serveApp) adminBranding(ctx context.Context) adminBranding {

@@ -25,7 +25,7 @@ The number is how many package-to-package imports cross that line.
 flowchart LR
   cmd -->|65| internal
   cmd -->|17| modules
-  cmd -->|1| other
+  cmd -->|2| other
   extension -->|1| internal
   internal -->|3| extension
   internal -->|2| other
@@ -64,7 +64,7 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 83 | 0 |
+| `cmd/hydro` | 84 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
 | `modules/news` | 13 | 3 |
@@ -87,7 +87,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 83)
+- `cmd/hydro`: (no package comment) (in 0, out 84)
 
 ### extension
 
@@ -205,7 +205,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### other
 
-- `content-types`: Package contenttypedata embeds the stock content type definitions so the hydro binary can scaffold new projects without the source tree. (in 1, out 0)
+- `content-types`: Package contenttypedata embeds the stock content type definitions so the hydro binary can scaffold new projects without the source tree. (in 2, out 0)
 - `migrations`: (no package comment) (in 3, out 0)
 
 ### tests

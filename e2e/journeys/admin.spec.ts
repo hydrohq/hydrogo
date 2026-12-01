@@ -116,6 +116,18 @@ test.describe("admin: users and e-mailed links", () => {
     await admin.goto(hydro("/admin/content-types"));
     await expect(admin.getByRole("main").getByRole("heading", { name: /Content Types/i })).toBeVisible();
 
+    // Ensure a company record exists for the visual relation lookup below.
+    const seedStatus = await admin.evaluate(async () => {
+      const csrf = document.cookie.split("; ").find((c) => c.startsWith("hydro_csrf="))?.split("=")[1] || "";
+      const res = await fetch("/api/v1/admin/content/companies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+        body: JSON.stringify({ name: "Northwind Software", industry: "software" }),
+      });
+      return res.status;
+    });
+    expect(seedStatus).toBe(201);
+
     // Sidebar section group headers should never repeat adjacent identical headings.
     const groupButtons = await admin.locator('aside [data-testid^="nav-group-"]').allInnerTexts();
     for (const label of groupButtons) {

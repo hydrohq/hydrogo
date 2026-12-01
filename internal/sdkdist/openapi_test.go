@@ -28,7 +28,7 @@ func TestGenerateOpenAPISDKCreatesBothClientsDeterministically(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"export type Item", `"id": string`, `"active"?: boolean`, `"nickname"?: string | null`, "getItem(item_id: string, locale?: number): Promise<Item>", "createItem(item_id: string, body: Item): Promise<Item>", "encodeURIComponent(item_id)", `params.set("locale", String(locale))`, "JSON.stringify(body)"} {
+	for _, want := range []string{"export type Item", `"id": string`, `"active"?: boolean`, `"nickname"?: string | null`, "export interface HydroCollections", "collection<K extends keyof HydroCollections>(name: K)", "getItem(item_id: string, locale?: number): Promise<Item>", "createItem(item_id: string, body: Item): Promise<Item>", "encodeURIComponent(item_id)", `params.set("locale", String(locale))`, "JSON.stringify(body)"} {
 		if !strings.Contains(string(ts), want) {
 			t.Errorf("TypeScript missing %q:\n%s", want, ts)
 		}

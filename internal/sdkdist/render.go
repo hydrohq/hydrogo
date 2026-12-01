@@ -27,8 +27,33 @@ export class FetchTransport implements HydroTransport {
 {{range .Schemas}}
 export type {{.Name}} = {{.Body}};
 {{end}}
+export interface HydroCollections {
+{{range .Collections}}  {{.TSName}}: {{.RecordType}};
+{{end}}}
 export class HydroClient {
   constructor(private readonly transport: HydroTransport) {}
+  collection<K extends keyof HydroCollections>(name: K) {
+    const base = "/api/v1/content/" + encodeURIComponent(String(name));
+    return {
+      list: (query?: Record<string, string | number | boolean | undefined>): Promise<{ data: HydroCollections[K][]; metadata: { limit: number; has_more: boolean; next_cursor?: string } }> => {
+        const params = new URLSearchParams();
+        if (query) {
+          for (const [k, v] of Object.entries(query)) {
+            if (v !== undefined) params.set(k, String(v));
+          }
+        }
+        return this.transport.request(base + (params.size ? "?" + params.toString() : ""));
+      },
+      get: (id: string, locale?: string): Promise<{ data: HydroCollections[K] }> =>
+        this.transport.request(base + "/" + encodeURIComponent(id) + (locale ? "?locale=" + encodeURIComponent(locale) : "")),
+      create: (body: Partial<HydroCollections[K]>): Promise<{ data: HydroCollections[K] }> =>
+        this.transport.request(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+      update: (id: string, body: Partial<HydroCollections[K]>): Promise<{ data: HydroCollections[K] }> =>
+        this.transport.request(base + "/" + encodeURIComponent(id), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+      delete: (id: string): Promise<{ data: { id: string } }> =>
+        this.transport.request(base + "/" + encodeURIComponent(id), { method: "DELETE" }),
+    };
+  }
 {{range .Operations}}
   {{.Name}}({{.TSArgs}}): Promise<{{.TSReturnType}}> {
     const params = new URLSearchParams();
@@ -113,9 +138,13 @@ type sdkSchema struct {
 	Name, Body, DartConstructor, DartDecodeFields, DartEncodeFields string
 	DartFields                                                      []sdkDartField
 }
+type sdkCollection struct {
+	TSName, RecordType string
+}
 type sdkTemplateData struct {
 	Version, Title string
 	Schemas        []sdkSchema
+	Collections    []sdkCollection
 	Operations     []sdkOperationData
 }
 type sdkOperationData struct {
@@ -143,6 +172,29 @@ func buildSDKTemplateData(doc openAPIDocument, operations []sdkOperation) sdkTem
 	for _, name := range schemaNames {
 		schemaName := typeName(name)
 		data.Schemas = append(data.Schemas, sdkSchema{Name: schemaName, Body: typescriptSchema(doc.Components.Schemas[name]), DartConstructor: dartConstructor(doc.Components.Schemas[name]), DartFields: dartFields(doc.Components.Schemas[name]), DartDecodeFields: dartDecodeFields(doc.Components.Schemas[name]), DartEncodeFields: dartEncodeFields(doc.Components.Schemas[name])})
+	}
+	pathKeys := make([]string, 0, len(doc.Paths))
+	for p := range doc.Paths {
+		pathKeys = append(pathKeys, p)
+	}
+	sort.Strings(pathKeys)
+	for _, p := range pathKeys {
+		if !strings.HasPrefix(p, "/api/v1/content/") {
+			continue
+		}
+		slug := strings.TrimPrefix(p, "/api/v1/content/")
+		if slug == "" || strings.ContainsAny(slug, "/{}") {
+			continue
+		}
+		item := doc.Paths[p]
+		recordType := "JsonValue"
+		if bodySchema := item.Post.RequestBody.Content["application/json"].Schema; len(bodySchema) > 0 {
+			recordType = schemaTypeScript(bodySchema)
+		}
+		data.Collections = append(data.Collections, sdkCollection{
+			TSName:     strconv.Quote(slug),
+			RecordType: recordType,
+		})
 	}
 	for _, operation := range operations {
 		item := sdkOperationData{Name: operation.Name, Method: operation.Method, TSReturnType: schemaTypeScript(operation.ReturnSchema), DartReturnType: schemaDart(operation.ReturnSchema), DartDecode: schemaDartDecode(operation.ReturnSchema), NoContent: operation.NoContent}
