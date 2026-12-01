@@ -327,13 +327,13 @@ func resolveUpdateConfig() (manifestURL, publicKeyB64, authToken string, enabled
 }
 
 func resolveUpdateSiteHost(candidates ...string) string {
-	if envHost := strings.TrimSpace(os.Getenv("HYDRO_SITE_HOST")); envHost != "" {
-		return envHost
-	}
 	for _, c := range candidates {
 		if trimmed := strings.TrimSpace(c); trimmed != "" {
 			return trimmed
 		}
+	}
+	if envHost := strings.TrimSpace(os.Getenv("HYDRO_SITE_HOST")); envHost != "" {
+		return envHost
 	}
 	return ""
 }

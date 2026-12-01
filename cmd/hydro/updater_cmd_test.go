@@ -238,3 +238,17 @@ func TestAdminSystemTelemetryHandlers(t *testing.T) {
 		t.Fatalf("unexpected POST delete response (%d deleted=%v): %s", delRec.Code, deleted.Load(), delRec.Body.String())
 	}
 }
+
+func TestResolveUpdateSiteHostPrecedence(t *testing.T) {
+	t.Setenv("HYDRO_SITE_HOST", "env.example.com")
+	if got := resolveUpdateSiteHost("", "https://configured.example.com", "fallback.example.com"); got != "https://configured.example.com" {
+		t.Fatalf("resolveUpdateSiteHost returned %q, want configured candidate before HYDRO_SITE_HOST", got)
+	}
+	if got := resolveUpdateSiteHost("", "   "); got != "env.example.com" {
+		t.Fatalf("resolveUpdateSiteHost returned %q, want HYDRO_SITE_HOST fallback", got)
+	}
+	t.Setenv("HYDRO_SITE_HOST", "")
+	if got := resolveUpdateSiteHost("", "  "); got != "" {
+		t.Fatalf("resolveUpdateSiteHost returned %q, want empty", got)
+	}
+}

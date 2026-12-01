@@ -441,8 +441,9 @@ func (a *serveApp) adminSystemTelemetrySetHandler(w http.ResponseWriter, r *http
 		}
 	}
 	if payload.Enabled {
+		baseCtx := context.WithoutCancel(r.Context())
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+			ctx, cancel := context.WithTimeout(baseCtx, 6*time.Second)
 			defer cancel()
 			_ = telemetry.SendPing(ctx, nil, telemetry.Endpoint(""), telemetry.BuildPayload(cfg))
 		}()
