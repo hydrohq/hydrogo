@@ -13,7 +13,7 @@
   import MediaPickerModal from '$lib/components/media/MediaPickerModal.svelte';
   import RelationField from '$lib/schema/RelationField.svelte';
   import VariantsTab from './product/VariantsTab.svelte';
-  import { productTabs, type ProductTabContext } from './product/productTabs';
+  import { isProductManyRelationField, resolveProductTabs, type ProductTabContext } from './product/productTabs';
   import MediaTab from './product/MediaTab.svelte';
 
   import { slugify } from '$lib/commerce/slugify';
@@ -53,7 +53,7 @@
   const extraSchemaFields = $derived(
     (productCollection?.fields ?? []).filter((f) => {
       const k = f.id || f.name || '';
-      return k && !CORE_PRODUCT_KEYS.has(k);
+      return k && !CORE_PRODUCT_KEYS.has(k) && !isProductManyRelationField(f);
     })
   );
   const previewHref = $derived.by(() => {
@@ -135,7 +135,7 @@ export interface ProductRecord {
   function syncTabFromHash() {
     if (typeof window === 'undefined') return;
     const h = window.location.hash.replace(/^#/, '');
-    if (h === 'variants' || h === 'media' || h === 'general' || productTabs.some((x) => x.id === h)) {
+    if (h === 'variants' || h === 'media' || h === 'general' || extensionTabs.some((x) => x.id === h)) {
       activeTab = h;
     }
   }
@@ -189,7 +189,7 @@ export interface ProductRecord {
 
   const extensionTabs = $derived.by(() => {
     const ctx: ProductTabContext = { product, isNew, isInCategory: productInCategory };
-    return productTabs.filter((x) => !x.visible || x.visible(ctx));
+    return resolveProductTabs(productCollection?.fields, ctx);
   });
 
   $effect(() => {
@@ -887,15 +887,10 @@ export interface ProductRecord {
         {#if activeTab === ext.id}
           {@const Ext = ext.component}
           <div id="tabpanel-{ext.id}" role="tabpanel" aria-labelledby="tab-{ext.id}">
-            <Ext
-              {product}
-              onsaved={(updated: ProductRecord) => {
-                product = updated;
-                if (typeof updated.status === 'string') {
-                  formData.status = updated.status;
-                }
-              }}
-            />
+            <Ext {product} fieldId={ext.fieldId} fieldLabel={ext.fieldLabel} onsaved={(updated: ProductRecord) => {
+              product = updated;
+              if (typeof updated.status === 'string') formData.status = updated.status;
+            }} />
           </div>
         {/if}
       {/each}
