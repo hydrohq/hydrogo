@@ -44,6 +44,7 @@ type Config struct {
 	Metrics                    *observability.Metrics
 	Logger                     *slog.Logger
 	EnableHSTS                 bool
+	AllowCloudflareInsights    bool
 	SecurityHeadersPreset      string
 	SecurityScriptHashes       []string
 	SecurityStyleHashes        []string
@@ -323,10 +324,11 @@ func NewHandler(config Config) http.Handler {
 
 	// Apply security headers (CSP allows inline code only by hash)
 	headersMW := security.HeadersMiddleware(security.HeaderConfig{
-		EnableHSTS:   config.EnableHSTS,
-		Preset:       config.SecurityHeadersPreset,
-		ScriptHashes: config.SecurityScriptHashes,
-		StyleHashes:  config.SecurityStyleHashes,
+		EnableHSTS:              config.EnableHSTS,
+		AllowCloudflareInsights: config.AllowCloudflareInsights,
+		Preset:                  config.SecurityHeadersPreset,
+		ScriptHashes:            config.SecurityScriptHashes,
+		StyleHashes:             config.SecurityStyleHashes,
 	})
 	handler = func(next http.Handler) http.Handler {
 		wrapped := headersMW(next)

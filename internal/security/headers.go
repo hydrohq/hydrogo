@@ -58,10 +58,11 @@ func isDevEnvironment() bool {
 }
 
 type HeaderConfig struct {
-	EnableHSTS   bool
-	Preset       string
-	ScriptHashes []string
-	StyleHashes  []string
+	EnableHSTS              bool
+	AllowCloudflareInsights bool
+	Preset                  string
+	ScriptHashes            []string
+	StyleHashes             []string
 }
 
 const (
@@ -99,7 +100,12 @@ func HeadersMiddleware(cfg HeaderConfig) func(http.Handler) http.Handler {
 			default:
 				preset = HeaderPresetStrict
 			}
-			csp := fmt.Sprintf("default-src 'self'; script-src %s; style-src %s; style-src-attr 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; frame-ancestors %s; form-action 'self';", scriptPolicy, stylePolicy, frameAncestors)
+			connectDirective := ""
+			if cfg.AllowCloudflareInsights {
+				scriptPolicy += " https://static.cloudflareinsights.com"
+				connectDirective = " connect-src 'self' https://cloudflareinsights.com;"
+			}
+			csp := fmt.Sprintf("default-src 'self'; script-src %s;%s style-src %s; style-src-attr 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'self'; frame-ancestors %s; form-action 'self';", scriptPolicy, connectDirective, stylePolicy, frameAncestors)
 			w.Header().Set("Content-Security-Policy", csp)
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.Header().Set("X-Frame-Options", frameOptions)

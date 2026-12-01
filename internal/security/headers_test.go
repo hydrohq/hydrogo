@@ -79,3 +79,30 @@ func TestAllowSameOriginFrameReplacesStrictFramePolicy(t *testing.T) {
 		t.Fatalf("X-Frame-Options = %q", got)
 	}
 }
+
+func TestHeadersMiddlewareAllowCloudflareInsights(t *testing.T) {
+	defaultHandler := HeadersMiddleware(HeaderConfig{})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defaultRes := httptest.NewRecorder()
+	defaultHandler.ServeHTTP(defaultRes, httptest.NewRequest(http.MethodGet, "/", nil))
+	defaultCSP := defaultRes.Header().Get("Content-Security-Policy")
+	if strings.Contains(defaultCSP, "cloudflareinsights.com") {
+		t.Fatalf("default CSP unexpectedly allows cloudflareinsights: %q", defaultCSP)
+	}
+
+	cfHandler := HeadersMiddleware(HeaderConfig{AllowCloudflareInsights: true})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	cfRes := httptest.NewRecorder()
+	cfHandler.ServeHTTP(cfRes, httptest.NewRequest(http.MethodGet, "/", nil))
+	cfCSP := cfRes.Header().Get("Content-Security-Policy")
+	for _, want := range []string{
+		"script-src 'self' https://static.cloudflareinsights.com;",
+		"connect-src 'self' https://cloudflareinsights.com;",
+	} {
+		if !strings.Contains(cfCSP, want) {
+			t.Fatalf("CSP missing %q: %s", want, cfCSP)
+		}
+	}
+}
