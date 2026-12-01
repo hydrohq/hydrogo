@@ -689,6 +689,7 @@ export interface ProductRecord {
                 </button>
               {/if}
             </div>
+            <p class="text-[11px] text-muted-foreground">{t('products.editor.coverHint')}</p>
           </div>
 
           <!-- Pricing & Currency -->
