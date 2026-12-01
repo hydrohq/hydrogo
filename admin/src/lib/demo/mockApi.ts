@@ -1,6 +1,6 @@
 import { createInitialDemoState, buildDashboardPayload, type DemoState } from './seedData';
 
-const STORAGE_KEY = 'hydrogo_admin_demo_v3';
+const STORAGE_KEY = 'hydrogo_admin_demo_v4';
 
 function loadState(): DemoState {
   if (typeof window === 'undefined') return createInitialDemoState();
@@ -342,14 +342,126 @@ export async function handleDemoRequest<T>(
     return { data: state.site[section] || {} } as T;
   }
 
+  if (path.startsWith('/api/v1/admin/system/updates/policy')) {
+    const policy = state.autoUpdatePolicy ?? {
+      channel: 'off',
+      window_start_hour: 3,
+      window_end_hour: 5,
+      env_locked: false,
+      last_outcome: 'applied',
+      last_applied_version: '0.7.3',
+    };
+    if (method === 'POST' || method === 'PUT') {
+      const next = {
+        ...policy,
+        channel: payload?.channel === 'patch' || payload?.channel === 'minor' ? payload.channel : 'off',
+        window_start_hour: typeof payload?.window_start_hour === 'number' ? payload.window_start_hour : policy.window_start_hour,
+        window_end_hour: typeof payload?.window_end_hour === 'number' ? payload.window_end_hour : policy.window_end_hour,
+      };
+      state.autoUpdatePolicy = next;
+      recordAudit(state, 'system.updates.policy', 'auto_update_policy', method);
+      saveState(state);
+      return { data: next } as T;
+    }
+    return { data: policy } as T;
+  }
+
+  if (path.startsWith('/api/v1/admin/system/updates')) {
+    return {
+      data: {
+        current_version: '0.7.3',
+        latest_version: '0.7.3',
+        update_available: false,
+        edition: 'core',
+        runtime_mode: 'standalone',
+        can_self_update: true,
+        auto_update_allowed: false,
+        change_type: 'none',
+        notes: '### HydroGo v0.7.3\n- Ed25519-signed updates with min_upgrade_from stepping-stone protection\n- Opt-in auto-updates (patch/minor) with pre-update SQLite snapshot & 60s health-check rollback\n- Schema-driven ProductRelationTab for products -> products many-relations\n- RichTextEditor untouched-open dirty-state fix',
+        checked_at: new Date().toISOString(),
+      },
+    } as T;
+  }
+
+  if (path.startsWith('/api/v1/admin/system/telemetry')) {
+    const cur = state.telemetryState ?? { state: 'pending', enabled: false, env_locked: false };
+    const preview_payload = {
+      install_id: 'demo-00000000-0000-4000-8000-000000000001',
+      version: '0.7.3',
+      edition: 'core',
+      os: 'linux',
+      arch: 'arm64',
+      runtime: 'standalone',
+      dialect: 'sqlite',
+      mem_bucket: '64-128MB',
+      req_bucket: '10k-100k',
+      err5xx_bucket: '0',
+    };
+    if (method === 'POST') {
+      const enabled = Boolean(payload?.enabled);
+      const deletedPast = !enabled && Boolean(payload?.delete_past);
+      const next = {
+        state: (enabled ? 'enabled' : 'disabled') as 'enabled' | 'disabled',
+        enabled,
+        env_locked: false,
+        deleted_past: deletedPast,
+      };
+      state.telemetryState = next;
+      recordAudit(state, 'system.telemetry.update', 'telemetry', method);
+      saveState(state);
+      return { data: { ...next, endpoint: 'https://updates.hydrogo.dev/telemetry/ping', preview_payload } } as T;
+    }
+    return { data: { ...cur, endpoint: 'https://updates.hydrogo.dev/telemetry/ping', preview_payload } } as T;
+  }
+
+  if (path.startsWith('/api/v1/admin/system/health')) {
+    return { data: { ok: true, status: 'healthy', database: 'ok', checked_at: new Date().toISOString() } } as T;
+  }
+
+  if (path.startsWith('/api/v1/admin/system/metrics')) {
+    return {
+      data: {
+        Uptime: 172_800_000_000_000,
+        Requests: 28450,
+        InFlight: 2,
+        Views: 18920,
+        Errors: 1,
+        Errors4xx: 1,
+        Errors5xx: 0,
+        AvgLatencyMS: 3.8,
+        UniqueVisitors: 612,
+        Goroutines: 24,
+        CPUCount: 2,
+        GOMAXPROCS: 2,
+        HeapAllocBytes: 42 * 1024 * 1024,
+        HeapInUseBytes: 58 * 1024 * 1024,
+        HeapSysBytes: 96 * 1024 * 1024,
+        HeapObjects: 184210,
+        HasDatabase: true,
+        Database: { MaxOpenConnections: 1, OpenConnections: 1, InUseConnections: 0, IdleConnections: 1, WaitCount: 0, WaitDuration: 0 },
+        Cache: { Hits: 18420, Misses: 124, Loads: 124, LoadErrors: 0, Evictions: 0, Expirations: 14 },
+        Jobs: { Depth: 0, Leased: 0, DeadLettered: 0 },
+        TopPaths: [
+          { Path: '/api/v1/content/pages', Requests: 14210, Views: 14210, Errors: 0, AvgMS: 0.42, P50MS: 0.35, P95MS: 0.85, P99MS: 1.4, Status2xx: 14210, Status3xx: 0, Status4xx: 0, Status5xx: 0 },
+          { Path: '/api/v1/news', Requests: 8940, Views: 4710, Errors: 0, AvgMS: 0.58, P50MS: 0.45, P95MS: 1.1, P99MS: 2.0, Status2xx: 8940, Status3xx: 0, Status4xx: 0, Status5xx: 0 },
+        ],
+      },
+    } as T;
+  }
+
   if (path.startsWith('/api/v1/admin/system')) {
     return {
       data: {
-        version: 'v0.5.1',
+        version: '0.7.3',
         go_version: 'go1.27',
+        dialect: 'sqlite',
+        capacity_profile: 'standard',
+        dev_mode: false,
+        safe_mode: false,
+        modules: state.schema.modules,
         driver: 'browser-localstorage-demo',
         status: 'healthy',
-        uptime_seconds: 86420,
+        uptime_seconds: 172800,
       },
     } as T;
   }

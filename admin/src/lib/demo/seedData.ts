@@ -13,6 +13,20 @@ export interface DemoState {
   audit: Array<Record<string, any>>;
   notifications: Array<Record<string, any>>;
   site: Record<string, any>;
+  autoUpdatePolicy?: {
+    channel: 'off' | 'patch' | 'minor';
+    window_start_hour: number;
+    window_end_hour: number;
+    env_locked: boolean;
+    last_outcome?: string;
+    last_applied_version?: string;
+  };
+  telemetryState?: {
+    state: 'pending' | 'enabled' | 'disabled';
+    enabled: boolean;
+    env_locked: boolean;
+    deleted_past?: boolean;
+  };
 }
 
 function daysAgoIso(days: number): string {
@@ -178,15 +192,15 @@ export function createInitialDemoState(): DemoState {
     ],
     news: [
       {
-        id: 'nw_051',
-        title: 'HydroGo v0.5.1 Security & Studio Polish',
-        slug: 'hydrogo-v051-release',
+        id: 'nw_073',
+        title: 'HydroGo v0.7.3 Signed Auto-Updates & Product Relation Tabs',
+        slug: 'hydrogo-v073-release',
         category: 'Release',
         status: 'published',
         featured: true,
         author_name: 'admin@example.com',
-        summary: 'Hardened upload validation, MCP per-type permissions, and embedded Svelte 5 studio refinements.',
-        body: 'v0.5.1 delivers end-to-end quarantine upload checks, strict tenant isolation, and a cleaner Admin Studio.',
+        summary: 'Ed25519-signed updates with opt-in patch/minor auto-updates, 60s health watchdog, and schema-driven product tabs.',
+        body: 'v0.7.3 delivers Ed25519-signed self-updates, safe maintenance-window auto-updates with 60s health rollback, transparent opt-in telemetry, and schema-driven product relation tabs.',
         published_at: daysAgoIso(0),
         created_at: daysAgoIso(1),
         updated_at: daysAgoIso(0),
@@ -251,16 +265,16 @@ export function createInitialDemoState(): DemoState {
     content: {
       changelog: [
         {
-          id: 'chg_051',
-          version: 'v0.5.1',
-          summary: 'Direct upload magic-byte checks, MCP per-type permissions, and CSRF shape validation.',
+          id: 'chg_073',
+          version: 'v0.7.3',
+          summary: 'Schema-driven ProductRelationTab, opt-in patch/minor auto-updates with 60s health rollback, and transparent telemetry.',
           status: 'published',
           updated_at: daysAgoIso(0),
         },
         {
-          id: 'chg_050',
-          version: 'v0.5.0',
-          summary: 'Config extensions for add-on modules, commerce batch stock endpoint, and RLS default scope fix.',
+          id: 'chg_051',
+          version: 'v0.5.1',
+          summary: 'Direct upload magic-byte checks, MCP per-type permissions, and CSRF shape validation.',
           status: 'published',
           updated_at: daysAgoIso(4),
         },
@@ -358,16 +372,29 @@ export function createInitialDemoState(): DemoState {
     ],
     audit: [
       { id: 'aud_01', at: daysAgoIso(0), action: 'auth.login', resource: 'session', actor: 'admin@example.com', target: 'session', request_id: 'req_9f8a12bc34de', after_json: JSON.stringify({ ip: '127.0.0.1', method: 'POST', email: 'admin@example.com' }) },
-      { id: 'aud_02', at: daysAgoIso(0), action: 'news.publish', resource: 'news', actor: 'admin@example.com', target: 'nw_051', request_id: 'req_7c41de90ab12', after_json: JSON.stringify({ ip: '127.0.0.1', method: 'PUT', email: 'admin@example.com' }) },
+      { id: 'aud_02', at: daysAgoIso(0), action: 'news.publish', resource: 'news', actor: 'admin@example.com', target: 'nw_073', request_id: 'req_7c41de90ab12', after_json: JSON.stringify({ ip: '127.0.0.1', method: 'PUT', email: 'admin@example.com' }) },
       { id: 'aud_03', at: daysAgoIso(1), action: 'security.upload_quarantine_ok', resource: 'media', actor: 'editor@example.com', target: 'med_02', request_id: 'req_5b2190ff11aa', after_json: JSON.stringify({ ip: '10.0.0.14', method: 'POST', email: 'editor@example.com' }) },
       { id: 'aud_04', at: daysAgoIso(2), action: 'pages.update', resource: 'pages', actor: 'editor@example.com', target: 'pg_security', request_id: 'req_4a1288ef22bb', after_json: JSON.stringify({ ip: '10.0.0.14', method: 'PATCH', email: 'editor@example.com' }) },
       { id: 'aud_05', at: daysAgoIso(3), action: 'news.create', resource: 'news', actor: 'ops@example.com', target: 'nw_rls', request_id: 'req_2c9011aa77cc', after_json: JSON.stringify({ ip: '10.0.0.22', method: 'POST', email: 'ops@example.com' }) },
       { id: 'aud_06', at: daysAgoIso(4), action: 'schema.update', resource: 'content_types', actor: 'admin@example.com', target: 'changelog', request_id: 'req_3e1099cc8877', after_json: JSON.stringify({ ip: '127.0.0.1', method: 'PATCH', email: 'admin@example.com' }) },
     ],
     notifications: [
-      { id: 'ntf_01', title: 'v0.5.1 Live Demo Active', message: 'Changes are stored locally in your browser localStorage.', read: false, created_at: daysAgoIso(0) },
-      { id: 'ntf_02', title: 'Security Check Passed', message: 'All 62 static routes and backend checks passed.', read: true, created_at: daysAgoIso(1) },
+      { id: 'ntf_01', title: 'v0.7.3 Live Demo Active', message: 'Changes are stored locally in your browser localStorage.', read: false, created_at: daysAgoIso(0) },
+      { id: 'ntf_02', title: 'Security Check Passed', message: 'Signed update manifest verified and system health checks passed.', read: true, created_at: daysAgoIso(1) },
     ],
+    autoUpdatePolicy: {
+      channel: 'off',
+      window_start_hour: 3,
+      window_end_hour: 5,
+      env_locked: false,
+      last_outcome: 'applied',
+      last_applied_version: '0.7.3',
+    },
+    telemetryState: {
+      state: 'pending',
+      enabled: false,
+      env_locked: false,
+    },
     site: {
       general: {
         site_name: 'HydroGo Demo Workspace',

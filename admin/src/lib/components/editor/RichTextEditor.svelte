@@ -26,6 +26,7 @@
 
   let element: HTMLDivElement | null = $state(null);
   let editor = $state<Editor | null>(null);
+  let lastBoundValue = $state<string | undefined>(undefined);
 
   // Status counters
   let wordCount = $state(0);
@@ -232,9 +233,7 @@
     if (!element) return;
 
     const initialContent = normalizeRichText(value);
-    if (value && initialContent && value !== initialContent) {
-      value = initialContent;
-    }
+    lastBoundValue = value;
 
     editor = new Editor({
       element: element,
@@ -304,7 +303,9 @@
         },
       },
       onUpdate: ({ editor: ed }) => {
-        value = ed.getHTML();
+        const html = ed.getHTML();
+        lastBoundValue = html;
+        value = html;
         updateMetrics(ed);
         checkSlashAndBubbleMenu(ed);
       },
@@ -326,13 +327,11 @@
   });
 
   $effect(() => {
-    if (editor && value !== undefined) {
+    if (editor && value !== undefined && value !== lastBoundValue) {
+      lastBoundValue = value;
       const normalized = normalizeRichText(value);
       if (normalized !== editor.getHTML() && !editor.isFocused) {
         editor.commands.setContent(normalized, { emitUpdate: false });
-        if (value !== normalized) {
-          value = normalized;
-        }
         updateMetrics(editor);
       }
     }
