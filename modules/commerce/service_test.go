@@ -364,8 +364,15 @@ func TestCheckoutAppliesConfiguredTaxAndShipping(t *testing.T) {
 		t.Fatalf("total = %d, want 12500 (10000 + 2000 tax + 500 shipping)", order.TotalCents)
 	}
 
-	// Dynamic PricingResolver overrides shipping fee to 0 without changing Pricing.
-	svc.PricingResolver = func(context.Context) commerce.PricingConfig {
+	// Dynamic PricingResolver overrides shipping fee to 0 and queries the MaxOpenConns(1) SQLite DB;
+	// this verifies Checkout resolves pricing outside the write transaction and does not deadlock.
+	svc.PricingResolver = func(rctx context.Context) commerce.PricingConfig {
+		qctx, cancel := context.WithTimeout(rctx, 2*time.Second)
+		defer cancel()
+		var one int
+		if err := db.QueryRowContext(qctx, "SELECT 1").Scan(&one); err != nil {
+			t.Fatalf("PricingResolver DB query deadlocked or failed: %v", err)
+		}
 		return commerce.PricingConfig{TaxRate: 0.20, ShippingFlatRateCents: 0, ShippingFreeAboveCents: 0}
 	}
 	cart2 := seedCartWithItem(t, svc, db, "variant-pricing", 1, 10000)

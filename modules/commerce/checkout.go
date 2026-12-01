@@ -110,6 +110,7 @@ func (s Service) PlaceOrder(ctx context.Context, req CheckoutRequest) (Order, bo
 	if err != nil {
 		return Order{}, false, err
 	}
+	pricing := s.EffectivePricing(ctx)
 	var (
 		result  Order
 		created bool
@@ -201,7 +202,6 @@ func (s Service) PlaceOrder(ctx context.Context, req CheckoutRequest) (Order, bo
 		if err != nil {
 			return err
 		}
-		pricing := s.EffectivePricing(ctx)
 		methodMarker := ""
 		if discountCode == nil && discountCents == 0 {
 			if methodDiscount := pricing.methodDiscount(req.PaymentMethod, subtotal); methodDiscount > 0 {
