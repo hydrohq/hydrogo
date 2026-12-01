@@ -2,6 +2,7 @@ package commerce
 
 import (
 	"context"
+	"time"
 
 	"github.com/hydrohq/hydrogo/internal/contracts/customerorders"
 	"github.com/hydrohq/hydrogo/internal/database"
@@ -37,14 +38,24 @@ func toContractOrder(order Order, items []OrderItem) customerorders.Order {
 			TotalCents: item.TotalCents,
 		})
 	}
+	createdAt := ""
+	if !order.CreatedAt.IsZero() {
+		createdAt = order.CreatedAt.UTC().Format(time.RFC3339)
+	}
 	return customerorders.Order{
-		ID:             order.ID,
-		UserID:         order.MemberID,
-		Currency:       order.Currency,
-		Items:          contractItems,
-		TotalCents:     order.TotalCents,
-		PaymentStatus:  string(order.PaymentStatus),
-		ShippingStatus: string(order.FulfillmentStatus),
+		ID:                     order.ID,
+		OrderNumber:            order.OrderNumber,
+		UserID:                 order.MemberID,
+		Currency:               order.Currency,
+		Items:                  contractItems,
+		TotalCents:             order.TotalCents,
+		PaymentMethod:          order.PaymentMethod,
+		PaymentStatus:          string(order.PaymentStatus),
+		ShippingStatus:         string(order.FulfillmentStatus),
+		ShippingCarrier:        order.ShippingCarrier,
+		ShippingTrackingNumber: order.ShippingTrackingNumber,
+		ShippingTrackingURL:    order.ShippingTrackingURL,
+		CreatedAt:              createdAt,
 	}
 }
 

@@ -20,13 +20,19 @@ type Item struct {
 }
 
 type Order struct {
-	ID             string `json:"id"`
-	UserID         string `json:"user_id"`
-	Currency       string `json:"currency"`
-	Items          []Item `json:"items"`
-	TotalCents     int64  `json:"total_cents"`
-	PaymentStatus  string `json:"payment_status"`
-	ShippingStatus string `json:"shipping_status"`
+	ID                     string `json:"id"`
+	OrderNumber            string `json:"order_number,omitempty"`
+	UserID                 string `json:"user_id"`
+	Currency               string `json:"currency"`
+	Items                  []Item `json:"items"`
+	TotalCents             int64  `json:"total_cents"`
+	PaymentMethod          string `json:"payment_method,omitempty"`
+	PaymentStatus          string `json:"payment_status"`
+	ShippingStatus         string `json:"shipping_status"`
+	ShippingCarrier        string `json:"shipping_carrier,omitempty"`
+	ShippingTrackingNumber string `json:"shipping_tracking_number,omitempty"`
+	ShippingTrackingURL    string `json:"shipping_tracking_url,omitempty"`
+	CreatedAt              string `json:"created_at,omitempty"`
 }
 
 // Reader is the only capability needed by the member account surface.
