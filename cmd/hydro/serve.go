@@ -11,6 +11,7 @@ import (
 
 	auditstore "github.com/hydrohq/hydrogo/internal/audit/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/observability"
+	"github.com/hydrohq/hydrogo/internal/updater"
 )
 
 // serve runs the CMS: it parses flags and configuration, wires the runtime
@@ -103,6 +104,20 @@ func serve(args []string, stderr io.Writer) (serveErr error) {
 	app.startWorkers()
 	listenErr := app.listen(routes)
 	app.waitForWorkers()
+	if listenErr != nil {
+		dataDir := app.resolveDataDir()
+		if marker, mErr := updater.ReadPendingMarker(dataDir); mErr == nil && marker != nil {
+			app.logger.Error("server failed to listen after update; rolling back to .prev binary", "error", listenErr)
+			_ = updater.Rollback(marker.ExecutablePath)
+			_ = updater.ClearPendingMarker(dataDir)
+			if dataDir != "" {
+				p := updater.LoadPolicy(dataDir)
+				p.LastOutcome = "rolled_back"
+				p.LastError = listenErr.Error()
+				_ = updater.SavePolicy(dataDir, p)
+			}
+		}
+	}
 	app.restartMu.Lock()
 	restartPath := app.restartExecutable
 	app.restartMu.Unlock()

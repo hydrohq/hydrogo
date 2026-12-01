@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"io"
 	"log/slog"
+	"math/big"
 	"os"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	outboxstore "github.com/hydrohq/hydrogo/internal/outbox/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/telemetry"
 	"github.com/hydrohq/hydrogo/internal/tenant"
+	"github.com/hydrohq/hydrogo/internal/updater"
 	"github.com/hydrohq/hydrogo/internal/webhooks"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 )
@@ -202,6 +205,174 @@ func (a *serveApp) startWorkers() {
 	}
 	if !a.devMode && !cgiMode {
 		telemetry.Start(ctx, a.spawn, a.telemetryPingConfig())
+		a.startUpdateWatchdog(ctx)
+		if _, _, _, enabled := resolveUpdateConfig(); enabled {
+			a.spawn(func() { a.runAutoUpdateLoop(ctx) })
+		}
+	}
+}
+
+func (a *serveApp) startUpdateWatchdog(ctx context.Context) {
+	dataDir := a.resolveDataDir()
+	marker, err := updater.ReadPendingMarker(dataDir)
+	if err != nil || marker == nil {
+		return
+	}
+	a.spawn(func() {
+		deadline := time.NewTimer(60 * time.Second)
+		ticker := time.NewTicker(3 * time.Second)
+		defer deadline.Stop()
+		defer ticker.Stop()
+
+		healthy := 0
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-deadline.C:
+				if a.logger != nil {
+					a.logger.Error("post-update health check timed out; rolling back to .prev binary", "to_version", marker.ToVersion)
+				}
+				_ = updater.Rollback(marker.ExecutablePath)
+				_ = updater.ClearPendingMarker(dataDir)
+				if dataDir != "" {
+					p := updater.LoadPolicy(dataDir)
+					p.LastOutcome = "rolled_back"
+					p.LastError = "health check timed out after update"
+					_ = updater.SavePolicy(dataDir, p)
+				}
+				a.restartMu.Lock()
+				a.restartExecutable = marker.ExecutablePath
+				a.restartMu.Unlock()
+				if a.stop != nil {
+					a.stop()
+				}
+				return
+			case <-ticker.C:
+				checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+				readyErr := a.readiness(checkCtx)
+				cancel()
+				if readyErr == nil {
+					healthy++
+					if healthy >= 2 {
+						_ = updater.ClearPendingMarker(dataDir)
+						if dataDir != "" {
+							p := updater.LoadPolicy(dataDir)
+							p.LastOutcome = "applied"
+							p.LastAppliedVersion = marker.ToVersion
+							p.LastError = ""
+							_ = updater.SavePolicy(dataDir, p)
+						}
+						if a.logger != nil {
+							a.logger.Info("post-update health check verified", "version", marker.ToVersion)
+						}
+						return
+					}
+				} else {
+					healthy = 0
+				}
+			}
+		}
+	})
+}
+
+func (a *serveApp) runAutoUpdateLoop(ctx context.Context) {
+	jitterSec := int64(0)
+	if n, err := rand.Int(rand.Reader, big.NewInt(15*60)); err == nil {
+		jitterSec = n.Int64()
+	}
+	if jitterSec > 0 {
+		timer := time.NewTimer(time.Duration(jitterSec) * time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+	a.runAutoUpdateTick(ctx)
+	ticker := time.NewTicker(1 * time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.runAutoUpdateTick(ctx)
+		}
+	}
+}
+
+func (a *serveApp) runAutoUpdateTick(ctx context.Context) {
+	dataDir := a.resolveDataDir()
+	if dataDir == "" {
+		return
+	}
+	policy := updater.LoadPolicy(dataDir)
+	if policy.Channel == updater.AutoUpdateOff {
+		return
+	}
+	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
+	if !enabled {
+		return
+	}
+	pub, err := decodeUpdatePublicKey(publicKeyB64)
+	if err != nil {
+		return
+	}
+	siteHost := resolveUpdateSiteHost(a.cfg.HTTP.PublicOrigin, a.cfg.HTTP.SiteURL, a.cfg.HTTP.Domain)
+	checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	status, err := updater.Check(checkCtx, nil, updater.CheckOptions{
+		CurrentVersion:   version,
+		Edition:          edition,
+		SDKVersion:       sdkVersion,
+		Runtime:          updater.DetectCurrentRuntime(a.opts.cgi),
+		ManifestURL:      manifestURL,
+		TrustedPublicKey: pub,
+		AuthToken:        authToken,
+		SiteHost:         siteHost,
+	})
+	cancel()
+	if err != nil {
+		return
+	}
+	ok, reason := updater.EvaluateAutoUpdate(policy, status, time.Now())
+	if !ok {
+		if a.logger != nil && status.UpdateAvailable {
+			a.logger.Debug("auto-update skipped", "reason", reason, "latest", status.LatestVersion)
+		}
+		return
+	}
+
+	policy.LastAttemptAt = time.Now().UTC().Format(time.RFC3339)
+	policy.LastAttemptVersion = status.LatestVersion
+	_ = updater.SavePolicy(dataDir, policy)
+
+	applyCtx, applyCancel := context.WithTimeout(ctx, 5*time.Minute)
+	res, applyErr := a.applySignedUpdate(applyCtx, siteHost)
+	applyCancel()
+	if applyErr != nil {
+		policy.LastOutcome = "failed"
+		policy.LastError = applyErr.Error()
+		_ = updater.SavePolicy(dataDir, policy)
+		if a.logger != nil {
+			a.logger.Warn("auto-update failed", "target_version", status.LatestVersion, "error", applyErr)
+		}
+		return
+	}
+
+	policy.LastOutcome = "applied"
+	policy.LastAppliedVersion = res.Version
+	policy.LastError = ""
+	_ = updater.SavePolicy(dataDir, policy)
+	if a.logger != nil {
+		a.logger.Info("auto-update applied; restarting server", "version", res.Version)
+	}
+	if a.stop != nil {
+		go func() {
+			time.Sleep(250 * time.Millisecond)
+			a.stop()
+		}()
 	}
 }
 

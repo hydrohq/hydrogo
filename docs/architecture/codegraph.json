@@ -1576,7 +1576,7 @@
       "id": "internal/updater",
       "layer": "internal",
       "doc": "Package updater implements signed, runtime-aware self-update checks, atomic binary replacement, and rollback for HydroGo.",
-      "files": 1,
+      "files": 2,
       "fan_in": 2,
       "fan_out": 1,
       "imports": [

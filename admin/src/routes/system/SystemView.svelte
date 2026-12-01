@@ -8,7 +8,7 @@
   import BackupsSecurityTab from './tabs/BackupsSecurityTab.svelte';
   import ServicesTab from './tabs/ServicesTab.svelte';
   import JobsTab from './tabs/JobsTab.svelte';
-  import UpdatesTab, { type UpdateStatus, type TelemetryState } from './tabs/UpdatesTab.svelte';
+  import UpdatesTab, { type UpdateStatus, type TelemetryState, type AutoUpdatePolicy } from './tabs/UpdatesTab.svelte';
   import { loadHookServices, type HookService } from './services';
   import { schema } from '$lib/stores/schema.svelte';
 
@@ -112,6 +112,10 @@
   let health = $state<HealthStatus | null>(null);
   let metrics = $state<RuntimeMetrics | null>(null);
   let updates = $state<UpdateStatus | null>(null);
+  let autoUpdatePolicy = $state<AutoUpdatePolicy | null>(null);
+  let savingPolicy = $state(false);
+  let policyMessage = $state<string | null>(null);
+  let policyError = $state<string | null>(null);
   let telemetry = $state<TelemetryState | null>(null);
   let telemetryBusy = $state(false);
   let telemetryMessage = $state<string | null>(null);
@@ -130,11 +134,12 @@
     loading = true;
     if (schema.modules.hooks) void loadHookServices().then((list) => (services = list));
     try {
-      const [infoRes, healthRes, metricsRes, updatesRes, telemetryRes] = await Promise.allSettled([
+      const [infoRes, healthRes, metricsRes, updatesRes, policyRes, telemetryRes] = await Promise.allSettled([
         api.get<ApiResponse<SystemInfo>>('/api/v1/admin/system/info'),
         api.get<ApiResponse<HealthStatus>>('/api/v1/admin/system/health'),
         api.get<ApiResponse<RuntimeMetrics>>('/api/v1/admin/system/metrics'),
         api.get<ApiResponse<UpdateStatus>>('/api/v1/admin/system/updates'),
+        api.get<ApiResponse<AutoUpdatePolicy>>('/api/v1/admin/system/updates/policy'),
         api.get<ApiResponse<TelemetryState>>('/api/v1/admin/system/telemetry'),
       ]);
 
@@ -150,6 +155,9 @@
       if (updatesRes.status === 'fulfilled' && updatesRes.value?.data) {
         updates = updatesRes.value.data;
       }
+      if (policyRes.status === 'fulfilled' && policyRes.value?.data) {
+        autoUpdatePolicy = policyRes.value.data;
+      }
       if (telemetryRes.status === 'fulfilled' && telemetryRes.value?.data) {
         telemetry = telemetryRes.value.data;
       }
@@ -157,6 +165,28 @@
       console.warn('System telemetry load error:', e);
     } finally {
       loading = false;
+    }
+  }
+
+  async function saveAutoUpdatePolicy(channel: 'off' | 'patch' | 'minor', startHour: number, endHour: number) {
+    if (savingPolicy) return;
+    savingPolicy = true;
+    policyError = null;
+    policyMessage = null;
+    try {
+      const res = await api.post<ApiResponse<AutoUpdatePolicy>>('/api/v1/admin/system/updates/policy', {
+        channel,
+        window_start_hour: startHour,
+        window_end_hour: endHour,
+      });
+      if (res?.data) {
+        autoUpdatePolicy = res.data;
+      }
+      policyMessage = t('system.autoUpdate.saved');
+    } catch (e: any) {
+      policyError = e?.message || t('system.updateFailed');
+    } finally {
+      savingPolicy = false;
     }
   }
 
@@ -700,12 +730,17 @@
         {checkingUpdates}
         {updateMessage}
         {updateError}
+        {autoUpdatePolicy}
+        {savingPolicy}
+        {policyMessage}
+        {policyError}
         {telemetry}
         {telemetryBusy}
         {telemetryMessage}
         {telemetryError}
         onCheckUpdates={checkUpdatesNow}
         onApplyUpdate={applySelfUpdate}
+        onSaveAutoUpdatePolicy={saveAutoUpdatePolicy}
         onSaveTelemetry={saveTelemetry}
       />
     {/if}

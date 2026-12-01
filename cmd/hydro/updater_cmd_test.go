@@ -239,6 +239,48 @@ func TestAdminSystemTelemetryHandlers(t *testing.T) {
 	}
 }
 
+func TestAdminSystemUpdatesPolicyHandlers(t *testing.T) {
+	t.Setenv("HYDRO_AUTO_UPDATE", "")
+	app := &serveApp{}
+	app.cfg.Media.Dir = filepath.Join(t.TempDir(), "media")
+
+	// Non-admin is forbidden
+	edRec := httptest.NewRecorder()
+	app.adminSystemUpdatesPolicyHandler(edRec, adminAPIRequest(http.MethodGet, "/api/v1/admin/system/updates/policy", "", &auth.User{ID: "e1", Role: auth.RoleEditor, Active: true}))
+	if edRec.Code != http.StatusForbidden {
+		t.Fatalf("editor status=%d, want 403", edRec.Code)
+	}
+
+	// Default policy is off (03:00-05:00)
+	getRec := httptest.NewRecorder()
+	app.adminSystemUpdatesPolicyHandler(getRec, adminAPIRequest(http.MethodGet, "/api/v1/admin/system/updates/policy", "", &auth.User{ID: "a1", Role: auth.RoleAdmin, Active: true}))
+	if getRec.Code != http.StatusOK || !strings.Contains(getRec.Body.String(), `"channel":"off"`) {
+		t.Fatalf("unexpected GET policy (%d): %s", getRec.Code, getRec.Body.String())
+	}
+
+	// Save patch channel + custom window
+	postRec := httptest.NewRecorder()
+	app.adminSystemUpdatesPolicySetHandler(postRec, adminAPIRequest(http.MethodPost, "/api/v1/admin/system/updates/policy", `{"channel":"patch","window_start_hour":2,"window_end_hour":4}`, &auth.User{ID: "a1", Role: auth.RoleAdmin, Active: true}))
+	if postRec.Code != http.StatusOK || !strings.Contains(postRec.Body.String(), `"channel":"patch"`) || !strings.Contains(postRec.Body.String(), `"window_start_hour":2`) {
+		t.Fatalf("unexpected POST policy (%d): %s", postRec.Code, postRec.Body.String())
+	}
+
+	// Invalid channel rejected
+	badRec := httptest.NewRecorder()
+	app.adminSystemUpdatesPolicySetHandler(badRec, adminAPIRequest(http.MethodPost, "/api/v1/admin/system/updates/policy", `{"channel":"major"}`, &auth.User{ID: "a1", Role: auth.RoleAdmin, Active: true}))
+	if badRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid channel status=%d, want 422 (%s)", badRec.Code, badRec.Body.String())
+	}
+
+	// Env lock returns 409 Conflict
+	t.Setenv("HYDRO_AUTO_UPDATE", "off")
+	lockRec := httptest.NewRecorder()
+	app.adminSystemUpdatesPolicySetHandler(lockRec, adminAPIRequest(http.MethodPost, "/api/v1/admin/system/updates/policy", `{"channel":"patch"}`, &auth.User{ID: "a1", Role: auth.RoleAdmin, Active: true}))
+	if lockRec.Code != http.StatusConflict {
+		t.Fatalf("env lock status=%d, want 409 (%s)", lockRec.Code, lockRec.Body.String())
+	}
+}
+
 func TestResolveUpdateSiteHostPrecedence(t *testing.T) {
 	t.Setenv("HYDRO_SITE_HOST", "env.example.com")
 	if got := resolveUpdateSiteHost("", "https://configured.example.com", "fallback.example.com"); got != "https://configured.example.com" {
