@@ -2,7 +2,7 @@
   import PageSpinner from '$lib/components/ui/PageSpinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { onMount } from 'svelte';
-  import { api } from '$lib/api/client';
+  import { api, fetchCsrfToken, getCsrfToken, setCsrfToken } from '$lib/api/client';
   import type { ApiResponse } from '$lib/api/types';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
@@ -92,15 +92,43 @@
     if (!adminPassword) return;
     downloadingBackup = true;
     backupError = null;
-    try {
-      const res = await fetch('/api/v1/admin/backups', {
+    const doPost = async (token: string) => {
+      const response = await fetch('/api/v1/admin/backups', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
+          ...(token ? { 'X-CSRF-Token': token } : {}),
         },
         body: JSON.stringify({ password: adminPassword }),
       });
+      const rotated = response.headers.get('X-CSRF-Token');
+      if (rotated) {
+        setCsrfToken(rotated);
+      }
+      return response;
+    };
+
+    try {
+      let token = getCsrfToken() || (await fetchCsrfToken());
+      let res = await doPost(token);
+
+      if (res.status === 403) {
+        let isCsrfError = false;
+        try {
+          const errData = await res.clone().json();
+          isCsrfError = typeof errData?.message === 'string' && errData.message.toLowerCase().includes('csrf');
+        } catch {
+          // ignore non-json 403 body
+        }
+        if (isCsrfError) {
+          token = await fetchCsrfToken();
+          if (token) {
+            res = await doPost(token);
+          }
+        }
+      }
 
       if (!res.ok) {
         let errMsg = t('system.backup.failed');
