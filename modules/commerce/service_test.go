@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/database"
+	outboxsql "github.com/hydrohq/hydrogo/internal/outbox/sqlstore"
 	"github.com/hydrohq/hydrogo/migrations"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 	"github.com/hydrohq/hydrogo/modules/commerce/repository/sqlstore"
@@ -760,5 +761,63 @@ func TestCheckoutNormalizesPromoCaseAndAutoSettlesZeroTotalAndRefundReleasesCoup
 	}
 	if code.RedeemedCount != 0 {
 		t.Fatalf("redeemed_count after unshipped refund = %d, want 0", code.RedeemedCount)
+	}
+}
+
+type mockReShipProvider struct {
+	next int
+}
+
+func (m *mockReShipProvider) Name() string { return "manual" }
+
+func (m *mockReShipProvider) CreateShipment(_ context.Context, order commerce.Order, _ []commerce.OrderItem) (commerce.ShipmentResult, error) {
+	m.next++
+	return commerce.ShipmentResult{
+		Carrier:        "Yurtiçi Kargo",
+		TrackingNumber: "TRK-" + string(rune('0'+m.next)),
+		TrackingURL:    "https://www.yurticikargo.com/tr/online-servisler/gonderi-sorgula?code=TRK",
+	}, nil
+}
+
+func (m *mockReShipProvider) CancelOrderShipment(_ context.Context, _ commerce.Order) error {
+	return nil
+}
+
+func TestReshippingCancelledShipmentUsesDistinctOutboxID(t *testing.T) {
+	svc, db := newTestService(t)
+	svc.Outbox = outboxsql.Store{Dialect: database.SQLite}
+	ctx := context.Background()
+
+	if err := svc.Repository.EnsureStock(ctx, db, "variant-reship", 5); err != nil {
+		t.Fatal(err)
+	}
+	cart := seedCartWithItem(t, svc, db, "variant-reship", 1, 2000)
+	order, err := svc.Checkout(ctx, commerce.CheckoutRequest{
+		CartID: cart.ID, GuestEmail: "guest@example.test", IdempotencyKey: "idem-reship-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payOrder(t, svc, db, order.ID)
+
+	provider := &mockReShipProvider{}
+	shipped1, err := svc.CreateShipment(ctx, provider, order.ID)
+	if err != nil || shipped1.ShippingTrackingNumber != "TRK-1" {
+		t.Fatalf("first CreateShipment got %+v err=%v", shipped1, err)
+	}
+	if _, err := svc.CancelShipment(ctx, provider, order.ID); err != nil {
+		t.Fatalf("CancelShipment err=%v", err)
+	}
+	shipped2, err := svc.CreateShipment(ctx, provider, order.ID)
+	if err != nil || shipped2.FulfillmentStatus != commerce.FulfillmentShipped || shipped2.ShippingTrackingNumber != "TRK-2" {
+		t.Fatalf("second CreateShipment failed with %v (order=%+v)", err, shipped2)
+	}
+
+	var count int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM outbox_events WHERE topic = 'order.fulfilled' AND aggregate_id = ?`, order.ID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("order.fulfilled outbox rows = %d, want 2", count)
 	}
 }

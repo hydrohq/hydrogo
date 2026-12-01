@@ -151,6 +151,19 @@ func (s Service) emit(ctx context.Context, db database.Executor, topic, aggregat
 	return s.Outbox.Enqueue(ctx, db, "commerce-outbox-"+topic+"-"+aggregateID, topic, aggregateID, 1)
 }
 
+// emitRepeatable queues an outbox event that may legitimately occur more than
+// once for the same aggregate (e.g. a replacement shipment after cancellation).
+func (s Service) emitRepeatable(ctx context.Context, db database.Executor, topic, aggregateID string) error {
+	if s.Outbox == nil {
+		return nil
+	}
+	id, err := newID("commerce-outbox-" + topic + "-")
+	if err != nil {
+		return err
+	}
+	return s.Outbox.Enqueue(ctx, db, id, topic, aggregateID, 1)
+}
+
 func (s Service) cartTTL() time.Duration {
 	if s.CartTTL <= 0 {
 		return 30 * time.Minute

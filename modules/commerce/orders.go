@@ -275,7 +275,7 @@ func (s Service) CreateShipment(ctx context.Context, provider ShippingProvider, 
 		if !applied {
 			return fmt.Errorf("shipment %s for order %s was created at the carrier but the order left the preparing state; record it by hand", result.TrackingNumber, orderID)
 		}
-		if err := s.emit(ctx, tx, "order.fulfilled", orderID); err != nil {
+		if err := s.emitRepeatable(ctx, tx, "order.fulfilled", orderID); err != nil {
 			return err
 		}
 		shipped, err = s.Repository.GetOrder(ctx, tx, orderID)
