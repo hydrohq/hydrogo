@@ -291,6 +291,13 @@ export const en = {
   'site.themes.headerSplit': 'Split',
   'site.themes.headerCentered': 'Centered',
   'site.themes.headerMinimal': 'Minimal',
+  'site.shipping.title': 'Shipping Fees',
+  'site.shipping.help': 'Orders below the free-shipping threshold pay the flat shipping fee; orders at or above it ship free. Changes take effect immediately.',
+  'site.shipping.flatRate': 'Flat Shipping Fee',
+  'site.shipping.flatRateHelp': 'Charged below the free-shipping threshold (0 = free shipping on all orders).',
+  'site.shipping.freeAbove': 'Free Shipping Threshold',
+  'site.shipping.freeAboveHelp': 'Orders at or above this amount ship free (0 = no free-shipping threshold).',
+  'site.shipping.invalidAmount': 'Shipping amounts must be valid non-negative numbers.',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -586,4 +593,11 @@ export const tr: Record<keyof typeof en, string> = {
   'site.themes.headerSplit': 'Bölünmüş',
   'site.themes.headerCentered': 'Ortalanmış',
   'site.themes.headerMinimal': 'Minimal',
+  'site.shipping.title': 'Kargo Ücreti Ayarları',
+  'site.shipping.help': 'Ücretsiz kargo alt limitinin altındaki siparişlerde sabit kargo ücreti uygulanır; limit ve üzerindeki siparişlerde kargo ücretsiz olur. Değişiklikler kaydedildiği anda geçerli olur.',
+  'site.shipping.flatRate': 'Sabit Kargo Ücreti (₺)',
+  'site.shipping.flatRateHelp': 'Ücretsiz kargo limitinin altındaki siparişlerde alınır (0 = tüm siparişlerde ücretsiz).',
+  'site.shipping.freeAbove': 'Ücretsiz Kargo Alt Limiti (₺)',
+  'site.shipping.freeAboveHelp': 'Bu tutar ve üzerindeki siparişlerde kargo ücretsiz olur (0 = ücretsiz limit yok).',
+  'site.shipping.invalidAmount': 'Kargo tutarları 0 veya pozitif geçerli bir sayı olmalıdır.',
 };

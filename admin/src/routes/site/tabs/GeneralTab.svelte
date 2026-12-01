@@ -7,10 +7,14 @@
 
   let {
     settings = $bindable<Record<string, string>>({}),
+    shippingFlatRate = $bindable(''),
+    shippingFreeAbove = $bindable(''),
     saving = false,
     onsubmit,
   }: {
     settings: Record<string, string>;
+    shippingFlatRate?: string;
+    shippingFreeAbove?: string;
     saving: boolean;
     onsubmit: (e: SubmitEvent) => void;
   } = $props();
@@ -70,6 +74,28 @@
       <p class="text-[11px] text-muted-foreground mt-1">{t('language.projectHelp')}</p>
     </div>
   </div>
+
+  <!-- Commerce Shipping Fees (available for both custom and built-in storefronts) -->
+  {#if schema.modules?.commerce === true}
+  <div class="space-y-4 rounded-lg border border-border p-4">
+    <div>
+      <p class="text-xs font-semibold text-foreground">{t('site.shipping.title')}</p>
+      <p class="text-[11px] text-muted-foreground mt-0.5">{t('site.shipping.help')}</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div>
+        <label for="shipping-flat-rate" class="block text-xs font-medium text-foreground mb-1">{t('site.shipping.flatRate')}</label>
+        <Input id="shipping-flat-rate" type="text" inputmode="decimal" bind:value={shippingFlatRate} placeholder="160" />
+        <p class="text-[11px] text-muted-foreground mt-1">{t('site.shipping.flatRateHelp')}</p>
+      </div>
+      <div>
+        <label for="shipping-free-above" class="block text-xs font-medium text-foreground mb-1">{t('site.shipping.freeAbove')}</label>
+        <Input id="shipping-free-above" type="text" inputmode="decimal" bind:value={shippingFreeAbove} placeholder="2500" />
+        <p class="text-[11px] text-muted-foreground mt-1">{t('site.shipping.freeAboveHelp')}</p>
+      </div>
+    </div>
+  </div>
+  {/if}
 
   <!-- Storefront & Campaign Controls (only shown for built-in commerce storefront) -->
   {#if schema.modules?.commerce === true && !schema.externalStorefront}

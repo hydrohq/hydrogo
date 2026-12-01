@@ -201,14 +201,15 @@ func (s Service) PlaceOrder(ctx context.Context, req CheckoutRequest) (Order, bo
 		if err != nil {
 			return err
 		}
+		pricing := s.EffectivePricing(ctx)
 		methodMarker := ""
 		if discountCode == nil && discountCents == 0 {
-			if methodDiscount := s.Pricing.methodDiscount(req.PaymentMethod, subtotal); methodDiscount > 0 {
+			if methodDiscount := pricing.methodDiscount(req.PaymentMethod, subtotal); methodDiscount > 0 {
 				discountCents = methodDiscount
 				methodMarker = MethodDiscountPrefix + req.PaymentMethod
 			}
 		}
-		breakdown := s.Pricing.PriceWithSKUs(subtotal, discountCents, orderSKUs)
+		breakdown := pricing.PriceWithSKUs(subtotal, discountCents, orderSKUs)
 
 		order := Order{
 			ID: orderID, OrderNumber: newOrderNumber(now), MemberID: req.MemberID,

@@ -259,7 +259,7 @@ func (h Handler) getCurrencies(w http.ResponseWriter, r *http.Request) {
 // getCheckoutConfig is a public config echo so a storefront can estimate a
 // total; the checkout response is authoritative.
 func (h Handler) getCheckoutConfig(w http.ResponseWriter, r *http.Request) {
-	pricing := h.Service.Pricing
+	pricing := h.Service.EffectivePricing(r.Context())
 	freeSKUPrefixes := pricing.ShippingFreeSKUPrefixes
 	if freeSKUPrefixes == nil {
 		freeSKUPrefixes = []string{}

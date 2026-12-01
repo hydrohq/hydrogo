@@ -444,4 +444,22 @@ func TestAdminNavigationGeneratesIDsAndPersistsStorefrontKeys(t *testing.T) {
 	if previewResp.Active.ID != "editorial" || !previewResp.Preview {
 		t.Fatalf("unexpected preview response: %+v", previewResp)
 	}
+
+	// Accept valid integer and empty values for commerce shipping overrides.
+	goodShipping := `{"settings":[{"key":"commerce.shipping_flat_rate_cents","value":"16000"},{"key":"commerce.shipping_free_above_cents","value":"250000"}]}`
+	if resp := call(t, mux, http.MethodPut, "/api/v1/admin/site/settings", goodShipping); resp.Code != http.StatusOK {
+		t.Fatalf("save shipping settings status=%d body=%s", resp.Code, resp.Body.String())
+	}
+	clearShipping := `{"settings":[{"key":"commerce.shipping_flat_rate_cents","value":""},{"key":"commerce.shipping_free_above_cents","value":"0"}]}`
+	if resp := call(t, mux, http.MethodPut, "/api/v1/admin/site/settings", clearShipping); resp.Code != http.StatusOK {
+		t.Fatalf("clear shipping settings status=%d body=%s", resp.Code, resp.Body.String())
+	}
+	for _, bad := range []string{
+		`{"settings":[{"key":"commerce.shipping_flat_rate_cents","value":"-100"}]}`,
+		`{"settings":[{"key":"commerce.shipping_free_above_cents","value":"abc"}]}`,
+	} {
+		if resp := call(t, mux, http.MethodPut, "/api/v1/admin/site/settings", bad); resp.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422 for invalid shipping setting %s, got %d body=%s", bad, resp.Code, resp.Body.String())
+		}
+	}
 }

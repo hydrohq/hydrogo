@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  amountInputToCents,
+  centsToAmountInput,
   dirtyTranslationValues,
   mapTranslationRows,
   mergeSocialPlatforms,
@@ -52,5 +54,24 @@ describe('site settings helpers', () => {
     expect(normalizeInternalHref('kategori/kemerler')).toBe('/kategori/kemerler');
     expect(normalizeInternalHref('/urunler')).toBe('/urunler');
     expect(normalizeInternalHref('https://example.com')).toBe('https://example.com');
+  });
+
+  it('formats cents for UI inputs and parses decimal TL amounts back to cents', () => {
+    expect(centsToAmountInput(16000)).toBe('160');
+    expect(centsToAmountInput('250000')).toBe('2500');
+    expect(centsToAmountInput(16050)).toBe('160.50');
+    expect(centsToAmountInput(0)).toBe('0');
+    expect(centsToAmountInput('')).toBe('');
+    expect(centsToAmountInput(null)).toBe('');
+
+    expect(amountInputToCents('160')).toEqual({ ok: true, value: '16000' });
+    expect(amountInputToCents('160,50')).toEqual({ ok: true, value: '16050' });
+    expect(amountInputToCents('160.5')).toEqual({ ok: true, value: '16050' });
+    expect(amountInputToCents('2500')).toEqual({ ok: true, value: '250000' });
+    expect(amountInputToCents('0')).toEqual({ ok: true, value: '0' });
+    expect(amountInputToCents('   ')).toEqual({ ok: true, value: '' });
+    expect(amountInputToCents('-10')).toEqual({ ok: false });
+    expect(amountInputToCents('abc')).toEqual({ ok: false });
+    expect(amountInputToCents('12.345')).toEqual({ ok: false });
   });
 });

@@ -43,8 +43,10 @@ var plainSettingKeys = map[string]func(string) bool{
 	"storefront.popup_dismiss_days":  validIntRange(0, 365),
 	"storefront.popup_starts_at":     validOptionalDate,
 	"storefront.popup_ends_at":       validOptionalDate,
-	site.ThemeSettingIDKey:           site.ValidateThemeID,
-	site.ThemeSettingTokensKey:       site.ValidateThemeTokensJSON,
+	site.ThemeSettingIDKey:               site.ValidateThemeID,
+	site.ThemeSettingTokensKey:           site.ValidateThemeTokensJSON,
+	"commerce.shipping_flat_rate_cents":  validIntRange(0, 100000000),
+	"commerce.shipping_free_above_cents": validIntRange(0, 1000000000),
 	// The language the admin panel opens in for users who did not pick one.
 	// Admin panel branding (see ValidBrandColor); empty values mean the HydroGo defaults.
 	"admin.brand_name":     maxLen(60),

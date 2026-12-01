@@ -118,6 +118,9 @@ type Service struct {
 	// no tax and no shipping, exactly reproducing the total-is-just-the-
 	// subtotal behaviour this module had before Pricing existed.
 	Pricing PricingConfig
+	// PricingResolver optionally overrides Pricing per request (for example from
+	// operator-editable site_settings). When nil, Service.Pricing is used as-is.
+	PricingResolver func(ctx context.Context) PricingConfig
 	// Prices is the authoritative unit price for every cart line; see
 	// PriceSource. Checkout fails with ErrNoPriceSource when it is nil.
 	Prices PriceSource
@@ -126,6 +129,15 @@ type Service struct {
 	InvoiceCustomers InvoiceCustomerResolver
 	// DiscountRequiresMember refuses a discount code on a guest checkout (a code is a member benefit).
 	DiscountRequiresMember bool
+}
+
+// EffectivePricing returns the active pricing configuration for ctx,
+// falling back to the static Pricing field when no resolver is wired.
+func (s Service) EffectivePricing(ctx context.Context) PricingConfig {
+	if s.PricingResolver != nil {
+		return s.PricingResolver(ctx)
+	}
+	return s.Pricing
 }
 
 // emit enqueues one order lifecycle event, deterministically keyed so a

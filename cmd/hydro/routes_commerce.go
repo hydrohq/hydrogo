@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -92,22 +93,48 @@ func (a *serveApp) commerceNotifier() notify.Sender {
 	}
 }
 
+func (a *serveApp) resolveCommercePricing(base commerce.PricingConfig) func(context.Context) commerce.PricingConfig {
+	return func(ctx context.Context) commerce.PricingConfig {
+		out := base
+		if a.db == nil {
+			return out
+		}
+		if setting, found, err := a.siteStore.GetSetting(ctx, a.db, "commerce.shipping_flat_rate_cents"); err == nil && found {
+			if v := strings.TrimSpace(setting.Value); v != "" {
+				if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+					out.ShippingFlatRateCents = n
+				}
+			}
+		}
+		if setting, found, err := a.siteStore.GetSetting(ctx, a.db, "commerce.shipping_free_above_cents"); err == nil && found {
+			if v := strings.TrimSpace(setting.Value); v != "" {
+				if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+					out.ShippingFreeAboveCents = n
+				}
+			}
+		}
+		return out
+	}
+}
+
 // commerceService builds the commerce module's service, independent of the
 // route registration below so serve_workers.go's reservation-expiry sweep
 // can use the same Service without going through HTTP.
 func (a *serveApp) commerceService() commerce.Service {
 	store := commercestore.Store{Dialect: a.cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope}
 	tax, shipping := a.cfg.Commerce.Tax, a.cfg.Commerce.Shipping
+	basePricing := commerce.PricingConfig{
+		TaxRate: tax.Rate, TaxInclusive: tax.Inclusive,
+		ShippingFlatRateCents: shipping.FlatRateCents, ShippingFreeAboveCents: shipping.FreeAboveCents,
+		ShippingFreeSKUPrefixes: shipping.FreeSKUPrefixes,
+		MethodDiscountPercent:   a.methodDiscounts(),
+	}
 	return commerce.Service{
-		Transactions: a.transactioner,
-		Repository:   store,
-		Outbox:       outboxstore.Store{Dialect: a.cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope},
-		Pricing: commerce.PricingConfig{
-			TaxRate: tax.Rate, TaxInclusive: tax.Inclusive,
-			ShippingFlatRateCents: shipping.FlatRateCents, ShippingFreeAboveCents: shipping.FreeAboveCents,
-			ShippingFreeSKUPrefixes: shipping.FreeSKUPrefixes,
-			MethodDiscountPercent:   a.methodDiscounts(),
-		},
+		Transactions:           a.transactioner,
+		Repository:             store,
+		Outbox:                 outboxstore.Store{Dialect: a.cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope},
+		Pricing:                basePricing,
+		PricingResolver:        a.resolveCommercePricing(basePricing),
 		Prices:                 catalogPrices{records: func() collections.Service { return a.collectionService }},
 		InvoiceCustomers:       collectionInvoiceCustomers{records: func() collections.Service { return a.collectionService }},
 		DiscountRequiresMember: a.cfg.Commerce.DiscountRequiresMember,

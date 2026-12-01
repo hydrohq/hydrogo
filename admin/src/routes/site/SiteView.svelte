@@ -17,6 +17,8 @@
   import FormsTab from './tabs/FormsTab.svelte';
   import InboxTab from './tabs/InboxTab.svelte';
   import {
+    amountInputToCents,
+    centsToAmountInput,
     mergeSocialPlatforms,
     normalizeSocialUrl,
     type BusinessProfileForm,
@@ -102,6 +104,8 @@
   let socialPlatforms = $state<string[] | null>(null);
   let socialProfiles = $state<SocialProfile[]>(mergeSocialPlatforms());
 
+  let shippingFlatRate = $state('');
+  let shippingFreeAbove = $state('');
   let redirects = $state<RedirectRuleRow[]>([]);
   let notFounds = $state<NotFoundEntry[]>([]);
   let newPattern = $state('');
@@ -129,11 +133,42 @@
   async function loadGeneralSettings() {
     try {
       const res = await api.get<ApiResponse<SettingItem[]>>('/api/v1/admin/site/settings');
+      let hasShippingFlat = false;
+      let hasShippingFree = false;
       if (res?.data && Array.isArray(res.data)) {
         for (const item of res.data) {
           if (item.key === 'site.home_path' && !item.value) continue;
           if (item.key.startsWith('storefront.popup_')) continue;
+          if (item.key === 'commerce.shipping_flat_rate_cents') {
+            if (item.value.trim() !== '') {
+              shippingFlatRate = centsToAmountInput(item.value);
+              hasShippingFlat = true;
+            }
+            continue;
+          }
+          if (item.key === 'commerce.shipping_free_above_cents') {
+            if (item.value.trim() !== '') {
+              shippingFreeAbove = centsToAmountInput(item.value);
+              hasShippingFree = true;
+            }
+            continue;
+          }
           settings[item.key] = item.value;
+        }
+      }
+      if (!hasShippingFlat || !hasShippingFree) {
+        try {
+          const cfgRes = await api.get<ApiResponse<{ shipping_flat_rate_cents?: number; shipping_free_above_cents?: number }>>('/api/v1/commerce/checkout-config');
+          if (cfgRes?.data) {
+            if (!hasShippingFlat && cfgRes.data.shipping_flat_rate_cents !== undefined) {
+              shippingFlatRate = centsToAmountInput(cfgRes.data.shipping_flat_rate_cents);
+            }
+            if (!hasShippingFree && cfgRes.data.shipping_free_above_cents !== undefined) {
+              shippingFreeAbove = centsToAmountInput(cfgRes.data.shipping_free_above_cents);
+            }
+          }
+        } catch {
+          // checkout-config only exists when commerce module is active
         }
       }
     } catch (e) {
@@ -215,12 +250,24 @@
 
   async function handleSaveGeneral(e: SubmitEvent) {
     e.preventDefault();
+    const list = Object.entries(settings).map(([key, value]) => ({ key, value }));
+    if (schema.modules?.commerce === true) {
+      const flat = amountInputToCents(shippingFlatRate);
+      const freeAbove = amountInputToCents(shippingFreeAbove);
+      if (!flat.ok || !freeAbove.ok) {
+        showNotification(t('site.shipping.invalidAmount'), true);
+        return;
+      }
+      list.push({ key: 'commerce.shipping_flat_rate_cents', value: flat.value });
+      list.push({ key: 'commerce.shipping_free_above_cents', value: freeAbove.value });
+    }
     saving = true;
     try {
       const payload = {
-        settings: Object.entries(settings).map(([key, value]) => ({ key, value })),
+        settings: list,
       };
       await api.put('/api/v1/admin/site/settings', payload);
+      await loadGeneralSettings();
       await brandingStore.load();
       const nextDefault = settings['admin.default_locale'];
       const resolvedDefault = isLocale(nextDefault) ? nextDefault : null;
@@ -453,7 +500,7 @@
     </div>
 
     {#if activeTab === 'general' || (activeTab === 'themes' && schema.externalStorefront)}
-      <GeneralTab bind:settings {saving} onsubmit={handleSaveGeneral} />
+      <GeneralTab bind:settings bind:shippingFlatRate bind:shippingFreeAbove {saving} onsubmit={handleSaveGeneral} />
     {:else if activeTab === 'themes'}
       <ThemesTab bind:settings {saving} onsubmit={handleSaveGeneral} />
     {:else if activeTab === 'maintenance'}

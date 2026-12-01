@@ -363,6 +363,19 @@ func TestCheckoutAppliesConfiguredTaxAndShipping(t *testing.T) {
 	if order.TotalCents != 12500 {
 		t.Fatalf("total = %d, want 12500 (10000 + 2000 tax + 500 shipping)", order.TotalCents)
 	}
+
+	// Dynamic PricingResolver overrides shipping fee to 0 without changing Pricing.
+	svc.PricingResolver = func(context.Context) commerce.PricingConfig {
+		return commerce.PricingConfig{TaxRate: 0.20, ShippingFlatRateCents: 0, ShippingFreeAboveCents: 0}
+	}
+	cart2 := seedCartWithItem(t, svc, db, "variant-pricing", 1, 10000)
+	order2, err := svc.Checkout(ctx, commerce.CheckoutRequest{CartID: cart2.ID, GuestEmail: "guest@example.com", IdempotencyKey: "idem-pricing-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if order2.ShippingCents != 0 || order2.TotalCents != 12000 {
+		t.Fatalf("resolved override got shipping=%d total=%d, want 0 and 12000", order2.ShippingCents, order2.TotalCents)
+	}
 }
 
 func TestCheckoutAppliesAValidDiscountCodeAndRedeemsItExactlyOnce(t *testing.T) {

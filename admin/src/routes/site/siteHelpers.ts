@@ -132,3 +132,21 @@ export function normalizeInternalHref(raw: string): string {
   }
   return `/${trimmed}`;
 }
+
+export function centsToAmountInput(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined || raw === '') return '';
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(n) || n < 0) return '';
+  const tl = n / 100;
+  return Number.isInteger(tl) ? String(tl) : tl.toFixed(2);
+}
+
+export function amountInputToCents(raw: string): { ok: true; value: string } | { ok: false } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: '' };
+  const normalized = trimmed.replace(',', '.');
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return { ok: false };
+  const num = Number(normalized);
+  if (!Number.isFinite(num) || num < 0 || num > 10_000_000) return { ok: false };
+  return { ok: true, value: String(Math.round(num * 100)) };
+}

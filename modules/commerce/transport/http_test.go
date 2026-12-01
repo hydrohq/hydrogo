@@ -359,6 +359,22 @@ func TestGetCheckoutConfigReturnsTheConfiguredTaxAndShipping(t *testing.T) {
 	if envelope.Data.TaxRate != 0.20 || !envelope.Data.TaxInclusive || envelope.Data.ShippingFlatRateCents != 500 || envelope.Data.ShippingFreeAboveCents != 50000 {
 		t.Fatalf("unexpected checkout config: %+v", envelope.Data)
 	}
+
+	// PricingResolver overrides static Pricing dynamically.
+	h.Service.PricingResolver = func(context.Context) commerce.PricingConfig {
+		return commerce.PricingConfig{TaxRate: 0.20, TaxInclusive: true, ShippingFlatRateCents: 16000, ShippingFreeAboveCents: 250000}
+	}
+	rec2 := httptest.NewRecorder()
+	h.getCheckoutConfig(rec2, httptest.NewRequest(http.MethodGet, "/api/v1/commerce/checkout-config", nil))
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("get checkout config override: %d %s", rec2.Code, rec2.Body)
+	}
+	if err := json.Unmarshal(rec2.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode override: %v", err)
+	}
+	if envelope.Data.ShippingFlatRateCents != 16000 || envelope.Data.ShippingFreeAboveCents != 250000 {
+		t.Fatalf("unexpected resolved checkout config: %+v", envelope.Data)
+	}
 }
 
 func TestGetStockReturnsAvailableButNotReservedCount(t *testing.T) {
