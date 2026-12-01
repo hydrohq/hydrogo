@@ -326,6 +326,18 @@ func resolveUpdateConfig() (manifestURL, publicKeyB64, authToken string, enabled
 	return manifestURL, publicKeyB64, authToken, true
 }
 
+func resolveUpdateSiteHost(candidates ...string) string {
+	for _, c := range candidates {
+		if trimmed := strings.TrimSpace(c); trimmed != "" {
+			return trimmed
+		}
+	}
+	if envHost := strings.TrimSpace(os.Getenv("HYDRO_SITE_HOST")); envHost != "" {
+		return envHost
+	}
+	return ""
+}
+
 func decodeUpdatePublicKey(raw string) (ed25519.PublicKey, error) {
 	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(raw))
 	if err != nil || len(b) != ed25519.PublicKeySize {
@@ -341,6 +353,7 @@ func upgradeStatus(args []string, stdout, stderr io.Writer) error {
 	manifestURL := flags.String("manifest-url", defaultURL, "Signed update manifest URL")
 	publicKeyB64 := flags.String("public-key", defaultKey, "Base64 Ed25519 public key")
 	token := flags.String("token", defaultToken, "Bearer token for private update gateways")
+	siteHost := flags.String("site-host", resolveUpdateSiteHost(), "Site hostname sent as X-Hydro-Site for domain-locked tokens")
 	asJSON := flags.Bool("json", false, "Output JSON")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -357,6 +370,7 @@ func upgradeStatus(args []string, stdout, stderr io.Writer) error {
 		ManifestURL:      *manifestURL,
 		TrustedPublicKey: pub,
 		AuthToken:        *token,
+		SiteHost:         *siteHost,
 	})
 	if err != nil {
 		return err
@@ -375,6 +389,7 @@ func upgradeApply(args []string, stdout, stderr io.Writer) error {
 	manifestURL := flags.String("manifest-url", defaultURL, "Signed update manifest URL")
 	publicKeyB64 := flags.String("public-key", defaultKey, "Base64 Ed25519 public key")
 	token := flags.String("token", defaultToken, "Bearer token for private update gateways")
+	siteHost := flags.String("site-host", resolveUpdateSiteHost(), "Site hostname sent as X-Hydro-Site for domain-locked tokens")
 	exePath := flags.String("executable", "", "Target executable path (defaults to current binary)")
 	yes := flags.Bool("yes", false, "Confirm applying the binary update")
 	if err := flags.Parse(args); err != nil {
@@ -396,6 +411,7 @@ func upgradeApply(args []string, stdout, stderr io.Writer) error {
 			ManifestURL:      *manifestURL,
 			TrustedPublicKey: pub,
 			AuthToken:        *token,
+			SiteHost:         *siteHost,
 		},
 		ExecutablePath: *exePath,
 	})

@@ -35,15 +35,18 @@ var releasePlatforms = []platformSpec{
 }
 
 type config struct {
-	version       string
-	tag           string
-	edition       string
-	sdkVersion    string
-	notesFile     string
-	baseURL       string
-	assetsDir     string
-	privateKeyEnv string
-	outPath       string
+	version           string
+	tag               string
+	edition           string
+	sdkVersion        string
+	minUpgradeFrom    string
+	noAutoUpdate      bool
+	requiresMigration bool
+	notesFile         string
+	baseURL           string
+	assetsDir         string
+	privateKeyEnv     string
+	outPath           string
 }
 
 func main() {
@@ -61,6 +64,9 @@ func run(args []string, stderr io.Writer) error {
 	fs.StringVar(&cfg.tag, "tag", "", "Release tag (e.g. v0.5.0)")
 	fs.StringVar(&cfg.edition, "edition", "core", "HydroGo edition name")
 	fs.StringVar(&cfg.sdkVersion, "sdk-version", "1.0.0", "Minimum compatible SDK version")
+	fs.StringVar(&cfg.minUpgradeFrom, "min-upgrade-from", "", "Minimum installed version eligible to upgrade directly to this release")
+	fs.BoolVar(&cfg.noAutoUpdate, "no-auto-update", false, "Disallow unattended auto-update for this release (manual upgrade only)")
+	fs.BoolVar(&cfg.requiresMigration, "requires-migration", false, "Mark release as requiring database schema migration")
 	fs.StringVar(&cfg.notesFile, "notes-file", "", "Optional path to changelog markdown notes")
 	fs.StringVar(&cfg.baseURL, "base-url", "", "Base download URL for release assets")
 	fs.StringVar(&cfg.assetsDir, "assets-dir", "", "Directory containing raw platform binaries")
@@ -166,14 +172,22 @@ func buildSignedManifest(cfg config) error {
 		return fmt.Errorf("no platform binaries matching hydrogo_%s_<goos>_<goarch> found in %s", cfg.tag, cfg.assetsDir)
 	}
 
+	var autoUpdateFlag *bool
+	if cfg.noAutoUpdate {
+		f := false
+		autoUpdateFlag = &f
+	}
 	manifest := updater.UpdateManifest{
-		FormatVersion: 1,
-		Version:       cfg.version,
-		Edition:       cfg.edition,
-		MinSDKVersion: cfg.sdkVersion,
-		PublishedAt:   time.Now().UTC().Format(time.RFC3339),
-		Notes:         notes,
-		Assets:        assets,
+		FormatVersion:     1,
+		Version:           cfg.version,
+		Edition:           cfg.edition,
+		MinSDKVersion:     cfg.sdkVersion,
+		MinUpgradeFrom:    strings.TrimSpace(cfg.minUpgradeFrom),
+		AutoUpdate:        autoUpdateFlag,
+		RequiresMigration: cfg.requiresMigration,
+		PublishedAt:       time.Now().UTC().Format(time.RFC3339),
+		Notes:             notes,
+		Assets:            assets,
 	}
 	rawManifest, err := json.Marshal(manifest)
 	if err != nil {

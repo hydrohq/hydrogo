@@ -38,6 +38,7 @@ var (
 	ErrSelfUpdateUnsupported = errors.New("in-place self-update is not supported in this runtime")
 	ErrEditionMismatch       = errors.New("update manifest edition does not match running binary")
 	ErrSDKIncompatible       = errors.New("update manifest sdk version range is incompatible")
+	ErrUpgradePathBlocked    = errors.New("installed version is too old for direct upgrade")
 	ErrNoRollbackAvailable   = errors.New("no previous binary (.prev) found for rollback")
 )
 
@@ -83,14 +84,17 @@ type Asset struct {
 }
 
 type UpdateManifest struct {
-	FormatVersion int              `json:"format_version"`
-	Version       string           `json:"version"`
-	Edition       string           `json:"edition"`
-	MinSDKVersion string           `json:"min_sdk_version,omitempty"`
-	MaxSDKVersion string           `json:"max_sdk_version,omitempty"`
-	PublishedAt   string           `json:"published_at,omitempty"`
-	Notes         string           `json:"notes,omitempty"`
-	Assets        map[string]Asset `json:"assets"`
+	FormatVersion     int              `json:"format_version"`
+	Version           string           `json:"version"`
+	Edition           string           `json:"edition"`
+	MinSDKVersion     string           `json:"min_sdk_version,omitempty"`
+	MaxSDKVersion     string           `json:"max_sdk_version,omitempty"`
+	MinUpgradeFrom    string           `json:"min_upgrade_from,omitempty"`
+	AutoUpdate        *bool            `json:"auto_update,omitempty"`
+	RequiresMigration bool             `json:"requires_migration,omitempty"`
+	PublishedAt       string           `json:"published_at,omitempty"`
+	Notes             string           `json:"notes,omitempty"`
+	Assets            map[string]Asset `json:"assets"`
 }
 
 type SignedUpdateManifest struct {
@@ -107,21 +111,26 @@ type CheckOptions struct {
 	ManifestURL      string
 	TrustedPublicKey ed25519.PublicKey
 	AuthToken        string
+	SiteHost         string
 }
 
 type UpdateStatus struct {
-	CurrentVersion  string      `json:"current_version"`
-	LatestVersion   string      `json:"latest_version"`
-	UpdateAvailable bool        `json:"update_available"`
-	Edition         string      `json:"edition"`
-	RuntimeMode     RuntimeMode `json:"runtime_mode"`
-	CanSelfUpdate   bool        `json:"can_self_update"`
-	Reason          string      `json:"reason,omitempty"`
-	Notes           string      `json:"notes,omitempty"`
-	DownloadURL     string      `json:"download_url,omitempty"`
-	SHA256          string      `json:"sha256,omitempty"`
-	SizeBytes       int64       `json:"size_bytes,omitempty"`
-	CheckedAt       string      `json:"checked_at"`
+	CurrentVersion    string      `json:"current_version"`
+	LatestVersion     string      `json:"latest_version"`
+	UpdateAvailable   bool        `json:"update_available"`
+	Edition           string      `json:"edition"`
+	RuntimeMode       RuntimeMode `json:"runtime_mode"`
+	CanSelfUpdate     bool        `json:"can_self_update"`
+	AutoUpdateAllowed bool        `json:"auto_update_allowed"`
+	ChangeType        string      `json:"change_type,omitempty"`
+	MinUpgradeFrom    string      `json:"min_upgrade_from,omitempty"`
+	RequiresMigration bool        `json:"requires_migration,omitempty"`
+	Reason            string      `json:"reason,omitempty"`
+	Notes             string      `json:"notes,omitempty"`
+	DownloadURL       string      `json:"download_url,omitempty"`
+	SHA256            string      `json:"sha256,omitempty"`
+	SizeBytes         int64       `json:"size_bytes,omitempty"`
+	CheckedAt         string      `json:"checked_at"`
 }
 
 type ApplyOptions struct {
@@ -194,6 +203,9 @@ func Check(ctx context.Context, client *http.Client, opts CheckOptions) (UpdateS
 	if tok := strings.TrimSpace(opts.AuthToken); tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
+	if host := normalizeSiteHost(opts.SiteHost); host != "" {
+		req.Header.Set("X-Hydro-Site", host)
+	}
 	resp, err := client.Do(req) // #nosec G107 -- operator-configured manifest URL
 	if err != nil {
 		return UpdateStatus{}, err
@@ -224,19 +236,23 @@ func Check(ctx context.Context, client *http.Client, opts CheckOptions) (UpdateS
 	platformKey := runtime.GOOS + "/" + runtime.GOARCH
 	asset, hasAsset := manifest.Assets[platformKey]
 	updateAvail := CompareSemver(opts.CurrentVersion, manifest.Version) < 0
+	changeType := SemverChangeType(opts.CurrentVersion, manifest.Version)
 
 	status := UpdateStatus{
-		CurrentVersion:  opts.CurrentVersion,
-		LatestVersion:   manifest.Version,
-		UpdateAvailable: updateAvail,
-		Edition:         edition,
-		RuntimeMode:     rt,
-		CanSelfUpdate:   true,
-		Notes:           manifest.Notes,
-		DownloadURL:     asset.URL,
-		SHA256:          asset.SHA256,
-		SizeBytes:       asset.Size,
-		CheckedAt:       time.Now().UTC().Format(time.RFC3339),
+		CurrentVersion:    opts.CurrentVersion,
+		LatestVersion:     manifest.Version,
+		UpdateAvailable:   updateAvail,
+		Edition:           edition,
+		RuntimeMode:       rt,
+		CanSelfUpdate:     true,
+		ChangeType:        changeType,
+		MinUpgradeFrom:    strings.TrimSpace(manifest.MinUpgradeFrom),
+		RequiresMigration: manifest.RequiresMigration,
+		Notes:             manifest.Notes,
+		DownloadURL:       asset.URL,
+		SHA256:            asset.SHA256,
+		SizeBytes:         asset.Size,
+		CheckedAt:         time.Now().UTC().Format(time.RFC3339),
 	}
 
 	switch {
@@ -246,6 +262,9 @@ func Check(ctx context.Context, client *http.Client, opts CheckOptions) (UpdateS
 	case manifest.Edition != edition:
 		status.CanSelfUpdate = false
 		status.Reason = fmt.Sprintf("Edition mismatch (%s vs %s); custom editions require their own manifest.", edition, manifest.Edition)
+	case strings.TrimSpace(manifest.MinUpgradeFrom) != "" && CompareSemver(opts.CurrentVersion, manifest.MinUpgradeFrom) < 0:
+		status.CanSelfUpdate = false
+		status.Reason = fmt.Sprintf("Installed version (%s) is older than min_upgrade_from (%s); upgrade to an intermediate release first.", opts.CurrentVersion, manifest.MinUpgradeFrom)
 	case strings.TrimSpace(opts.SDKVersion) != "" && strings.TrimSpace(manifest.MinSDKVersion) != "" && CompareSemver(opts.SDKVersion, manifest.MinSDKVersion) < 0:
 		status.CanSelfUpdate = false
 		status.Reason = fmt.Sprintf("Installed SDK (%s) is older than required min_sdk_version (%s).", opts.SDKVersion, manifest.MinSDKVersion)
@@ -256,6 +275,7 @@ func Check(ctx context.Context, client *http.Client, opts CheckOptions) (UpdateS
 		status.CanSelfUpdate = false
 		status.Reason = fmt.Sprintf("No binary asset published for %s.", platformKey)
 	}
+	status.AutoUpdateAllowed = status.CanSelfUpdate && status.UpdateAvailable && (manifest.AutoUpdate == nil || *manifest.AutoUpdate) && status.ChangeType != "major"
 	return status, nil
 }
 
@@ -278,6 +298,9 @@ func Apply(ctx context.Context, client *http.Client, opts ApplyOptions) (ApplyRe
 	if !status.CanSelfUpdate {
 		if strings.Contains(status.Reason, "Edition mismatch") {
 			return ApplyResult{}, fmt.Errorf("%w: %s", ErrEditionMismatch, status.Reason)
+		}
+		if strings.Contains(status.Reason, "min_upgrade_from") {
+			return ApplyResult{}, fmt.Errorf("%w: %s", ErrUpgradePathBlocked, status.Reason)
 		}
 		if strings.Contains(status.Reason, "min_sdk_version") || strings.Contains(status.Reason, "max_sdk_version") {
 			return ApplyResult{}, fmt.Errorf("%w: %s", ErrSDKIncompatible, status.Reason)
@@ -310,6 +333,9 @@ func Apply(ctx context.Context, client *http.Client, opts ApplyOptions) (ApplyRe
 		}
 		if sameOriginURL(manifestURL, status.DownloadURL) {
 			req.Header.Set("Authorization", "Bearer "+tok)
+			if host := normalizeSiteHost(opts.SiteHost); host != "" {
+				req.Header.Set("X-Hydro-Site", host)
+			}
 		}
 	}
 	resp, err := client.Do(req) // #nosec G107 -- verified URL from signed update manifest
@@ -376,6 +402,22 @@ func sameOriginURL(a, b string) bool {
 		return false
 	}
 	return strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
+}
+
+func normalizeSiteHost(raw string) string {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return ""
+	}
+	if strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://") {
+		if u, err := url.Parse(v); err == nil && u.Hostname() != "" {
+			return strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+		}
+	}
+	if i := strings.IndexByte(v, ':'); i >= 0 {
+		v = v[:i]
+	}
+	return strings.ToLower(strings.TrimSuffix(v, "."))
 }
 
 // Rollback restores the .prev binary created by Apply.

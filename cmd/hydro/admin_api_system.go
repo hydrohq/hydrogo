@@ -5,10 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -18,8 +20,11 @@ import (
 	"github.com/hydrohq/hydrogo/internal/audit"
 	auditstore "github.com/hydrohq/hydrogo/internal/audit/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/auth"
+	"github.com/hydrohq/hydrogo/internal/backup"
+	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/i18n"
 	"github.com/hydrohq/hydrogo/internal/security"
+	"github.com/hydrohq/hydrogo/internal/telemetry"
 	"github.com/hydrohq/hydrogo/internal/tenant"
 	"github.com/hydrohq/hydrogo/internal/updater"
 )
@@ -240,6 +245,7 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 	}
 	rt := updater.DetectCurrentRuntime(false)
 	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
+	siteHost := resolveUpdateSiteHost(a.cfg.HTTP.PublicOrigin, a.cfg.HTTP.SiteURL, a.cfg.HTTP.Domain, r.Host)
 
 	status := updater.UpdateStatus{
 		CurrentVersion: version,
@@ -254,7 +260,7 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 	}
 	if enabled {
 		tokenHash := sha256.Sum256([]byte(authToken))
-		cacheKey := manifestURL + "|" + publicKeyB64 + "|" + hex.EncodeToString(tokenHash[:])
+		cacheKey := manifestURL + "|" + publicKeyB64 + "|" + hex.EncodeToString(tokenHash[:]) + "|" + siteHost
 		forceRefresh := r.URL.Query().Get("refresh") == "1"
 		if !forceRefresh {
 			a.updateCacheMu.Lock()
@@ -276,6 +282,7 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 				ManifestURL:      manifestURL,
 				TrustedPublicKey: pub,
 				AuthToken:        authToken,
+				SiteHost:         siteHost,
 			}); err == nil {
 				status = checked
 				a.updateCacheMu.Lock()
@@ -290,6 +297,79 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	api.WriteData(w, http.StatusOK, status, nil)
+}
+
+var errUpdateMigrationFailed = errors.New("migration failed after update, rolled back")
+
+func (a *serveApp) resolveDataDir() string {
+	if d := strings.TrimSpace(a.cfg.Media.Dir); d != "" {
+		return filepath.Dir(d)
+	}
+	return ""
+}
+
+func (a *serveApp) applySignedUpdate(ctx context.Context, siteHost string) (updater.ApplyResult, error) {
+	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
+	if !enabled {
+		return updater.ApplyResult{}, errors.New("update manifest not configured")
+	}
+	pub, err := decodeUpdatePublicKey(publicKeyB64)
+	if err != nil {
+		return updater.ApplyResult{}, err
+	}
+	exePath, err := os.Executable()
+	if err != nil {
+		return updater.ApplyResult{}, errors.New("cannot resolve executable")
+	}
+	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+		exePath = resolved
+	}
+	rt := updater.DetectCurrentRuntime(a.opts.cgi)
+	res, err := updater.Apply(ctx, nil, updater.ApplyOptions{
+		CheckOptions: updater.CheckOptions{
+			CurrentVersion:   version,
+			Edition:          edition,
+			SDKVersion:       sdkVersion,
+			Runtime:          rt,
+			ManifestURL:      manifestURL,
+			TrustedPublicKey: pub,
+			AuthToken:        authToken,
+			SiteHost:         siteHost,
+		},
+		ExecutablePath: exePath,
+	})
+	if err != nil {
+		return updater.ApplyResult{}, err
+	}
+
+	dataDir := a.resolveDataDir()
+	if a.cfg.Database.Dialect == database.SQLite && a.db != nil && dataDir != "" && !strings.Contains(a.cfg.Database.DSN, ":memory:") {
+		safeVer := strings.NewReplacer("/", "_", "\\", "_", "..", "_").Replace(res.Version)
+		snapPath := filepath.Join(dataDir, "backups", fmt.Sprintf("pre-update-%s-%s.db", safeVer, time.Now().UTC().Format("20060102-150405")))
+		if snapErr := backup.SnapshotSQLiteFile(ctx, a.db, snapPath); snapErr != nil && a.logger != nil {
+			a.logger.WarnContext(ctx, "pre-update sqlite backup failed (continuing)", "error", snapErr)
+		}
+	}
+
+	// Run migrations with the new binary before restarting; rollback if migrations fail.
+	migrateArgs := []string{"migrate", "--database-dialect", string(a.cfg.Database.Dialect), "--database-dsn", a.cfg.Database.DSN}
+	if out, migErr := exec.CommandContext(ctx, exePath, migrateArgs...).CombinedOutput(); migErr != nil { // #nosec G204 -- verified signed binary path
+		_ = updater.Rollback(exePath)
+		return updater.ApplyResult{}, fmt.Errorf("%w: %v", errUpdateMigrationFailed, errors.Join(migErr, errors.New(string(out))))
+	}
+
+	_ = updater.WritePendingMarker(dataDir, updater.PendingUpdateMarker{
+		FromVersion:    version,
+		ToVersion:      res.Version,
+		ExecutablePath: exePath,
+		BackupPath:     res.BackupPath,
+		AppliedAt:      time.Now().UTC().Format(time.RFC3339),
+	})
+
+	a.restartMu.Lock()
+	a.restartExecutable = exePath
+	a.restartMu.Unlock()
+	return res, nil
 }
 
 // adminSystemUpdatesApplyHandler verifies and applies a signed binary update,
@@ -310,50 +390,16 @@ func (a *serveApp) adminSystemUpdatesApplyHandler(w http.ResponseWriter, r *http
 		api.WriteValidation(w, r, map[string]string{"confirm": "must be true"})
 		return
 	}
-	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
-	if !enabled {
-		api.WriteError(w, r, http.StatusBadRequest, "update manifest not configured", nil)
-		return
-	}
-	pub, err := decodeUpdatePublicKey(publicKeyB64)
+	siteHost := resolveUpdateSiteHost(a.cfg.HTTP.PublicOrigin, a.cfg.HTTP.SiteURL, a.cfg.HTTP.Domain, r.Host)
+	res, err := a.applySignedUpdate(r.Context(), siteHost)
 	if err != nil {
+		if errors.Is(err, errUpdateMigrationFailed) {
+			api.WriteInternalError(w, r, "migration failed after update, rolled back", err)
+			return
+		}
 		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
-	exePath, err := os.Executable()
-	if err != nil {
-		api.WriteError(w, r, http.StatusInternalServerError, "cannot resolve executable", nil)
-		return
-	}
-	rt := updater.DetectCurrentRuntime(a.opts.cgi)
-	res, err := updater.Apply(r.Context(), nil, updater.ApplyOptions{
-		CheckOptions: updater.CheckOptions{
-			CurrentVersion:   version,
-			Edition:          edition,
-			SDKVersion:       sdkVersion,
-			Runtime:          rt,
-			ManifestURL:      manifestURL,
-			TrustedPublicKey: pub,
-			AuthToken:        authToken,
-		},
-		ExecutablePath: exePath,
-	})
-	if err != nil {
-		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-
-	// Run migrations with the new binary before restarting; rollback if migrations fail.
-	migrateArgs := []string{"migrate", "--database-dialect", string(a.cfg.Database.Dialect), "--database-dsn", a.cfg.Database.DSN}
-	if out, migErr := exec.CommandContext(r.Context(), exePath, migrateArgs...).CombinedOutput(); migErr != nil { // #nosec G204 -- verified signed binary path
-		_ = updater.Rollback(exePath)
-		api.WriteInternalError(w, r, "migration failed after update, rolled back", errors.Join(migErr, errors.New(string(out))))
-		return
-	}
-
-	a.restartMu.Lock()
-	a.restartExecutable = exePath
-	a.restartMu.Unlock()
 
 	w.Header().Set("Cache-Control", "private, no-store")
 	api.WriteData(w, http.StatusAccepted, map[string]any{
@@ -368,4 +414,150 @@ func (a *serveApp) adminSystemUpdatesApplyHandler(w http.ResponseWriter, r *http
 			a.stop()
 		}()
 	}
+}
+
+// adminSystemUpdatesPolicyHandler returns the current optional auto-update policy.
+func (a *serveApp) adminSystemUpdatesPolicyHandler(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if !activePlatformAdmin(user) {
+		api.WriteError(w, r, http.StatusForbidden, "forbidden", nil)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusOK, updater.LoadPolicy(a.resolveDataDir()), nil)
+}
+
+// adminSystemUpdatesPolicySetHandler updates the optional auto-update policy and maintenance window.
+func (a *serveApp) adminSystemUpdatesPolicySetHandler(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if !activePlatformAdmin(user) {
+		api.WriteError(w, r, http.StatusForbidden, "forbidden", nil)
+		return
+	}
+	var payload struct {
+		Channel         string `json:"channel"`
+		WindowStartHour *int   `json:"window_start_hour"`
+		WindowEndHour   *int   `json:"window_end_hour"`
+	}
+	if !api.DecodeJSON(w, r, &payload, 4<<10) {
+		return
+	}
+	ch, ok := updater.NormalizeAutoUpdateChannel(payload.Channel)
+	if !ok {
+		api.WriteValidation(w, r, map[string]string{"channel": "must be off, patch, or minor"})
+		return
+	}
+	dataDir := a.resolveDataDir()
+	cur := updater.LoadPolicy(dataDir)
+	if cur.EnvLocked {
+		api.WriteError(w, r, http.StatusConflict, "auto-update policy is locked by HYDRO_AUTO_UPDATE", nil)
+		return
+	}
+	cur.Channel = ch
+	if payload.WindowStartHour != nil {
+		if *payload.WindowStartHour < 0 || *payload.WindowStartHour > 23 {
+			api.WriteValidation(w, r, map[string]string{"window_start_hour": "must be between 0 and 23"})
+			return
+		}
+		cur.WindowStartHour = *payload.WindowStartHour
+	}
+	if payload.WindowEndHour != nil {
+		if *payload.WindowEndHour < 0 || *payload.WindowEndHour > 23 {
+			api.WriteValidation(w, r, map[string]string{"window_end_hour": "must be between 0 and 23"})
+			return
+		}
+		cur.WindowEndHour = *payload.WindowEndHour
+	}
+	if err := updater.SavePolicy(dataDir, cur); err != nil {
+		api.WriteInternalError(w, r, "save auto-update policy failed", err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusOK, updater.LoadPolicy(dataDir), nil)
+}
+
+func (a *serveApp) telemetryPingConfig() telemetry.PingConfig {
+	dataDir := a.resolveDataDir()
+	return telemetry.PingConfig{
+		DataDir: dataDir,
+		Version: version,
+		Edition: edition,
+		Runtime: string(updater.DetectCurrentRuntime(a.opts.cgi)),
+		Dialect: string(a.cfg.Database.Dialect),
+		MetricsProvider: func() (uint64, int64, int64) {
+			if a.metrics == nil {
+				var ms runtime.MemStats
+				runtime.ReadMemStats(&ms)
+				return ms.HeapInuse, 0, 0
+			}
+			snap := a.metrics.Snapshot()
+			return snap.HeapInUseBytes, int64(snap.Requests), int64(snap.Errors5xx) // #nosec G115 -- bounded telemetry counters
+		},
+	}
+}
+
+// adminSystemTelemetryHandler returns current consent state and the exact live payload preview.
+func (a *serveApp) adminSystemTelemetryHandler(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if !activePlatformAdmin(user) {
+		api.WriteError(w, r, http.StatusForbidden, "forbidden", nil)
+		return
+	}
+	cfg := a.telemetryPingConfig()
+	state, envLocked := telemetry.PreferenceState(cfg.DataDir)
+	preview := telemetry.BuildPayload(cfg)
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusOK, map[string]any{
+		"state":           state,
+		"enabled":         state == telemetry.StateEnabled,
+		"env_locked":      envLocked,
+		"endpoint":        telemetry.Endpoint(""),
+		"preview_payload": preview,
+	}, nil)
+}
+
+// adminSystemTelemetrySetHandler updates explicit opt-in consent and optionally deletes past telemetry.
+func (a *serveApp) adminSystemTelemetrySetHandler(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if !activePlatformAdmin(user) {
+		api.WriteError(w, r, http.StatusForbidden, "forbidden", nil)
+		return
+	}
+	var payload struct {
+		Enabled    bool `json:"enabled"`
+		DeletePast bool `json:"delete_past"`
+	}
+	if !api.DecodeJSON(w, r, &payload, 4<<10) {
+		return
+	}
+	cfg := a.telemetryPingConfig()
+	if _, locked := telemetry.PreferenceState(cfg.DataDir); !locked {
+		if err := telemetry.SetPreference(cfg.DataDir, payload.Enabled); err != nil {
+			api.WriteInternalError(w, r, "save telemetry preference failed", err)
+			return
+		}
+	}
+	if payload.Enabled {
+		baseCtx := context.WithoutCancel(r.Context())
+		go func() {
+			ctx, cancel := context.WithTimeout(baseCtx, 6*time.Second)
+			defer cancel()
+			_ = telemetry.SendPing(ctx, nil, telemetry.Endpoint(""), telemetry.BuildPayload(cfg))
+		}()
+	} else if payload.DeletePast {
+		installID := telemetry.ResolveInstallID(cfg.DataDir)
+		if err := telemetry.DeleteRecord(r.Context(), nil, telemetry.Endpoint(""), installID); err != nil {
+			api.WriteError(w, r, http.StatusBadGateway, err.Error(), nil)
+			return
+		}
+	}
+	state, envLocked := telemetry.PreferenceState(cfg.DataDir)
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusOK, map[string]any{
+		"state":           state,
+		"enabled":         state == telemetry.StateEnabled,
+		"env_locked":      envLocked,
+		"deleted_past":    !payload.Enabled && payload.DeletePast,
+		"preview_payload": telemetry.BuildPayload(cfg),
+	}, nil)
 }
