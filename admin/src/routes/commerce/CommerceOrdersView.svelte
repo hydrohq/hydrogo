@@ -35,6 +35,7 @@
     tax_cents: number;
     shipping_cents: number;
     total_cents: number;
+    payment_method?: string;
     payment_status: PaymentStatus;
     fulfillment_status: FulfillmentStatus;
     shipping_carrier?: string;
@@ -92,7 +93,8 @@
         o.id.toLowerCase().includes(q) ||
         (o.order_number ?? '').toLowerCase().includes(q) ||
         (o.guest_email ?? '').toLowerCase().includes(q) ||
-        (o.guest_name ?? '').toLowerCase().includes(q)
+        (o.guest_name ?? '').toLowerCase().includes(q) ||
+        (o.guest_phone ?? '').toLowerCase().includes(q)
     );
   });
 
@@ -197,16 +199,50 @@
     return next;
   }
 
+  async function confirmTransferSelected() {
+    if (!selected) return;
+    if (
+      !(await confirmAction({
+        title: t('commerce.order.confirmTransferTitle'),
+        description: t('commerce.order.confirmTransferDesc'),
+        confirmLabel: t('commerce.order.confirmTransfer'),
+        cancelLabel: t('commerce.confirm.keep'),
+        variant: 'primary',
+      }))
+    ) {
+      return;
+    }
+    actionLoading = true;
+    feedback = null;
+    try {
+      await api.post(`/api/v1/admin/commerce/orders/${encodeURIComponent(selected.id)}/confirm-transfer`, {});
+      await openOrder(selected);
+      void loadOrders();
+      feedback = { type: 'success', text: t('commerce.order.confirmTransferDone') };
+    } catch (err) {
+      feedback = { type: 'error', text: errorText(err, t('commerce.order.confirmTransferFailed')) };
+    } finally {
+      actionLoading = false;
+    }
+  }
+
   async function refundSelected() {
     if (!selected) return;
-    const description = selected.invoice_status === 'issued'
-      ? t('commerce.order.refundIssuedInvoiceConfirm')
-      : t('commerce.order.refundConfirm');
+    const isShipped = selected.fulfillment_status === 'shipped' || selected.fulfillment_status === 'delivered';
+    const description =
+      selected.invoice_status === 'issued'
+        ? t('commerce.order.refundIssuedInvoiceConfirm')
+        : isShipped
+          ? t('commerce.order.refundShippedConfirm')
+          : t('commerce.order.refundConfirm');
     if (!(await confirmAction({ title: t('commerce.confirm.refundTitle'), description, confirmLabel: t('commerce.confirm.refundButton'), cancelLabel: t('commerce.confirm.keep'), variant: 'destructive' }))) return;
     actionLoading = true;
     feedback = null;
     try {
-      const res = await api.post<{ data: Order }>(`/api/v1/admin/commerce/orders/${encodeURIComponent(selected.id)}/refund`);
+      const res = await api.post<{ data: Order }>(
+        `/api/v1/admin/commerce/orders/${encodeURIComponent(selected.id)}/refund`,
+        isShipped ? { allow_shipped: true } : undefined
+      );
       if (res?.data) {
         selected = mergeOrderUpdate(selected, res.data);
         orders = orders.map((o) => (o.id === res.data.id ? mergeOrderUpdate(o, res.data) : o));
@@ -285,6 +321,11 @@
       <div class="flex flex-wrap items-center gap-2">
         <Badge variant={paymentVariant(selected.payment_status)} size="sm">{paymentLabel(selected.payment_status)}</Badge>
         <Badge variant={fulfillmentVariant(selected.fulfillment_status)} size="sm">{fulfillmentLabel(selected.fulfillment_status)}</Badge>
+        {#if selected.payment_method}
+          <Badge variant="outline" size="sm">
+            {selected.payment_method === 'havale' ? t('commerce.order.paymentMethodHavale') : t('commerce.order.paymentMethodCard')}
+          </Badge>
+        {/if}
       </div>
 
       <div class="grid gap-4 md:grid-cols-2">
@@ -334,9 +375,8 @@
         {#if selected.tax_cents > 0}
           <dt class="text-muted-foreground">{t('commerce.order.tax')}</dt><dd class="text-right">{money(selected.tax_cents, selected.currency)}</dd>
         {/if}
-        {#if selected.shipping_cents > 0}
-          <dt class="text-muted-foreground">{t('commerce.order.shipping')}</dt><dd class="text-right">{money(selected.shipping_cents, selected.currency)}</dd>
-        {/if}
+        <dt class="text-muted-foreground">{t('commerce.order.shipping')}</dt>
+        <dd class="text-right">{selected.shipping_cents === 0 ? t('commerce.order.freeShipping') : money(selected.shipping_cents, selected.currency)}</dd>
         <dt class="text-foreground font-semibold pt-1 border-t border-border">{t('commerce.order.total')}</dt><dd class="text-right font-semibold pt-1 border-t border-border">{money(selected.total_cents, selected.currency)}</dd>
       </dl>
 
@@ -346,7 +386,7 @@
             {t('commerce.order.refund')}
           </Button>
         {:else if canWrite && selected.payment_status === 'pending'}
-          <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs space-y-2">
+          <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs space-y-2.5">
             <div class="flex items-start gap-2 text-amber-700 dark:text-amber-400">
               <svg class="size-4 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="10"></circle>
@@ -360,6 +400,11 @@
                 </p>
               </div>
             </div>
+            {#if selected.payment_method === 'havale'}
+              <Button variant="primary" size="sm" class="w-full" loading={actionLoading} onclick={confirmTransferSelected}>
+                {t('commerce.order.confirmTransfer')}
+              </Button>
+            {/if}
           </div>
         {:else if selected.payment_status === 'refunded'}
           <div class="p-3 rounded-lg bg-muted text-xs text-muted-foreground text-center">
