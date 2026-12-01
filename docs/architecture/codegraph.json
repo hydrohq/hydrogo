@@ -4,7 +4,7 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 73,
+      "files": 74,
       "fan_in": 0,
       "fan_out": 84,
       "imports": [
@@ -1221,7 +1221,7 @@
       "id": "internal/scaffold",
       "layer": "internal",
       "doc": "Package scaffold creates the files of a new HydroGo project: a config, the content types of a chosen preset, a .gitignore and a short README.",
-      "files": 1,
+      "files": 2,
       "fan_in": 1,
       "fan_out": 1,
       "imports": [

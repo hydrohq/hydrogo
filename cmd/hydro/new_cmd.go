@@ -60,6 +60,7 @@ func newCommand(name string, args []string, stdin io.Reader, stdout, stderr io.W
 	}
 	abs, _ := filepath.Abs(dir)
 	fmt.Fprintf(stdout, "Created HydroGo project %q (preset %s) in %s\n", filepath.Base(abs), created.Name, abs)
+	fmt.Fprintln(stdout, "Included AGENTS.md, CLAUDE.md, .mcp.json, and .agents/skills/ for AI coding agents.")
 
 	if *starter != "" {
 		fmt.Fprintf(stdout, "Added the %s frontend starter in %s (see its README.md)\n", *starter, filepath.Join(abs, "frontend"))
