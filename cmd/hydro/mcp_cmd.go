@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/hydrohq/hydrogo/internal/audit"
 	"github.com/hydrohq/hydrogo/internal/collections"
@@ -106,18 +107,49 @@ func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 }
 
 func mcpConfigCommand(args []string, stdout, stderr io.Writer) error {
-	binPath, err := os.Executable()
-	if err != nil {
-		binPath = "hydro"
+	flags := flag.NewFlagSet("mcp config", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	urlFlag := flags.String("url", "", "Streamable HTTP MCP endpoint URL (e.g. http://localhost:8080/api/v1/mcp)")
+	cfgFlag := flags.String("config", "", "config.yaml path to include in stdio arguments")
+	if err := flags.Parse(args); err != nil {
+		return err
 	}
-	binPath, _ = filepath.Abs(binPath)
+
+	var serverCfg map[string]any
+	if endpoint := strings.TrimSpace(*urlFlag); endpoint != "" {
+		serverCfg = map[string]any{
+			"url": endpoint,
+		}
+	} else {
+		binPath, err := os.Executable()
+		if err != nil {
+			binPath = "hydro"
+		}
+		binPath, _ = filepath.Abs(binPath)
+
+		cmdArgs := []string{"mcp"}
+		cfgPath := strings.TrimSpace(*cfgFlag)
+		if cfgPath == "" {
+			if _, err := os.Stat("config.yaml"); err == nil {
+				cfgPath = "config.yaml"
+			}
+		}
+		if cfgPath != "" {
+			if absCfg, err := filepath.Abs(cfgPath); err == nil {
+				cfgPath = absCfg
+			}
+			cmdArgs = append(cmdArgs, "--config", cfgPath)
+		}
+
+		serverCfg = map[string]any{
+			"command": binPath,
+			"args":    cmdArgs,
+		}
+	}
 
 	configSnippet := map[string]any{
 		"mcpServers": map[string]any{
-			"hydrogo": map[string]any{
-				"command": binPath,
-				"args":    []string{"mcp"},
-			},
+			"hydrogo": serverCfg,
 		},
 	}
 

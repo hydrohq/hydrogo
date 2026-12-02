@@ -89,10 +89,11 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"name":            "hydrogo-mcp",
-		"version":         "1.0.0",
-		"protocolVersion": "2024-11-05",
-		"status":          "ready",
+		"name":                      "hydrogo-mcp",
+		"version":                   "1.0.0",
+		"protocolVersion":           "2025-03-26",
+		"supportedProtocolVersions": []string{"2025-03-26", "2024-11-05"},
+		"status":                    "ready",
 	})
 }
 
@@ -121,6 +122,10 @@ func (h *Handler) handlePost(w http.ResponseWriter, r *http.Request) {
 	case "initialize":
 		h.handleInitialize(w, req)
 	case "notifications/initialized":
+		if req.ID == nil {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 		writeRPCResult(w, req.ID, map[string]any{})
 	case "ping":
 		writeRPCResult(w, req.ID, map[string]any{})
@@ -138,8 +143,21 @@ func (h *Handler) handlePost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleInitialize(w http.ResponseWriter, req JSONRPCRequest) {
+	protocolVersion := "2024-11-05"
+	if len(req.Params) > 0 {
+		var params struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		if err := json.Unmarshal(req.Params, &params); err == nil {
+			switch strings.TrimSpace(params.ProtocolVersion) {
+			case "2025-03-26", "2025-06-18":
+				protocolVersion = "2025-03-26"
+			}
+		}
+	}
+
 	result := map[string]any{
-		"protocolVersion": "2024-11-05",
+		"protocolVersion": protocolVersion,
 		"capabilities": map[string]any{
 			"tools":     map[string]any{},
 			"resources": map[string]any{},

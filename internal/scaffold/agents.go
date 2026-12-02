@@ -18,7 +18,7 @@ type AgentWorkspaceOptions struct {
 
 // WriteAgentWorkspace generates AGENTS.md, CLAUDE.md, .mcp.json, and focused
 // skill guides under .agents/skills/ for AI coding assistants (Claude Code,
-// Cursor, Codex). Existing files are preserved unless opts.Force is true.
+// Cursor, Codex, Google Antigravity). Existing files are preserved unless opts.Force is true.
 func WriteAgentWorkspace(opts AgentWorkspaceOptions) ([]string, error) {
 	if strings.TrimSpace(opts.Dir) == "" {
 		return nil, fmt.Errorf("project directory is required")
@@ -102,8 +102,8 @@ This project is a single-binary Go headless backend powered by **HydroGo** (pres
 ## Project layout
 - `+"`config.yaml`"+` — server, database (`+"`sqlite`"+`, `+"`postgres`"+`, or `+"`mysql`"+`), media, and enabled modules (`+"`[%s]`"+`).
 - `+"`content-types/*.yaml`"+` — declarative schemas (%s). Validate changes with `+"`hydro content-type validate`"+`.
-- `+"`.mcp.json`"+` — preconfigured MCP stdio server (`+"`hydro mcp --config config.yaml`"+`).
-- `+"`.agents/skills/`"+` — focused HydroGo skills for schemas, REST/SDK, auth/security, databases/deploy, and MCP/E2E testing.
+- `+"`.mcp.json`"+` — preconfigured MCP stdio server (`+"`hydro mcp --config config.yaml`"+`; for Google Antigravity `+"`~/.gemini/config/mcp_config.json`"+`, run `+"`hydro mcp config --config config.yaml`"+` or `+"`hydro mcp config --url http://localhost:8080/api/v1/mcp`"+`).
+- `+"`.agents/skills/`"+` — focused HydroGo skills auto-discovered by Antigravity, Codex, Cursor, and Claude agents (schemas, REST/SDK, auth/security, databases/deploy, and MCP/E2E testing).
 - `+"`e2e/`"+` — Playwright E2E harness (`+"`hydro generate tests`"+`).
 - Never commit `+"`.env`"+`, `+"`data/`"+`, `+"`hydro_data/`"+`, or secrets into git; supply production secrets via `+"`HYDRO_*`"+` environment variables.
 
@@ -213,8 +213,8 @@ description: Use HydroGo's native MCP tools and generated Playwright E2E test ha
 # HydroGo MCP & Autonomous Verification
 
 1. MCP transports built into the ` + "`hydro`" + ` binary:
-   - Stdio (local Cursor, Claude Code, Codex): ` + "`hydro mcp --config config.yaml`" + ` (configured in ` + "`.mcp.json`" + `)
-   - HTTP + SSE: ` + "`GET /api/v1/mcp`" + ` and ` + "`POST /api/v1/mcp`" + `
+   - Stdio (local Google Antigravity, Cursor, Claude Code, Codex): ` + "`hydro mcp --config config.yaml`" + ` (configured in ` + "`.mcp.json`" + ` or Antigravity ` + "`~/.gemini/config/mcp_config.json`" + `)
+   - Streamable HTTP (` + "`2025-03-26`" + `) + SSE: ` + "`GET /api/v1/mcp`" + ` and ` + "`POST /api/v1/mcp`" + ` (` + "`hydro mcp config --url http://localhost:8080/api/v1/mcp`" + `)
 2. Available MCP tools (and aliases):
    - ` + "`list_content_types`" + ` (` + "`schema_list`" + `)
    - ` + "`define_content_type`" + ` (` + "`schema_apply`" + `) — applies schema + DB migration live
