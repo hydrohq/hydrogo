@@ -105,6 +105,7 @@ export interface ProductRecord {
   let showAdvanced = $state(false);
   let slugEditedManually = $state(false);
   let extraData = $state<Record<string, unknown>>({});
+  let variantPriceOverrideCount = $state(0);
 
   let formData = $state({
     name: '',
@@ -144,6 +145,24 @@ export interface ProductRecord {
     activeTab = tab;
     if (typeof window !== 'undefined') {
       window.location.hash = `#${tab}`;
+    }
+    if (tab === 'general' && !isNew && product?.id) {
+      void loadVariantPriceOverrides(product.id);
+    }
+  }
+
+  async function loadVariantPriceOverrides(productId: string) {
+    try {
+      const res = await api.get<{ data?: Array<{ price_override?: number | string | null }> }>(
+        `/api/v1/admin/content/variants?limit=100&filter[product]=${encodeURIComponent(productId)}`
+      );
+      const list = res?.data ?? [];
+      variantPriceOverrideCount = list.filter((v) => {
+        const n = Number(v.price_override);
+        return Number.isFinite(n) && n > 0;
+      }).length;
+    } catch {
+      variantPriceOverrideCount = 0;
     }
   }
 
@@ -217,6 +236,7 @@ export interface ProductRecord {
       const res = await api.get<{ data: ProductRecord }>(`/api/v1/admin/content/products/${id}`);
       const data = res.data ?? (res as unknown as ProductRecord);
       product = data;
+      void loadVariantPriceOverrides(data.id);
 
       let catId = '';
       if (typeof data.category === 'object' && data.category !== null) {
@@ -724,6 +744,21 @@ export interface ProductRecord {
               </div>
               {#if fieldErrors.base_price}
                 <p class="text-xs text-destructive">{fieldErrors.base_price}</p>
+              {/if}
+              {#if variantPriceOverrideCount > 0}
+                <div
+                  class="rounded-md border border-amber-300/80 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                  data-testid="variant-price-override-notice"
+                >
+                  <p>{t('products.editor.variantPriceOverrideNotice', { count: variantPriceOverrideCount })}</p>
+                  <button
+                    type="button"
+                    class="mt-1 font-medium underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                    onclick={() => setTab('variants')}
+                  >
+                    {t('products.editor.editVariantPrices')}
+                  </button>
+                </div>
               {/if}
             </div>
 

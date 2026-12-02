@@ -29,7 +29,13 @@ func (p catalogPrices) UnitPrice(ctx context.Context, id string) (commerce.Price
 			return commerce.Price{}, err
 		}
 		if override, ok := variant.Data["price_override"]; ok && override != nil {
-			return toPrice(override, product.Data["currency"])
+			p, err := toPrice(override, product.Data["currency"])
+			if err != nil {
+				return commerce.Price{}, err
+			}
+			if p.Cents > 0 {
+				return p, nil
+			}
 		}
 		return toPrice(product.Data["base_price"], product.Data["currency"])
 	} else if !errors.Is(err, collections.ErrRecordNotFound) {
