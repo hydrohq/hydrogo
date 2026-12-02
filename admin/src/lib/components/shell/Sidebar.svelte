@@ -73,15 +73,43 @@
     }
   }
 
+  let updateAvailable = $state(false);
+  function loadUpdateAvailability() {
+    if (!isAdmin) {
+      updateAvailable = false;
+      return;
+    }
+    void Promise.resolve(api.get<{ data?: { update_available?: boolean } }>('/api/v1/admin/system/updates'))
+      .then((response) => { updateAvailable = response?.data?.update_available === true; })
+      .catch(() => {});
+  }
+
   $effect(() => {
     void schema.schema;
     loadRefundCount();
   });
 
+  $effect(() => {
+    void isAdmin;
+    loadUpdateAvailability();
+  });
+
   onMount(() => {
     loadRefundCount();
+    const handleUpdatesChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ update_available?: boolean }>).detail;
+      if (detail && typeof detail.update_available === 'boolean') {
+        updateAvailable = detail.update_available;
+      } else {
+        loadUpdateAvailability();
+      }
+    };
     window.addEventListener('refunds-required:changed', loadRefundCount);
-    return () => window.removeEventListener('refunds-required:changed', loadRefundCount);
+    window.addEventListener('system-updates:changed', handleUpdatesChanged);
+    return () => {
+      window.removeEventListener('refunds-required:changed', loadRefundCount);
+      window.removeEventListener('system-updates:changed', handleUpdatesChanged);
+    };
   });
 
   const isConsoleMode = $derived.by(() => {
@@ -233,13 +261,21 @@
           class="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-all duration-150 {isActive('/system') ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-xs' : 'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:translate-x-0.5'}"
           title={t('nav.telemetry')}
         >
-          <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="20" x2="18" y2="10"></line>
-            <line x1="12" y1="20" x2="12" y2="4"></line>
-            <line x1="6" y1="20" x2="6" y2="14"></line>
-          </svg>
+          <span class="relative shrink-0">
+            <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="20" x2="18" y2="10"></line>
+              <line x1="12" y1="20" x2="12" y2="4"></line>
+              <line x1="6" y1="20" x2="6" y2="14"></line>
+            </svg>
+            {#if !sidebar.open && updateAvailable}
+              <span class="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-500 ring-2 ring-sidebar" data-testid="sidebar-update-dot" aria-label={t('system.updates.title')}></span>
+            {/if}
+          </span>
           {#if sidebar.open}
             <span class="truncate">{t('nav.telemetry')}</span>
+            {#if updateAvailable}
+              <span class="ml-auto size-2 shrink-0 rounded-full bg-amber-500" data-testid="sidebar-update-dot" aria-label={t('system.updates.title')}></span>
+            {/if}
           {/if}
         </a>
       </div>
@@ -523,13 +559,21 @@
         class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors duration-150 {isActive('/system') ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-xs' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground'}"
         title={t('nav.telemetry')}
       >
-        <svg class="size-4 shrink-0 text-sidebar-foreground/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="20" x2="18" y2="10"></line>
-          <line x1="12" y1="20" x2="12" y2="4"></line>
-          <line x1="6" y1="20" x2="6" y2="14"></line>
-        </svg>
+        <span class="relative shrink-0">
+          <svg class="size-4 shrink-0 text-sidebar-foreground/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="20" x2="18" y2="10"></line>
+            <line x1="12" y1="20" x2="12" y2="4"></line>
+            <line x1="6" y1="20" x2="6" y2="14"></line>
+          </svg>
+          {#if !sidebar.open && updateAvailable}
+            <span class="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-500 ring-2 ring-sidebar" data-testid="sidebar-update-dot" aria-label={t('system.updates.title')}></span>
+          {/if}
+        </span>
         {#if sidebar.open}
           <span class="truncate">{t('nav.telemetry')}</span>
+          {#if updateAvailable}
+            <span class="ml-auto size-2 shrink-0 rounded-full bg-amber-500" data-testid="sidebar-update-dot" aria-label={t('system.updates.title')}></span>
+          {/if}
         {/if}
       </a>
     </div>
@@ -597,6 +641,9 @@
           >
             <svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
             <span>{t('nav.telemetry')}</span>
+            {#if updateAvailable}
+              <span class="ml-auto size-2 shrink-0 rounded-full bg-amber-500"></span>
+            {/if}
           </a>
           <button
             type="button"

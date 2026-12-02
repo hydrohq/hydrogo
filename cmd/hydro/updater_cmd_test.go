@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -13,11 +14,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/hydrohq/hydrogo/internal/auth"
+	"github.com/hydrohq/hydrogo/internal/capacity"
+	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/updater"
 )
 
@@ -293,4 +297,120 @@ func TestResolveUpdateSiteHostPrecedence(t *testing.T) {
 	if got := resolveUpdateSiteHost("", "  "); got != "" {
 		t.Fatalf("resolveUpdateSiteHost returned %q, want empty", got)
 	}
+}
+
+func TestBuildUpdateMigrateCommand(t *testing.T) {
+	ctx := context.Background()
+	strPtr := func(s string) *string { return &s }
+
+	t.Run("env DSN with config omits --database-dsn and succeeds", func(t *testing.T) {
+		dir := t.TempDir()
+		dbPath := filepath.Join(dir, "env.db")
+		cfgPath := filepath.Join(dir, "config.yaml")
+		if err := os.WriteFile(cfgPath, []byte("profile: standard\nmodules:\n  - core\n  - commerce\ndatabase:\n  dialect: sqlite\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("HYDRO_DATABASE_DSN", dbPath)
+
+		app := &serveApp{
+			opts: serveOptions{
+				runtime: runtimeFlags{configPath: strPtr(cfgPath)},
+			},
+		}
+		app.cfg.Profile = capacity.Standard
+		app.cfg.Database.Dialect = database.SQLite
+		app.cfg.Database.DSN = dbPath
+
+		cmd := app.buildUpdateMigrateCommand(ctx, "/tmp/hydro")
+		if !slices.Contains(cmd.Args, "--config") || !slices.Contains(cmd.Args, cfgPath) {
+			t.Fatalf("expected --config %q in args, got %v", cfgPath, cmd.Args)
+		}
+		if slices.Contains(cmd.Args, "--database-dsn") {
+			t.Fatalf("must not pass --database-dsn when HYDRO_DATABASE_DSN is set: %v", cmd.Args)
+		}
+
+		var stderr bytes.Buffer
+		if err := migrate(cmd.Args[2:], &stderr); err != nil {
+			t.Fatalf("migrate(%v) failed: %v (%s)", cmd.Args[2:], err, stderr.String())
+		}
+	})
+
+	t.Run("config YAML DSN omits --database-dsn and succeeds", func(t *testing.T) {
+		dir := t.TempDir()
+		dbPath := filepath.Join(dir, "yaml.db")
+		cfgPath := filepath.Join(dir, "config.yaml")
+		if err := os.WriteFile(cfgPath, []byte("profile: compact\nmodules:\n  - core\ndatabase:\n  dialect: sqlite\n  dsn: "+dbPath+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("HYDRO_DATABASE_DSN", "")
+
+		app := &serveApp{
+			opts: serveOptions{
+				runtime: runtimeFlags{configPath: strPtr(cfgPath)},
+			},
+		}
+		app.cfg.Profile = capacity.Compact
+		app.cfg.Database.Dialect = database.SQLite
+		app.cfg.Database.DSN = dbPath
+
+		cmd := app.buildUpdateMigrateCommand(ctx, "/tmp/hydro")
+		if !slices.Contains(cmd.Args, "--config") || slices.Contains(cmd.Args, "--database-dsn") {
+			t.Fatalf("unexpected args for YAML DSN case: %v", cmd.Args)
+		}
+
+		var stderr bytes.Buffer
+		if err := migrate(cmd.Args[2:], &stderr); err != nil {
+			t.Fatalf("migrate(%v) failed: %v (%s)", cmd.Args[2:], err, stderr.String())
+		}
+	})
+
+	t.Run("explicit --database-dsn flag forwards --config and --database-dsn", func(t *testing.T) {
+		dir := t.TempDir()
+		dbPath := filepath.Join(dir, "flag.db")
+		cfgPath := filepath.Join(dir, "config.yaml")
+		if err := os.WriteFile(cfgPath, []byte("modules:\n  - core\ndatabase:\n  dialect: sqlite\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("HYDRO_DATABASE_DSN", "")
+
+		app := &serveApp{
+			opts: serveOptions{
+				runtime: runtimeFlags{
+					configPath:  strPtr(cfgPath),
+					databaseDSN: strPtr(dbPath),
+				},
+			},
+		}
+		app.cfg.Database.Dialect = database.SQLite
+		app.cfg.Database.DSN = dbPath
+
+		cmd := app.buildUpdateMigrateCommand(ctx, "/tmp/hydro")
+		if !slices.Contains(cmd.Args, "--config") || !slices.Contains(cmd.Args, "--database-dsn") {
+			t.Fatalf("expected --config and --database-dsn in args, got %v", cmd.Args)
+		}
+
+		var stderr bytes.Buffer
+		if err := migrate(cmd.Args[2:], &stderr); err != nil {
+			t.Fatalf("migrate(%v) failed: %v (%s)", cmd.Args[2:], err, stderr.String())
+		}
+	})
+
+	t.Run("zero-config mode forwards --database-dsn", func(t *testing.T) {
+		t.Setenv("HYDRO_DATABASE_DSN", "")
+		app := &serveApp{
+			opts: serveOptions{
+				zeroConfig: true,
+			},
+		}
+		app.cfg.Database.Dialect = database.SQLite
+		app.cfg.Database.DSN = "file:hydro_data/hydro.db"
+
+		cmd := app.buildUpdateMigrateCommand(ctx, "/tmp/hydro")
+		if slices.Contains(cmd.Args, "--config") {
+			t.Fatalf("did not expect --config in zero-config args: %v", cmd.Args)
+		}
+		if !slices.Contains(cmd.Args, "--database-dsn") {
+			t.Fatalf("expected --database-dsn in zero-config args: %v", cmd.Args)
+		}
+	})
 }

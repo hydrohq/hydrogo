@@ -310,4 +310,41 @@ describe('Sidebar', () => {
     expect(screen.queryByTitle('Varyantlar')).toBeNull();
     expect(screen.queryByTitle('Ürün Görselleri')).toBeNull();
   });
+
+  it('shows the amber update dot on the system link for admins when an update is available (expanded and collapsed)', async () => {
+    schema.schema = { modules: {}, resources: [] } as any;
+    auth.user = { role: 'admin' } as any;
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/admin/system/updates') {
+        return Promise.resolve({ data: { update_available: true } } as any);
+      }
+      return Promise.resolve({ data: {} } as any);
+    });
+
+    const { unmount } = render(Sidebar, { props: {} });
+    expect(await screen.findByTestId('sidebar-update-dot')).toBeTruthy();
+    unmount();
+
+    sidebar.open = false;
+    render(Sidebar, { props: {} });
+    expect(await screen.findByTestId('sidebar-update-dot')).toBeTruthy();
+  });
+
+  it('hides the amber update dot when up to date or when the user is not an admin', async () => {
+    schema.schema = { modules: {}, resources: [] } as any;
+    auth.user = { role: 'admin' } as any;
+    vi.mocked(api.get).mockResolvedValue({ data: { update_available: false } } as any);
+
+    const { unmount } = render(Sidebar, { props: {} });
+    await Promise.resolve();
+    expect(screen.queryByTestId('sidebar-update-dot')).toBeNull();
+    unmount();
+
+    vi.mocked(api.get).mockClear();
+    auth.user = { role: 'editor' } as any;
+    render(Sidebar, { props: {} });
+    await Promise.resolve();
+    expect(api.get).not.toHaveBeenCalledWith('/api/v1/admin/system/updates');
+    expect(screen.queryByTestId('sidebar-update-dot')).toBeNull();
+  });
 });

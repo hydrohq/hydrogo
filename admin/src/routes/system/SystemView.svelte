@@ -154,6 +154,7 @@
       }
       if (updatesRes.status === 'fulfilled' && updatesRes.value?.data) {
         updates = updatesRes.value.data;
+        notifyUpdateAvailability(updates);
       }
       if (policyRes.status === 'fulfilled' && policyRes.value?.data) {
         autoUpdatePolicy = policyRes.value.data;
@@ -215,6 +216,14 @@
     }
   }
 
+  function notifyUpdateAvailability(status: UpdateStatus | null) {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('system-updates:changed', {
+        detail: { update_available: Boolean(status?.update_available) },
+      }));
+    }
+  }
+
   async function checkUpdatesNow() {
     if (checkingUpdates) return;
     checkingUpdates = true;
@@ -223,6 +232,7 @@
       const res = await api.get<ApiResponse<UpdateStatus>>('/api/v1/admin/system/updates?refresh=1');
       if (res?.data) {
         updates = res.data;
+        notifyUpdateAvailability(updates);
       }
     } catch (e: any) {
       updateError = e?.message || t('system.updateFailed');
