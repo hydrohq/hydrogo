@@ -38,8 +38,8 @@ func TestRenderPDFCoverCreatesBoundedPNG(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode cover: %v", err)
 	}
-	if config.Width != 320 || config.Height != 320 {
-		t.Fatalf("cover dimensions = %dx%d, want 320x320", config.Width, config.Height)
+	if config.Width != 640 || config.Height != 640 {
+		t.Fatalf("cover dimensions = %dx%d, want 640x640", config.Width, config.Height)
 	}
 }
 
