@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-05
+
+- **Zero-flag CLI ergonomics (`config.yaml` & `hydro_data` auto-detection):** `hydro serve`, `hydro doctor`, `hydro validate`, and `hydro migrate` automatically detect `./config.yaml` (and zero-config `./hydro_data/hydro.db` in non-production environments) without requiring `--config`.
+- **Headless frontend CORS & welcome link fixes:** Added `/api/v1/content/*`, `/api/v1/openapi.json`, and `/api/v1/site/themes` to public read CORS, defaulted local loopback frontend dev origins (`3000`, `5173`, `4321`) in zero-config/`--dev` mode, documented `security.public_api_origins` in scaffolded configs, and pointed the root `/` welcome card to `/api/v1/openapi.json`.
+- **AI Agent / MCP & TypeScript SDK ergonomics:** Updated `hydro mcp` and `hydro mcp config` to emit absolute project flags and detect `hydro_data/hydro.db`, listed `hydro mcp` in `hydro --help`, avoided noisy empty `.bak-*` snapshots during `hydro new`, and fixed union-array parentheses (`("A" | "B")[]`) in `hydro sdk generate`.
+
 ## [0.7.5] - 2026-12-05
 
 - **Generic `paymentAddon` registration hook:** Added `cmd/hydro/payment_addons.go` so external payment modules (including official [`hydrohq/hydro-stripe`](https://github.com/hydrohq/hydro-stripe)) plug into `/api/v1/commerce/checkout-config`, refunds, and lost-webhook reconciliation without editing core.

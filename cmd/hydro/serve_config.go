@@ -299,7 +299,7 @@ func loadConfig(flags *flag.FlagSet, values runtimeFlags, skipDeliverySecrets, z
 	} else if zeroConfig {
 		sqliteDialect := string(database.SQLite)
 		overrides.DatabaseDialect = &sqliteDialect
-	} else if skipDeliverySecrets && configPath == "" && !set["database-dsn"] && strings.TrimSpace(os.Getenv("HYDRO_DATABASE_DSN")) == "" && !isProductionEnvironment() {
+	} else if configPath == "" && !set["database-dsn"] && strings.TrimSpace(os.Getenv("HYDRO_DATABASE_DSN")) == "" && !isProductionEnvironment() {
 		if info, err := os.Stat(filepath.Join("hydro_data", "hydro.db")); err == nil && !info.IsDir() {
 			sqliteDialect := string(database.SQLite)
 			overrides.DatabaseDialect = &sqliteDialect
@@ -322,7 +322,7 @@ func loadConfig(flags *flag.FlagSet, values runtimeFlags, skipDeliverySecrets, z
 		return cfg, err
 	}
 	if usingHydroData {
-		if strings.TrimSpace(os.Getenv("HYDRO_MEDIA_DIR")) == "" && (cfg.Media.Dir == "" || cfg.Media.Dir == "media") {
+		if strings.TrimSpace(os.Getenv("HYDRO_MEDIA_DIR")) == "" && (cfg.Media.Dir == "" || cfg.Media.Dir == "data/media" || cfg.Media.Dir == "media") {
 			if info, statErr := os.Stat(filepath.Join("hydro_data", "media")); statErr == nil && info.IsDir() {
 				cfg.Media.Dir = filepath.Join(".", "hydro_data", "media")
 			}

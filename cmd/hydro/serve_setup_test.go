@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"flag"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -105,6 +106,40 @@ func TestParseServeArgsZeroConfigMode(t *testing.T) {
 		}
 		if gotCfg.Database.DSN != "data/app.db" {
 			t.Fatalf("database.dsn = %q, want data/app.db", gotCfg.Database.DSN)
+		}
+	})
+
+	t.Run("doctor/validate auto-detects hydro_data/hydro.db in zero-config dir", func(t *testing.T) {
+		zeroDir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(zeroDir, "hydro_data", "media"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(zeroDir, "hydro_data", "hydro.db"), []byte("sqlite"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chdir(zeroDir); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chdir(wd) })
+
+		flags := flag.NewFlagSet("doctor", flag.ContinueOnError)
+		values := addRuntimeFlags(flags)
+		_ = flags.Parse(nil)
+
+		gotCfg, err := loadRuntimeConfig(flags, values)
+		if err != nil {
+			t.Fatalf("expected loadRuntimeConfig to detect hydro_data/hydro.db, got: %v", err)
+		}
+		if gotCfg.Database.DSN != filepath.Join(".", "hydro_data", "hydro.db") {
+			t.Fatalf("database.dsn = %q, want ./hydro_data/hydro.db", gotCfg.Database.DSN)
+		}
+		if gotCfg.Media.Dir != filepath.Join(".", "hydro_data", "media") {
+			t.Fatalf("media.dir = %q, want ./hydro_data/media", gotCfg.Media.Dir)
+		}
+
+		t.Setenv("HYDRO_ENV", "production")
+		if _, err := loadRuntimeConfig(flags, values); err == nil {
+			t.Fatal("expected production loadRuntimeConfig without DSN to fail closed")
 		}
 	})
 }
