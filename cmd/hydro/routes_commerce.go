@@ -38,12 +38,22 @@ func (a *serveApp) commercePaymentProviderName() string {
 	if registeredPaymentProvider != nil {
 		return "custom"
 	}
-	// Every payments-module provider records the order id as its notification
-	// event id, which is what reconcile joins on.
-	if !paymentsEnabled(a.modules, a.cfg) {
+	var names []string
+	if paymentsEnabled(a.modules, a.cfg) {
+		names = append(names, a.paymentMethodNames()...)
+	}
+	names = append(names, a.addonPaymentMethodNames()...)
+	if len(names) == 0 {
 		return ""
 	}
-	return strings.Join(a.paymentMethodNames(), ",")
+	sort.Strings(names)
+	dedup := names[:0]
+	for _, n := range names {
+		if len(dedup) == 0 || dedup[len(dedup)-1] != n {
+			dedup = append(dedup, n)
+		}
+	}
+	return strings.Join(dedup, ",")
 }
 
 // commerceCSRFExemptPaths names the routes a payment provider calls
@@ -173,7 +183,7 @@ func (a *serveApp) commerceRoutes() []router.Route {
 	provider := a.commercePaymentProvider()
 	var paymentRoutes []commercetransport.Route
 	if provider == nil {
-		provider, paymentRoutes = a.buildPayments(handler.Service, handler.Notifier)
+		provider, paymentRoutes = a.buildCommercePayments(handler.Service, handler.Notifier)
 	}
 	handler.PaymentProvider = provider
 	if refunder, ok := provider.(commerce.PaymentRefunder); ok {
