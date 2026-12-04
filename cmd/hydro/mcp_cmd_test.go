@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,6 +51,10 @@ func TestMCPCmdConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Chdir(wd) })
+		cwd, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		var out, errBuf bytes.Buffer
 		if err := mcpCommand([]string{"config"}, strings.NewReader(""), &out, &errBuf); err != nil {
@@ -64,7 +69,7 @@ func TestMCPCmdConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 		args := doc.MCPServers["hydrogo"].Args
-		expectedCfg, _ := filepath.Abs(filepath.Join(dir, "config.yaml"))
+		expectedCfg := filepath.Join(cwd, "config.yaml")
 		if len(args) != 3 || args[0] != "mcp" || args[1] != "--config" || args[2] != expectedCfg {
 			t.Fatalf("args = %v, want [mcp --config %s]", args, expectedCfg)
 		}
@@ -86,13 +91,27 @@ func TestMCPCmdConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Chdir(wd) })
+		cwd, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		var out, errBuf bytes.Buffer
 		if err := mcpCommand([]string{"config"}, strings.NewReader(""), &out, &errBuf); err != nil {
 			t.Fatalf("mcpCommand config: %v", err)
 		}
-		if !strings.Contains(out.String(), "--database-dsn") || !strings.Contains(out.String(), filepath.Join("hydro_data", "hydro.db")) {
-			t.Fatalf("expected absolute hydro_data/hydro.db in args, got: %s", out.String())
+		var doc struct {
+			MCPServers map[string]struct {
+				Args []string `json:"args"`
+			} `json:"mcpServers"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		args := doc.MCPServers["hydrogo"].Args
+		expectedDB := filepath.Join(cwd, "hydro_data", "hydro.db")
+		if !slices.Contains(args, "--database-dsn") || !slices.Contains(args, expectedDB) {
+			t.Fatalf("expected --database-dsn and %s in args, got: %v", expectedDB, args)
 		}
 	})
 }
