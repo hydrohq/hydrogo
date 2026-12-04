@@ -56,7 +56,7 @@ describe('BackupsSecurityTab', () => {
       new Response(new Blob(['archive']), {
         status: 200,
         headers: {
-          'Content-Disposition': 'attachment; filename="kiziroglu-backup.tar.gz"',
+          'Content-Disposition': 'attachment; filename="acme-backup.tar.gz"',
           'X-CSRF-Token': 'csrf-rotated-token',
         },
       }),
@@ -110,7 +110,7 @@ describe('BackupsSecurityTab', () => {
         new Response(new Blob(['archive']), {
           status: 200,
           headers: {
-            'Content-Disposition': 'attachment; filename="kiziroglu-backup.tar.gz"',
+            'Content-Disposition': 'attachment; filename="acme-backup.tar.gz"',
           },
         }),
       );

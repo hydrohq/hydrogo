@@ -70,8 +70,8 @@ func TestAdminUIRoutes(t *testing.T) {
 	t.Run("RoutesWithMeta injects tenant title, favicon and branding meta on F5", func(t *testing.T) {
 		brandedRoutes := RoutesWithMeta(func(*http.Request) HeadMeta {
 			return HeadMeta{
-				Title:         "BEYOND Leather Yönetim",
-				BrandName:     "BEYOND Leather",
+				Title:         "Acme Store Yönetim",
+				BrandName:     "Acme Store",
 				LogoURL:       "/brand/logo.svg",
 				Color:         "#1F1B16",
 				FaviconURL:    "/favicon.svg?v=2",
@@ -93,9 +93,9 @@ func TestAdminUIRoutes(t *testing.T) {
 		}
 		for _, want := range []string{
 			`lang="tr"`,
-			`<title>BEYOND Leather Yönetim</title>`,
+			`<title>Acme Store Yönetim</title>`,
 			`href="/favicon.svg?v=2"`,
-			`<meta name="hydro-brand-name" content="BEYOND Leather" />`,
+			`<meta name="hydro-brand-name" content="Acme Store" />`,
 			`<meta name="hydro-default-locale" content="tr" />`,
 		} {
 			if !strings.Contains(body, want) {
