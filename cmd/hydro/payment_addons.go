@@ -108,22 +108,14 @@ func (a *serveApp) buildCommercePayments(svc commerce.Service, notifier notify.S
 
 	sort.Strings(addonNames)
 
-	// Fast path: single standalone addon, no hydromodules base provider.
-	if baseProvider == nil && len(addonProviders) == 1 {
-		name := addonNames[0]
-		if checker := addonCheckers[name]; checker != nil {
-			a.paymentCheckerMu.Lock()
-			a.paymentChecker = checker
-			a.paymentCheckerMu.Unlock()
-		}
-		return addonProviders[name], routes
-	}
-
+	// Always compose via compositePaymentProvider so Names() and Refund()
+	// expose the active addon methods consistently to checkout-config.
 	combined := compositePaymentProvider{
 		base:         baseProvider,
 		baseChecker:  baseChecker,
 		addons:       addonProviders,
 		addonChecker: addonCheckers,
+		addonNames:   addonNames,
 		defaultName:  addonNames[0],
 	}
 	if baseChecker != nil || len(addonCheckers) > 0 {
@@ -139,7 +131,31 @@ type compositePaymentProvider struct {
 	baseChecker  commerce.PendingPaymentChecker
 	addons       map[string]commerce.PaymentProvider
 	addonChecker map[string]commerce.PendingPaymentChecker
+	addonNames   []string
 	defaultName  string
+}
+
+// Names returns all enabled payment method names (base + standalone addons)
+// sorted and deduplicated so GET /api/v1/commerce/checkout-config advertises them.
+func (c compositePaymentProvider) Names() []string {
+	seen := make(map[string]bool)
+	var out []string
+	if lister, ok := c.base.(interface{ Names() []string }); ok {
+		for _, n := range lister.Names() {
+			if n != "" && !seen[n] {
+				seen[n] = true
+				out = append(out, n)
+			}
+		}
+	}
+	for _, n := range c.addonNames {
+		if n != "" && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (c compositePaymentProvider) StartPayment(ctx context.Context, order commerce.Order, items []commerce.OrderItem) (commerce.PaymentStart, error) {

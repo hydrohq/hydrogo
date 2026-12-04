@@ -82,6 +82,14 @@ func TestPaymentAddonRegistrationAndRouting(t *testing.T) {
 		t.Fatalf("expected provider and 1 route, got provider=%v routes=%d", p, len(routes))
 	}
 
+	lister, ok := p.(interface{ Names() []string })
+	if !ok {
+		t.Fatal("expected provider to implement Names() []string for checkout-config")
+	}
+	if names := lister.Names(); len(names) != 1 || names[0] != "stripe" {
+		t.Fatalf("Names() = %v, want [stripe]", names)
+	}
+
 	start, err := p.StartPayment(commerce.WithPaymentMethod(context.Background(), "stripe"), commerce.Order{ID: "ord_1"}, nil)
 	if err != nil || start.Method != "stripe" || start.RedirectURL != "https://pay.example/ord_1" {
 		t.Fatalf("unexpected StartPayment result: %+v err=%v", start, err)
