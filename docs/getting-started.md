@@ -76,7 +76,7 @@ The admin gets screens at `/admin/content/recipes` and, with `public: true`, the
 
 Consume the REST API, SSE streams, and OpenAPI schema (`/api/v1/openapi.json`) from any frontend or coding agent:
 
-- [`@hydrogo/client`](../packages/client): typed TypeScript fetch client for any JavaScript/TypeScript frontend (SvelteKit, Next.js, Astro, React, Vue).
+- [`@hydrohq/client`](../packages/client): typed TypeScript fetch client for any JavaScript/TypeScript frontend (SvelteKit, Next.js, Astro, React, Vue).
 - **AI Coding Agents (`hydro mcp`):** run `hydro mcp --config config.yaml` (or register it in `.cursor/mcp.json` / Claude Desktop) so your AI assistant can inspect schemas (`schema_get`), manage records, and verify audit logs directly.
 - [`examples/side-service`](../examples/side-service): reference daemon/side-service integration over the HydroGo API.
 

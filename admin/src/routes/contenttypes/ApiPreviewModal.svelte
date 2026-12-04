@@ -134,7 +134,7 @@
       {
         key: 'sdk-list',
         label: t('ct.apiListLabel'),
-        code: `import { createHydroGoClient } from "@hydrogo/client";
+        code: `import { createHydroGoClient } from "@hydrohq/client";
 
 export interface ${typeName} {
   id: string;

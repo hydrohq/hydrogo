@@ -43,14 +43,14 @@ Available presets (`hydro new --list-presets`): `minimal`, `blog`, `corporate`, 
 
 ---
 
-## Fluent TypeScript SDK (`@hydrogo/client`)
+## Fluent TypeScript SDK (`@hydrohq/client`)
 
-> **Note:** `@hydrogo/client` is currently shipped inside [`packages/client/`](packages/client) in this repository (not yet published to npm). You can install it directly from a local checkout (`npm install ./hydrogo/packages/client`) or generate a standalone typed SDK from your instance with `hydro sdk generate`.
+Use `@hydrohq/client` directly from GitHub (`https://github.com/hydrohq/hydrogo/tree/main/packages/client`), or generate a standalone typed SDK from your instance with `hydro sdk generate`.
 
 Query any collection with typed filters, relation expansion, keyset cursor pagination, and realtime SSE:
 
 ```ts
-import { createHydroGoClient } from "@hydrogo/client";
+import { createHydroGoClient } from "@hydrohq/client";
 
 const hydro = createHydroGoClient("http://127.0.0.1:8080");
 
@@ -83,7 +83,7 @@ hydro sdk generate --content-types-dir content-types --out ./sdk --lang typescri
 | `pb_data/data.db` | `hydro_data/hydro.db` | Same single-binary SQLite WAL simplicity out of the box |
 | UI-only collections | Studio + `content-types/*.yaml` | Edit in the browser or commit plain YAML schemas to git |
 | `@request.auth.id` rules | `access_rules` (`public`, `member`, `admin`, `@auth.id`) | Visual preset selector in Studio + expression evaluator |
-| `pb.collection(...)` | `@hydrogo/client` `.collection(...)` | Keyset cursor paging, `expand`, `iterate()`, SSE `subscribe()` |
+| `pb.collection(...)` | `@hydrohq/client` `.collection(...)` | Keyset cursor paging, `expand`, `iterate()`, SSE `subscribe()` |
 | SQLite only | SQLite WAL, PostgreSQL (forced RLS), MySQL | Graduate to Postgres RLS without rewriting application code |
 | Manual upgrades | Ed25519 updates + 60s `.prev` rollback | Automatic pre-upgrade snapshot and boot-failure recovery |
 
@@ -147,7 +147,7 @@ Run `go run ./tools/bench` to measure your own machine, or point it at a running
 | `modules/` | Domain modules: `pages`, `news`, `members`, `site`, `seo`, `commerce` |
 | `content-types/` | Stock and user declarative YAML content definitions |
 | `migrations/` | Dialect-complete SQL migrations (SQLite, PostgreSQL, MySQL) |
-| `packages/client/` | `@hydrogo/client` typed TypeScript API client |
+| `packages/client/` | `@hydrohq/client` typed TypeScript API client |
 | `examples/` | Backend examples: `side-service` (daemon integration), `benchmark` (load schemas) |
 | `tools/` | Development harness: `devserver`, `check` (CI runner), `bench` (load testing) |
 | `docs/` | Architecture Decision Records (ADRs), deployment guides, and API documentation |

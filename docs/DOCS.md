@@ -159,10 +159,10 @@ deployment per customer is an opt-in, cross-cutting feature covered in
 
 ## Frontend Integration
 
-Use [`@hydrogo/client`](../packages/client) (typed, with timeouts and error ids) or plain `fetch`. Public endpoints return `{data, metadata}`:
+Use [`@hydrohq/client`](../packages/client) (typed, with timeouts and error ids) or plain `fetch`. Public endpoints return `{data, metadata}`:
 
 ```typescript
-import { createHydroGoClient } from '@hydrogo/client';
+import { createHydroGoClient } from '@hydrohq/client';
 
 const hydro = createHydroGoClient({ origin: 'https://cms.example.com' });
 const news = await hydro.listNews('en', 10);          // NewsItem[]

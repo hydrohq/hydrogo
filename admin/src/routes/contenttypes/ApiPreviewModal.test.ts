@@ -18,7 +18,7 @@ const sampleCollection: ContentTypeDefinition = {
 };
 
 describe('ApiPreviewModal', () => {
-  it('renders tailored cURL, @hydrogo/client, and MCP snippets for the collection', async () => {
+  it('renders tailored cURL, @hydrohq/client, and MCP snippets for the collection', async () => {
     i18n.locale = 'en';
     const onclose = vi.fn();
 
@@ -34,7 +34,7 @@ describe('ApiPreviewModal', () => {
     expect(screen.getByText(/filter\[category\]=engineering&expand=author/)).toBeTruthy();
     expect(screen.getByText(/\/api\/v1\/content\/articles\/subscribe/)).toBeTruthy();
 
-    await fireEvent.click(screen.getByRole('tab', { name: '@hydrogo/client' }));
+    await fireEvent.click(screen.getByRole('tab', { name: '@hydrohq/client' }));
     expect(screen.getByText(/export interface Articles/)).toBeTruthy();
     expect(screen.getAllByText(/\.collection<Articles>\("articles"\)/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/\.subscribe\(\(event\) =>/)).toBeTruthy();
