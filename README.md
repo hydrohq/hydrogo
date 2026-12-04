@@ -11,6 +11,8 @@ HydroGo compiles a full backend into one static Go executable: SQLite WAL (or Po
 
 [Try Live API Explorer & Demo](https://hydrogo.dev/#api-explorer) &bull; [Documentation](https://hydrogo.dev/docs) &bull; [Coming from PocketBase](https://hydrogo.dev/docs/getting-started/coming-from-pocketbase) &bull; [Architecture Vision](docs/VISION.md)
 
+![HydroGo Admin Studio](https://hydrogo.dev/images/hydro-admin.webp)
+
 ---
 
 ## 5-Second Quick Start (Zero Config)
@@ -19,6 +21,7 @@ Download the binary and run `hydro serve` in an empty folder — no `config.yaml
 
 ```bash
 curl -fsSL https://github.com/hydrohq/hydrogo/releases/latest/download/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
 hydro serve
 ```
 
@@ -41,6 +44,8 @@ Available presets (`hydro new --list-presets`): `minimal`, `blog`, `corporate`, 
 ---
 
 ## Fluent TypeScript SDK (`@hydrogo/client`)
+
+> **Note:** `@hydrogo/client` is currently shipped inside [`packages/client/`](packages/client) in this repository (not yet published to npm). You can install it directly from a local checkout (`npm install ./hydrogo/packages/client`) or generate a standalone typed SDK from your instance with `hydro sdk generate`.
 
 Query any collection with typed filters, relation expansion, keyset cursor pagination, and realtime SSE:
 

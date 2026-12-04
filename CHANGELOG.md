@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-05
+
+- **Generic `paymentAddon` registration hook:** Added `cmd/hydro/payment_addons.go` so external payment modules (including official [`hydrohq/hydro-stripe`](https://github.com/hydrohq/hydro-stripe)) plug into `/api/v1/commerce/checkout-config`, refunds, and lost-webhook reconciliation without editing core.
+- **Calmer zero-config dev startup & install PATH clarity:** Consolidated local unset-secret logs into a single `INFO` line in development (production remains fail-closed) and updated `install.sh` / `README.md` with explicit `$HOME/.local/bin` PATH instructions and `hydro serve` next steps.
+- **Media, updater & commerce fixes:** Raised automatic PDF cover thumbnail max dimension to `640px`, avoided duplicate DSN output during post-update migrations, surfaced Admin sidebar update indicators, fixed commerce `base_price` fallback on zero overrides, and scrubbed brand-specific test fixture strings.
+
 ## [0.7.4] - 2026-12-01
 
 - **Zero-config `hydro serve` & `/admin/setup` wizard:** Running `hydro serve` without `config.yaml` automatically initializes `./hydro_data/hydro.db` (SQLite WAL), `./hydro_data/media`, and `./content-types`, runs pending migrations, generates a 15-minute SHA-256 one-time setup token, and opens `/admin/setup` (`GET/POST /api/v1/admin/setup`, rate-limited and permanently locked to `410 Gone` after first admin creation) with starter presets (`minimal`, `blog`, `commerce`, `crm`).
