@@ -91,6 +91,22 @@ func TestParseServeArgsZeroConfigMode(t *testing.T) {
 			t.Fatalf("expected DSN error when config.yaml exists without DSN, got: %v", err)
 		}
 	})
+
+	t.Run("auto-loads valid config.yaml in cwd without --config flag", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("profile: compact\ndatabase:\n  dialect: sqlite\n  dsn: data/app.db\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		gotOpts, gotCfg, err := parseServeArgs(nil, &stderr)
+		if err != nil {
+			t.Fatalf("expected auto-loaded config.yaml to succeed, got: %v", err)
+		}
+		if gotOpts.zeroConfig {
+			t.Fatalf("expected opts.zeroConfig = false when config.yaml exists")
+		}
+		if gotCfg.Database.DSN != "data/app.db" {
+			t.Fatalf("database.dsn = %q, want data/app.db", gotCfg.Database.DSN)
+		}
+	})
 }
 
 func newTestSetupApp(t *testing.T, withExistingAdmin bool) (*serveApp, http.Handler, string) {

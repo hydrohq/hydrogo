@@ -122,7 +122,11 @@ func typescriptSchema(raw json.RawMessage) string {
 	case types[0] == "boolean":
 		result = "boolean"
 	case types[0] == "array":
-		result = typescriptSchema(schema.Items) + "[]"
+		itemType := typescriptSchema(schema.Items)
+		if strings.Contains(itemType, " | ") && !(strings.HasPrefix(itemType, "(") && strings.HasSuffix(itemType, ")")) {
+			itemType = "(" + itemType + ")"
+		}
+		result = itemType + "[]"
 	case types[0] == "object":
 		keys := make([]string, 0, len(schema.Properties))
 		for key := range schema.Properties {

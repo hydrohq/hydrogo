@@ -355,6 +355,8 @@ security:
   # Turn both on when the site is served over HTTPS.
   secure_cookies: false
   enable_hsts: false
+  # Allow browser GET requests from separate frontend origins (e.g. Next.js, Astro, SvelteKit):
+  # public_api_origins: ["http://localhost:3000", "http://localhost:5173"]
 %s`, preset.Name, strings.Join(preset.Modules, ", "), preset.Config)
 }
 
