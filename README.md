@@ -88,11 +88,11 @@ hydro sdk generate --content-types-dir content-types --out ./sdk --lang typescri
 | PocketBase | HydroGo | What Changes |
 |---|---|---|
 | `pb_data/data.db` | `hydro_data/hydro.db` | Same single-binary SQLite WAL simplicity out of the box |
-| UI-only collections | Studio + `content-types/*.yaml` | Edit in the browser or commit plain YAML schemas to git |
+| Collections in the admin UI or migrations | Studio + `content-types/*.yaml` | Edit in the browser or commit plain YAML schemas to git |
 | `@request.auth.id` rules | `access_rules` (`public`, `member`, `admin`, `@auth.id`) | Visual preset selector in Studio + expression evaluator |
 | `pb.collection(...)` | `@hydrohq/client` `.collection(...)` | Keyset cursor paging, `expand`, `iterate()`, SSE `subscribe()` |
 | SQLite only | SQLite WAL, PostgreSQL (forced RLS), MySQL | Graduate to Postgres RLS without rewriting application code |
-| Manual upgrades | Ed25519 updates + 60s `.prev` rollback | Automatic pre-upgrade snapshot and boot-failure recovery |
+| `pocketbase update` command | Ed25519 updates + 60s `.prev` rollback | Automatic pre-upgrade snapshot and boot-failure recovery |
 
 ---
 
