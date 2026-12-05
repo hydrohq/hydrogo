@@ -361,8 +361,9 @@ security:
   # Turn both on when the site is served over HTTPS.
   secure_cookies: false
   enable_hsts: false
-  # Allow browser GET requests from separate frontend origins (e.g. Next.js, Astro, SvelteKit):
-  # public_api_origins: ["http://localhost:3000", "http://localhost:5173"]
+  # Browser origins allowed to read the public API: local Next.js (3000), Vite/SvelteKit (5173)
+  # and Astro (4321) dev servers. Replace with your site's origin when you deploy.
+  public_api_origins: ["http://localhost:3000", "http://localhost:5173", "http://localhost:4321"]
 i18n:
   # Locale new content is stored under; add more to locales and set enabled: true for multilingual sites.
   default_locale: "%s"

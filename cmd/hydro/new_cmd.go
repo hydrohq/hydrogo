@@ -70,10 +70,8 @@ func newCommand(name string, args []string, stdin io.Reader, stdout, stderr io.W
 		if name == "new" {
 			fmt.Fprintf(stdout, "  cd %s\n", dir)
 		}
-		fmt.Fprintln(stdout, "  hydro migrate --config config.yaml")
-		fmt.Fprintln(stdout, "  hydro create-admin --email you@example.com --password-stdin --config config.yaml")
-		fmt.Fprintln(stdout, "  hydro serve --config config.yaml")
-		fmt.Fprintln(stdout, "\nOr run again with --admin-email to do the first two automatically.")
+		fmt.Fprintln(stdout, "  hydro serve")
+		fmt.Fprintln(stdout, "\nOpen the admin setup link it prints to create the first admin.")
 		return nil
 	}
 

@@ -32,6 +32,9 @@ func TestEveryPresetScaffoldsAValidProject(t *testing.T) {
 			if len(cfg.Modules) != len(preset.Modules) {
 				t.Fatalf("modules = %v, want %v", cfg.Modules, preset.Modules)
 			}
+			if len(cfg.Security.PublicAPIOrigins) == 0 {
+				t.Fatal("scaffolded config allows no frontend origins; a local frontend cannot read the API")
+			}
 			if want := presetLocale(preset); cfg.I18N.DefaultLocale != want {
 				t.Fatalf("default locale = %q, want %q", cfg.I18N.DefaultLocale, want)
 			}

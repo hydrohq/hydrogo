@@ -46,9 +46,15 @@ npm ci && npm test
 
 ## Install / Publish
 
+Not on npm yet. Every GitHub release carries a pre-built tarball that any package manager installs:
+
 ```bash
-git clone --depth 1 https://github.com/hydrohq/hydrogo.git
-# Use ./hydrogo/packages/client directly, or generate a standalone SDK from your server:
+npm install https://github.com/hydrohq/hydrogo/releases/latest/download/hydrohq-client.tgz
+```
+
+Or generate a standalone typed SDK from your own server's content types:
+
+```bash
 hydro sdk generate --content-types-dir content-types --out ./sdk --lang typescript
 ```
 

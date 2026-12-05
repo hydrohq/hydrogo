@@ -209,6 +209,14 @@ jobs:
           notes="$(awk -v v="${TAG#v}" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md)"
           [ -n "$notes" ] || notes="See CHANGELOG.md."
           printf '%s\n' "$notes" > release-notes.md
+      - name: Pack the TypeScript client
+        # Not on npm yet: a pre-built tarball installs with any package manager
+        # and runs no build scripts on the user's machine.
+        run: |
+          set -euo pipefail
+          npm ci --prefix packages/client
+          (cd packages/client && npm pack --pack-destination ../../assets)
+          mv assets/hydrohq-client-*.tgz assets/hydrohq-client.tgz
       - name: Build signed update manifest
         env:
           HYDRO_UPDATE_SIGNING_KEY: ${{ secrets.HYDRO_UPDATE_SIGNING_KEY }}
