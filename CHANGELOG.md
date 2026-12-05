@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-06
+
 - **`hydro new` + `hydro serve` just works:** a new project's empty SQLite database is migrated on first `hydro serve` outside production, so the setup link opens without `--admin-email` or a separate `hydro migrate`. Existing databases still need `hydro migrate`.
 - **Frontend CORS out of the box:** `hydro new` configs allow the local Next.js, Vite/SvelteKit and Astro dev origins in `security.public_api_origins`.
 - **Startup addresses:** `hydro serve` prints the Admin and API/OpenAPI URLs outside production.
