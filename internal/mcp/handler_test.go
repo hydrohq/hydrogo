@@ -461,5 +461,64 @@ func TestMCPSystemTools(t *testing.T) {
 	}
 }
 
+func TestMCPProtocolNegotiationAndNotification(t *testing.T) {
+	h, _ := setupTestMCP(t)
+
+	for _, tc := range []struct {
+		name     string
+		reqVer   string
+		expected string
+	}{
+		{name: "streamable http 2025-03-26", reqVer: "2025-03-26", expected: "2025-03-26"},
+		{name: "newer client falls back to 2025-03-26", reqVer: "2025-06-18", expected: "2025-03-26"},
+		{name: "legacy client", reqVer: "2024-11-05", expected: "2024-11-05"},
+		{name: "missing version defaults to legacy", reqVer: "", expected: "2024-11-05"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := `{"jsonrpc":"2.0","id":1,"method":"initialize"}`
+			if tc.reqVer != "" {
+				payload = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"` + tc.reqVer + `"}}`
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", strings.NewReader(payload))
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+
+			if w.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d", w.Code)
+			}
+			var resp struct {
+				Result struct {
+					ProtocolVersion string `json:"protocolVersion"`
+				} `json:"result"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+				t.Fatalf("unmarshal initialize response: %v", err)
+			}
+			if resp.Result.ProtocolVersion != tc.expected {
+				t.Fatalf("expected protocolVersion %q, got %q", tc.expected, resp.Result.ProtocolVersion)
+			}
+		})
+	}
+
+	// Streamable HTTP notification (no id) must return 202 Accepted with empty body.
+	notifReq := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", strings.NewReader(`{"jsonrpc":"2.0","method":"notifications/initialized"}`))
+	wNotif := httptest.NewRecorder()
+	h.ServeHTTP(wNotif, notifReq)
+	if wNotif.Code != http.StatusAccepted {
+		t.Fatalf("expected 202 Accepted for notification, got %d (%s)", wNotif.Code, wNotif.Body.String())
+	}
+	if strings.TrimSpace(wNotif.Body.String()) != "" {
+		t.Fatalf("expected empty body on 202 notification, got %q", wNotif.Body.String())
+	}
+
+	// Request with an id still receives JSON-RPC 200 result.
+	withIDReq := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"notifications/initialized"}`))
+	wWithID := httptest.NewRecorder()
+	h.ServeHTTP(wWithID, withIDReq)
+	if wWithID.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK when id is present, got %d", wWithID.Code)
+	}
+}
+
 var _ = filepath.Join
 var _ = bytes.NewReader

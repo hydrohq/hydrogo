@@ -116,6 +116,44 @@ func TestMCPCmdConfig(t *testing.T) {
 	})
 }
 
+func TestMCPCmdConfigFlags(t *testing.T) {
+	// Streamable HTTP URL mode (e.g. Antigravity mcp_config.json)
+	var urlOut, urlErr bytes.Buffer
+	if err := mcpCommand([]string{"config", "--url", "http://localhost:8080/api/v1/mcp"}, strings.NewReader(""), &urlOut, &urlErr); err != nil {
+		t.Fatalf("mcpCommand config --url: %v", err)
+	}
+	var urlParsed struct {
+		MCPServers map[string]map[string]any `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(urlOut.Bytes(), &urlParsed); err != nil {
+		t.Fatalf("unmarshal url json: %v", err)
+	}
+	if got := urlParsed.MCPServers["hydrogo"]["url"]; got != "http://localhost:8080/api/v1/mcp" {
+		t.Fatalf("expected Streamable HTTP url, got %v", got)
+	}
+
+	// Explicit --config path in stdio args
+	var cfgOut, cfgErr bytes.Buffer
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	if err := mcpCommand([]string{"config", "--config", cfgPath}, strings.NewReader(""), &cfgOut, &cfgErr); err != nil {
+		t.Fatalf("mcpCommand config --config: %v", err)
+	}
+	var cfgParsed struct {
+		MCPServers map[string]struct {
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(cfgOut.Bytes(), &cfgParsed); err != nil {
+		t.Fatalf("unmarshal cfg json: %v", err)
+	}
+	wantArgs := []string{"mcp", "--config", cfgPath}
+	gotArgs := cfgParsed.MCPServers["hydrogo"].Args
+	if len(gotArgs) != len(wantArgs) || gotArgs[0] != wantArgs[0] || gotArgs[1] != wantArgs[1] || gotArgs[2] != wantArgs[2] {
+		t.Fatalf("expected args %v, got %v", wantArgs, gotArgs)
+	}
+}
+
 func TestMCPCmdStdio(t *testing.T) {
 	tempDir := t.TempDir()
 	dbPath := filepath.Join(tempDir, "test.db")
