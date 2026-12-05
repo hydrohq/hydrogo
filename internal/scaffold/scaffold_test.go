@@ -31,6 +31,9 @@ func TestEveryPresetScaffoldsAValidProject(t *testing.T) {
 			if len(cfg.Modules) != len(preset.Modules) {
 				t.Fatalf("modules = %v, want %v", cfg.Modules, preset.Modules)
 			}
+			if want := presetLocale(preset); cfg.I18N.DefaultLocale != want {
+				t.Fatalf("default locale = %q, want %q", cfg.I18N.DefaultLocale, want)
+			}
 		})
 	}
 }

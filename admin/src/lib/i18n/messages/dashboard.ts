@@ -1,4 +1,12 @@
 export const en = {
+  'dashboard.start.title': 'Get started',
+  'dashboard.start.subtitle': 'Three steps from an empty project to content in your frontend.',
+  'dashboard.start.dismiss': 'Hide',
+  'dashboard.start.create': 'Create and publish a record',
+  'dashboard.start.createAction': 'Create the first one',
+  'dashboard.start.read': 'Read it from the public API',
+  'dashboard.start.connect': 'Connect your frontend',
+  'dashboard.start.docs': 'Open the docs',
   'dashboard.cards.pages': 'Published Pages',
   'dashboard.cards.pagesBadge': 'Active',
   'dashboard.cards.pagesLine': 'Site routes & layouts',
@@ -102,6 +110,14 @@ export const en = {
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
+  'dashboard.start.title': 'Başlarken',
+  'dashboard.start.subtitle': 'Boş projeden ön yüzünüzdeki içeriğe üç adım.',
+  'dashboard.start.dismiss': 'Gizle',
+  'dashboard.start.create': 'Bir kayıt oluşturup yayınlayın',
+  'dashboard.start.createAction': 'İlkini oluştur',
+  'dashboard.start.read': 'Public API\'den okuyun',
+  'dashboard.start.connect': 'Ön yüzünüzü bağlayın',
+  'dashboard.start.docs': 'Dokümanları aç',
   'dashboard.cards.pages': 'Yayındaki Sayfalar',
   'dashboard.cards.pagesBadge': 'Aktif',
   'dashboard.cards.pagesLine': 'Site rotaları ve düzenleri',

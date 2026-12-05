@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { schema } from './schema.svelte';
+import { schema, localizeCollection } from './schema.svelte';
+import type { Collection } from '$lib/api/types';
 
 function envelope(data: unknown) {
   return { ok: true, status: 200, headers: new Headers(), json: async () => ({ data }) };
@@ -29,5 +30,27 @@ describe('schema.loadSchema', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await schema.loadSchema(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('localizeCollection', () => {
+  const collection = {
+    id: 'faq',
+    label: 'FAQ',
+    labels: { tr: 'SSS' },
+    fields: [
+      { id: 'question', label: 'Question', labels: { tr: 'Soru' }, kind: 'text' },
+      { id: 'order', label: 'Order', kind: 'number' }
+    ]
+  } as unknown as Collection;
+
+  it('uses the translation for the active language and keeps untranslated labels', () => {
+    const out = localizeCollection(collection, 'tr');
+    expect(out.label).toBe('SSS');
+    expect(out.fields.map((f) => f.label)).toEqual(['Soru', 'Order']);
+  });
+
+  it('returns the same object when nothing is translated', () => {
+    expect(localizeCollection(collection, 'en')).toBe(collection);
   });
 });

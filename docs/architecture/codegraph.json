@@ -6,9 +6,10 @@
       "layer": "cmd",
       "files": 74,
       "fan_in": 0,
-      "fan_out": 84,
+      "fan_out": 85,
       "imports": [
         "content-types",
+        "docs/api",
         "internal/adminstudio",
         "internal/adminstudio/sqlstore",
         "internal/adminui",
@@ -106,6 +107,18 @@
       "imported_by": [
         "cmd/hydro",
         "internal/scaffold"
+      ]
+    },
+    {
+      "id": "docs/api",
+      "layer": "other",
+      "doc": "Package apidocs embeds the hand-written API specifications so the binary can serve and extend them without the repository checkout.",
+      "files": 1,
+      "fan_in": 1,
+      "fan_out": 0,
+      "imports": [],
+      "imported_by": [
+        "cmd/hydro"
       ]
     },
     {
@@ -982,7 +995,7 @@
     {
       "id": "internal/openapi",
       "layer": "internal",
-      "files": 1,
+      "files": 2,
       "fan_in": 2,
       "fan_out": 1,
       "imports": [

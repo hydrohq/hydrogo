@@ -46,19 +46,20 @@ func (r FieldRegistry) Supports(kind FieldKind) bool {
 }
 
 type Field struct {
-	ID            string       `json:"id"`
-	Label         string       `json:"label"`
-	Kind          FieldKind    `json:"kind"`
-	Widget        string       `json:"widget,omitempty"`
-	Required      bool         `json:"required"`
-	ReadOnly      bool         `json:"read_only,omitempty"`
-	Private       bool         `json:"private,omitempty"`
-	Localized     bool         `json:"localized,omitempty"`
-	VisibleInList bool         `json:"visible_in_list"`
-	Searchable    bool         `json:"searchable,omitempty"`
-	Filterable    bool         `json:"filterable,omitempty"`
-	Options       []string     `json:"options,omitempty"`
-	Relation      *RelationRef `json:"relation,omitempty"`
+	ID            string            `json:"id"`
+	Label         string            `json:"label"`
+	Labels        map[string]string `json:"labels,omitempty"`
+	Kind          FieldKind         `json:"kind"`
+	Widget        string            `json:"widget,omitempty"`
+	Required      bool              `json:"required"`
+	ReadOnly      bool              `json:"read_only,omitempty"`
+	Private       bool              `json:"private,omitempty"`
+	Localized     bool              `json:"localized,omitempty"`
+	VisibleInList bool              `json:"visible_in_list"`
+	Searchable    bool              `json:"searchable,omitempty"`
+	Filterable    bool              `json:"filterable,omitempty"`
+	Options       []string          `json:"options,omitempty"`
+	Relation      *RelationRef      `json:"relation,omitempty"`
 }
 
 type RelationRef struct {
@@ -84,13 +85,14 @@ const (
 // Collection is presentation metadata only. Mutations must still go through
 // the module application service and its authorization policy.
 type Collection struct {
-	ID          string `json:"id"`
-	Type        string `json:"type,omitempty"`
-	Label       string `json:"label"`
-	Description string `json:"description"`
-	Group       string `json:"group,omitempty"`
-	Icon        string `json:"icon,omitempty"`
-	Hidden      bool   `json:"hidden,omitempty"`
+	ID          string            `json:"id"`
+	Type        string            `json:"type,omitempty"`
+	Label       string            `json:"label"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	Description string            `json:"description"`
+	Group       string            `json:"group,omitempty"`
+	Icon        string            `json:"icon,omitempty"`
+	Hidden      bool              `json:"hidden,omitempty"`
 	// Source says who serves the collection (SourceContentType or
 	// SourceModule) and APIPath where its admin JSON API is mounted.
 	Source       string    `json:"source,omitempty"`

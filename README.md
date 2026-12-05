@@ -141,7 +141,7 @@ Run `go run ./tools/bench` to measure your own machine, or point it at a running
 
 | Directory | Purpose |
 |---|---|
-| `cmd/hydro/` | CLI commands (`serve`, `new`, `doctor`, `mcp`, `migrate`, `backup`, `sdk`, `token`) |
+| `cmd/hydro/` | CLI commands (`serve`, `new`, `doctor`, `mcp`, `migrate`, `backup`, `sdk`, `service-account`) |
 | `admin/` | Svelte 5 + TypeScript + Tailwind embedded admin panel SPA |
 | `internal/` | Engine core: database abstraction, collections, cache, security, MCP, media, auth |
 | `modules/` | Domain modules: `pages`, `news`, `members`, `site`, `seo`, `commerce` |

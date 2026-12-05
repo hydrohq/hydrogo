@@ -13,7 +13,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 | `extension` | 2 | Public extension SDK. |
 | `internal` | 86 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
-| `other` | 2 |  |
+| `other` | 3 |  |
 | `tests` | 3 | Contract and end-to-end tests. |
 | `tools` | 13 | Repository guards and developer tooling. |
 
@@ -25,7 +25,7 @@ The number is how many package-to-package imports cross that line.
 flowchart LR
   cmd -->|65| internal
   cmd -->|17| modules
-  cmd -->|2| other
+  cmd -->|3| other
   extension -->|1| internal
   internal -->|3| extension
   internal -->|2| other
@@ -64,7 +64,7 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 84 | 0 |
+| `cmd/hydro` | 85 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
 | `modules/news` | 13 | 3 |
@@ -87,7 +87,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 84)
+- `cmd/hydro`: (no package comment) (in 0, out 85)
 
 ### extension
 
@@ -206,6 +206,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 ### other
 
 - `content-types`: Package contenttypedata embeds the stock content type definitions so the hydro binary can scaffold new projects without the source tree. (in 2, out 0)
+- `docs/api`: Package apidocs embeds the hand-written API specifications so the binary can serve and extend them without the repository checkout. (in 1, out 0)
 - `migrations`: (no package comment) (in 3, out 0)
 
 ### tests
