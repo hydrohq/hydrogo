@@ -72,6 +72,7 @@ Usage:
   hydro scan-links --url https://example.test [--max-pages 500] [--concurrency 4] [--delay 100ms]
   hydro test [--package ./...] [--timeout 5m] [--race] [--count N]
   hydro events catalog
+  hydro agents init [--dir DIR] [--preset NAME] [--force]
   hydro icons --source LOGO --output DIRECTORY
   hydro help
 

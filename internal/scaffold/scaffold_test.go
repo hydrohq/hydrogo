@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,6 +46,13 @@ func TestCreateWritesAnE2EHarness(t *testing.T) {
 	}
 	for _, want := range []string{
 		filepath.Join(dir, "AGENTS.md"),
+		filepath.Join(dir, "CLAUDE.md"),
+		filepath.Join(dir, ".mcp.json"),
+		filepath.Join(dir, ".agents", "skills", "hydrogo-schemas", "SKILL.md"),
+		filepath.Join(dir, ".agents", "skills", "hydrogo-api-and-sdk", "SKILL.md"),
+		filepath.Join(dir, ".agents", "skills", "hydrogo-auth-and-security", "SKILL.md"),
+		filepath.Join(dir, ".agents", "skills", "hydrogo-databases-and-deploy", "SKILL.md"),
+		filepath.Join(dir, ".agents", "skills", "hydrogo-mcp-and-testing", "SKILL.md"),
 		filepath.Join(dir, "e2e", "package.json"),
 		filepath.Join(dir, "e2e", "playwright.config.ts"),
 		filepath.Join(dir, "e2e", "README.md"),
@@ -54,6 +62,22 @@ func TestCreateWritesAnE2EHarness(t *testing.T) {
 		if _, err := os.Stat(want); err != nil {
 			t.Fatalf("expected %s to exist: %v", want, err)
 		}
+	}
+	mcpRaw, err := os.ReadFile(filepath.Join(dir, ".mcp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mcpCfg struct {
+		MCPServers map[string]struct {
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(mcpRaw, &mcpCfg); err != nil {
+		t.Fatalf(".mcp.json invalid JSON: %v", err)
+	}
+	if mcpCfg.MCPServers["hydrogo"].Command != "hydro" {
+		t.Fatalf("unexpected mcp command: %+v", mcpCfg.MCPServers)
 	}
 	pkg, err := os.ReadFile(filepath.Join(dir, "e2e", "package.json"))
 	if err != nil || !strings.Contains(string(pkg), "@playwright/test") {
@@ -110,5 +134,31 @@ func TestCRMPresetLogsAdminWrites(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join(dir, "config.yaml"))
 	if err != nil || !strings.Contains(string(body), "log_request_bodies: true") {
 		t.Fatalf("the crm config must log admin writes: %v\n%s", err, body)
+	}
+}
+
+func TestWriteAgentWorkspaceRespectsForceFlag(t *testing.T) {
+	dir := t.TempDir()
+	custom := "# custom agent instructions\n"
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(custom), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	written, err := InitAgentWorkspace(dir, "blog", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(written) == 0 {
+		t.Fatal("expected missing skill files to be written")
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+	if err != nil || string(got) != custom {
+		t.Fatalf("expected custom AGENTS.md preserved without force, got %q (err=%v)", got, err)
+	}
+	if _, err := InitAgentWorkspace(dir, "blog", true); err != nil {
+		t.Fatal(err)
+	}
+	refreshed, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+	if err != nil || !strings.Contains(string(refreshed), "preset: `blog`") {
+		t.Fatalf("expected AGENTS.md overwritten with force=true, got %q (err=%v)", refreshed, err)
 	}
 }

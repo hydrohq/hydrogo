@@ -130,6 +130,7 @@ func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 func mcpConfigCommand(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("mcp config", flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	urlFlag := flags.String("url", "", "Streamable HTTP MCP endpoint URL (e.g. http://localhost:8080/api/v1/mcp); omit for a stdio config")
 	configFlag := flags.String("config", "", "YAML config file")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -163,12 +164,13 @@ func mcpConfigCommand(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 
+	serverCfg := map[string]any{"command": binPath, "args": mcpArgs}
+	if endpoint := strings.TrimSpace(*urlFlag); endpoint != "" {
+		serverCfg = map[string]any{"url": endpoint}
+	}
 	configSnippet := map[string]any{
 		"mcpServers": map[string]any{
-			"hydrogo": map[string]any{
-				"command": binPath,
-				"args":    mcpArgs,
-			},
+			"hydrogo": serverCfg,
 		},
 	}
 
