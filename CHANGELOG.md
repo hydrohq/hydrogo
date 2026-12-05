@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
+- **New positioning:** README leads with "Your whole backend in one Go binary, with a real CMS built in" and four starting points (content site, SaaS backend, internal tool/CRM, store).
 - **English first run:** zero-config `hydro serve` and `hydro new` start with the `en` content locale (`tr-*` presets stay `tr`). Projects with a `config.yaml` keep the previous default. Zero-config folders created with 0.7.5–0.7.6: set `HYDRO_DEFAULT_LOCALE=tr` (ADR 0037).
 - **Translated content type labels:** optional `labels: {tr: ...}` on content types and fields; the admin shows the label for its active language. Stock first-run types ship Turkish labels.
 - **Complete OpenAPI:** `/api/v1/openapi.json` and `hydro sdk generate` now include the Pages and News endpoints of active modules; `hydro sdk generate` no longer needs a repository checkout.
