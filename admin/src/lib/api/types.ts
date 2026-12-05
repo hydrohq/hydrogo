@@ -78,6 +78,8 @@ export interface Field {
   id?: string;
   name?: string;
   label: string;
+  /** Translations of label keyed by admin locale; the schema store applies them. */
+  labels?: Record<string, string>;
   kind: FieldKind;
   widget?: string;
   required?: boolean;
@@ -119,6 +121,7 @@ export interface Collection {
   id: string;
   type?: 'collection' | 'global' | string;
   label: string;
+  labels?: Record<string, string>;
   singular?: string;
   plural?: string;
   description?: string;

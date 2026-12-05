@@ -357,7 +357,19 @@ security:
   enable_hsts: false
   # Allow browser GET requests from separate frontend origins (e.g. Next.js, Astro, SvelteKit):
   # public_api_origins: ["http://localhost:3000", "http://localhost:5173"]
-%s`, preset.Name, strings.Join(preset.Modules, ", "), preset.Config)
+i18n:
+  # Locale new content is stored under; add more to locales and set enabled: true for multilingual sites.
+  default_locale: "%s"
+  locales: ["%s"]
+%s`, preset.Name, strings.Join(preset.Modules, ", "), presetLocale(preset), presetLocale(preset), preset.Config)
+}
+
+// presetLocale is the default content locale a scaffolded project starts with.
+func presetLocale(preset Preset) string {
+	if strings.HasPrefix(preset.Name, "tr-") {
+		return "tr"
+	}
+	return "en"
 }
 
 func renderAgentsGuide(name string, preset Preset) string {

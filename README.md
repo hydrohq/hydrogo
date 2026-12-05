@@ -1,13 +1,20 @@
 # HydroGo
 
-**Single-binary headless Go CMS and BaaS engine.**
+**Your whole backend in one Go binary — with a real CMS built in.**
 
 [![Release](https://img.shields.io/github/v/release/hydrohq/hydrogo)](https://github.com/hydrohq/hydrogo/releases/latest)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-blue.svg)](LICENSE)
 [![Go Reference](https://pkg.go.dev/badge/github.com/hydrohq/hydrogo.svg)](https://pkg.go.dev/github.com/hydrohq/hydrogo)
 [![Architecture: Single Binary](https://img.shields.io/badge/Architecture-Single%20Binary-darkgreen)](docs/decisions/0005-admin-svelte-spa.md)
 
-HydroGo compiles a full backend into one static Go executable: SQLite WAL (or PostgreSQL forced RLS / MySQL), declarative YAML + visual Studio collections, row-level access rules, Server-Sent Events (SSE), OAuth2 (PKCE + Apple JWT), OpenAPI 3.1, automatic Let's Encrypt HTTPS (`--ssl=auto`), an embedded Svelte 5 Admin Studio, and a native MCP server for AI agents.
+Auth, REST API, an admin studio your editors can actually use, PostgreSQL row-level security and a native MCP server, in one executable. Start on SQLite with zero config; move to PostgreSQL without rewriting anything.
+
+| Building a… | Start with | You get |
+|---|---|---|
+| Content site | `hydro new app --preset blog` | Pages, news, media and an editor your client can use without you |
+| SaaS backend | `hydro new app --preset saas` | Members, OAuth sign-in, per-record access rules, typed TypeScript client |
+| Internal tool / CRM | `hydro new app --preset crm` | Companies, contacts and deals as YAML schemas, with an audit trail |
+| Store | `hydro new app --preset commerce` | Catalog, cart, checkout and payments, already running live stores |
 
 [Try Live API Explorer & Demo](https://hydrogo.dev/#api-explorer) &bull; [Documentation](https://hydrogo.dev/docs) &bull; [Coming from PocketBase](https://hydrogo.dev/docs/getting-started/coming-from-pocketbase) &bull; [Architecture Vision](docs/VISION.md)
 
@@ -141,7 +148,7 @@ Run `go run ./tools/bench` to measure your own machine, or point it at a running
 
 | Directory | Purpose |
 |---|---|
-| `cmd/hydro/` | CLI commands (`serve`, `new`, `doctor`, `mcp`, `migrate`, `backup`, `sdk`, `token`) |
+| `cmd/hydro/` | CLI commands (`serve`, `new`, `doctor`, `mcp`, `migrate`, `backup`, `sdk`, `service-account`) |
 | `admin/` | Svelte 5 + TypeScript + Tailwind embedded admin panel SPA |
 | `internal/` | Engine core: database abstraction, collections, cache, security, MCP, media, auth |
 | `modules/` | Domain modules: `pages`, `news`, `members`, `site`, `seo`, `commerce` |

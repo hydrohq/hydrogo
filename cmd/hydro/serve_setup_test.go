@@ -58,6 +58,9 @@ func TestParseServeArgsZeroConfigMode(t *testing.T) {
 	if cfg.Media.Dir != filepath.Join(".", "hydro_data", "media") || cfg.ContentTypesDir != "content-types" {
 		t.Fatalf("unexpected zero-config dirs: media=%q content_types=%q", cfg.Media.Dir, cfg.ContentTypesDir)
 	}
+	if cfg.I18N.DefaultLocale != "en" {
+		t.Fatalf("zero-config default locale = %q, want en", cfg.I18N.DefaultLocale)
+	}
 	for _, sub := range []string{"hydro_data", filepath.Join("hydro_data", "media"), "content-types"} {
 		if info, statErr := os.Stat(filepath.Join(dir, sub)); statErr != nil || !info.IsDir() {
 			t.Fatalf("expected directory %q to exist: %v", sub, statErr)

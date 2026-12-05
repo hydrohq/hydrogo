@@ -85,6 +85,12 @@ func parseServeArgs(args []string, stderr io.Writer) (serveOptions, config.Confi
 		if strings.TrimSpace(os.Getenv("HYDRO_CONTENT_TYPES_DIR")) == "" {
 			cfg.ContentTypesDir = "content-types"
 		}
+		// Config files without an i18n block keep the historical "tr" default (live
+		// deployments rely on it); a zero-config start is new, so it speaks English.
+		if strings.TrimSpace(os.Getenv("HYDRO_DEFAULT_LOCALE")) == "" && strings.TrimSpace(os.Getenv("HYDRO_LOCALES")) == "" {
+			cfg.I18N.DefaultLocale = "en"
+			cfg.I18N.Locales = []string{"en"}
+		}
 	}
 	if (zeroConfig || opts.dev) && !isProductionEnvironment() && len(cfg.Security.PublicAPIOrigins) == 0 {
 		cfg.Security.PublicAPIOrigins = []string{

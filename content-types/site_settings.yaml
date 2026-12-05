@@ -1,21 +1,22 @@
 id: site_settings
 label: Site settings
+labels: {tr: "Site ayarları"}
 description: "Brand name, tagline and footer texts: a single record edited in the admin."
 title_field: site_name
 public: true
 drafts: false
 singleton: true
 fields:
-  - {id: site_name, label: Site name, kind: text, required: true, list: true}
-  - {id: tagline, label: Tagline, kind: text, list: true}
-  - {id: seo_title, label: "SEO title (browser tab / search result)", kind: text}
-  - {id: seo_description, label: SEO description, kind: textarea}
-  - {id: favicon, label: Favicon, kind: media}
-  - {id: comments_enabled, label: "Allow comments on articles?", kind: boolean}
-  - {id: comments_require_email, label: "Require an email to comment? (simple identification instead of a member login)", kind: boolean}
-  - {id: footer_description, label: Footer description, kind: textarea}
-  - {id: footer_highlight_title, label: Footer highlight title, kind: text}
-  - {id: footer_highlight_text, label: Footer highlight text, kind: textarea}
-  - {id: footer_highlight_cta_text, label: Footer highlight button text, kind: text}
-  - {id: footer_highlight_cta_href, label: Footer highlight button link, kind: text}
-  - {id: copyright_text, label: Copyright text, kind: text}
+  - {id: site_name, label: Site name, labels: {tr: "Site adı"}, kind: text, required: true, list: true}
+  - {id: tagline, label: Tagline, labels: {tr: "Slogan"}, kind: text, list: true}
+  - {id: seo_title, label: "SEO title (browser tab / search result)", labels: {tr: "SEO başlığı (tarayıcı sekmesi / arama sonucu)"}, kind: text}
+  - {id: seo_description, label: SEO description, labels: {tr: "SEO açıklaması"}, kind: textarea}
+  - {id: favicon, label: Favicon, labels: {tr: "Favicon"}, kind: media}
+  - {id: comments_enabled, label: "Allow comments on articles?", labels: {tr: "Yazılarda yorumlara izin verilsin mi?"}, kind: boolean}
+  - {id: comments_require_email, label: "Require an email to comment? (simple identification instead of a member login)", labels: {tr: "Yorum için e-posta zorunlu mu? (üye girişi yerine basit kimlik)"}, kind: boolean}
+  - {id: footer_description, label: Footer description, labels: {tr: "Alt bilgi açıklaması"}, kind: textarea}
+  - {id: footer_highlight_title, label: Footer highlight title, labels: {tr: "Alt bilgi vurgu başlığı"}, kind: text}
+  - {id: footer_highlight_text, label: Footer highlight text, labels: {tr: "Alt bilgi vurgu metni"}, kind: textarea}
+  - {id: footer_highlight_cta_text, label: Footer highlight button text, labels: {tr: "Alt bilgi buton metni"}, kind: text}
+  - {id: footer_highlight_cta_href, label: Footer highlight button link, labels: {tr: "Alt bilgi buton bağlantısı"}, kind: text}
+  - {id: copyright_text, label: Copyright text, labels: {tr: "Telif metni"}, kind: text}

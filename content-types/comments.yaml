@@ -1,5 +1,6 @@
 id: comments
 label: Comments
+labels: {tr: "Yorumlar"}
 description: Reader comments on news. They wait for moderation before publishing (draft -> publish).
 title_field: author_name
 public: true
@@ -10,7 +11,7 @@ access_rules:
   read: "status == 'published'"
   create: "public"
 fields:
-  - {id: article_slug, label: Article slug, kind: text, required: true, list: true, filterable: true}
-  - {id: author_name, label: Author, kind: text, required: true, list: true, searchable: true}
-  - {id: author_email, label: Email (never shown publicly), kind: text, private: true}
-  - {id: body, label: Comment, kind: textarea, required: true, searchable: true}
+  - {id: article_slug, label: Article slug, labels: {tr: "Yazı adresi (slug)"}, kind: text, required: true, list: true, filterable: true}
+  - {id: author_name, label: Author, labels: {tr: "Yazar"}, kind: text, required: true, list: true, searchable: true}
+  - {id: author_email, label: Email (never shown publicly), labels: {tr: "E-posta (herkese gösterilmez)"}, kind: text, private: true}
+  - {id: body, label: Comment, labels: {tr: "Yorum"}, kind: textarea, required: true, searchable: true}

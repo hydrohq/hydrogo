@@ -7,6 +7,7 @@
   import ChartAreaInteractive from '$lib/components/dashboard/ChartAreaInteractive.svelte';
   import DataTable from '$lib/components/dashboard/DataTable.svelte';
   import CommerceDashboard from '$lib/components/dashboard/CommerceDashboard.svelte';
+  import GettingStarted from '$lib/components/dashboard/GettingStarted.svelte';
   import { schema } from '$lib/stores/schema.svelte';
 
   interface DashboardData {
@@ -55,6 +56,9 @@
     }
   });
 
+  // A new project has nothing published yet: show the first steps instead of empty charts alone.
+  const isEmpty = $derived(!!data && !data.content?.pages_published && !data.content?.news_published);
+
   const liveMetrics = $derived.by(() => {
     if (!data) return undefined;
     return {
@@ -89,6 +93,9 @@
       {#if isStore}
         <CommerceDashboard members={data?.members?.total_members ?? 0} visitors={Number(data?.analytics?.unique_visitors_today ?? 0)} />
       {:else}
+        {#if isEmpty}
+          <GettingStarted collectionId={schema.modules.pages ? undefined : schema.collections[0]?.id} />
+        {/if}
         <SectionCards metrics={liveMetrics} />
         <ChartAreaInteractive analytics={data?.analytics} runtime={data?.runtime} />
         <DataTable />

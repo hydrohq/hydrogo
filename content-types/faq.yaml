@@ -1,5 +1,6 @@
 id: faq
 label: FAQ
+labels: {tr: "SSS"}
 description: Questions and answers shown on the site.
 title_field: question
 public: true
@@ -12,7 +13,7 @@ revisions: true
 # Field flags: list (admin column, sortable), searchable (admin search box and
 # the public API's ?search=), filterable (admin filter and ?filter[field]=).
 fields:
-  - {id: question, label: Question, kind: text, required: true, list: true, searchable: true}
-  - {id: answer, label: Answer, kind: richtext, required: true, searchable: true}
-  - {id: category, label: Category, kind: select, options: [general, account, billing], list: true, filterable: true}
-  - {id: sort_order, label: Order, kind: number, list: true}
+  - {id: question, label: Question, labels: {tr: "Soru"}, kind: text, required: true, list: true, searchable: true}
+  - {id: answer, label: Answer, labels: {tr: "Cevap"}, kind: richtext, required: true, searchable: true}
+  - {id: category, label: Category, labels: {tr: "Kategori"}, kind: select, options: [general, account, billing], list: true, filterable: true}
+  - {id: sort_order, label: Order, labels: {tr: "Sıra"}, kind: number, list: true}
