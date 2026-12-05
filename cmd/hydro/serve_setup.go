@@ -99,6 +99,12 @@ func (a *serveApp) initFirstRunSetup() error {
 		return fmt.Errorf("check initial admin count: %w", err)
 	}
 	if count > 0 {
+		// Local runs get the same human-readable pointer as a first run; production
+		// keeps stderr to structured logs.
+		if a.stderr != nil && !isProductionEnvironment() {
+			origin := a.setupDisplayOrigin()
+			_, _ = fmt.Fprintf(a.stderr, "\nAdmin:       %s/admin\nAPI & Docs:  %s/api/v1/openapi.json\n\n", origin, origin)
+		}
 		return nil
 	}
 	rawBytes := make([]byte, 32)

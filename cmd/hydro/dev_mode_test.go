@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"os/exec"
@@ -82,9 +83,19 @@ func TestServeDevModeRejections(t *testing.T) {
 // A server pointed at a database nobody migrated must say what to do instead
 // of failing on whichever table it happens to read first.
 func TestServeRefusesAnUnmigratedDatabaseWithAHint(t *testing.T) {
+	// An empty file is a new project and gets migrated; a database that already
+	// holds other tables is not HydroGo's to migrate silently.
 	dsn := filepath.Join(t.TempDir(), "unmigrated.sqlite")
+	seed, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seed.Exec(`CREATE TABLE notes (body TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	_ = seed.Close()
 	var stdout, stderr bytes.Buffer
-	err := run([]string{"serve", "--dev", "--address", "127.0.0.1:0", "--database-dialect", "sqlite", "--database-dsn", dsn}, strings.NewReader(""), &stdout, &stderr)
+	err = run([]string{"serve", "--dev", "--address", "127.0.0.1:0", "--database-dialect", "sqlite", "--database-dsn", dsn}, strings.NewReader(""), &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "hydro migrate") {
 		t.Fatalf("expected a hint to run hydro migrate, got err=%v stderr=%s", err, stderr.String())
 	}

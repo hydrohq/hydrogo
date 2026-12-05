@@ -46,9 +46,15 @@ npm ci && npm test
 
 ## Install / Publish
 
+Not on npm yet. Install it from GitHub with pnpm (the `prepare` script builds `dist/`):
+
 ```bash
-git clone --depth 1 https://github.com/hydrohq/hydrogo.git
-# Use ./hydrogo/packages/client directly, or generate a standalone SDK from your server:
+pnpm add "github:hydrohq/hydrogo#main&path:packages/client"
+```
+
+Or generate a standalone typed SDK from your own server's content types:
+
+```bash
 hydro sdk generate --content-types-dir content-types --out ./sdk --lang typescript
 ```
 

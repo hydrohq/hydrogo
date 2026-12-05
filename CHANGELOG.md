@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **`hydro new` + `hydro serve` just works:** a new project's empty SQLite database is migrated on first `hydro serve` outside production, so the setup link opens without `--admin-email` or a separate `hydro migrate`. Existing databases still need `hydro migrate`.
+- **Frontend CORS out of the box:** `hydro new` configs allow the local Next.js, Vite/SvelteKit and Astro dev origins in `security.public_api_origins`.
+- **Startup addresses:** `hydro serve` prints the Admin and API/OpenAPI URLs outside production.
+- **`@hydrohq/client` from GitHub:** a `prepare` script builds the package on install: `pnpm add "github:hydrohq/hydrogo#main&path:packages/client"`.
+
 ## [0.7.7] - 2026-12-05
 
 - **New positioning:** README leads with "Your whole backend in one Go binary, with a real CMS built in" and four starting points (content site, SaaS backend, internal tool/CRM, store).

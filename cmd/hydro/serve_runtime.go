@@ -85,12 +85,24 @@ func (a *serveApp) openDatabase() error {
 			_, _ = fmt.Fprintln(stderr, `{"event":"sqlite_recovery","integrity":"ok","wal_checkpoint":"restart"}`)
 		}
 	}
-	if a.opts.cgi || a.opts.fastCGI || a.opts.zeroConfig {
+	autoMigrate := a.opts.cgi || a.opts.fastCGI || a.opts.zeroConfig
+	if !autoMigrate && cfg.Database.Dialect == database.SQLite && !isProductionEnvironment() {
+		// A project from `hydro new` without --admin-email starts with an empty
+		// database file; migrating it here lets `hydro serve` open the setup page
+		// instead of failing. Existing databases still need `hydro migrate`, which
+		// takes the pre-upgrade snapshot.
+		fresh, err := freshSQLiteDatabase(ctx, db)
+		if err != nil {
+			return err
+		}
+		autoMigrate = fresh
+	}
+	if autoMigrate {
 		if err := database.ApplyMigrationsForModules(ctx, db, cfg.Database.Dialect, migrations.FS, a.modules); err != nil {
 			return fmt.Errorf("auto-migration failed: %w", err)
 		}
 	}
-	if !a.opts.cgi && !a.opts.fastCGI && !a.opts.zeroConfig {
+	if !autoMigrate {
 		// Without this, an unmigrated database fails on whichever table is read first
 		// ("no such table: security_ip_bans"), which reads like a bug in HydroGo.
 		if err := database.CheckCompatibilityForModules(ctx, db, cfg.Database.Dialect, migrations.FS, a.modules); err != nil {
