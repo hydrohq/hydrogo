@@ -207,6 +207,9 @@ func TestSchemaTypeScriptSupportsOpenAPI31NullableAndCompositions(t *testing.T) 
 	if got := typescriptSchema(json.RawMessage(`{"type":["string","null"]}`)); got != "string | null" {
 		t.Fatalf("nullable type = %q", got)
 	}
+	if got := typescriptSchema(json.RawMessage(`{"type":"array","items":{"type":"string","enum":["A","B"]}}`)); got != `("A" | "B")[]` {
+		t.Fatalf("enum array type = %q, want %q", got, `("A" | "B")[]`)
+	}
 	if got := typescriptSchema(json.RawMessage(`{"anyOf":[{"type":"string"},{"type":"integer"}]}`)); got != "string | number" {
 		t.Fatalf("union type = %q", got)
 	}

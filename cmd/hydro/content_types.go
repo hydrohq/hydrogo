@@ -38,10 +38,10 @@ func contentTypeRoutes(ctx context.Context, dir string, service collections.Serv
 			return provider()
 		}
 	}
-	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider)
+	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil)
 }
 
-func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition) ([]contenttypes.Definition, []router.Route, error) {
+func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte) ([]contenttypes.Definition, []router.Route, error) {
 	types, err := contenttypes.LoadDir(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("content types: %w", err)
@@ -111,7 +111,7 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 			} else if provider != nil {
 				currentTypes = provider()
 			}
-			doc, err := openapi.BuildDocument(nil, currentTypes)
+			doc, err := openapi.BuildDocument(openAPIBase, currentTypes)
 			if err != nil {
 				http.Error(w, "failed to generate openapi specification", http.StatusInternalServerError)
 				return

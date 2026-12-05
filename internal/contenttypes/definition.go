@@ -152,13 +152,15 @@ var identifier = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 
 // Definition is one content type as written in YAML.
 type Definition struct {
-	ID          string `json:"id" yaml:"id"`
-	Label       string `json:"label" yaml:"label"`
-	Description string `json:"description,omitempty" yaml:"description,omitempty"`
-	Group       string `json:"group,omitempty" yaml:"group,omitempty"`
-	Icon        string `json:"icon,omitempty" yaml:"icon,omitempty"`
-	TitleField  string `json:"title_field,omitempty" yaml:"title_field,omitempty"`
-	Public      bool   `json:"public" yaml:"public"`
+	ID    string `json:"id" yaml:"id"`
+	Label string `json:"label" yaml:"label"`
+	// Labels translates Label for the admin UI, keyed by admin locale (en, tr).
+	Labels      map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Description string            `json:"description,omitempty" yaml:"description,omitempty"`
+	Group       string            `json:"group,omitempty" yaml:"group,omitempty"`
+	Icon        string            `json:"icon,omitempty" yaml:"icon,omitempty"`
+	TitleField  string            `json:"title_field,omitempty" yaml:"title_field,omitempty"`
+	Public      bool              `json:"public" yaml:"public"`
 	// Drafts adds a draft/published status to every record. New records
 	// start as drafts, the admin publishes and unpublishes them, and the
 	// public API only returns published records.
@@ -210,17 +212,18 @@ func (p Permissions) For(write bool) string {
 // Field kinds: text, textarea, richtext, number, boolean, date, datetime,
 // select, media, relation (with to and optionally many).
 type Field struct {
-	ID         string   `json:"id" yaml:"id"`
-	Label      string   `json:"label" yaml:"label"`
-	Kind       string   `json:"kind" yaml:"kind"`
-	Required   bool     `json:"required" yaml:"required,omitempty"`
-	Unique     bool     `json:"unique" yaml:"unique,omitempty"`
-	List       bool     `json:"list" yaml:"list,omitempty"`
-	Options    []string `json:"options,omitempty" yaml:"options,omitempty"`
-	To         string   `json:"to,omitempty" yaml:"to,omitempty"`
-	Many       bool     `json:"many,omitempty" yaml:"many,omitempty"`
-	ValueField string   `json:"value_field,omitempty" yaml:"value_field,omitempty"`
-	OnDelete   string   `json:"on_delete,omitempty" yaml:"on_delete,omitempty"`
+	ID         string            `json:"id" yaml:"id"`
+	Label      string            `json:"label" yaml:"label"`
+	Labels     map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Kind       string            `json:"kind" yaml:"kind"`
+	Required   bool              `json:"required" yaml:"required,omitempty"`
+	Unique     bool              `json:"unique" yaml:"unique,omitempty"`
+	List       bool              `json:"list" yaml:"list,omitempty"`
+	Options    []string          `json:"options,omitempty" yaml:"options,omitempty"`
+	To         string            `json:"to,omitempty" yaml:"to,omitempty"`
+	Many       bool              `json:"many,omitempty" yaml:"many,omitempty"`
+	ValueField string            `json:"value_field,omitempty" yaml:"value_field,omitempty"`
+	OnDelete   string            `json:"on_delete,omitempty" yaml:"on_delete,omitempty"`
 	// Permission hides the field from everyone without it: it is left out of
 	// admin reads, ignored on writes (stored values stay), and cannot be
 	// filtered, sorted, grouped or summed. Not allowed on required, unique,
@@ -481,7 +484,7 @@ func storageKind(field Field) (collections.FieldKind, error) {
 // screens from.
 func (d Definition) AdminCollection() adminstudio.Collection {
 	collection := adminstudio.Collection{
-		ID: d.ID, Label: d.Label, Description: d.Description, Group: d.Group, Icon: d.Icon,
+		ID: d.ID, Label: d.Label, Labels: d.Labels, Description: d.Description, Group: d.Group, Icon: d.Icon,
 		TitleField: d.TitleField, Versioned: true, Revisions: d.Revisions, Localization: d.Localized(),
 		Source: adminstudio.SourceContentType, APIPath: AdminAPIPath + "/" + d.ID,
 		Actions: append([]adminstudio.Action(nil), d.Actions...),
@@ -501,7 +504,7 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 	}
 	for _, field := range d.Fields {
 		admin := adminstudio.Field{
-			ID: field.ID, Label: field.Label, Required: field.Required, VisibleInList: field.List,
+			ID: field.ID, Label: field.Label, Labels: field.Labels, Required: field.Required, VisibleInList: field.List,
 			Searchable: field.Searchable, Filterable: field.Filterable, Private: field.Private, Options: append([]string(nil), field.Options...),
 			Localized: field.Localized, ReadOnly: field.Sequence != nil || field.Computed != "" || field.Rollup != nil || (d.States != nil && d.States.Field == field.ID),
 		}

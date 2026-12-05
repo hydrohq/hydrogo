@@ -64,9 +64,7 @@ func validateSecrets(cfg config.Config, lookup config.LookupEnv, isProd bool, lo
 	}
 
 	if logger != nil {
-		for _, issue := range issues {
-			logger.Warn("insecure secret configuration in development", "issue", issue)
-		}
+		logger.Info("development mode using default local secrets (set env vars for production)", "unset", strings.Join(issues, "; "))
 	}
 	return nil
 }

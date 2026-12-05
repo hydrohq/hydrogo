@@ -246,7 +246,7 @@ func renderPDFCover(ctx context.Context, input, id string) (result transformResu
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cover, err := page.Thumbnail(ctx, pdfviewer.ThumbnailOptions{MaxDimension: 320})
+	cover, err := page.Thumbnail(ctx, pdfviewer.ThumbnailOptions{MaxDimension: 640})
 	if err != nil {
 		return transformResult{}, fmt.Errorf("render PDF cover: %w", err)
 	}

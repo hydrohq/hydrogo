@@ -1,5 +1,4 @@
 # Local secrets and runtime data
-.solopreneur/
 .env
 .env.*
 !.env.example

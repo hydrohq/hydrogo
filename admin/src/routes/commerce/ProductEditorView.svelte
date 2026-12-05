@@ -13,6 +13,7 @@
   import MediaPickerModal from '$lib/components/media/MediaPickerModal.svelte';
   import RelationField from '$lib/schema/RelationField.svelte';
   import VariantsTab from './product/VariantsTab.svelte';
+  import VariantPriceOverrideNotice from './product/VariantPriceOverrideNotice.svelte';
   import { isProductManyRelationField, resolveProductTabs, type ProductTabContext } from './product/productTabs';
   import MediaTab from './product/MediaTab.svelte';
 
@@ -725,6 +726,7 @@ export interface ProductRecord {
               {#if fieldErrors.base_price}
                 <p class="text-xs text-destructive">{fieldErrors.base_price}</p>
               {/if}
+              <VariantPriceOverrideNotice productId={!isNew ? product?.id : undefined} active={activeTab === 'general'} onOpenVariants={() => setTab('variants')} />
             </div>
 
             <!-- Compare-at price -->

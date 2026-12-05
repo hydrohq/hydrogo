@@ -6,6 +6,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-05
+
+- **New positioning:** README leads with "Your whole backend in one Go binary, with a real CMS built in" and four starting points (content site, SaaS backend, internal tool/CRM, store).
+- **English first run:** zero-config `hydro serve` and `hydro new` start with the `en` content locale (`tr-*` presets stay `tr`). Projects with a `config.yaml` keep the previous default. Zero-config folders created with 0.7.5–0.7.6: set `HYDRO_DEFAULT_LOCALE=tr` (ADR 0037).
+- **Translated content type labels:** optional `labels: {tr: ...}` on content types and fields; the admin shows the label for its active language. Stock first-run types ship Turkish labels.
+- **Complete OpenAPI:** `/api/v1/openapi.json` and `hydro sdk generate` now include the Pages and News endpoints of active modules; `hydro sdk generate` no longer needs a repository checkout.
+- **Getting started card:** an empty dashboard shows three first steps (create, read from the API, connect a frontend).
+
+## [0.7.6] - 2026-12-05
+
+- **Zero-flag CLI ergonomics (`config.yaml` & `hydro_data` auto-detection):** `hydro serve`, `hydro doctor`, `hydro validate`, and `hydro migrate` automatically detect `./config.yaml` (and zero-config `./hydro_data/hydro.db` in non-production environments) without requiring `--config`.
+- **Headless frontend CORS & welcome link fixes:** Added `/api/v1/content/*`, `/api/v1/openapi.json`, and `/api/v1/site/themes` to public read CORS, defaulted local loopback frontend dev origins (`3000`, `5173`, `4321`) in zero-config/`--dev` mode, documented `security.public_api_origins` in scaffolded configs, and pointed the root `/` welcome card to `/api/v1/openapi.json`.
+- **AI Agent / MCP & TypeScript SDK ergonomics:** Updated `hydro mcp` and `hydro mcp config` to emit absolute project flags and detect `hydro_data/hydro.db`, listed `hydro mcp` in `hydro --help`, avoided noisy empty `.bak-*` snapshots during `hydro new`, and fixed union-array parentheses (`("A" | "B")[]`) in `hydro sdk generate`.
+
+## [0.7.5] - 2026-12-05
+
+- **Generic `paymentAddon` registration hook:** Added `cmd/hydro/payment_addons.go` so external payment modules (including official [`hydrohq/hydro-stripe`](https://github.com/hydrohq/hydro-stripe)) plug into `/api/v1/commerce/checkout-config`, refunds, and lost-webhook reconciliation without editing core.
+- **Calmer zero-config dev startup & install PATH clarity:** Consolidated local unset-secret logs into a single `INFO` line in development (production remains fail-closed) and updated `install.sh` / `README.md` with explicit `$HOME/.local/bin` PATH instructions and `hydro serve` next steps.
+- **Media, updater & commerce fixes:** Raised automatic PDF cover thumbnail max dimension to `640px`, avoided duplicate DSN output during post-update migrations, surfaced Admin sidebar update indicators, fixed commerce `base_price` fallback on zero overrides, and scrubbed brand-specific test fixture strings.
+
 ## [0.7.4] - 2026-12-01
 
 - **Zero-config `hydro serve` & `/admin/setup` wizard:** Running `hydro serve` without `config.yaml` automatically initializes `./hydro_data/hydro.db` (SQLite WAL), `./hydro_data/media`, and `./content-types`, runs pending migrations, generates a 15-minute SHA-256 one-time setup token, and opens `/admin/setup` (`GET/POST /api/v1/admin/setup`, rate-limited and permanently locked to `410 Gone` after first admin creation) with starter presets (`minimal`, `blog`, `commerce`, `crm`).

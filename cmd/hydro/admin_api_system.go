@@ -308,6 +308,33 @@ func (a *serveApp) resolveDataDir() string {
 	return ""
 }
 
+func (a *serveApp) buildUpdateMigrateCommand(ctx context.Context, exePath string) *exec.Cmd {
+	args := []string{"migrate"}
+	cfgPath := ""
+	if a.opts.runtime.configPath != nil {
+		cfgPath = strings.TrimSpace(*a.opts.runtime.configPath)
+	}
+	if cfgPath != "" {
+		args = append(args, "--config", cfgPath)
+	}
+	if a.cfg.Database.Dialect != "" {
+		args = append(args, "--database-dialect", string(a.cfg.Database.Dialect))
+	}
+	if a.cfg.Profile != "" {
+		args = append(args, "--capacity-profile", string(a.cfg.Profile))
+	}
+	// Only pass --database-dsn when the child process will not already receive
+	// the DSN from HYDRO_DATABASE_DSN or from the config file; passing it alongside
+	// either source triggers config.Load's "multiple secret sources" error.
+	hasEnvDSN := strings.TrimSpace(os.Getenv("HYDRO_DATABASE_DSN")) != ""
+	hasFlagDSN := a.opts.runtime.databaseDSN != nil && strings.TrimSpace(*a.opts.runtime.databaseDSN) != ""
+	needsFlagDSN := !hasEnvDSN && (hasFlagDSN || a.opts.zeroConfig || cfgPath == "")
+	if needsFlagDSN && strings.TrimSpace(a.cfg.Database.DSN) != "" {
+		args = append(args, "--database-dsn", a.cfg.Database.DSN)
+	}
+	return exec.CommandContext(ctx, exePath, args...) // #nosec G204 -- verified signed binary path
+}
+
 func (a *serveApp) applySignedUpdate(ctx context.Context, siteHost string) (updater.ApplyResult, error) {
 	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
 	if !enabled {
@@ -352,8 +379,7 @@ func (a *serveApp) applySignedUpdate(ctx context.Context, siteHost string) (upda
 	}
 
 	// Run migrations with the new binary before restarting; rollback if migrations fail.
-	migrateArgs := []string{"migrate", "--database-dialect", string(a.cfg.Database.Dialect), "--database-dsn", a.cfg.Database.DSN}
-	if out, migErr := exec.CommandContext(ctx, exePath, migrateArgs...).CombinedOutput(); migErr != nil { // #nosec G204 -- verified signed binary path
+	if out, migErr := a.buildUpdateMigrateCommand(ctx, exePath).CombinedOutput(); migErr != nil {
 		_ = updater.Rollback(exePath)
 		return updater.ApplyResult{}, fmt.Errorf("%w: %v", errUpdateMigrationFailed, errors.Join(migErr, errors.New(string(out))))
 	}

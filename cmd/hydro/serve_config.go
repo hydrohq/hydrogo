@@ -85,6 +85,22 @@ func parseServeArgs(args []string, stderr io.Writer) (serveOptions, config.Confi
 		if strings.TrimSpace(os.Getenv("HYDRO_CONTENT_TYPES_DIR")) == "" {
 			cfg.ContentTypesDir = "content-types"
 		}
+		// Config files without an i18n block keep the historical "tr" default (live
+		// deployments rely on it); a zero-config start is new, so it speaks English.
+		if strings.TrimSpace(os.Getenv("HYDRO_DEFAULT_LOCALE")) == "" && strings.TrimSpace(os.Getenv("HYDRO_LOCALES")) == "" {
+			cfg.I18N.DefaultLocale = "en"
+			cfg.I18N.Locales = []string{"en"}
+		}
+	}
+	if (zeroConfig || opts.dev) && !isProductionEnvironment() && len(cfg.Security.PublicAPIOrigins) == 0 {
+		cfg.Security.PublicAPIOrigins = []string{
+			"http://localhost:3000",
+			"http://127.0.0.1:3000",
+			"http://localhost:5173",
+			"http://127.0.0.1:5173",
+			"http://localhost:4321",
+			"http://127.0.0.1:4321",
+		}
 	}
 	if *sslMode != "" {
 		if *sslMode != "auto" || strings.TrimSpace(*sslDomain) == "" {
@@ -270,6 +286,12 @@ func loadRuntimeConfigWithZeroConfig(flags *flag.FlagSet, values runtimeFlags, z
 func loadConfig(flags *flag.FlagSet, values runtimeFlags, skipDeliverySecrets, zeroConfig bool) (config.Config, error) {
 	set := make(map[string]bool)
 	flags.Visit(func(item *flag.Flag) { set[item.Name] = true })
+	configPath := strings.TrimSpace(*values.configPath)
+	if !set["config"] && configPath == "" {
+		if info, err := os.Stat("config.yaml"); err == nil && !info.IsDir() {
+			configPath = "config.yaml"
+		}
+	}
 	overrides := config.Overrides{SkipDeliverySecrets: skipDeliverySecrets}
 	if set["capacity-profile"] {
 		overrides.CapacityProfile = values.capacityProfile
@@ -277,11 +299,20 @@ func loadConfig(flags *flag.FlagSet, values runtimeFlags, skipDeliverySecrets, z
 	if set["address"] {
 		overrides.HTTPAddress = values.address
 	}
+	usingHydroData := false
 	if set["database-dialect"] {
 		overrides.DatabaseDialect = values.databaseDialect
 	} else if zeroConfig {
 		sqliteDialect := string(database.SQLite)
 		overrides.DatabaseDialect = &sqliteDialect
+	} else if configPath == "" && !set["database-dsn"] && strings.TrimSpace(os.Getenv("HYDRO_DATABASE_DSN")) == "" && !isProductionEnvironment() {
+		if info, err := os.Stat(filepath.Join("hydro_data", "hydro.db")); err == nil && !info.IsDir() {
+			sqliteDialect := string(database.SQLite)
+			overrides.DatabaseDialect = &sqliteDialect
+			defaultDSN := filepath.Join(".", "hydro_data", "hydro.db")
+			overrides.DatabaseDSN = &defaultDSN
+			usingHydroData = true
+		}
 	}
 	if set["database-dsn"] {
 		overrides.DatabaseDSN = values.databaseDSN
@@ -292,7 +323,21 @@ func loadConfig(flags *flag.FlagSet, values runtimeFlags, skipDeliverySecrets, z
 	if set["safe-mode"] {
 		overrides.SafeMode = values.safeMode
 	}
-	return config.Load(*values.configPath, os.LookupEnv, overrides)
+	cfg, err := config.Load(configPath, os.LookupEnv, overrides)
+	if err != nil {
+		return cfg, err
+	}
+	if usingHydroData {
+		if strings.TrimSpace(os.Getenv("HYDRO_MEDIA_DIR")) == "" && (cfg.Media.Dir == "" || cfg.Media.Dir == "data/media" || cfg.Media.Dir == "media") {
+			if info, statErr := os.Stat(filepath.Join("hydro_data", "media")); statErr == nil && info.IsDir() {
+				cfg.Media.Dir = filepath.Join(".", "hydro_data", "media")
+			}
+		}
+		if strings.TrimSpace(os.Getenv("HYDRO_CONTENT_TYPES_DIR")) == "" && cfg.ContentTypesDir == "" {
+			cfg.ContentTypesDir = "content-types"
+		}
+	}
+	return cfg, nil
 }
 
 func profileDatabaseOptions(budget capacity.Budget, profile capacity.Profile) database.OpenOptions {

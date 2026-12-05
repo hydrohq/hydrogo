@@ -1,9 +1,9 @@
-# @hydrogo/client
+# @hydrohq/client
 
 Typed fetch client for the [HydroGo](https://github.com/hydrohq/hydrogo) REST API. No dependencies; works in browsers, Node 20+, Deno, Bun and edge runtimes.
 
 ```ts
-import { createHydroGoClient } from "@hydrogo/client";
+import { createHydroGoClient } from "@hydrohq/client";
 
 const hydro = createHydroGoClient("https://cms.example.com");
 
@@ -47,7 +47,9 @@ npm ci && npm test
 ## Install / Publish
 
 ```bash
-npm install @hydrogo/client
+git clone --depth 1 https://github.com/hydrohq/hydrogo.git
+# Use ./hydrogo/packages/client directly, or generate a standalone SDK from your server:
+hydro sdk generate --content-types-dir content-types --out ./sdk --lang typescript
 ```
 
 Pre-publish verification runs automatically via `npm test` (`prepublishOnly`).

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { t } from '$lib/i18n/index.svelte';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { api, ApiClientError } from '$lib/api/client';
   import { auth } from '$lib/stores/auth.svelte';
   import { schema } from '$lib/stores/schema.svelte';
@@ -26,6 +26,13 @@
   type ViewPhase = 'loading' | 'ready' | 'completed' | 'expired' | 'invalid';
 
   let phase = $state<ViewPhase>('loading');
+  // Known presets have translated descriptions; others show the server's English text.
+  function presetDescription(preset: PresetOption): string {
+    const key = `setup.preset.${preset.id}` as MessageKey;
+    const message = t(key);
+    return message === key ? preset.description : message;
+  }
+
   let presets = $state<PresetOption[]>([]);
   let email = $state('');
   let password = $state('');
@@ -241,7 +248,7 @@
               <option value="">{t('setup.presetNone')}</option>
               {#if presets.length > 0}
                 {#each presets as preset (preset.id)}
-                  <option value={preset.id}>{preset.label} — {preset.description}</option>
+                  <option value={preset.id}>{preset.label} — {presetDescription(preset)}</option>
                 {/each}
               {:else}
                 <option value="minimal">Minimal</option>

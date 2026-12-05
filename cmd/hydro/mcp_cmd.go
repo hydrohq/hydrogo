@@ -26,14 +26,22 @@ func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	values := addRuntimeFlags(flags)
+	contentTypesDir := flags.String("content-types-dir", "", "content-types directory")
 
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 
 	if *values.configPath == "" {
-		if _, err := os.Stat("config.yaml"); err == nil {
+		if info, err := os.Stat("config.yaml"); err == nil && !info.IsDir() {
 			*values.configPath = "config.yaml"
+		}
+	}
+
+	var configDir string
+	if *values.configPath != "" {
+		if absCfg, err := filepath.Abs(*values.configPath); err == nil {
+			configDir = filepath.Dir(absCfg)
 		}
 	}
 
@@ -41,20 +49,33 @@ func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 	if err != nil {
 		if *values.configPath == "" {
 			cfg.Database.Dialect = database.SQLite
-			cfg.Database.DSN = "file:data/hydro.db?_busy_timeout=5000&_journal_mode=WAL"
 			cfg.ContentTypesDir = "content-types"
 		} else {
 			return fmt.Errorf("load config: %w", err)
 		}
 	}
+	if configDir != "" && cfg.Database.Dialect == database.SQLite && cfg.Database.DSN != "" &&
+		cfg.Database.DSN != ":memory:" && !strings.HasPrefix(cfg.Database.DSN, "file:") &&
+		!strings.Contains(cfg.Database.DSN, "mode=memory") && !filepath.IsAbs(cfg.Database.DSN) {
+		cfg.Database.DSN = filepath.Join(configDir, cfg.Database.DSN)
+	}
 	if cfg.Database.DSN == "" {
 		cfg.Database.Dialect = database.SQLite
-		cfg.Database.DSN = "file:data/hydro.db?_busy_timeout=5000&_journal_mode=WAL"
+		hydroDataDB := filepath.Join("hydro_data", "hydro.db")
+		if info, statErr := os.Stat(hydroDataDB); statErr == nil && !info.IsDir() {
+			cfg.Database.DSN = "file:" + hydroDataDB + "?_busy_timeout=5000&_journal_mode=WAL"
+		} else {
+			_ = os.MkdirAll("data", 0o750)
+			cfg.Database.DSN = "file:data/hydro.db?_busy_timeout=5000&_journal_mode=WAL"
+		}
 	}
-	if cfg.ContentTypesDir == "" {
+	if *contentTypesDir != "" {
+		cfg.ContentTypesDir = *contentTypesDir
+	} else if cfg.ContentTypesDir == "" {
 		cfg.ContentTypesDir = "content-types"
+	} else if configDir != "" && !filepath.IsAbs(cfg.ContentTypesDir) {
+		cfg.ContentTypesDir = filepath.Join(configDir, cfg.ContentTypesDir)
 	}
-	_ = os.MkdirAll("data", 0o750)
 	_ = os.MkdirAll(cfg.ContentTypesDir, 0o750)
 
 	ctx := context.Background()
@@ -109,44 +130,44 @@ func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 func mcpConfigCommand(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("mcp config", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	urlFlag := flags.String("url", "", "Streamable HTTP MCP endpoint URL (e.g. http://localhost:8080/api/v1/mcp)")
-	cfgFlag := flags.String("config", "", "config.yaml path to include in stdio arguments")
+	urlFlag := flags.String("url", "", "Streamable HTTP MCP endpoint URL (e.g. http://localhost:8080/api/v1/mcp); omit for a stdio config")
+	configFlag := flags.String("config", "", "YAML config file")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 
-	var serverCfg map[string]any
-	if endpoint := strings.TrimSpace(*urlFlag); endpoint != "" {
-		serverCfg = map[string]any{
-			"url": endpoint,
-		}
-	} else {
-		binPath, err := os.Executable()
-		if err != nil {
-			binPath = "hydro"
-		}
-		binPath, _ = filepath.Abs(binPath)
+	binPath, err := os.Executable()
+	if err != nil {
+		binPath = "hydro"
+	}
+	binPath, _ = filepath.Abs(binPath)
 
-		cmdArgs := []string{"mcp"}
-		cfgPath := strings.TrimSpace(*cfgFlag)
-		if cfgPath == "" {
-			if _, err := os.Stat("config.yaml"); err == nil {
-				cfgPath = "config.yaml"
-			}
+	mcpArgs := []string{"mcp"}
+	selectedCfg := strings.TrimSpace(*configFlag)
+	if selectedCfg == "" {
+		if info, statErr := os.Stat("config.yaml"); statErr == nil && !info.IsDir() {
+			selectedCfg = "config.yaml"
 		}
-		if cfgPath != "" {
-			if absCfg, err := filepath.Abs(cfgPath); err == nil {
-				cfgPath = absCfg
-			}
-			cmdArgs = append(cmdArgs, "--config", cfgPath)
+	}
+	if selectedCfg != "" {
+		if absCfg, absErr := filepath.Abs(selectedCfg); absErr == nil {
+			mcpArgs = append(mcpArgs, "--config", absCfg)
+		} else {
+			mcpArgs = append(mcpArgs, "--config", selectedCfg)
 		}
-
-		serverCfg = map[string]any{
-			"command": binPath,
-			"args":    cmdArgs,
+	} else if info, statErr := os.Stat(filepath.Join("hydro_data", "hydro.db")); statErr == nil && !info.IsDir() {
+		if absDB, absErr := filepath.Abs(filepath.Join("hydro_data", "hydro.db")); absErr == nil {
+			mcpArgs = append(mcpArgs, "--database-dialect", "sqlite", "--database-dsn", absDB)
+		}
+		if absCT, absErr := filepath.Abs("content-types"); absErr == nil {
+			mcpArgs = append(mcpArgs, "--content-types-dir", absCT)
 		}
 	}
 
+	serverCfg := map[string]any{"command": binPath, "args": mcpArgs}
+	if endpoint := strings.TrimSpace(*urlFlag); endpoint != "" {
+		serverCfg = map[string]any{"url": endpoint}
+	}
 	configSnippet := map[string]any{
 		"mcpServers": map[string]any{
 			"hydrogo": serverCfg,

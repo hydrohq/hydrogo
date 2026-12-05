@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	apidocs "github.com/hydrohq/hydrogo/docs/api"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/openapi"
 	"github.com/hydrohq/hydrogo/internal/sdkdist"
@@ -20,7 +21,7 @@ func sdkCommand(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("sdk generate", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	out := flags.String("out", "sdk", "Output directory")
-	openapiPath := flags.String("openapi", "docs/api/public-content-v1.openapi.json", "OpenAPI 3.1 JSON input")
+	openapiPath := flags.String("openapi", "", "OpenAPI 3.1 JSON input (default: the built-in Pages and News spec)")
 	contentTypesDir := flags.String("content-types-dir", "content-types", "Directory with content-types YAML definitions")
 	language := flags.String("lang", "all", "Client language: all, typescript or dart")
 	if err := flags.Parse(args[1:]); err != nil {
@@ -31,11 +32,13 @@ func sdkCommand(args []string, stdout, stderr io.Writer) error {
 	}
 	lang := sdkdist.SDKLanguage(strings.ToLower(strings.TrimSpace(*language)))
 
-	var specData []byte
+	specData := apidocs.PublicContent
 	if *openapiPath != "" {
-		if data, err := os.ReadFile(*openapiPath); err == nil {
-			specData = data
+		data, err := os.ReadFile(*openapiPath)
+		if err != nil {
+			return fmt.Errorf("read --openapi: %w", err)
 		}
+		specData = data
 	}
 	if *contentTypesDir != "" {
 		if defs, err := contenttypes.LoadDir(*contentTypesDir); err == nil && len(defs) > 0 {

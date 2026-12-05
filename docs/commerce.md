@@ -100,14 +100,67 @@ type ShippingProvider interface {
 ```
 Carriers supporting tracking and cancellation can optionally implement `CarrierAdapter`.
 
-### Registering External Providers
-Operators can register custom provider implementations during application startup:
+### Registering External Payment Add-ons (`paymentAddon`)
+
+Standalone payment repositories (without colliding with `-tags hydromodules`) register themselves into `cmd/hydro` via `registerPaymentAddon` inside a file guarded by their own build tag (for example `//go:build hydrostripe`):
+
 ```go
+//go:build hydrostripe
+
+package main
+
 func init() {
-    RegisterShippingProvider(mycarrier.Provider{})
-    RegisterPaymentProvider(mygateway.Provider{})
+    server.AllowDuringMaintenance(stripe.WebhookPath)
+    registerPaymentAddon(paymentAddon{
+        Name: "stripe",
+        Enabled: func(modules map[string]bool, cfg config.Config) bool {
+            return modules["commerce"] && stripe.FromConfig(cfg).Enabled()
+        },
+        CSRFExemptPaths: func(modules map[string]bool, cfg config.Config) []string {
+            return []string{stripe.WebhookPath}
+        },
+        Build: func(a *serveApp, svc commerce.Service, notifier notify.Sender) (commerce.PaymentProvider, commerce.PendingPaymentChecker, []commercetransport.Route) {
+            // Return your PaymentProvider (implement PaymentRefunder too for admin refunds),
+            // PendingPaymentChecker (for lost-webhook recovery), and public webhook routes.
+            ...
+        },
+    })
 }
 ```
+
+### Official Open-Source Stripe Module (`hydrohq/hydro-stripe`)
+
+HydroGo ships an official, zero-external-SDK Stripe integration in [`hydrohq/hydro-stripe`](https://github.com/hydrohq/hydro-stripe) (MIT licensed):
+
+```bash
+git clone https://github.com/hydrohq/hydrogo.git
+git clone https://github.com/hydrohq/hydro-stripe.git
+
+bash hydro-stripe/apply.sh ./hydrogo --build
+# Or combine with commercial modules:
+# bash hydro-modules/apply.sh ./hydrogo && go build -tags hydromodules,hydrostripe -o bin/hydro ./cmd/hydro
+```
+
+Configure via `config.yaml` or environment variables:
+
+```yaml
+modules:
+  commerce: true
+
+stripe:
+  secret_key: ""        # Prefer HYDRO_STRIPE_SECRET_KEY in env
+  webhook_secret: ""    # Prefer HYDRO_STRIPE_WEBHOOK_SECRET
+  success_url: "https://yourstore.com/checkout/success"
+  cancel_url: "https://yourstore.com/checkout/cancel"
+```
+
+Verify locally or in CI:
+- `GET /api/v1/commerce/checkout-config` includes `"stripe"` in `payment_methods`.
+- `stripe listen --forward-to http://127.0.0.1:8080/api/v1/payments/stripe/webhook` forwards signed events during local testing.
+- `go test -v -tags hydrostripe ./modules/payments/stripe/... ./cmd/hydro/...` runs unit + full SQLite end-to-end checkout→webhook→refund→reconcile tests.
+- `hydro doctor --config config.yaml` and `hydro commerce reconcile --json` verify production readiness and webhook consistency.
+
+Shipping and invoicing extensions can still be registered via `registeredShippingProvider` / `RegisterShippingProvider` and `RegisterInvoiceProvider`.
 
 ## Configuration
 

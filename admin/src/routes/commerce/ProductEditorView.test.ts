@@ -36,6 +36,7 @@ vi.mock('$lib/api/client', () => {
 describe('ProductEditorView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.location.hash = '';
     i18n.locale = 'tr';
     auth.user = { role: 'admin' } as any;
     auth.permissions = ['admin.commerce.write', 'admin.content.write'];
@@ -374,5 +375,85 @@ describe('ProductEditorView', () => {
         })
       );
     });
+  });
+
+  it('shows variant price override warning when variants have positive price_override and switches to variants tab on click', async () => {
+    (api.get as any).mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/content/categories')) {
+        return Promise.resolve({ data: [] });
+      }
+      if (url.includes('/api/v1/admin/content/products/p1')) {
+        return Promise.resolve({
+          data: {
+            id: 'p1',
+            version: 3,
+            name: 'Petek Bal',
+            slug: 'petek-bal',
+            base_price: 3500,
+            currency: 'TRY',
+            status: 'published',
+          },
+        });
+      }
+      if (url.includes('/api/v1/admin/content/variants')) {
+        return Promise.resolve({
+          data: [
+            { id: 'v1', product: 'p1', size: '2.4 kg', price_override: 1680 },
+            { id: 'v2', product: 'p1', size: '5.2 kg', price_override: 3089 },
+          ],
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+
+    render(ProductEditorView, { props: { id: 'p1' } });
+
+    const notice = await waitFor(() => screen.getByTestId('variant-price-override-notice'));
+    expect(notice.textContent).toContain('2 varyantında özel fiyat tanımlı');
+
+    const switchBtn = screen.getByRole('button', { name: /varyant fiyatlarını düzenle/i });
+    await fireEvent.click(switchBtn);
+
+    const variantsTab = document.getElementById('tab-variants');
+    expect(variantsTab?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('hides variant price override warning when variants have null or 0 price_override', async () => {
+    (api.get as any).mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/content/categories')) {
+        return Promise.resolve({ data: [] });
+      }
+      if (url.includes('/api/v1/admin/content/products/p1')) {
+        return Promise.resolve({
+          data: {
+            id: 'p1',
+            version: 3,
+            name: 'Kars Çakmak Köy Peyniri',
+            slug: 'kars-cakmak-koy-peyniri',
+            base_price: 450,
+            currency: 'TRY',
+            status: 'published',
+          },
+        });
+      }
+      if (url.includes('/api/v1/admin/content/variants')) {
+        return Promise.resolve({
+          data: [
+            { id: 'v1', product: 'p1', size: '1 kg', price_override: null },
+            { id: 'v2', product: 'p1', size: '2 kg', price_override: 0 },
+          ],
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+
+    render(ProductEditorView, { props: { id: 'p1' } });
+
+    await waitFor(() => {
+      const nameInput = document.getElementById('product-name') as HTMLInputElement;
+      expect(nameInput?.value).toBe('Kars Çakmak Köy Peyniri');
+    });
+
+    expect(screen.queryByTestId('variant-price-override-notice')).toBeNull();
   });
 });

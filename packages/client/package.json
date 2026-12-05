@@ -1,5 +1,5 @@
 {
-  "name": "@hydrogo/client",
+  "name": "@hydrohq/client",
   "version": "0.1.0",
   "description": "Typed fetch client for the HydroGo headless CMS REST API (pages, news, content types, members).",
   "homepage": "https://hydrogo.dev",

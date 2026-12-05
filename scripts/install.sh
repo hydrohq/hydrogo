@@ -42,5 +42,8 @@ fi
 mkdir -p "$dir"
 install -m 0755 "${tmp}/${name}/hydro" "${dir}/hydro"
 echo "Installed ${dir}/hydro"
-case ":$PATH:" in *":${dir}:"*) ;; *) echo "Add ${dir} to your PATH to run \`hydro\` from anywhere." ;; esac
-echo "Next: hydro new mysite --preset blog --admin-email you@example.com"
+case ":$PATH:" in
+  *":${dir}:"*) ;;
+  *) echo "Add ${dir} to your PATH: export PATH=\"${dir}:\$PATH\"" ;;
+esac
+echo "Next: run 'hydro serve' for instant zero-config start, or 'hydro new mysite --preset saas'"

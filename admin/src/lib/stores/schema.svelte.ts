@@ -1,14 +1,26 @@
 import { api } from '$lib/api/client';
 import type { AdminSchema, Collection, ApiResponse } from '$lib/api/types';
+import { i18n } from '$lib/i18n/index.svelte';
+
+/** Swaps in the content type's own translation for the active admin language, if it has one. */
+export function localizeCollection(collection: Collection, locale: string): Collection {
+  const fields = collection.fields?.some((field) => field.labels?.[locale])
+    ? collection.fields.map((field) => (field.labels?.[locale] ? { ...field, label: field.labels[locale] } : field))
+    : collection.fields;
+  const label = collection.labels?.[locale];
+  if (!label && fields === collection.fields) return collection;
+  return { ...collection, label: label || collection.label, fields };
+}
 
 class SchemaState {
   schema = $state<AdminSchema | null>(null);
   isLoading = $state(false);
   error = $state<string | null>(null);
 
-  get resources(): Collection[] {
-    return this.schema?.resources || [];
-  }
+  // Derived once per schema/language change, so callers keep stable object identities.
+  readonly resources: Collection[] = $derived(
+    (this.schema?.resources || []).map((collection) => localizeCollection(collection, i18n.locale))
+  );
 
   get collections(): Collection[] {
     return this.resources.filter(r => r.source === 'content_type' || !r.source);

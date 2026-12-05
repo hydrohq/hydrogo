@@ -26,6 +26,10 @@ import (
 )
 
 func migrate(args []string, stderr io.Writer) error {
+	return runMigrate(args, false, stderr)
+}
+
+func runMigrate(args []string, skipSnapshot bool, stderr io.Writer) error {
 	flags := flag.NewFlagSet("migrate", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	values := addRuntimeFlags(flags)
@@ -68,7 +72,7 @@ func migrate(args []string, stderr io.Writer) error {
 		_, err = fmt.Fprintf(stderr, "migration-plan pending=%s\n", strings.Join(pending, ","))
 		return err
 	}
-	if cfg.Database.Dialect == database.SQLite {
+	if cfg.Database.Dialect == database.SQLite && !skipSnapshot {
 		dbPath, err := sqliteDatabasePath(cfg.Database.DSN)
 		if err != nil {
 			return err

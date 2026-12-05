@@ -100,7 +100,7 @@ func newCommand(name string, args []string, stdin io.Reader, stdout, stderr io.W
 		return err
 	}
 	defer os.Chdir(previous)
-	if err := migrate([]string{"--config", "config.yaml"}, stderr); err != nil {
+	if err := runMigrate([]string{"--config", "config.yaml"}, true, stderr); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	if err := createAdmin([]string{"--email", *adminEmail, "--password-stdin", "--config", "config.yaml"}, strings.NewReader(password+"\n"), stdout, stderr); err != nil {

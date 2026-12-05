@@ -1,15 +1,24 @@
 # HydroGo
 
-**Single-binary headless Go CMS and BaaS engine.**
+**Your whole backend in one Go binary — with a real CMS built in.**
 
 [![Release](https://img.shields.io/github/v/release/hydrohq/hydrogo)](https://github.com/hydrohq/hydrogo/releases/latest)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-blue.svg)](LICENSE)
 [![Go Reference](https://pkg.go.dev/badge/github.com/hydrohq/hydrogo.svg)](https://pkg.go.dev/github.com/hydrohq/hydrogo)
 [![Architecture: Single Binary](https://img.shields.io/badge/Architecture-Single%20Binary-darkgreen)](docs/decisions/0005-admin-svelte-spa.md)
 
-HydroGo compiles a full backend into one static Go executable: SQLite WAL (or PostgreSQL forced RLS / MySQL), declarative YAML + visual Studio collections, row-level access rules, Server-Sent Events (SSE), OAuth2 (PKCE + Apple JWT), OpenAPI 3.1, automatic Let's Encrypt HTTPS (`--ssl=auto`), an embedded Svelte 5 Admin Studio, and a native MCP server for AI agents.
+Auth, REST API, an admin studio your editors can actually use, PostgreSQL row-level security and a native MCP server, in one executable. Start on SQLite with zero config; move to PostgreSQL without rewriting anything.
+
+| Building a… | Start with | You get |
+|---|---|---|
+| Content site | `hydro new app --preset blog` | Pages, news, media and an editor your client can use without you |
+| SaaS backend | `hydro new app --preset saas` | Members, OAuth sign-in, per-record access rules, typed TypeScript client |
+| Internal tool / CRM | `hydro new app --preset crm` | Companies, contacts and deals as YAML schemas, with an audit trail |
+| Store | `hydro new app --preset commerce` | Catalog, cart, checkout and payments, already running live stores |
 
 [Try Live API Explorer & Demo](https://hydrogo.dev/#api-explorer) &bull; [Documentation](https://hydrogo.dev/docs) &bull; [Coming from PocketBase](https://hydrogo.dev/docs/getting-started/coming-from-pocketbase) &bull; [Architecture Vision](docs/VISION.md)
+
+![HydroGo Admin Studio](https://hydrogo.dev/images/hydro-admin.webp)
 
 ---
 
@@ -19,6 +28,7 @@ Download the binary and run `hydro serve` in an empty folder — no `config.yaml
 
 ```bash
 curl -fsSL https://github.com/hydrohq/hydrogo/releases/latest/download/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
 hydro serve
 ```
 
@@ -40,12 +50,14 @@ Available presets (`hydro new --list-presets`): `minimal`, `blog`, `corporate`, 
 
 ---
 
-## Fluent TypeScript SDK (`@hydrogo/client`)
+## Fluent TypeScript SDK (`@hydrohq/client`)
+
+Use `@hydrohq/client` directly from GitHub (`https://github.com/hydrohq/hydrogo/tree/main/packages/client`), or generate a standalone typed SDK from your instance with `hydro sdk generate`.
 
 Query any collection with typed filters, relation expansion, keyset cursor pagination, and realtime SSE:
 
 ```ts
-import { createHydroGoClient } from "@hydrogo/client";
+import { createHydroGoClient } from "@hydrohq/client";
 
 const hydro = createHydroGoClient("http://127.0.0.1:8080");
 
@@ -76,11 +88,11 @@ hydro sdk generate --content-types-dir content-types --out ./sdk --lang typescri
 | PocketBase | HydroGo | What Changes |
 |---|---|---|
 | `pb_data/data.db` | `hydro_data/hydro.db` | Same single-binary SQLite WAL simplicity out of the box |
-| UI-only collections | Studio + `content-types/*.yaml` | Edit in the browser or commit plain YAML schemas to git |
+| Collections in the admin UI or migrations | Studio + `content-types/*.yaml` | Edit in the browser or commit plain YAML schemas to git |
 | `@request.auth.id` rules | `access_rules` (`public`, `member`, `admin`, `@auth.id`) | Visual preset selector in Studio + expression evaluator |
-| `pb.collection(...)` | `@hydrogo/client` `.collection(...)` | Keyset cursor paging, `expand`, `iterate()`, SSE `subscribe()` |
+| `pb.collection(...)` | `@hydrohq/client` `.collection(...)` | Keyset cursor paging, `expand`, `iterate()`, SSE `subscribe()` |
 | SQLite only | SQLite WAL, PostgreSQL (forced RLS), MySQL | Graduate to Postgres RLS without rewriting application code |
-| Manual upgrades | Ed25519 updates + 60s `.prev` rollback | Automatic pre-upgrade snapshot and boot-failure recovery |
+| `pocketbase update` command | Ed25519 updates + 60s `.prev` rollback | Automatic pre-upgrade snapshot and boot-failure recovery |
 
 ---
 
@@ -136,13 +148,13 @@ Run `go run ./tools/bench` to measure your own machine, or point it at a running
 
 | Directory | Purpose |
 |---|---|
-| `cmd/hydro/` | CLI commands (`serve`, `new`, `doctor`, `mcp`, `migrate`, `backup`, `sdk`, `token`) |
+| `cmd/hydro/` | CLI commands (`serve`, `new`, `doctor`, `mcp`, `migrate`, `backup`, `sdk`, `service-account`) |
 | `admin/` | Svelte 5 + TypeScript + Tailwind embedded admin panel SPA |
 | `internal/` | Engine core: database abstraction, collections, cache, security, MCP, media, auth |
 | `modules/` | Domain modules: `pages`, `news`, `members`, `site`, `seo`, `commerce` |
 | `content-types/` | Stock and user declarative YAML content definitions |
 | `migrations/` | Dialect-complete SQL migrations (SQLite, PostgreSQL, MySQL) |
-| `packages/client/` | `@hydrogo/client` typed TypeScript API client |
+| `packages/client/` | `@hydrohq/client` typed TypeScript API client |
 | `examples/` | Backend examples: `side-service` (daemon integration), `benchmark` (load schemas) |
 | `tools/` | Development harness: `devserver`, `check` (CI runner), `bench` (load testing) |
 | `docs/` | Architecture Decision Records (ADRs), deployment guides, and API documentation |
