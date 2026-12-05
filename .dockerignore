@@ -11,6 +11,8 @@ data
 *.exe
 test-all.log
 docs
+# The embedded API spec package is compiled into the binary.
+!docs/api
 e2e
 **/node_modules
 **/.svelte-kit
