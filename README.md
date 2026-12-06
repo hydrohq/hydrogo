@@ -42,9 +42,11 @@ API & Docs:  http://127.0.0.1:8080/api/v1/openapi.json
 Prefer scaffolding a full domain preset up front? Use `hydro new`:
 
 ```bash
-hydro new mysite --preset saas --admin-email admin@example.com
-cd mysite && hydro serve --config config.yaml
+hydro new mysite --preset saas
+cd mysite && hydro serve
 ```
+
+`hydro serve` auto-loads `config.yaml`, migrates the empty SQLite database in development, and prints the one-time browser setup link (or pass `--admin-email` to `hydro new` to create the admin in the CLI).
 
 Available presets (`hydro new --list-presets`): `minimal`, `blog`, `corporate`, `docs`, `news`, `tr-news`, `saas`, `commerce`, `boutique`, `restaurant`, `crm`, `erp-lite`.
 
@@ -52,7 +54,13 @@ Available presets (`hydro new --list-presets`): `minimal`, `blog`, `corporate`, 
 
 ## Fluent TypeScript SDK (`@hydrohq/client`)
 
-Use `@hydrohq/client` directly from GitHub (`https://github.com/hydrohq/hydrogo/tree/main/packages/client`), or generate a standalone typed SDK from your instance with `hydro sdk generate`.
+Install the pre-built `@hydrohq/client` tarball from the latest release (works with npm, pnpm, yarn, and bun):
+
+```bash
+npm install https://github.com/hydrohq/hydrogo/releases/latest/download/hydrohq-client.tgz
+```
+
+Or generate a standalone typed SDK from your instance with `hydro sdk generate`.
 
 Query any collection with typed filters, relation expansion, keyset cursor pagination, and realtime SSE:
 

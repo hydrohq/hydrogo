@@ -28,19 +28,19 @@ curl -fsSL https://github.com/hydrohq/hydrogo/releases/latest/download/install.s
 irm https://github.com/hydrohq/hydrogo/releases/latest/download/install.ps1 | iex
 ```
 
-**Docker:** `docker run -p 8080:8080 -e HYDRO_HTTP_ADDRESS=0.0.0.0:8080 -v "$PWD/config.yaml:/app/config.yaml:ro" -v hydro-data:/app/data ghcr.io/hydrohq/hydrogo:latest serve --config /app/config.yaml` (the image has no default command and listens on loopback unless `HYDRO_HTTP_ADDRESS` is set; see [deployment](deployment.md)). To run without managing a server, see the managed platforms section of [deployment](deployment.md#managed-container-platforms-flyio-cloudflare-containers-render-railway) (Fly.io, Cloudflare Containers, Render, Railway).
+**Docker:** `docker run -p 8080:8080 -e HYDRO_HTTP_ADDRESS=0.0.0.0:8080 -v "$PWD/config.yaml:/app/config.yaml:ro" -v hydro-data:/app/data ghcr.io/hydrohq/hydrogo:latest` (defaults to `serve --config /app/config.yaml`, and listens on loopback unless `HYDRO_HTTP_ADDRESS` is set; see [deployment](deployment.md)). To run without managing a server, see the managed platforms section of [deployment](deployment.md#managed-container-platforms-flyio-cloudflare-containers-render-railway) (Fly.io, Cloudflare Containers, Render, Railway).
 
 Check it: `hydro version`. Every download has a checksum in `SHA256SUMS`; the install scripts verify it.
 
 ## 2. Create a project
 
 ```bash
-hydro new mysite --preset blog --admin-email you@example.com
+hydro new mysite --preset blog
 cd mysite
-hydro serve --config config.yaml
+hydro serve
 ```
 
-Open http://127.0.0.1:8080/admin. `hydro new` creates the folder, a `config.yaml`, the content types of the preset, the SQLite database, and the admin user. If you do not pass `--admin-password-stdin` (or set `HYDRO_ADMIN_PASSWORD`), a strong password is generated and printed once.
+`hydro serve` auto-loads `config.yaml`, migrates the empty SQLite database in development, and prints a one-time `/admin/setup?token=...` link to create your admin account in the browser. For non-interactive or CI setups, pass `--admin-email you@example.com` (and optionally `--admin-password-stdin` or `HYDRO_ADMIN_PASSWORD`) to `hydro new` to create the SQLite database and admin user up front (a strong password is generated and printed once if omitted).
 
 Presets (`hydro new --list-presets`):
 
@@ -59,7 +59,7 @@ Presets (`hydro new --list-presets`):
 | `crm` | sales (no website: pages and news are off) | companies, contacts, deals, activities |
 | `erp-lite` | light ERP back office (no website) | products, warehouses, accounts, sales orders, invoices, payments, period closings |
 
-`hydro init` does the same in the current directory. Without `--admin-email`, `hydro new` only writes files and prints the next commands.
+`hydro init` does the same in the current directory. Pass `--admin-email` only when you want to provision the admin account non-interactively in the CLI.
 
 ## 3. Add your own content type
 
@@ -67,7 +67,7 @@ Presets (`hydro new --list-presets`):
 hydro content-type new recipes
 # edit content-types/recipes.yaml, then
 hydro content-type validate
-hydro serve --config config.yaml
+hydro serve
 ```
 
 The admin gets screens at `/admin/content/recipes` and, with `public: true`, the API gets `/api/v1/content/recipes`. See [content types](content-types.md).
