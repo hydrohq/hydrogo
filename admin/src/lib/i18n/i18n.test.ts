@@ -2,11 +2,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { en } from './en';
 import { tr } from './tr';
-import { interpolate, isLocale, pickUserChoice, resolveLocale } from './index.svelte';
+import { LOCALES, SUPPORTED_LOCALES, interpolate, isLocale, isRTLLocale, pickUserChoice, resolveLocale } from './index.svelte';
 
 describe('admin i18n', () => {
   it('has the same keys in every catalog', () => {
-    expect(Object.keys(tr).sort()).toEqual(Object.keys(en).sort());
+    const expectedKeys = Object.keys(en).sort();
+    expect(Object.keys(tr).sort()).toEqual(expectedKeys);
+
+    const localeFiles = import.meta.glob('./locales/*.json', { eager: true }) as Record<string, { default: Record<string, string> }>;
+    for (const loc of SUPPORTED_LOCALES) {
+      if (loc === 'en' || loc === 'tr') continue;
+      const mod = localeFiles[`./locales/${loc}.json`];
+      expect(mod, `missing locale file ./locales/${loc}.json`).toBeDefined();
+      expect(Object.keys(mod.default).sort(), `keys mismatch for ${loc}`).toEqual(expectedKeys);
+    }
   });
 
   it('defines every key in exactly one area file', () => {
@@ -21,10 +30,19 @@ describe('admin i18n', () => {
     expect(seen.size).toBe(Object.keys(en).length);
   });
 
-  it('keeps placeholders identical across languages', () => {
+  it('keeps placeholders identical across all 13 languages', () => {
     const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+    const localeFiles = import.meta.glob('./locales/*.json', { eager: true }) as Record<string, { default: Record<string, string> }>;
+
     for (const key of Object.keys(en) as (keyof typeof en)[]) {
-      expect(placeholders(tr[key]), key).toEqual(placeholders(en[key]));
+      const expected = placeholders(en[key]);
+      expect(placeholders(tr[key]), `tr:${key}`).toEqual(expected);
+      for (const loc of SUPPORTED_LOCALES) {
+        if (loc === 'en' || loc === 'tr') continue;
+        const catalog = localeFiles[`./locales/${loc}.json`].default;
+        expect(catalog[key]?.trim().length, `empty value ${loc}:${key}`).toBeGreaterThan(0);
+        expect(placeholders(catalog[key]), `${loc}:${key}`).toEqual(expected);
+      }
     }
   });
 
@@ -32,12 +50,16 @@ describe('admin i18n', () => {
     expect(resolveLocale('tr', 'en')).toBe('tr');
     expect(resolveLocale(null, 'tr')).toBe('tr');
     expect(resolveLocale('xx', 'tr')).toBe('tr');
-    // The last fallback is the browser's language; pin it so the test does not
-    // depend on the machine's locale (e.g. tr-TR on a Turkish dev machine).
     vi.stubGlobal('navigator', { language: 'en-US' });
     expect(resolveLocale(null, 'xx')).toBe('en');
     vi.stubGlobal('navigator', { language: 'tr-TR' });
     expect(resolveLocale(null, 'xx')).toBe('tr');
+    vi.stubGlobal('navigator', { language: 'de-DE' });
+    expect(resolveLocale(null, 'xx')).toBe('de');
+    vi.stubGlobal('navigator', { language: 'ar-SA' });
+    expect(resolveLocale(null, 'xx')).toBe('ar');
+    vi.stubGlobal('navigator', { language: 'pt-BR' });
+    expect(resolveLocale(null, 'xx')).toBe('pt');
     vi.unstubAllGlobals();
   });
 
@@ -55,8 +77,13 @@ describe('admin i18n', () => {
     expect(interpolate('Hi {name}', {})).toBe('Hi {name}');
   });
 
-  it('validates locale codes', () => {
+  it('validates locale codes and RTL metadata', () => {
+    expect(LOCALES).toHaveLength(13);
     expect(isLocale('en')).toBe(true);
-    expect(isLocale('de')).toBe(false);
+    expect(isLocale('de')).toBe(true);
+    expect(isLocale('ar')).toBe(true);
+    expect(isLocale('xx')).toBe(false);
+    expect(isRTLLocale('ar')).toBe(true);
+    expect(isRTLLocale('en')).toBe(false);
   });
 });

@@ -4,7 +4,7 @@
   import { api } from '$lib/api/client';
   import type { RefundsRequiredCount } from '$lib/api/types';
   import { roleLabel } from '$lib/i18n/labels';
-  import { t, i18n } from '$lib/i18n/index.svelte';
+  import { t, i18n, LOCALES, type Locale } from '$lib/i18n/index.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { schema } from '$lib/stores/schema.svelte';
   import { router } from '$lib/router.svelte';
@@ -660,13 +660,8 @@
             </div>
             <span class="text-[11px] text-muted-foreground capitalize">{theme.isDark ? t('nav.dark') : t('nav.light')}</span>
           </button>
-          <button
-            type="button"
-            onclick={() => i18n.setUserLocale(i18n.locale === 'tr' ? 'en' : 'tr')}
-            class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md hover:bg-accent text-left transition-colors cursor-pointer"
-            title={t('language.title')}
-          >
-            <div class="flex items-center gap-2">
+          <div class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-accent transition-colors">
+            <div class="flex items-center gap-2 shrink-0">
               <svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="2" y1="12" x2="22" y2="12"></line>
@@ -674,8 +669,17 @@
               </svg>
               <span>{t('language.title')}</span>
             </div>
-            <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded border border-border bg-muted/60 text-foreground font-semibold">{i18n.locale === 'tr' ? 'Türkçe' : 'English'}</span>
-          </button>
+            <select
+              aria-label={t('language.title')}
+              value={i18n.locale}
+              onchange={(e) => i18n.setUserLocale((e.currentTarget as HTMLSelectElement).value as Locale)}
+              class="max-w-[110px] rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[11px] font-medium text-foreground cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary"
+            >
+              {#each LOCALES as loc}
+                <option value={loc.code}>{loc.nativeName}</option>
+              {/each}
+            </select>
+          </div>
         </div>
         <div class="border-t border-border/80 pt-1">
           <button

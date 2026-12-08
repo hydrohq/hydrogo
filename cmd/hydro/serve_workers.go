@@ -165,12 +165,12 @@ func (a *serveApp) startWorkers() {
 			runOutboxWorker(ctx, webhooks.Worker{DB: db, Store: outboxstore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope}, TenantScopes: tenantScopes, Dispatcher: webhooks.Dispatcher{Endpoints: a.webhookEndpoints}, WorkerID: "outbox-worker-0", Lease: time.Minute, RetryAfter: time.Minute}, stderr)
 		})
 	}
-	if a.cfg.Notifications.Telegram.Enabled() && !cgiMode && !cfg.SafeMode {
+	if sender := a.operationalNotifier(); sender != nil && !cgiMode && !cfg.SafeMode {
 		a.spawn(func() {
 			worker := notify.Worker{
 				DB:                  db,
 				Store:               notify.OutboxStore{Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope},
-				Sender:              notify.Telegram{BotToken: cfg.Notifications.Telegram.BotToken, ChatID: cfg.Notifications.Telegram.ChatID},
+				Sender:              sender,
 				MaxDeliveryAttempts: 5,
 				InitialBackoff:      time.Second,
 				MaxBackoff:          time.Hour,
@@ -196,6 +196,7 @@ func (a *serveApp) startWorkers() {
 	}
 	if !cfg.SafeMode && !cgiMode {
 		a.spawn(func() { runHookSchedules(ctx, cfg, a.hookCaller(), time.Now, logger) })
+		a.startAuditSinkAddons(ctx)
 	}
 	if !cgiMode && (cfg.Database.Dialect == database.SQLite || cfg.Database.Dialect == database.Postgres) {
 		a.spawn(func() { database.RunWeeklyMaintenance(ctx, a.runDatabaseMaintenance) })

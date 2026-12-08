@@ -96,7 +96,7 @@ type SMTPConfig struct {
 
 type SMTP struct {
 	config      SMTPConfig
-	sendLimiter sendLimiter
+	sendLimiter *sendLimiter
 	dialContext func(context.Context, string, string) (net.Conn, error)
 }
 
@@ -123,23 +123,31 @@ func NewSMTP(config SMTPConfig) (*SMTP, error) {
 	if config.Username != "" && !config.StartTLS {
 		return nil, errors.New("SMTP AUTH requires STARTTLS")
 	}
-	if config.MaxPerSecond < 0 || config.MaxPerSecond > 3600 || config.MaxPerHour < 0 || config.MaxPerHour > 100_000 {
+	limiter, err := newSendLimiter(config.MaxPerSecond, config.MaxPerHour)
+	if err != nil {
+		return nil, err
+	}
+	return &SMTP{config: config, sendLimiter: limiter}, nil
+}
+
+func newSendLimiter(maxPerSecond, maxPerHour int) (*sendLimiter, error) {
+	if maxPerSecond < 0 || maxPerSecond > 3600 || maxPerHour < 0 || maxPerHour > 100_000 {
 		return nil, errors.New("SMTP rate limits are invalid")
 	}
-	if config.MaxPerSecond == 0 {
-		config.MaxPerSecond = 5
+	if maxPerSecond == 0 {
+		maxPerSecond = 5
 	}
-	if config.MaxPerHour == 0 {
-		config.MaxPerHour = 100
+	if maxPerHour == 0 {
+		maxPerHour = 100
 	}
-	hourBurst := min(config.MaxPerHour, max(config.MaxPerSecond*4, 20))
+	hourBurst := min(maxPerHour, max(maxPerSecond*4, 20))
 	if hourBurst < 1 {
 		hourBurst = 1
 	}
-	return &SMTP{config: config, sendLimiter: sendLimiter{
-		perSecond: newTokenBucket(float64(config.MaxPerSecond), float64(config.MaxPerSecond)),
-		perHour:   newTokenBucket(float64(config.MaxPerHour)/3600, float64(hourBurst)),
-	}}, nil
+	return &sendLimiter{
+		perSecond: newTokenBucket(float64(maxPerSecond), float64(maxPerSecond)),
+		perHour:   newTokenBucket(float64(maxPerHour)/3600, float64(hourBurst)),
+	}, nil
 }
 
 // Ping checks SMTP greeting, configured TLS, and credentials without sending mail.

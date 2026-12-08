@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, ApiClientError } from '$lib/api/client';
   import type { CopilotActionLog, TenantGovernance } from '$lib/api/types';
-  import { t, i18n } from '$lib/i18n/index.svelte';
+  import { t, i18n, getLocaleInfo } from '$lib/i18n/index.svelte';
   import Button from '$lib/components/ui/Button.svelte';
 
   interface Props {
@@ -158,7 +158,7 @@
       <!-- Quota Strip -->
       {#if governance && governance.ai_monthly_token_limit > 0}
         {@const pct = Math.min(100, Math.round((governance.ai_tokens_used / governance.ai_monthly_token_limit) * 100))}
-        {@const numLocale = i18n.locale === 'tr' ? 'tr-TR' : 'en-US'}
+        {@const numLocale = getLocaleInfo(i18n.locale).bcp47}
         <div class="border-b border-border bg-muted/30 px-4 py-2 text-[11px]">
           <div class="flex items-center justify-between text-muted-foreground mb-1">
             <span>{t('copilot.quota')}</span>

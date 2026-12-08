@@ -53,6 +53,29 @@ func (c Config) Validate() error {
 	if (c.Notifications.Telegram.BotToken == "") != (c.Notifications.Telegram.ChatID == "") {
 		return errors.New("Telegram notifications require both a bot token and a chat id")
 	}
+	for _, hook := range []struct {
+		name string
+		raw  string
+	}{
+		{name: "Slack", raw: c.Notifications.Slack.WebhookURL},
+		{name: "Discord", raw: c.Notifications.Discord.WebhookURL},
+	} {
+		if strings.TrimSpace(hook.raw) == "" {
+			continue
+		}
+		if strings.ContainsAny(hook.raw, "\r\n\x00") {
+			return fmt.Errorf("%s notification webhook_url is invalid", hook.name)
+		}
+		parsed, err := url.Parse(strings.TrimSpace(hook.raw))
+		if err != nil || parsed.Host == "" || parsed.User != nil {
+			return fmt.Errorf("%s notification webhook_url is invalid", hook.name)
+		}
+		host := parsed.Hostname()
+		isLocal := host == "127.0.0.1" || host == "localhost" || host == "::1"
+		if parsed.Scheme != "https" && !(isLocal && parsed.Scheme == "http") {
+			return fmt.Errorf("%s notification webhook_url must use https", hook.name)
+		}
+	}
 	if c.Commerce.Tax.Rate < 0 || c.Commerce.Tax.Rate >= 1 {
 		return errors.New("commerce tax rate must be 0 (disabled) or a fraction below 1")
 	}
@@ -365,30 +388,49 @@ func (c Config) Validate() error {
 			return errors.New("license feature list exceeds limit")
 		}
 	}
-	if c.Mail.Host == "" {
-		if c.Mail.Username != "" || c.Mail.Password != "" {
-			return errors.New("mail username and password require an SMTP host")
+	mailProvider := strings.ToLower(strings.TrimSpace(c.Mail.Provider))
+	switch mailProvider {
+	case "", "smtp":
+		if c.Mail.Host == "" {
+			if c.Mail.Username != "" || c.Mail.Password != "" {
+				return errors.New("mail username and password require an SMTP host")
+			}
 		}
+		if c.Mail.Host != "" {
+			if strings.TrimSpace(c.Mail.From) == "" {
+				return errors.New("mail from is required when SMTP is configured")
+			}
+			if c.Mail.Port <= 0 || c.Mail.Port > 65535 {
+				return errors.New("mail port is invalid")
+			}
+			if c.Mail.Username == "" && c.Mail.Password != "" {
+				return errors.New("mail password requires username")
+			}
+			if c.Mail.Username != "" && !c.Mail.StartTLS {
+				return errors.New("mail SMTP AUTH requires STARTTLS")
+			}
+		}
+	case "resend", "postmark":
+		if strings.TrimSpace(c.Mail.APIKey) == "" || strings.ContainsAny(c.Mail.APIKey, "\r\n\x00") {
+			return errors.New("mail api_key is required for HTTP mail providers")
+		}
+		if strings.TrimSpace(c.Mail.From) == "" {
+			return errors.New("mail from is required for HTTP mail providers")
+		}
+		if strings.TrimSpace(c.Mail.EndpointURL) != "" {
+			parsed, err := url.Parse(strings.TrimSpace(c.Mail.EndpointURL))
+			if err != nil || !isHTTPBaseURL(parsed) {
+				return errors.New("mail endpoint_url is invalid")
+			}
+		}
+	default:
+		return errors.New("mail provider must be smtp, resend, or postmark")
 	}
 	if c.Mail.From != "" {
 		from := strings.TrimSpace(c.Mail.From)
 		parsed, err := mail.ParseAddress(from)
 		if err != nil || parsed.Address != from || strings.ContainsAny(from, "\r\n") {
 			return errors.New("mail from is invalid")
-		}
-	}
-	if c.Mail.Host != "" {
-		if strings.TrimSpace(c.Mail.From) == "" {
-			return errors.New("mail from is required when SMTP is configured")
-		}
-		if c.Mail.Port <= 0 || c.Mail.Port > 65535 {
-			return errors.New("mail port is invalid")
-		}
-		if c.Mail.Username == "" && c.Mail.Password != "" {
-			return errors.New("mail password requires username")
-		}
-		if c.Mail.Username != "" && !c.Mail.StartTLS {
-			return errors.New("mail SMTP AUTH requires STARTTLS")
 		}
 	}
 	if c.Mail.MaxPerSecond < 0 || c.Mail.MaxPerSecond > 3600 || c.Mail.MaxPerHour < 0 || c.Mail.MaxPerHour > 100_000 {

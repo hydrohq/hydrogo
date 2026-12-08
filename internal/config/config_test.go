@@ -767,3 +767,56 @@ func TestMaxLineQuantityRange(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadHTTPMailProviders(t *testing.T) {
+	cfg, err := Load("", lookup(map[string]string{
+		"HYDRO_DATABASE_DSN":  "file:mail.sqlite",
+		"HYDRO_MAIL_PROVIDER": "resend",
+		"HYDRO_MAIL_API_KEY":  "re_test_123",
+		"HYDRO_MAIL_FROM":     "noreply@example.test",
+	}), Overrides{})
+	if err != nil {
+		t.Fatalf("valid resend config rejected: %v", err)
+	}
+	if cfg.Mail.Provider != "resend" || cfg.Mail.APIKey != "re_test_123" || cfg.Mail.From != "noreply@example.test" {
+		t.Fatalf("unexpected mail config: %+v", cfg.Mail)
+	}
+
+	if _, err := Load("", lookup(map[string]string{
+		"HYDRO_DATABASE_DSN":  "file:mail.sqlite",
+		"HYDRO_MAIL_PROVIDER": "postmark",
+		"HYDRO_MAIL_FROM":     "noreply@example.test",
+	}), Overrides{}); err == nil {
+		t.Fatal("expected missing api_key error for postmark")
+	}
+
+	if _, err := Load("", lookup(map[string]string{
+		"HYDRO_DATABASE_DSN":  "file:mail.sqlite",
+		"HYDRO_MAIL_PROVIDER": "sendgrid",
+		"HYDRO_MAIL_API_KEY":  "sg_123",
+		"HYDRO_MAIL_FROM":     "noreply@example.test",
+	}), Overrides{}); err == nil {
+		t.Fatal("expected unsupported mail provider error")
+	}
+}
+
+func TestLoadSlackAndDiscordNotificationWebhooks(t *testing.T) {
+	cfg, err := Load("", lookup(map[string]string{
+		"HYDRO_DATABASE_DSN":                      "file:notify.sqlite",
+		"HYDRO_NOTIFICATIONS_SLACK_WEBHOOK_URL":   "https://hooks.slack.com/services/T/B/X",
+		"HYDRO_NOTIFICATIONS_DISCORD_WEBHOOK_URL": "https://discord.com/api/webhooks/1/abc",
+	}), Overrides{})
+	if err != nil {
+		t.Fatalf("valid webhook config rejected: %v", err)
+	}
+	if !cfg.Notifications.AnyEnabled() || !cfg.Notifications.Slack.Enabled() || !cfg.Notifications.Discord.Enabled() {
+		t.Fatalf("expected slack and discord enabled: %+v", cfg.Notifications)
+	}
+
+	if _, err := Load("", lookup(map[string]string{
+		"HYDRO_DATABASE_DSN":                    "file:notify.sqlite",
+		"HYDRO_NOTIFICATIONS_SLACK_WEBHOOK_URL": "http://hooks.slack.com/insecure",
+	}), Overrides{}); err == nil {
+		t.Fatal("expected insecure remote http webhook URL to fail validation")
+	}
+}

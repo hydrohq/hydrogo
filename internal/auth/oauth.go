@@ -102,9 +102,80 @@ func DefaultOAuthProvider(name, clientID, clientSecret, redirectURL string) (OAu
 		return OAuthProviderConfig{Name: "github", ClientID: clientID, ClientSecret: clientSecret, RedirectURL: redirectURL, AuthorizationURL: "https://github.com/login/oauth/authorize", TokenURL: "https://github.com/login/oauth/access_token", UserInfoURL: "https://api.github.com/user", Scopes: []string{"read:user", "user:email"}}, nil // #nosec G101 -- provider endpoint URLs, not credentials
 	case "apple":
 		return OAuthProviderConfig{Name: "apple", ClientID: clientID, ClientSecret: clientSecret, RedirectURL: redirectURL, AuthorizationURL: "https://appleid.apple.com/auth/authorize", TokenURL: "https://appleid.apple.com/auth/token", JWKSURL: "https://appleid.apple.com/auth/keys", Scopes: []string{"openid", "email", "name"}, Apple: true}, nil // #nosec G101 -- provider endpoint URLs, not credentials
+	case "discord":
+		return OAuthProviderConfig{Name: "discord", ClientID: clientID, ClientSecret: clientSecret, RedirectURL: redirectURL, AuthorizationURL: "https://discord.com/api/oauth2/authorize", TokenURL: "https://discord.com/api/oauth2/token", UserInfoURL: "https://discord.com/api/users/@me", Scopes: []string{"identify", "email"}}, nil // #nosec G101 -- provider endpoint URLs, not credentials
+	case "microsoft":
+		return OAuthProviderConfig{Name: "microsoft", ClientID: clientID, ClientSecret: clientSecret, RedirectURL: redirectURL, AuthorizationURL: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize", TokenURL: "https://login.microsoftonline.com/common/oauth2/v2.0/token", UserInfoURL: "https://graph.microsoft.com/oidc/userinfo", Scopes: []string{"openid", "email", "profile"}}, nil // #nosec G101 -- provider endpoint URLs, not credentials
 	default:
 		return OAuthProviderConfig{}, errors.New("unsupported social provider")
 	}
+}
+
+// DiscoverOIDCProvider fetches an OpenID Connect discovery document from
+// issuerURL/.well-known/openid-configuration and builds an OAuthProviderConfig
+// for any standards-compliant OIDC identity provider (Auth0, Clerk, Keycloak,
+// Authentik, Zitadel, Okta, etc.).
+func DiscoverOIDCProvider(ctx context.Context, name, issuerURL, clientID, clientSecret, redirectURL string, client *http.Client, allowLocal bool) (OAuthProviderConfig, error) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		name = "oidc"
+	}
+	for _, r := range name {
+		if !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_') {
+			return OAuthProviderConfig{}, errors.New("invalid OIDC provider name")
+		}
+	}
+	issuer := strings.TrimRight(strings.TrimSpace(issuerURL), "/")
+	if !validOAuthURL(issuer, allowLocal) {
+		return OAuthProviderConfig{}, errors.New("invalid OIDC issuer URL")
+	}
+	if clientID == "" || clientSecret == "" || !validOAuthURL(redirectURL, allowLocal) {
+		return OAuthProviderConfig{}, errors.New("OIDC provider requires client_id, client_secret and valid redirect_url")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if client == nil {
+		client = &http.Client{Timeout: 5 * time.Second}
+	}
+	discoveryURL := issuer + "/.well-known/openid-configuration"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, discoveryURL, nil)
+	if err != nil {
+		return OAuthProviderConfig{}, err
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return OAuthProviderConfig{}, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20+1))
+	if err != nil || len(data) > 1<<20 || resp.StatusCode != http.StatusOK {
+		return OAuthProviderConfig{}, errors.New("OIDC discovery document unavailable")
+	}
+	var doc struct {
+		AuthorizationEndpoint string `json:"authorization_endpoint"`
+		TokenEndpoint         string `json:"token_endpoint"`
+		UserInfoEndpoint      string `json:"userinfo_endpoint"`
+		JWKSURI               string `json:"jwks_uri"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return OAuthProviderConfig{}, errors.New("invalid OIDC discovery document")
+	}
+	if !validOAuthURL(doc.AuthorizationEndpoint, allowLocal) || !validOAuthURL(doc.TokenEndpoint, allowLocal) || !validOAuthURL(doc.UserInfoEndpoint, allowLocal) {
+		return OAuthProviderConfig{}, errors.New("OIDC discovery endpoints are invalid")
+	}
+	return OAuthProviderConfig{
+		Name:             name,
+		ClientID:         clientID,
+		ClientSecret:     clientSecret,
+		RedirectURL:      redirectURL,
+		AuthorizationURL: doc.AuthorizationEndpoint,
+		TokenURL:         doc.TokenEndpoint,
+		UserInfoURL:      doc.UserInfoEndpoint,
+		JWKSURL:          doc.JWKSURI,
+		Scopes:           []string{"openid", "email", "profile"},
+	}, nil
 }
 
 func (h SocialOAuthHandler) Routes() []HTTPRoute {
@@ -331,13 +402,17 @@ func (f OAuthFlow) fetchIdentity(ctx context.Context, provider OAuthProviderConf
 		return OAuthIdentity{}, errors.New("provider profile lookup failed")
 	}
 	var raw struct {
-		ID       json.RawMessage `json:"id"`
-		Sub      string          `json:"sub"`
-		Email    string          `json:"email"`
-		Verified bool            `json:"email_verified"`
-		Name     string          `json:"name"`
-		Login    string          `json:"login"`
-		Avatar   string          `json:"avatar_url"`
+		ID            json.RawMessage `json:"id"`
+		Sub           string          `json:"sub"`
+		Email         string          `json:"email"`
+		Verified      bool            `json:"email_verified"`
+		PlainVerified bool            `json:"verified"`
+		Name          string          `json:"name"`
+		GlobalName    string          `json:"global_name"`
+		Username      string          `json:"username"`
+		Login         string          `json:"login"`
+		Avatar        string          `json:"avatar_url"`
+		AvatarHash    string          `json:"avatar"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return OAuthIdentity{}, err
@@ -348,9 +423,23 @@ func (f OAuthFlow) fetchIdentity(ctx context.Context, provider OAuthProviderConf
 	}
 	name := raw.Name
 	if name == "" {
+		name = raw.GlobalName
+	}
+	if name == "" {
+		name = raw.Username
+	}
+	if name == "" {
 		name = raw.Login
 	}
-	identity := OAuthIdentity{Provider: provider.Name, Subject: subject, Email: strings.ToLower(strings.TrimSpace(raw.Email)), EmailVerified: raw.Verified, Name: name, Picture: raw.Avatar}
+	verified := raw.Verified
+	if !verified && provider.Name == "discord" {
+		verified = raw.PlainVerified
+	}
+	picture := raw.Avatar
+	if picture == "" && provider.Name == "discord" && raw.AvatarHash != "" && subject != "" {
+		picture = "https://cdn.discordapp.com/avatars/" + subject + "/" + raw.AvatarHash + ".png"
+	}
+	identity := OAuthIdentity{Provider: provider.Name, Subject: subject, Email: strings.ToLower(strings.TrimSpace(raw.Email)), EmailVerified: verified, Name: name, Picture: picture}
 	if provider.Name == "github" {
 		return f.fetchGitHubEmail(ctx, provider, accessToken, identity, client)
 	}
@@ -437,7 +526,7 @@ func (f OAuthFlow) provider(name string) (OAuthProviderConfig, bool) {
 	if p.Name == "" {
 		p.Name = name
 	}
-	return p, p.Name == name && (p.Name == "google" || p.Name == "github" || p.Name == "apple")
+	return p, p.Name == name && name != ""
 }
 func (f OAuthFlow) client() *http.Client {
 	client := f.HTTPClient

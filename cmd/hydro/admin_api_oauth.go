@@ -28,6 +28,9 @@ var oauthProviderCatalog = []struct {
 	{id: "google", label: "Google"},
 	{id: "github", label: "GitHub"},
 	{id: "apple", label: "Apple"},
+	{id: "discord", label: "Discord"},
+	{id: "microsoft", label: "Microsoft"},
+	{id: "oidc", label: "Custom OIDC"},
 }
 
 func oauthSettingKey(provider string) string {
@@ -144,6 +147,11 @@ func (a *serveApp) adminOAuthToggleHandler(w http.ResponseWriter, r *http.Reques
 		if entry.id == provider {
 			validProvider = true
 			break
+		}
+	}
+	if !validProvider && a.authHTTP.SocialOAuth != nil {
+		if _, ok := a.authHTTP.SocialOAuth.Providers[provider]; ok {
+			validProvider = true
 		}
 	}
 	if !validProvider {

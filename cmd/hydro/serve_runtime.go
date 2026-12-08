@@ -338,7 +338,24 @@ func (a *serveApp) initMail() error {
 		}
 		return mailer.BrandedSender{Next: sender, Settings: emailBrandingSettings, PublicOrigin: cfg.HTTP.PublicOrigin}
 	}
-	if cfg.Mail.Host != "" && !cfg.SafeMode {
+	mailProvider := strings.ToLower(strings.TrimSpace(cfg.Mail.Provider))
+	if (mailProvider == mailer.ProviderResend || mailProvider == mailer.ProviderPostmark) && !cfg.SafeMode {
+		sender, err := mailer.NewHTTPSender(mailer.HTTPConfig{
+			Provider:     mailProvider,
+			APIKey:       cfg.Mail.APIKey,
+			From:         cfg.Mail.From,
+			EndpointURL:  cfg.Mail.EndpointURL,
+			MaxPerSecond: cfg.Mail.MaxPerSecond,
+			MaxPerHour:   cfg.Mail.MaxPerHour,
+		})
+		if err != nil {
+			return err
+		}
+		smtpSender = decorateEmailSender(sender)
+		notifier := newAuthNotifier(smtpSender, cfg.HTTP.PublicOrigin)
+		a.authHTTP.Notifier = notifier
+		a.authHTTP.InviteNotice = notifier
+	} else if cfg.Mail.Host != "" && !cfg.SafeMode {
 		sender, err := mailer.NewSMTP(mailer.SMTPConfig{Host: cfg.Mail.Host, Port: cfg.Mail.Port, From: cfg.Mail.From, Username: cfg.Mail.Username, Password: cfg.Mail.Password, StartTLS: cfg.Mail.StartTLS, MaxPerSecond: cfg.Mail.MaxPerSecond, MaxPerHour: cfg.Mail.MaxPerHour})
 		if err != nil {
 			return err

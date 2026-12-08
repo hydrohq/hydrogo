@@ -176,3 +176,50 @@ func bigEndian(value int) []byte {
 	}
 	return out
 }
+
+func TestDefaultOAuthProviderDiscordAndMicrosoft(t *testing.T) {
+	discord, err := DefaultOAuthProvider("discord", "cid", "csec", "https://example.test/cb")
+	if err != nil || discord.AuthorizationURL == "" || discord.TokenURL == "" || discord.UserInfoURL == "" {
+		t.Fatalf("discord provider = %+v err=%v", discord, err)
+	}
+	ms, err := DefaultOAuthProvider("microsoft", "cid", "csec", "https://example.test/cb")
+	if err != nil || ms.AuthorizationURL == "" || ms.TokenURL == "" || ms.UserInfoURL == "" {
+		t.Fatalf("microsoft provider = %+v err=%v", ms, err)
+	}
+}
+
+func TestDiscordUserInfoMapping(t *testing.T) {
+	const upstream = "http://127.0.0.1:19094"
+	client := testhttp.Client(testhttp.Handlers{"127.0.0.1:19094": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"80351110224678912","username":"nelly","global_name":"Nelly","email":"nelly@example.test","verified":true,"avatar":"abc123"}`))
+	})})
+	handler := SocialOAuthHandler{OAuthFlow: OAuthFlow{AllowInsecureLocalhost: true}}
+	identity, err := handler.fetchIdentity(context.Background(), OAuthProviderConfig{Name: "discord", UserInfoURL: upstream}, "tok", client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if identity.Subject != "80351110224678912" || identity.Name != "Nelly" || !identity.EmailVerified || identity.Email != "nelly@example.test" || !strings.Contains(identity.Picture, "abc123.png") {
+		t.Fatalf("unexpected discord identity: %+v", identity)
+	}
+}
+
+func TestDiscoverOIDCProvider(t *testing.T) {
+	const issuer = "http://127.0.0.1:19095"
+	client := testhttp.Client(testhttp.Handlers{"127.0.0.1:19095": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/.well-known/openid-configuration" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"authorization_endpoint":"` + issuer + `/auth","token_endpoint":"` + issuer + `/token","userinfo_endpoint":"` + issuer + `/userinfo","jwks_uri":"` + issuer + `/jwks"}`))
+	})})
+	cfg, err := DiscoverOIDCProvider(context.Background(), "authentik", issuer, "cid", "csec", issuer+"/cb", client, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Name != "authentik" || cfg.AuthorizationURL != issuer+"/auth" || cfg.TokenURL != issuer+"/token" || cfg.UserInfoURL != issuer+"/userinfo" {
+		t.Fatalf("unexpected OIDC config: %+v", cfg)
+	}
+	if _, err := DiscoverOIDCProvider(context.Background(), "authentik", issuer, "cid", "csec", issuer+"/cb", client, false); err == nil {
+		t.Fatal("expected http issuer to be rejected when allowLocal is false")
+	}
+}
