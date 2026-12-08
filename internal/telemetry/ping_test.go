@@ -80,6 +80,7 @@ func TestResolveInstallIDPersistsUUID(t *testing.T) {
 func TestStartRespectsConsentAndDeleteRecord(t *testing.T) {
 	t.Setenv("HYDRO_TELEMETRY", "")
 	t.Setenv("DO_NOT_TRACK", "")
+	t.Setenv("CI", "")
 
 	var postCount atomic.Int32
 	var delCount atomic.Int32
@@ -170,6 +171,7 @@ func TestStartRespectsConsentAndDeleteRecord(t *testing.T) {
 func TestStartSkipsDevAndCIBuilds(t *testing.T) {
 	t.Setenv("HYDRO_TELEMETRY", "")
 	t.Setenv("DO_NOT_TRACK", "")
+	t.Setenv("CI", "")
 
 	var postCount atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
