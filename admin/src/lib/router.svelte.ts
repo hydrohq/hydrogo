@@ -122,19 +122,20 @@ class Router {
 
   get path(): string {
     const raw = this.currentPath;
-    const queryIndex = raw.indexOf('?');
-    const pathOnly = queryIndex === -1 ? raw : raw.slice(0, queryIndex);
+    const hashIndex = raw.indexOf('#');
+    const withoutHash = hashIndex === -1 ? raw : raw.slice(0, hashIndex);
+    const queryIndex = withoutHash.indexOf('?');
+    const pathOnly = queryIndex === -1 ? withoutHash : withoutHash.slice(0, queryIndex);
     return pathOnly.startsWith('/') ? pathOnly : `/${pathOnly}`;
   }
 
   get query(): URLSearchParams {
-    if (this.currentSearch) {
-      return new URLSearchParams(this.currentSearch);
-    }
-    const raw = this.currentPath;
-    const queryIndex = raw.indexOf('?');
+    const raw = this.currentSearch || this.currentPath;
+    const hashIndex = raw.indexOf('#');
+    const withoutHash = hashIndex === -1 ? raw : raw.slice(0, hashIndex);
+    const queryIndex = withoutHash.indexOf('?');
     if (queryIndex === -1) return new URLSearchParams();
-    return new URLSearchParams(raw.slice(queryIndex + 1));
+    return new URLSearchParams(withoutHash.slice(queryIndex + 1));
   }
 
   // Backwards compatibility getter/setter for tests and older scripts

@@ -38,6 +38,15 @@ describe('Router', () => {
     expect(router.query.get('page')).toBe('2');
   });
 
+  it('strips hash fragments from path and query', () => {
+    router.navigate('/commerce/products/r_123#variants');
+    expect(router.path).toBe('/commerce/products/r_123');
+
+    router.navigate('/commerce/products/r_456?tab=general#variants');
+    expect(router.path).toBe('/commerce/products/r_456');
+    expect(router.query.get('tab')).toBe('general');
+  });
+
   it('protects navigation when dirty and allows cancel or confirm', () => {
     router.navigate('/dashboard');
     router.setDirty(true, 'Unsaved changes');
