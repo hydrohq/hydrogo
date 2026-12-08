@@ -299,6 +299,18 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 	if value, ok := lookup("HYDRO_LICENSE_FEATURES"); ok && value != "" {
 		result.License.Features = strings.Split(value, ",")
 	}
+	if value, ok := lookup("HYDRO_MAIL_PROVIDER"); ok && value != "" {
+		result.Mail.Provider = strings.ToLower(strings.TrimSpace(value))
+	}
+	if value, ok := lookup("HYDRO_MAIL_API_KEY"); ok && value != "" {
+		result.Mail.APIKey = value
+	}
+	if value, ok := lookup("HYDRO_MAIL_ENDPOINT_URL"); ok && value != "" {
+		result.Mail.EndpointURL = strings.TrimSpace(value)
+	}
+	if value, ok := lookup("HYDRO_MAIL_FROM"); ok && value != "" {
+		result.Mail.From = value
+	}
 	if value, ok := lookup("HYDRO_SMTP_HOST"); ok && value != "" {
 		result.Mail.Host = value
 	}
@@ -364,6 +376,12 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 	}
 	if value, ok := lookup("HYDRO_SENTRY_DSN"); ok && value != "" {
 		result.Observability.SentryDSN = value
+	}
+	if value, ok := lookup("HYDRO_NOTIFICATIONS_SLACK_WEBHOOK_URL"); ok && value != "" {
+		result.Notifications.Slack.WebhookURL = strings.TrimSpace(value)
+	}
+	if value, ok := lookup("HYDRO_NOTIFICATIONS_DISCORD_WEBHOOK_URL"); ok && value != "" {
+		result.Notifications.Discord.WebhookURL = strings.TrimSpace(value)
 	}
 	if value, ok := lookup("HYDRO_BASE_DOMAIN"); ok && value != "" {
 		result.Factory.BaseDomain = strings.TrimSpace(value)

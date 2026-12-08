@@ -69,7 +69,7 @@ func OverrideSettings(settings map[string]string) map[string]map[string]string {
 
 func loadCatalogs() map[string]map[string]string {
 	result := make(map[string]map[string]string)
-	for _, locale := range []string{"tr", "en"} {
+	for _, locale := range SupportedCatalogLocales() {
 		data, err := catalogFS.ReadFile("catalogs/" + locale + ".json")
 		if err != nil {
 			continue
@@ -97,7 +97,7 @@ func TForTenant(tenantID, locale, key string) string {
 		return ""
 	}
 	requested := canonical.Locale(locale)
-	chain, err := LocaleFallbackChain(requested, []string{"tr", "en"}, "tr")
+	chain, err := LocaleFallbackChain(requested, SupportedCatalogLocales(), "tr")
 	if err != nil {
 		chain = []string{"tr"}
 	}
@@ -199,7 +199,9 @@ func validCatalogOverride(locale, key, value string) bool {
 }
 
 // SupportedCatalogLocales returns a stable copy for admin selectors and tests.
-func SupportedCatalogLocales() []string { return []string{"tr", "en"} }
+func SupportedCatalogLocales() []string {
+	return []string{"en", "tr", "de", "es", "fr", "pt", "it", "nl", "ja", "zh", "ko", "ru", "ar"}
+}
 
 func ResolveCatalogLocale(requested string) string {
 	chain, err := LocaleFallbackChain(requested, SupportedCatalogLocales(), "tr")

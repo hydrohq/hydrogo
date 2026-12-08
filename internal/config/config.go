@@ -89,6 +89,13 @@ type ExternalStorefrontConfig struct {
 // project has to configure this to work, it just gets no alerts.
 type Notifications struct {
 	Telegram TelegramNotifications `yaml:"telegram"`
+	Slack    SlackNotifications    `yaml:"slack"`
+	Discord  DiscordNotifications  `yaml:"discord"`
+}
+
+// AnyEnabled reports whether at least one operational notification channel is configured.
+func (n Notifications) AnyEnabled() bool {
+	return n.Telegram.Enabled() || n.Slack.Enabled() || n.Discord.Enabled()
 }
 
 // TelegramNotifications holds one bot's credentials. BotToken is a secret:
@@ -101,6 +108,18 @@ type TelegramNotifications struct {
 
 // Enabled reports whether enough configuration is present to send.
 func (t TelegramNotifications) Enabled() bool { return t.BotToken != "" && t.ChatID != "" }
+
+type SlackNotifications struct {
+	WebhookURL string `yaml:"webhook_url"`
+}
+
+func (s SlackNotifications) Enabled() bool { return s.WebhookURL != "" }
+
+type DiscordNotifications struct {
+	WebhookURL string `yaml:"webhook_url"`
+}
+
+func (d DiscordNotifications) Enabled() bool { return d.WebhookURL != "" }
 
 // Commerce configures optional commerce settings for modules/commerce.
 // Empty is a valid, fully functional configuration: Checkout and
@@ -302,6 +321,9 @@ type I18N struct {
 }
 
 type Mail struct {
+	Provider     string `yaml:"provider"`
+	APIKey       string `yaml:"api_key"`
+	EndpointURL  string `yaml:"endpoint_url"`
 	Host         string `yaml:"host"`
 	Port         int    `yaml:"port"`
 	From         string `yaml:"from"`

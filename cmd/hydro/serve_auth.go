@@ -105,7 +105,7 @@ func resolveOAuthStateKey(isProd bool, logger *slog.Logger) ([]byte, error) {
 func configuredSocialOAuth(db *sql.DB, dialect database.Dialect, service *auth.AuthService, audit auth.AuditRecorder, secure, requireTenantScope bool, publicOrigin, httpAddress string, isProd bool, logger *slog.Logger) (*auth.SocialOAuthHandler, error) {
 	providers := make(map[string]auth.OAuthProviderConfig)
 	baseOrigin := oauthBaseOrigin(publicOrigin, httpAddress, isProd)
-	for _, name := range []string{"google", "github", "apple"} {
+	for _, name := range []string{"google", "github", "apple", "discord", "microsoft"} {
 		prefix := "HYDRO_OAUTH_" + strings.ToUpper(name) + "_"
 		clientID, secret, redirect := os.Getenv(prefix+"CLIENT_ID"), os.Getenv(prefix+"CLIENT_SECRET"), os.Getenv(prefix+"REDIRECT_URL")
 		if clientID == "" && secret == "" && redirect == "" {
@@ -122,6 +122,24 @@ func configuredSocialOAuth(db *sql.DB, dialect database.Dialect, service *auth.A
 			return nil, err
 		}
 		providers[name] = provider
+	}
+	if issuer := strings.TrimSpace(os.Getenv("HYDRO_OAUTH_OIDC_ISSUER_URL")); issuer != "" {
+		oidcName := strings.ToLower(strings.TrimSpace(os.Getenv("HYDRO_OAUTH_OIDC_NAME")))
+		if oidcName == "" {
+			oidcName = "oidc"
+		}
+		clientID, secret := os.Getenv("HYDRO_OAUTH_OIDC_CLIENT_ID"), os.Getenv("HYDRO_OAUTH_OIDC_CLIENT_SECRET")
+		redirect := os.Getenv("HYDRO_OAUTH_OIDC_REDIRECT_URL")
+		if redirect == "" && baseOrigin != "" {
+			redirect = baseOrigin + "/auth/oauth/" + oidcName + "/callback"
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		provider, err := auth.DiscoverOIDCProvider(ctx, oidcName, issuer, clientID, secret, redirect, nil, !isProd)
+		cancel()
+		if err != nil {
+			return nil, err
+		}
+		providers[oidcName] = provider
 	}
 	if len(providers) == 0 {
 		return nil, nil
@@ -143,7 +161,7 @@ func configuredSocialOAuth(db *sql.DB, dialect database.Dialect, service *auth.A
 func configuredMemberSocialOAuth(db *sql.DB, dialect database.Dialect, service members.Service, audit auth.AuditRecorder, secure, requireTenantScope bool, publicOrigin, httpAddress string, isProd bool, logger *slog.Logger) (*membertransport.OAuthHandler, error) {
 	providers := make(map[string]auth.OAuthProviderConfig)
 	baseOrigin := oauthBaseOrigin(publicOrigin, httpAddress, isProd)
-	for _, name := range []string{"google", "github", "apple"} {
+	for _, name := range []string{"google", "github", "apple", "discord", "microsoft"} {
 		upper := strings.ToUpper(name)
 		clientID, secret := os.Getenv("HYDRO_OAUTH_"+upper+"_CLIENT_ID"), os.Getenv("HYDRO_OAUTH_"+upper+"_CLIENT_SECRET")
 		redirect := os.Getenv("HYDRO_MEMBER_OAUTH_" + upper + "_REDIRECT_URL")
@@ -161,6 +179,24 @@ func configuredMemberSocialOAuth(db *sql.DB, dialect database.Dialect, service m
 			return nil, err
 		}
 		providers[name] = provider
+	}
+	if issuer := strings.TrimSpace(os.Getenv("HYDRO_OAUTH_OIDC_ISSUER_URL")); issuer != "" {
+		oidcName := strings.ToLower(strings.TrimSpace(os.Getenv("HYDRO_OAUTH_OIDC_NAME")))
+		if oidcName == "" {
+			oidcName = "oidc"
+		}
+		clientID, secret := os.Getenv("HYDRO_OAUTH_OIDC_CLIENT_ID"), os.Getenv("HYDRO_OAUTH_OIDC_CLIENT_SECRET")
+		redirect := os.Getenv("HYDRO_MEMBER_OAUTH_OIDC_REDIRECT_URL")
+		if redirect == "" && baseOrigin != "" {
+			redirect = baseOrigin + "/member/oauth/" + oidcName + "/callback"
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		provider, err := auth.DiscoverOIDCProvider(ctx, oidcName, issuer, clientID, secret, redirect, nil, !isProd)
+		cancel()
+		if err != nil {
+			return nil, err
+		}
+		providers[oidcName] = provider
 	}
 	if len(providers) == 0 {
 		return nil, nil

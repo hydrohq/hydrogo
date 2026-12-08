@@ -4,7 +4,7 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 76,
+      "files": 81,
       "fan_in": 0,
       "fan_out": 85,
       "imports": [
@@ -853,7 +853,7 @@
       "id": "internal/mailer",
       "layer": "internal",
       "doc": "Package mailer provides bounded outbound notification adapters.",
-      "files": 8,
+      "files": 9,
       "fan_in": 5,
       "fan_out": 2,
       "imports": [
@@ -959,7 +959,7 @@
       "id": "internal/notify",
       "layer": "internal",
       "doc": "Package notify sends short operational alerts (a new order, a reconciliation drift finding) to wherever an operator actually watches -- a chat app, not email...",
-      "files": 3,
+      "files": 6,
       "fan_in": 3,
       "fan_out": 2,
       "imports": [

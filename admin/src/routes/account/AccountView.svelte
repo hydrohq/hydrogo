@@ -1,6 +1,6 @@
 <script lang="ts">
   import { roleLabel } from '$lib/i18n/labels';
-  import { t, i18n } from '$lib/i18n/index.svelte';
+  import { t, i18n, LOCALES, getLocaleInfo, type Locale } from '$lib/i18n/index.svelte';
   import { onMount } from 'svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { api } from '$lib/api/client';
@@ -402,14 +402,15 @@
           value={i18n.userChoice ?? ''}
           onchange={async (e) => {
             const value = (e.currentTarget as HTMLSelectElement).value;
-            await i18n.setUserLocale(value === '' ? null : (value as 'en' | 'tr'));
+            await i18n.setUserLocale(value === '' ? null : (value as Locale));
             languageSaved = true;
             setTimeout(() => (languageSaved = false), 2500);
           }}
         >
-          <option value="">{t('language.useDefault', { language: t(i18n.projectDefault === 'tr' ? 'language.tr' : 'language.en') })}</option>
-          <option value="en">{t('language.en')}</option>
-          <option value="tr">{t('language.tr')}</option>
+          <option value="">{t('language.useDefault', { language: getLocaleInfo(i18n.projectDefault ?? 'en').nativeName })}</option>
+          {#each LOCALES as loc}
+            <option value={loc.code}>{loc.nativeName}</option>
+          {/each}
         </select>
         {#if languageSaved}
           <p class="text-xs text-emerald-600" role="status">{t('language.saved')}</p>

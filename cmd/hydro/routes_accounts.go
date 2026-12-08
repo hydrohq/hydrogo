@@ -24,6 +24,7 @@ func (a *serveApp) authRoutes() []router.Route {
 			})
 		}
 	}
+	routes = append(routes, a.addonAuthRoutes()...)
 	return routes
 }
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
+  import { t, LOCALES } from '$lib/i18n/index.svelte';
   import { schema } from '$lib/stores/schema.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
@@ -68,8 +68,9 @@
         class="h-9 w-full max-w-xs rounded-md border border-input bg-background px-3 text-sm text-foreground"
       >
         <option value="">{t('language.auto')}</option>
-        <option value="en">{t('language.en')}</option>
-        <option value="tr">{t('language.tr')}</option>
+        {#each LOCALES as loc}
+          <option value={loc.code}>{loc.nativeName}</option>
+        {/each}
       </select>
       <p class="text-[11px] text-muted-foreground mt-1">{t('language.projectHelp')}</p>
     </div>

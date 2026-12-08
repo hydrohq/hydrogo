@@ -78,19 +78,44 @@ func (a *serveApp) commerceShippingProvider() commerce.ShippingProvider {
 	if registeredShippingProvider != nil {
 		return registeredShippingProvider
 	}
-	return a.buildCarriers()
+	prov, _ := a.buildCommerceShipping(commerce.Service{}, nil)
+	return prov
+}
+
+func (a *serveApp) operationalNotifier() notify.Sender {
+	var senders []notify.Sender
+	if tg := a.cfg.Notifications.Telegram; tg.Enabled() {
+		senders = append(senders, notify.Telegram{BotToken: tg.BotToken, ChatID: tg.ChatID})
+	}
+	if sl := a.cfg.Notifications.Slack; sl.Enabled() {
+		senders = append(senders, notify.Slack{WebhookURL: sl.WebhookURL})
+	}
+	if dc := a.cfg.Notifications.Discord; dc.Enabled() {
+		senders = append(senders, notify.Discord{WebhookURL: dc.WebhookURL})
+	}
+	switch len(senders) {
+	case 0:
+		return nil
+	case 1:
+		return senders[0]
+	default:
+		return notify.Multi{Senders: senders}
+	}
 }
 
 // commerceNotifier builds the configured operational chat alert sender, or
-// nil when Notifications.Telegram is not set up -- a project with no
+// nil when no notification channel is set up -- a project with no
 // notification channel configured just gets no alerts, cart/checkout and
 // reconciliation both still work fully without it.
 func (a *serveApp) commerceNotifier() notify.Sender {
-	cfg := a.cfg.Notifications.Telegram
-	if !cfg.Enabled() {
+	sender := a.operationalNotifier()
+	if sender == nil {
 		return nil
 	}
-	telegramSender := notify.Telegram{BotToken: cfg.BotToken, ChatID: cfg.ChatID}
+	channel := "operational"
+	if a.cfg.Notifications.Telegram.Enabled() && !a.cfg.Notifications.Slack.Enabled() && !a.cfg.Notifications.Discord.Enabled() {
+		channel = "telegram"
+	}
 	outboxStore := notify.OutboxStore{
 		Dialect:            a.cfg.Database.Dialect,
 		RequireTenantScope: a.requireTenantScope,
@@ -98,8 +123,8 @@ func (a *serveApp) commerceNotifier() notify.Sender {
 	return notify.OutboxSender{
 		Store:    outboxStore,
 		DB:       a.db,
-		Channel:  "telegram",
-		Fallback: telegramSender,
+		Channel:  channel,
+		Fallback: sender,
 	}
 }
 
@@ -189,12 +214,17 @@ func (a *serveApp) commerceRoutes() []router.Route {
 	if refunder, ok := provider.(commerce.PaymentRefunder); ok {
 		handler.Refunder = refunder
 	}
-	handler.ShippingProvider = a.commerceShippingProvider()
+	shippingProv, shippingAddonRoutes := a.buildCommerceShipping(handler.Service, handler.ClientIP)
+	if registeredShippingProvider != nil {
+		handler.ShippingProvider = registeredShippingProvider
+	} else {
+		handler.ShippingProvider = shippingProv
+	}
 	handler.InvoiceProvider = a.commerceInvoiceProvider()
 	handler.AutoIssueInvoiceOnPaid = a.invoiceAutoIssueOnPaid()
 
 	transportRoutes := append(handler.Routes(), paymentRoutes...)
-	transportRoutes = append(transportRoutes, a.shippingRoutes(handler.Service, handler.ClientIP)...)
+	transportRoutes = append(transportRoutes, shippingAddonRoutes...)
 	routes := make([]router.Route, 0, len(transportRoutes))
 	for _, route := range transportRoutes {
 		access := router.Protected

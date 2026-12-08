@@ -18,11 +18,29 @@ func TestResolveCatalogLocaleAndValidation(t *testing.T) {
 	if got := ResolveCatalogLocale("en-US"); got != "en" {
 		t.Fatalf("resolved locale = %q", got)
 	}
-	if got := ResolveCatalogLocale("de"); got != "tr" {
+	if got := ResolveCatalogLocale("xx"); got != "tr" {
 		t.Fatalf("unsupported locale fallback = %q", got)
 	}
-	if !IsSupportedCatalogLocale("tr-TR") || IsSupportedCatalogLocale("de-DE") {
+	if !IsSupportedCatalogLocale("tr-TR") || !IsSupportedCatalogLocale("de-DE") || IsSupportedCatalogLocale("xx-XX") {
 		t.Fatal("locale validation did not enforce catalog allowlist")
+	}
+}
+
+func TestAllCatalogLocalesComplete(t *testing.T) {
+	primary := catalogs["en"]
+	if len(primary) == 0 {
+		t.Fatal("en catalog is empty")
+	}
+	for _, locale := range SupportedCatalogLocales() {
+		cat, ok := catalogs[locale]
+		if !ok {
+			t.Fatalf("catalog missing for supported locale %q", locale)
+		}
+		for key := range primary {
+			if val, exists := cat[key]; !exists || val == "" {
+				t.Fatalf("locale %q missing key %q", locale, key)
+			}
+		}
 	}
 }
 

@@ -106,8 +106,12 @@ hydro sdk generate --content-types-dir content-types --out ./sdk --lang typescri
 
 ## Production Highlights
 
+- **13-Language Admin Studio (LTR + RTL):** Built-in UI translations for `en`, `tr`, `de`, `es`, `fr`, `pt`, `it`, `nl`, `ja`, `zh`, `ko`, `ru`, and `ar` (automatic `dir="rtl"`), lazy-loaded per language.
+- **HTTP Email (Resend & Postmark) + SMTP:** Send transactional email via HTTPS (`HYDRO_MAIL_PROVIDER=resend|postmark`) on any PaaS or container host, or use SMTP / direct MX.
+- **OAuth2 & Generic OIDC in 2 Minutes:** Google, GitHub, Apple, Discord, Microsoft, plus any OIDC provider via `HYDRO_OAUTH_OIDC_ISSUER_URL` (`/.well-known/openid-configuration`), toggled live in **Site → Auth & OAuth2**.
+- **Operational Alerts & Outbox Webhooks:** Fan out order and drift alerts to Slack, Discord, and Telegram, and connect n8n / Zapier / Make via HMAC-SHA256 webhooks.
+- **Community MIT & Enterprise Ecosystem:** Add [`hydro-stripe`](https://github.com/hydrohq/hydro-stripe) (Checkout, Subscriptions, Portal), [`hydro-paddle`](https://github.com/hydrohq/hydro-paddle) (Paddle Billing v2 MoR), or [`hydro-meilisearch`](https://github.com/hydrohq/hydro-meilisearch), or license Enterprise packs (SAML 2.0, SCIM 2.0, SIEM, Shippo, Stripe Tax, Xero, Twilio, Regional Pack: Turkey) — see [hydrogo.dev/integrations](https://hydrogo.dev/integrations).
 - **Standalone Auto-TLS (`--ssl=auto`):** Run `hydro serve --config config.yaml --ssl=auto --domain cms.example.com` for automatic Let's Encrypt HTTPS, HSTS, and secure cookies without a reverse proxy.
-- **OAuth2 in 2 Minutes:** Set `HYDRO_OAUTH_GOOGLE_CLIENT_ID` & `SECRET` (or GitHub / Apple) and toggle providers live in **Site → Auth & OAuth2**.
 - **Native MCP Server:** Built-in `stdio` (`hydro mcp --config config.yaml`) and HTTP (`/api/v1/mcp`) JSON-RPC server so Claude Code, Cursor, and Codex inspect schemas (`schema_get`), query/mutate records (`content_list`, `content_create`), and verify audit trails (`system_verify_audit`).
 - **Tamper-Evident Audit & Forced RLS:** Fail-closed `app.tenant_id` PostgreSQL Row-Level Security and SHA-256 hash-chained audit logs (`hydro audit verify`).
 - **S3 / R2 Media & Scheduled Backups:** Local disk or S3-compatible object storage with automatic WebP processing and signed snapshots.

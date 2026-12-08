@@ -20,6 +20,9 @@ func (a *serveApp) commerceInvoiceProvider() commerce.InvoiceProvider {
 	if registeredInvoiceProvider != nil {
 		return registeredInvoiceProvider
 	}
+	if p := a.addonInvoiceProvider(); p != nil {
+		return p
+	}
 	return a.configuredInvoiceProvider()
 }
 
