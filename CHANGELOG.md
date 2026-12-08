@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Telemetry is now opt-out:** the anonymous installation heartbeat is on by default (one ping per install, at most daily) instead of waiting for an admin to enable it. Payload unchanged and still narrow (random `install_id`, version, edition, OS/arch, runtime, DB dialect, coarse buckets, edge country code — no IP, domain, content or PII). Opt out with `HYDRO_TELEMETRY=0` / `DO_NOT_TRACK=1`, or disable (and optionally delete the past record) in Admin → System → System Updates. `dev` builds and CI runs never ping. See `docs/telemetry.md` and ADR 0038.
+
 ## [0.7.9] - 2026-12-08
 
 - **Go 1.27.5 toolchain & CI:** bumped Go toolchain (`go.mod`) and GitHub Actions CI, security, CodeQL, resilience, and release workflows to Go 1.27.5.

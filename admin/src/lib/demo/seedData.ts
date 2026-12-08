@@ -22,7 +22,7 @@ export interface DemoState {
     last_applied_version?: string;
   };
   telemetryState?: {
-    state: 'pending' | 'enabled' | 'disabled';
+    state: 'enabled' | 'disabled';
     enabled: boolean;
     env_locked: boolean;
     deleted_past?: boolean;
@@ -391,8 +391,8 @@ export function createInitialDemoState(): DemoState {
       last_applied_version: '0.7.3',
     },
     telemetryState: {
-      state: 'pending',
-      enabled: false,
+      state: 'enabled',
+      enabled: true,
       env_locked: false,
     },
     site: {

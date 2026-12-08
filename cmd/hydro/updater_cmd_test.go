@@ -221,11 +221,18 @@ func TestAdminSystemTelemetryHandlers(t *testing.T) {
 	app := &serveApp{}
 	app.cfg.Media.Dir = filepath.Join(t.TempDir(), "media")
 
-	// GET returns pending + live JSON preview
+	// GET reports the opt-out default (enabled) + live JSON preview
 	getRec := httptest.NewRecorder()
 	app.adminSystemTelemetryHandler(getRec, adminAPIRequest(http.MethodGet, "/api/v1/admin/system/telemetry", "", &auth.User{ID: "a1", Role: auth.RoleAdmin, Active: true}))
-	if getRec.Code != http.StatusOK || !strings.Contains(getRec.Body.String(), `"state":"pending"`) || !strings.Contains(getRec.Body.String(), `"mem_bucket"`) {
+	if getRec.Code != http.StatusOK || !strings.Contains(getRec.Body.String(), `"state":"enabled"`) || !strings.Contains(getRec.Body.String(), `"mem_bucket"`) {
 		t.Fatalf("unexpected GET telemetry response (%d): %s", getRec.Code, getRec.Body.String())
+	}
+
+	// POST opt-out keeps the past record until an explicit delete is requested
+	offRec := httptest.NewRecorder()
+	app.adminSystemTelemetrySetHandler(offRec, adminAPIRequest(http.MethodPost, "/api/v1/admin/system/telemetry", `{"enabled":false}`, &auth.User{ID: "a1", Role: auth.RoleAdmin, Active: true}))
+	if offRec.Code != http.StatusOK || !strings.Contains(offRec.Body.String(), `"state":"disabled"`) || deleted.Load() {
+		t.Fatalf("unexpected POST opt-out response (%d deleted=%v): %s", offRec.Code, deleted.Load(), offRec.Body.String())
 	}
 
 	// POST enables consent

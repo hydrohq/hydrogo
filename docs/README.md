@@ -9,6 +9,7 @@
 | [multi-tenancy.md](multi-tenancy.md) | Serving several customers from one shared database |
 | [deployment.md](deployment.md) | VPS, Docker, managed platforms (Fly.io, Cloudflare Containers, Render, Railway), shared hosting, databases, backups |
 | [upgrading.md](upgrading.md) | Versioning policy, upgrade steps, how to cut a release |
+| [telemetry.md](telemetry.md) | The anonymous installation heartbeat: exact payload, opt-out |
 | [HEADLESS_API.md](HEADLESS_API.md) | The REST API |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Running, checking and generating code |
 | [SECURITY.md](SECURITY.md) | Reporting vulnerabilities |

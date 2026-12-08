@@ -18,18 +18,25 @@ func TestPreferenceAndOptOutEnv(t *testing.T) {
 	t.Setenv("DO_NOT_TRACK", "")
 
 	st, locked := PreferenceState(dir)
-	if st != StatePending || locked {
-		t.Fatalf("got (%q, %v), want (%q, false)", st, locked, StatePending)
+	if st != StateEnabled || locked {
+		t.Fatalf("got (%q, %v), want (%q, false): telemetry defaults to enabled", st, locked, StateEnabled)
 	}
 
-	if err := SetPreference(dir, true); err != nil {
+	if err := SetPreference(dir, false); err != nil {
 		t.Fatal(err)
 	}
 	st, locked = PreferenceState(dir)
-	if st != StateEnabled || locked {
-		t.Fatalf("got (%q, %v), want (%q, false)", st, locked, StateEnabled)
+	if st != StateDisabled || locked {
+		t.Fatalf("got (%q, %v), want (%q, false)", st, locked, StateDisabled)
 	}
 
+	t.Setenv("HYDRO_TELEMETRY", "1")
+	st, locked = PreferenceState(dir)
+	if st != StateEnabled || !locked {
+		t.Fatalf("expected HYDRO_TELEMETRY=1 to override the stored opt-out, got (%q, %v)", st, locked)
+	}
+
+	t.Setenv("HYDRO_TELEMETRY", "")
 	t.Setenv("DO_NOT_TRACK", "1")
 	st, locked = PreferenceState(dir)
 	if st != StateDisabled || !locked {
@@ -103,7 +110,10 @@ func TestStartRespectsConsentAndDeleteRecord(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	// Pending state must NOT transmit any telemetry.
+	// Opt-out state must NOT transmit any telemetry.
+	if err := SetPreference(dir, false); err != nil {
+		t.Fatal(err)
+	}
 	Start(ctx, func(fn func()) { go fn() }, PingConfig{
 		DataDir:      dir,
 		Version:      "0.7.2",
@@ -117,11 +127,11 @@ func TestStartRespectsConsentAndDeleteRecord(t *testing.T) {
 	})
 	time.Sleep(40 * time.Millisecond)
 	if postCount.Load() != 0 {
-		t.Fatalf("expected 0 pings while consent is pending, got %d", postCount.Load())
+		t.Fatalf("expected 0 pings after opt-out, got %d", postCount.Load())
 	}
 
-	// Explicit opt-in triggers ping on start with coarse buckets.
-	if err := SetPreference(dir, true); err != nil {
+	// Default (no preference file) pings on start with coarse buckets.
+	if err := os.Remove(filepath.Join(dir, prefFilename)); err != nil {
 		t.Fatal(err)
 	}
 	Start(ctx, func(fn func()) { go fn() }, PingConfig{
@@ -146,7 +156,7 @@ func TestStartRespectsConsentAndDeleteRecord(t *testing.T) {
 			t.Fatalf("unexpected ping payload: %+v", sent)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for opt-in telemetry ping")
+		t.Fatal("timed out waiting for telemetry ping")
 	}
 
 	if err := DeleteRecord(ctx, srv.Client(), srv.URL, sent.InstallID); err != nil {
@@ -154,5 +164,41 @@ func TestStartRespectsConsentAndDeleteRecord(t *testing.T) {
 	}
 	if delCount.Load() != 1 {
 		t.Fatalf("delete count=%d, want 1", delCount.Load())
+	}
+}
+
+func TestStartSkipsDevAndCIBuilds(t *testing.T) {
+	t.Setenv("HYDRO_TELEMETRY", "")
+	t.Setenv("DO_NOT_TRACK", "")
+
+	var postCount atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		postCount.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	cfg := PingConfig{
+		DataDir:      t.TempDir(),
+		Version:      "dev",
+		Edition:      "core",
+		Runtime:      "standalone",
+		Dialect:      "sqlite",
+		Endpoint:     srv.URL,
+		InitialDelay: 10 * time.Millisecond,
+		Interval:     time.Hour,
+		HTTPClient:   srv.Client(),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	Start(ctx, func(fn func()) { go fn() }, cfg)
+
+	t.Setenv("CI", "true")
+	cfg.Version = "0.7.9"
+	Start(ctx, func(fn func()) { go fn() }, cfg)
+
+	time.Sleep(40 * time.Millisecond)
+	if postCount.Load() != 0 {
+		t.Fatalf("dev and CI builds must not ping, got %d", postCount.Load())
 	}
 }

@@ -384,7 +384,7 @@ export async function handleDemoRequest<T>(
   }
 
   if (path.startsWith('/api/v1/admin/system/telemetry')) {
-    const cur = state.telemetryState ?? { state: 'pending', enabled: false, env_locked: false };
+    const cur = state.telemetryState ?? { state: 'enabled', enabled: true, env_locked: false };
     const preview_payload = {
       install_id: 'demo-00000000-0000-4000-8000-000000000001',
       version: '0.7.3',
