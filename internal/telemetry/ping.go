@@ -22,7 +22,6 @@ const (
 	defaultStartDelay   = 15 * time.Second
 	defaultPingInterval = 24 * time.Hour
 
-	StatePending  = "pending"
 	StateEnabled  = "enabled"
 	StateDisabled = "disabled"
 )
@@ -30,7 +29,7 @@ const (
 // MetricsProvider returns coarse process resource, traffic, and 5xx error counts.
 type MetricsProvider func() (memBytes uint64, reqCount, err5xxCount int64)
 
-// PingConfig configures transparent, explicit opt-in installation telemetry.
+// PingConfig configures transparent, opt-out installation telemetry.
 type PingConfig struct {
 	DataDir         string
 	Version         string
@@ -79,8 +78,9 @@ func Endpoint(override string) string {
 	return DefaultEndpoint
 }
 
-// PreferenceState reports whether telemetry is pending, enabled, or disabled,
-// and whether environment variables override the persisted user choice.
+// PreferenceState reports whether telemetry is enabled or disabled, and whether
+// environment variables override the persisted user choice. Telemetry is on by
+// default (opt-out): an absent preference file means enabled.
 func PreferenceState(dataDir string) (state string, envLocked bool) {
 	if Disabled() {
 		return StateDisabled, true
@@ -100,7 +100,7 @@ func PreferenceState(dataDir string) (state string, envLocked bool) {
 			}
 		}
 	}
-	return StatePending, false
+	return StateEnabled, false
 }
 
 // SetPreference persists the admin user's explicit telemetry consent choice.
@@ -214,9 +214,9 @@ func BuildPayload(cfg PingConfig) PingPayload {
 	}
 }
 
-// Start launches the non-blocking background telemetry loop (transmits only when explicitly enabled).
+// Start launches the non-blocking background telemetry loop (transmits unless opted out).
 func Start(ctx context.Context, spawn func(func()), cfg PingConfig) {
-	if Disabled() || spawn == nil {
+	if Disabled() || spawn == nil || !countableBuild(cfg.Version) {
 		return
 	}
 	endpoint := Endpoint(cfg.Endpoint)
@@ -255,6 +255,16 @@ func Start(ctx context.Context, spawn func(func()), cfg PingConfig) {
 			}
 		}
 	})
+}
+
+// countableBuild reports whether this process should appear in install counts:
+// released versions only, and never a CI job running the binary as a fixture.
+func countableBuild(version string) bool {
+	v := strings.ToLower(strings.TrimSpace(version))
+	if v == "" || v == "dev" {
+		return false
+	}
+	return strings.TrimSpace(os.Getenv("CI")) == ""
 }
 
 // SendPing transmits a single anonymous ping payload to endpoint.

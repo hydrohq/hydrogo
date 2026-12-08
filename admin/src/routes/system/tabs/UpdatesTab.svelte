@@ -273,7 +273,7 @@
     {/if}
   </div>
 
-  <!-- Anonymous Opt-In Telemetry & Privacy Card -->
+  <!-- Anonymous Opt-Out Telemetry & Privacy Card -->
   <div class="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
     <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-border/60 pb-4">
       <div class="space-y-1">
@@ -286,9 +286,7 @@
             >
               {telemetry.state === 'enabled'
                 ? t('system.telemetry.statusEnabled')
-                : telemetry.state === 'disabled'
-                  ? t('system.telemetry.statusDisabled')
-                  : t('system.telemetry.statusPending')}
+                : t('system.telemetry.statusDisabled')}
             </Badge>
           {/if}
         </div>
