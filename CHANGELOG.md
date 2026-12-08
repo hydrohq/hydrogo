@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.9] - 2026-12-08
+
+- **Go 1.27.5 toolchain & CI:** bumped Go toolchain (`go.mod`) and GitHub Actions CI, security, CodeQL, resilience, and release workflows to Go 1.27.5.
+- **Docs alignment:** aligned README and getting-started docs with zero-step `hydro serve` and the pre-built `@hydrohq/client` release tarball.
+
 ## [0.7.8] - 2026-12-06
 
 - **`hydro new` + `hydro serve` just works:** a new project's empty SQLite database is migrated on first `hydro serve` outside production, so the setup link opens without `--admin-email` or a separate `hydro migrate`. Existing databases still need `hydro migrate`.
