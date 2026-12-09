@@ -158,3 +158,16 @@ func TestTenantQuotasAndUsage(t *testing.T) {
 		t.Fatalf("unexpected record QuotaError: %+v", qErr)
 	}
 }
+
+func TestGetTenantUsageFailsClosedOnQueryError(t *testing.T) {
+	db := setupQuotaTestDB(t)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetTenantUsage(context.Background(), db, "sqlite", "tenant-1"); err == nil {
+		t.Fatal("expected a usage query error, got nil")
+	}
+	if err := CheckStorageQuota(context.Background(), db, "sqlite", "tenant-1", 1); err == nil {
+		t.Fatal("quota check must fail closed when usage cannot be read")
+	}
+}

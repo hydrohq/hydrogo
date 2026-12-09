@@ -48,8 +48,10 @@ func (h HTTPHandler) uploadURL(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if input.SizeBytes < 0 {
-		api.WriteValidation(w, r, map[string]string{"size_bytes": "invalid size"})
+	// A direct upload must declare the real byte count. Zero used to pass the
+	// quota guard as a no-op and leave a zero-byte pending asset.
+	if input.SizeBytes <= 0 {
+		api.WriteValidation(w, r, map[string]string{"size_bytes": "size_bytes must be positive"})
 		return
 	}
 	if h.Service.Uploader != nil && h.Service.Uploader.MaxBytes > 0 && input.SizeBytes > h.Service.Uploader.MaxBytes {
@@ -150,7 +152,11 @@ func (h HTTPHandler) confirmUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if input.SizeBytes < 0 || (h.Service.Uploader != nil && h.Service.Uploader.MaxBytes > 0 && input.SizeBytes > h.Service.Uploader.MaxBytes) {
+	if input.SizeBytes <= 0 {
+		api.WriteValidation(w, r, map[string]string{"size_bytes": "size_bytes must be positive"})
+		return
+	}
+	if h.Service.Uploader != nil && h.Service.Uploader.MaxBytes > 0 && input.SizeBytes > h.Service.Uploader.MaxBytes {
 		api.WriteValidation(w, r, map[string]string{"size_bytes": "exceeds maximum allowed size"})
 		return
 	}

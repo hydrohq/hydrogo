@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hydrohq/hydrogo/internal/database"
+	"github.com/hydrohq/hydrogo/internal/media"
 	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
@@ -17,6 +18,15 @@ func openQuotaTestDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	for _, ddl := range []string{
+		`CREATE TABLE IF NOT EXISTS media_assets (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, size_bytes INTEGER NOT NULL, deleted_at TEXT)`,
+		`CREATE TABLE IF NOT EXISTS media_variants (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, size_bytes INTEGER NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS hydro_collection_records (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, collection_id TEXT NOT NULL, data_json TEXT NOT NULL)`,
+	} {
+		if _, err := db.Exec(ddl); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return db
 }
 
@@ -84,5 +94,70 @@ func TestMediaQuotaCheckerSkipsPlatformHookWithoutTenantScope(t *testing.T) {
 	}
 	if called {
 		t.Fatal("platform hook ran without a tenant scope")
+	}
+}
+
+func TestMediaQuotaCheckerReservesThroughPlatformHook(t *testing.T) {
+	previous := mediaStorageReserveHook
+	t.Cleanup(func() { mediaStorageReserveHook = previous })
+
+	scope, err := tenant.NewScope("tenant-hook", "hook")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := tenant.WithScope(context.Background(), scope)
+	db := openQuotaTestDB(t)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+
+	var gotReservation media.QuotaReservation
+	mediaStorageReserveHook = func(_ context.Context, _ database.QueryExecutor, _ *sql.DB, _, tenantID string, reservation media.QuotaReservation) error {
+		if tenantID != "tenant-hook" {
+			t.Fatalf("tenant = %q, want tenant-hook", tenantID)
+		}
+		gotReservation = reservation
+		return nil
+	}
+
+	checker := mediaQuotaChecker{db: db, dialect: string(database.SQLite)}
+	reservation := media.QuotaReservation{AssetID: "asset-1", CountedBytes: 10, IncomingBytes: 4096}
+	if err := checker.ReserveStorage(ctx, tx, reservation); err != nil {
+		t.Fatalf("reserve storage: %v", err)
+	}
+	if gotReservation != reservation {
+		t.Fatalf("reservation = %+v, want %+v", gotReservation, reservation)
+	}
+}
+
+func TestGenericReserveStorageAccountsForPendingBytes(t *testing.T) {
+	previous := mediaStorageReserveHook
+	t.Cleanup(func() { mediaStorageReserveHook = previous })
+	mediaStorageReserveHook = nil
+
+	scope, err := tenant.NewScope("tenant-cap", "cap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := tenant.WithScope(context.Background(), scope)
+	db := openQuotaTestDB(t)
+	if _, err := db.Exec(`INSERT INTO media_assets (id, tenant_id, size_bytes) VALUES ('pending', 'tenant-cap', 900)`); err != nil {
+		t.Fatal(err)
+	}
+	checker := mediaQuotaChecker{db: db, dialect: string(database.SQLite)}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+
+	// Replacing the pending 900 bytes with 950 fits the default 5 GiB plan.
+	if err := checker.ReserveStorage(ctx, tx, media.QuotaReservation{AssetID: "pending", CountedBytes: 900, IncomingBytes: 950}); err != nil {
+		t.Fatalf("reserve within limit: %v", err)
+	}
+	if err := checker.ReserveStorage(ctx, tx, media.QuotaReservation{AssetID: "pending", CountedBytes: 900, IncomingBytes: tenant.DefaultMaxStorageBytes + 1}); err == nil {
+		t.Fatal("reservation over the limit must fail")
 	}
 }

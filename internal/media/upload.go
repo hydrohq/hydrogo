@@ -376,21 +376,26 @@ func (u *Uploader) saveContext(ctx context.Context, r io.Reader, originalFilenam
 	finalFilename := hashHex + ext
 	finalPath := filepath.Join(u.StorageDir, finalFilename)
 
+	// Publish atomically with a hard link: only one concurrent upload of the
+	// same bytes can create the content-addressed path. Losers reuse the winner's
+	// immutable file and must never remove it.
 	created := false
-	if info, err := os.Lstat(finalPath); err == nil {
+	if err := os.Link(tempFile.Name(), finalPath); err != nil {
+		if !errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("failed publishing uploaded file: %w", err)
+		}
+		info, statErr := os.Lstat(finalPath)
+		if statErr != nil {
+			return nil, fmt.Errorf("inspect existing media file: %w", statErr)
+		}
 		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 			return nil, errors.New("existing media path is not a regular file")
 		}
 		if existingHash, hashErr := fileSHA256(finalPath); hashErr != nil || existingHash != hashHex {
 			return nil, errors.New("existing media content hash mismatch")
 		}
-	} else if errors.Is(err, os.ErrNotExist) {
-		if err := os.Rename(tempFile.Name(), finalPath); err != nil {
-			return nil, fmt.Errorf("failed moving uploaded file: %w", err)
-		}
-		created = true
 	} else {
-		return nil, fmt.Errorf("inspect existing media file: %w", err)
+		created = true
 	}
 
 	return &UploadResult{
