@@ -82,7 +82,11 @@ type UploadResult struct {
 	BlurHash       string   `json:"blur_hash,omitempty"`
 	DominantColors []string `json:"dominant_colors,omitempty"`
 	FolderID       string   `json:"folder_id,omitempty"`
-	Tags           []string `json:"tags,omitempty"`
+	// Created is true only when this upload wrote a new content file. A
+	// duplicate upload reuses the existing immutable object and must never
+	// remove it when a later quota check rejects the request.
+	Created bool     `json:"-"`
+	Tags    []string `json:"tags,omitempty"`
 }
 
 type Uploader struct {
@@ -372,6 +376,7 @@ func (u *Uploader) saveContext(ctx context.Context, r io.Reader, originalFilenam
 	finalFilename := hashHex + ext
 	finalPath := filepath.Join(u.StorageDir, finalFilename)
 
+	created := false
 	if info, err := os.Lstat(finalPath); err == nil {
 		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 			return nil, errors.New("existing media path is not a regular file")
@@ -383,6 +388,7 @@ func (u *Uploader) saveContext(ctx context.Context, r io.Reader, originalFilenam
 		if err := os.Rename(tempFile.Name(), finalPath); err != nil {
 			return nil, fmt.Errorf("failed moving uploaded file: %w", err)
 		}
+		created = true
 	} else {
 		return nil, fmt.Errorf("inspect existing media file: %w", err)
 	}
@@ -397,6 +403,7 @@ func (u *Uploader) saveContext(ctx context.Context, r io.Reader, originalFilenam
 		Height:         height,
 		BlurHash:       blurHash,
 		DominantColors: dominantColors,
+		Created:        created,
 	}, nil
 }
 

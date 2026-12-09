@@ -207,7 +207,9 @@ func (s Service) UploadPrivateDocument(ctx context.Context, reader io.Reader, fi
 func (s Service) storeUpload(ctx context.Context, result *UploadResult) (*UploadResult, error) {
 	if s.QuotaChecker != nil {
 		if err := s.QuotaChecker.CheckStorageQuota(ctx, result.SizeBytes); err != nil {
-			_ = os.Remove(result.StoragePath)
+			if result.Created {
+				_ = os.Remove(result.StoragePath)
+			}
 			return nil, err
 		}
 	}
