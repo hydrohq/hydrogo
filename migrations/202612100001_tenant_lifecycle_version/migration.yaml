@@ -1,0 +1,29 @@
+id: "202612100001_tenant_lifecycle_version"
+module: "core"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "385ac1de535f00fe99db1a2e599595fb3061f2bf28a1cacde67b608d7b4bad16"
+  postgres: "2fd00b5ffc6e7fe3db8abe4699f6ddff8e644b7c0f25b508ecb69958d8d54222"
+  mysql: "58495f91d5b008726d6d5b9f495a488acd26b149dc5aeea3f3f3b72d351ca4fa"
+dependencies:
+  - "202611020001_ai_token_period"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "202611020001_ai_token_period is applied"
+lock_timeout: "Not certified; two additive ALTER TABLE statements"
+disk_estimate: "One integer and one nullable timestamp per workspace"
+compatibility: "Additive only. Existing rows start at version 0 with no archive timestamp."
+smoke:
+  - "An existing workspace reads back with version 0 and no archived_at"
+  - "A lifecycle transition bumps version exactly once"
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; restore or forward migration only."

@@ -27,8 +27,11 @@ const (
 
 var (
 	ErrGovernanceNotFound = errors.New("tenant governance not found")
-	ErrAIQuotaExceeded    = errors.New("tenant monthly AI token quota exceeded")
-	ErrAIDisabled         = errors.New("tenant AI assistant is disabled")
+	// ErrLifecycleConflict means another writer changed the lifecycle state or
+	// its version first; the caller must reload and decide again.
+	ErrLifecycleConflict = errors.New("tenant lifecycle transition conflict")
+	ErrAIQuotaExceeded   = errors.New("tenant monthly AI token quota exceeded")
+	ErrAIDisabled        = errors.New("tenant AI assistant is disabled")
 )
 
 // Governance holds the platform orchestrator's resource, lifecycle, domain, and AI controls for a tenant workspace.
@@ -65,6 +68,12 @@ type Governance struct {
 	Notes         string    `json:"notes"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	// Version is bumped on every governance write and gives lifecycle
+	// transitions a compare-and-set token.
+	Version int64 `json:"version"`
+	// ArchivedAt is the explicit archive timestamp, set once when a workspace
+	// enters the archived state and never cleared, so retention can rely on it.
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 }
 
 // WorkspaceSummary combines Governance controls with live storage, record, and AI utilization metrics.
@@ -205,6 +214,11 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 	if gov.CreatedAt.IsZero() {
 		gov.CreatedAt = now
 	}
+	// Archiving is an explicit operator transition: stamp the clock once.
+	if gov.LifecycleState == LifecycleArchived && gov.ArchivedAt == nil {
+		t := now
+		gov.ArchivedAt = &t
+	}
 	gov.UpdatedAt = now
 	aiEnabledInt := 0
 	if gov.AIEnabled {
@@ -221,14 +235,15 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 		trial_ends_at, subscription_ends_at, max_storage_bytes, max_records, rate_limit_rps,
 		max_concurrent_reqs, max_upload_bytes, ai_enabled, ai_provider, ai_model,
 		ai_encrypted_api_key, ai_monthly_token_limit, ai_tokens_used, ai_token_period, owner_phone, notes,
-		created_at, updated_at, dns_verified`
+		created_at, updated_at, dns_verified, version, archived_at`
 
 	var ph []string
-	for i := 1; i <= 26; i++ {
+	for i := 1; i <= 28; i++ {
 		ph = append(ph, placeholder(dialect, i))
 	}
 	valuesClause := strings.Join(ph, ", ")
 
+	keepArchiveStamp := archivedAtKeepClause(dialect)
 	var query string
 	if dialect == "mysql" {
 		query = `INSERT INTO tenant_governance (` + cols + `) VALUES (` + valuesClause + `)
@@ -256,7 +271,9 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 				owner_phone = VALUES(owner_phone),
 				notes = VALUES(notes),
 				updated_at = VALUES(updated_at),
-				dns_verified = VALUES(dns_verified)`
+				dns_verified = VALUES(dns_verified),
+				version = tenant_governance.version + 1,
+				archived_at = COALESCE(tenant_governance.archived_at, VALUES(archived_at))`
 	} else {
 		query = `INSERT INTO tenant_governance (` + cols + `) VALUES (` + valuesClause + `)
 			ON CONFLICT(tenant_id) DO UPDATE SET
@@ -283,7 +300,17 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 				owner_phone = excluded.owner_phone,
 				notes = excluded.notes,
 				updated_at = excluded.updated_at,
-				dns_verified = excluded.dns_verified`
+				dns_verified = excluded.dns_verified,
+				version = tenant_governance.version + 1,
+				archived_at = ` + keepArchiveStamp
+	}
+
+	archivedRaw := any(nil)
+	if gov.ArchivedAt != nil {
+		archivedRaw = dbTime(dialect, *gov.ArchivedAt)
+	}
+	if dialect == "sqlite" && gov.ArchivedAt == nil {
+		archivedRaw = ""
 	}
 
 	_, err := db.ExecContext(ctx, query,
@@ -313,6 +340,8 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 		dbTime(dialect, gov.CreatedAt),
 		dbTime(dialect, gov.UpdatedAt),
 		dnsVerifiedVal,
+		gov.Version,
+		archivedRaw,
 	)
 	return err
 }
@@ -321,7 +350,8 @@ const selectGovernanceColumns = `tenant_id, display_name, subdomain, custom_doma
 	trial_ends_at, subscription_ends_at, max_storage_bytes, max_records, rate_limit_rps,
 	max_concurrent_reqs, max_upload_bytes, ai_enabled, ai_provider, ai_model,
 	COALESCE(ai_encrypted_api_key, ''), ai_monthly_token_limit, ai_tokens_used,
-	COALESCE(ai_token_period, ''), owner_phone, COALESCE(notes, ''), created_at, updated_at, dns_verified`
+	COALESCE(ai_token_period, ''), owner_phone, COALESCE(notes, ''), created_at, updated_at, dns_verified,
+	version, archived_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -330,7 +360,7 @@ type rowScanner interface {
 func scanGovernance(scanner rowScanner, now time.Time) (Governance, error) {
 	var gov Governance
 	var aiEnabledInt int
-	var createdRaw, updatedRaw, dnsVerifiedRaw any
+	var createdRaw, updatedRaw, dnsVerifiedRaw, archivedRaw any
 	err := scanner.Scan(
 		&gov.TenantID,
 		&gov.DisplayName,
@@ -358,6 +388,8 @@ func scanGovernance(scanner rowScanner, now time.Time) (Governance, error) {
 		&createdRaw,
 		&updatedRaw,
 		&dnsVerifiedRaw,
+		&gov.Version,
+		&archivedRaw,
 	)
 	if err != nil {
 		return Governance{}, err
@@ -383,6 +415,10 @@ func scanGovernance(scanner rowScanner, now time.Time) (Governance, error) {
 	gov.HasCustomAPIKey = strings.TrimSpace(gov.AIEncryptedAPIKey) != ""
 	gov.CreatedAt = parseDBTime(createdRaw)
 	gov.UpdatedAt = parseDBTime(updatedRaw)
+	if archived := parseDBTime(archivedRaw); !archived.IsZero() {
+		t := archived
+		gov.ArchivedAt = &t
+	}
 	gov.EffectiveState = gov.ComputeEffectiveState(now)
 	return gov, nil
 }
@@ -405,19 +441,155 @@ func parseDBTime(raw any) time.Time {
 
 // GetGovernance loads the governance configuration for a single tenant, returning DefaultGovernance if none is stored yet.
 func GetGovernance(ctx context.Context, db SQLExecutor, dialect, tenantID string) (Governance, error) {
-	tenantID = strings.TrimSpace(tenantID)
-	if db == nil || tenantID == "" {
+	if db == nil || strings.TrimSpace(tenantID) == "" {
 		return DefaultGovernance(tenantID), nil
 	}
-	query := `SELECT ` + selectGovernanceColumns + ` FROM tenant_governance WHERE tenant_id = ` + placeholder(dialect, 1)
-	gov, err := scanGovernance(db.QueryRowContext(ctx, query, tenantID), time.Now().UTC())
+	gov, err := GetGovernanceStrict(ctx, db, dialect, tenantID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, ErrGovernanceNotFound) {
 			return DefaultGovernance(tenantID), ErrGovernanceNotFound
 		}
 		return DefaultGovernance(tenantID), err
 	}
 	return gov, nil
+}
+
+// GetGovernanceStrict loads governance without the default fallback. A caller
+// that must fail closed can therefore tell a missing workspace apart from a
+// database failure instead of serving a default, data-free site.
+func GetGovernanceStrict(ctx context.Context, db SQLExecutor, dialect, tenantID string) (Governance, error) {
+	tenantID = strings.TrimSpace(tenantID)
+	if db == nil {
+		return Governance{}, errors.New("database is required")
+	}
+	if tenantID == "" {
+		return Governance{}, ErrGovernanceNotFound
+	}
+	query := `SELECT ` + selectGovernanceColumns + ` FROM tenant_governance WHERE tenant_id = ` + placeholder(dialect, 1)
+	gov, err := scanGovernance(db.QueryRowContext(ctx, query, tenantID), time.Now().UTC())
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Governance{}, ErrGovernanceNotFound
+		}
+		return Governance{}, err
+	}
+	return gov, nil
+}
+
+// LifecycleTransition is a compare-and-set lifecycle move. Only an explicit
+// list of source states is accepted, and the version read before the decision
+// must still match, so two workers cannot both archive or both restore.
+type LifecycleTransition struct {
+	From            []string
+	To              string
+	ExpectedVersion int64
+	Now             time.Time
+}
+
+// TransitionLifecycle performs one guarded lifecycle move and returns the new
+// governance row. It returns ErrLifecycleConflict when the row changed since it
+// was read. Archiving stamps archived_at exactly once; leaving the archived
+// state keeps it as the retention anchor.
+func TransitionLifecycle(ctx context.Context, db SQLExecutor, dialect, tenantID string, tr LifecycleTransition) (Governance, error) {
+	tenantID = strings.TrimSpace(tenantID)
+	if db == nil {
+		return Governance{}, errors.New("database is required")
+	}
+	if tenantID == "" {
+		return Governance{}, ErrGovernanceNotFound
+	}
+	to := strings.ToLower(strings.TrimSpace(tr.To))
+	if !ValidLifecycleState(to) {
+		return Governance{}, fmt.Errorf("invalid lifecycle target %q", tr.To)
+	}
+	if IsPlatformTenant(tenantID) && (to == LifecycleSuspended || to == LifecycleArchived) {
+		return Governance{}, errors.New("the platform tenant cannot be suspended or archived")
+	}
+	seen := make(map[string]bool, len(tr.From))
+	from := make([]string, 0, len(tr.From))
+	for _, raw := range tr.From {
+		state := strings.ToLower(strings.TrimSpace(raw))
+		if !ValidLifecycleState(state) {
+			return Governance{}, fmt.Errorf("invalid lifecycle source %q", raw)
+		}
+		if !seen[state] {
+			seen[state] = true
+			from = append(from, state)
+		}
+	}
+	if len(from) == 0 {
+		return Governance{}, errors.New("at least one lifecycle source state is required")
+	}
+	now := tr.Now.UTC()
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	nowValue := dbTime(dialect, now)
+
+	// Every "?" needs its own argument, while Postgres can reuse $n. Bind in
+	// order and reuse the timestamp placeholder there instead of duplicating it.
+	args := make([]any, 0, 8)
+	bind := func(v any) string {
+		args = append(args, v)
+		return placeholder(dialect, len(args))
+	}
+	toPH := bind(to)
+	stampClause := "archived_at"
+	nowPH := ""
+	if to == LifecycleArchived {
+		if dialect == "postgres" {
+			// One bound timestamp, referenced by both SET expressions.
+			nowPH = bind(nowValue)
+			if dialect == "sqlite" {
+				stampClause = `CASE WHEN archived_at IS NULL OR archived_at = '' THEN ` + nowPH + ` ELSE archived_at END`
+			} else {
+				stampClause = `COALESCE(archived_at, ` + nowPH + `)`
+			}
+		} else {
+			// Every "?" needs its own argument: the CASE comes first in the text.
+			stampNowPH := bind(nowValue)
+			nowPH = bind(nowValue)
+			if dialect == "sqlite" {
+				stampClause = `CASE WHEN archived_at IS NULL OR archived_at = '' THEN ` + stampNowPH + ` ELSE archived_at END`
+			} else {
+				stampClause = `COALESCE(archived_at, ` + stampNowPH + `)`
+			}
+		}
+	} else {
+		nowPH = bind(nowValue)
+	}
+	tenantPH := bind(tenantID)
+	versionPH := bind(tr.ExpectedVersion)
+	sourceClause := make([]string, 0, len(from))
+	for _, state := range from {
+		sourceClause = append(sourceClause, bind(state))
+	}
+	query := `UPDATE tenant_governance SET lifecycle_state = ` + toPH + `,
+		archived_at = ` + stampClause + `,
+		version = version + 1, updated_at = ` + nowPH + `
+		WHERE tenant_id = ` + tenantPH + ` AND version = ` + versionPH + `
+			AND lifecycle_state IN (` + strings.Join(sourceClause, ", ") + `)`
+	res, err := db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return Governance{}, err
+	}
+	changed, err := res.RowsAffected()
+	if err != nil {
+		return Governance{}, err
+	}
+	if changed != 1 {
+		return Governance{}, ErrLifecycleConflict
+	}
+	return GetGovernanceStrict(ctx, db, dialect, tenantID)
+}
+
+// archivedAtKeepClause mirrors archiveStampClause for UpsertGovernance.
+func archivedAtKeepClause(dialect string) string {
+	if dialect == "sqlite" {
+		return `CASE WHEN tenant_governance.archived_at IS NULL OR tenant_governance.archived_at = ''
+			THEN excluded.archived_at ELSE tenant_governance.archived_at END`
+	}
+	return `COALESCE(tenant_governance.archived_at, excluded.archived_at)`
 }
 
 // ListGovernances returns all tenants from the registry merged with their governance configuration.

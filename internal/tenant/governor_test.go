@@ -55,6 +55,8 @@ func openGovernanceTestDB(t *testing.T) *sql.DB {
 		owner_phone TEXT NOT NULL DEFAULT '',
 		notes TEXT NOT NULL DEFAULT '',
 		dns_verified INTEGER NOT NULL DEFAULT 0,
+		version INTEGER NOT NULL DEFAULT 0,
+		archived_at TEXT NOT NULL DEFAULT '',
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL
 	);`
