@@ -221,9 +221,9 @@ type reserveRejectQuota struct {
 	recorded int
 }
 
-func (reserveRejectQuota) CheckStorageQuota(context.Context, int64) error { return nil }
+func (*reserveRejectQuota) CheckStorageQuota(context.Context, int64) error { return nil }
 
-func (reserveRejectQuota) ReserveStorage(context.Context, database.QueryExecutor, QuotaReservation) error {
+func (*reserveRejectQuota) ReserveStorage(context.Context, database.QueryExecutor, QuotaReservation) error {
 	return storage.ErrQuotaExceeded
 }
 
