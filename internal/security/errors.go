@@ -139,6 +139,16 @@ func (c *errorCapture) commit(r *http.Request) {
 		c.status = http.StatusOK
 	}
 
+	// Intentional full HTML status pages (e.g. tenant suspension / maintenance screens)
+	// opt in via X-Hydro-Rendered: 1; strip the internal marker and pass through verbatim.
+	if c.header.Get("X-Hydro-Rendered") == "1" && strings.Contains(strings.ToLower(c.header.Get("Content-Type")), "text/html") {
+		c.header.Del("X-Hydro-Rendered")
+		copyHeaders(c.destination.Header(), c.header)
+		c.destination.WriteHeader(c.status)
+		_, _ = c.destination.Write(c.body.Bytes())
+		return
+	}
+
 	if c.status >= http.StatusBadRequest && wantsBrowserHTML(r) {
 		msg := strings.TrimSpace(c.body.String())
 		if c.status >= http.StatusInternalServerError {
