@@ -216,7 +216,12 @@ func isOrchestratorBypassPath(path string) bool {
 }
 
 func isAuthSessionPath(path string) bool {
-	return strings.HasPrefix(path, "/api/v1/admin/auth/")
+	return strings.HasPrefix(path, "/api/v1/admin/auth/") ||
+		path == "/api/v1/admin/login" ||
+		path == "/api/v1/admin/logout" ||
+		path == "/api/v1/auth/login" ||
+		path == "/api/v1/auth/logout" ||
+		path == "/api/v1/admin/sso"
 }
 
 func isMutatingMethod(method string) bool {
