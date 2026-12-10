@@ -251,6 +251,32 @@ func (s Service) removeCreatedFile(ctx context.Context, result *UploadResult) {
 	_ = os.Remove(result.StoragePath)
 }
 
+// CreatePendingAsset records a direct-upload intent and reserves its declared
+// bytes in one transaction. Without the reservation two concurrent intents
+// could both read the same usage and leave the tenant over its cap before any
+// object is promoted.
+func (s Service) CreatePendingAsset(ctx context.Context, asset Asset) error {
+	if guards.IsNil(s.Assets) {
+		return ErrAssetRepositoryRequired
+	}
+	reserver, _ := s.QuotaChecker.(QuotaReserver)
+	if reserver == nil && s.QuotaChecker != nil {
+		// Legacy checker without transactions: fail closed before the row is
+		// written. The completion path still rechecks the measured bytes.
+		if err := s.QuotaChecker.CheckStorageQuota(ctx, asset.SizeBytes); err != nil {
+			return err
+		}
+	}
+	return s.Transactions.WithinQuery(ctx, func(tx database.QueryExecutor) error {
+		if reserver != nil {
+			if err := reserver.ReserveStorage(ctx, tx, QuotaReservation{AssetID: asset.ID, IncomingBytes: asset.SizeBytes}); err != nil {
+				return err
+			}
+		}
+		return s.Assets.CreatePending(ctx, tx, asset)
+	})
+}
+
 func (s Service) storeUpload(ctx context.Context, result *UploadResult) (*UploadResult, error) {
 	if s.QuotaChecker != nil {
 		if err := s.QuotaChecker.CheckStorageQuota(ctx, result.SizeBytes); err != nil {

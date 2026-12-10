@@ -267,6 +267,25 @@ func (r rejectingQuotaReserver) ReserveStorage(context.Context, database.QueryEx
 	return r.err
 }
 
+// switchingQuotaReserver accepts the pending registration and rejects the
+// later promotion at a chosen call, so both the init and confirm gates can be
+// exercised against the same service.
+type switchingQuotaReserver struct {
+	rejectOn int
+	calls    int
+	err      error
+}
+
+func (r *switchingQuotaReserver) CheckStorageQuota(context.Context, int64) error { return nil }
+
+func (r *switchingQuotaReserver) ReserveStorage(context.Context, database.QueryExecutor, QuotaReservation) error {
+	r.calls++
+	if r.calls == r.rejectOn {
+		return r.err
+	}
+	return nil
+}
+
 func newDirectUploadService(t *testing.T, checkers ...QuotaChecker) (Service, *memoryBlobStore, *mockDirectUploadAssetRepo, *http.ServeMux) {
 	t.Helper()
 	memStore := newMemoryBlobStore()
@@ -356,8 +375,24 @@ func TestDirectUploadRequiresPositiveSizeAndPersistsMeasuredBytes(t *testing.T) 
 	}
 }
 
+func TestDirectUploadInitReservesQuotaAndFailsClosed(t *testing.T) {
+	_, memStore, repo, mux := newDirectUploadService(t, rejectingQuotaReserver{err: storage.ErrQuotaExceeded})
+
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, directUploadRequest(t, "/api/v1/media/upload-url", `{"filename":"photo.png","mime_type":"image/png","size_bytes":4096}`))
+	if response.Code != http.StatusInsufficientStorage {
+		t.Fatalf("over-quota upload-url = %d %s, want 507", response.Code, response.Body.String())
+	}
+	if len(repo.assets) != 0 {
+		t.Fatalf("rejected upload-url created %d pending assets", len(repo.assets))
+	}
+	if len(memStore.objects) != 0 {
+		t.Fatalf("rejected upload-url wrote %d objects", len(memStore.objects))
+	}
+}
+
 func TestDirectUploadQuotaRejectionReturns507AndRemovesQuarantineObject(t *testing.T) {
-	_, memStore, _, mux := newDirectUploadService(t, rejectingQuotaReserver{err: storage.ErrQuotaExceeded})
+	_, memStore, _, mux := newDirectUploadService(t, &switchingQuotaReserver{rejectOn: 2, err: storage.ErrQuotaExceeded})
 
 	response := httptest.NewRecorder()
 	mux.ServeHTTP(response, directUploadRequest(t, "/api/v1/media/upload-url", `{"filename":"photo.png","mime_type":"image/png","size_bytes":4096}`))

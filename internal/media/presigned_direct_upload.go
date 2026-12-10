@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/api"
-	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/guards"
 	"github.com/hydrohq/hydrogo/internal/tenant"
 )
@@ -100,9 +99,10 @@ func (h HTTPHandler) uploadURL(w http.ResponseWriter, r *http.Request) {
 			Visibility:       visibility,
 			Status:           "pending",
 		}
-		_ = h.Service.Transactions.Within(r.Context(), func(tx database.Executor) error {
-			return h.Service.Assets.CreatePending(r.Context(), tx, pendingAsset)
-		})
+		if err := h.Service.CreatePendingAsset(r.Context(), pendingAsset); err != nil {
+			writeMediaError(w, r, err, "direct upload quota check failed")
+			return
+		}
 	}
 	api.WriteData(w, http.StatusCreated, map[string]any{
 		"asset_id":   assetID,
@@ -185,9 +185,10 @@ func (h HTTPHandler) confirmUpload(w http.ResponseWriter, r *http.Request) {
 				Visibility:       input.Visibility,
 				Status:           "pending",
 			}
-			_ = h.Service.Transactions.Within(r.Context(), func(tx database.Executor) error {
-				return h.Service.Assets.CreatePending(r.Context(), tx, pendingAsset)
-			})
+			if err := h.Service.CreatePendingAsset(r.Context(), pendingAsset); err != nil {
+				writeMediaError(w, r, err, "direct upload quota check failed")
+				return
+			}
 		}
 	}
 	if err := h.Service.CompleteQuarantineUpload(r.Context(), assetID, input.ObjectKey, input.SizeBytes, input.SHA256, input.Visibility); err != nil {
