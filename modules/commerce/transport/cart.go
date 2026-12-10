@@ -52,7 +52,7 @@ func (h Handler) addItem(w http.ResponseWriter, r *http.Request) {
 	}
 	// Keyed on the address alone: the cart cookie is minted by the caller,
 	// so a cookie-based key would give every request a fresh budget.
-	if rateLimited(w, h.CartLimiter, "cart:"+h.clientIP(r)) {
+	if rateLimited(w, r, h.CartLimiter, "cart:"+h.clientIP(r)) {
 		return
 	}
 	var input addItemRequest

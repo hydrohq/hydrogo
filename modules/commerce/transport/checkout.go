@@ -60,7 +60,7 @@ func (h Handler) checkout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := h.clientIP(r)
-	if rateLimited(w, h.CheckoutLimiter, "checkout:"+ip) {
+	if rateLimited(w, r, h.CheckoutLimiter, "checkout:"+ip) {
 		slog.WarnContext(r.Context(), "checkout rate limited", "reason", "ip_rate_limit", "client_ip", ip)
 		return
 	}

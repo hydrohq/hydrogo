@@ -26,6 +26,9 @@ type Route struct {
 	// must hold on top of being signed in. Empty means any active staff user
 	// (the handler then checks for itself).
 	Permission string
+	// Middleware wraps Handler cleanly in declaration order (first is outermost)
+	// for route-level policies such as rate limiting or request guards.
+	Middleware []func(http.Handler) http.Handler
 }
 
 type Authorizer func(*http.Request) bool
@@ -53,6 +56,11 @@ func NewWithPermissions(routes []Route, authorize Authorizer, can PermissionChec
 			}
 			seen[pattern] = struct{}{}
 			handler := route.Handler
+			for i := len(route.Middleware) - 1; i >= 0; i-- {
+				if route.Middleware[i] != nil {
+					handler = route.Middleware[i](handler)
+				}
+			}
 			if isLegacyAPIPath(pattern) {
 				handler = legacyAPIHandler(handler)
 			}

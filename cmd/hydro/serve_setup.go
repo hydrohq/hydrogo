@@ -161,8 +161,8 @@ func (a *serveApp) checkSetupRateLimit(w http.ResponseWriter, r *http.Request, l
 	if limiter == nil {
 		return true
 	}
-	if !limiter.Allow("setup:" + requestmeta.ClientIP(r)) {
-		security.WriteRateLimitedResponse(w, "too many setup requests", time.Minute)
+	if !security.AllowForRequest(limiter, r.Context(), "setup:"+requestmeta.ClientIP(r)) {
+		security.WriteRateLimitedForRequest(w, r, "too many setup requests", time.Minute)
 		return false
 	}
 	return true

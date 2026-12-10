@@ -185,11 +185,11 @@ func randomToken() (string, error) {
 	return hex.EncodeToString(raw), nil
 }
 
-func rateLimited(w http.ResponseWriter, limiter security.RateLimiter, key string) bool {
-	if limiter == nil || limiter.Allow(key) {
+func rateLimited(w http.ResponseWriter, r *http.Request, limiter security.RateLimiter, key string) bool {
+	if limiter == nil || security.AllowForRequest(limiter, r.Context(), key) {
 		return false
 	}
-	security.WriteRateLimitedResponse(w, "too many requests", time.Minute)
+	security.WriteRateLimitedForRequest(w, r, "too many requests", time.Minute)
 	return true
 }
 

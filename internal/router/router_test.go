@@ -111,3 +111,35 @@ func TestAPIV1AliasPreservesAuthorizationAndDeprecatesLegacyPath(t *testing.T) {
 		}
 	}
 }
+
+func TestRouteMiddlewareAppliesInDeclarationOrder(t *testing.T) {
+	var order []string
+	mw := func(tag string) func(http.Handler) http.Handler {
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				order = append(order, tag)
+				next.ServeHTTP(w, r)
+			})
+		}
+	}
+	handler, err := New([]Route{{
+		Pattern:    "GET /api/v1/public/ping",
+		Access:     Public,
+		Middleware: []func(http.Handler) http.Handler{mw("first"), mw("second")},
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			order = append(order, "handler")
+			w.WriteHeader(http.StatusOK)
+		}),
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/public/ping", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if len(order) != 3 || order[0] != "first" || order[1] != "second" || order[2] != "handler" {
+		t.Fatalf("unexpected middleware order: %v", order)
+	}
+}

@@ -12,7 +12,7 @@ func (h Handler) getGoogleShoppingFeed(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if rateLimited(w, h.FeedLimiter, "feed:"+h.clientIP(r)) {
+	if rateLimited(w, r, h.FeedLimiter, "feed:"+h.clientIP(r)) {
 		return
 	}
 	feed, err := h.MerchantFeed(r.Context())

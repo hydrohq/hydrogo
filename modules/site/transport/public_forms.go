@@ -81,7 +81,7 @@ func (h Handler) recordFormView(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if h.FormViewLimiter != nil && !h.FormViewLimiter.Allow(tenantID+":"+formID+":"+requestIP(r)) {
+	if h.FormViewLimiter != nil && !security.AllowForRequest(h.FormViewLimiter, r.Context(), tenantID+":"+formID+":"+requestIP(r)) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -175,8 +175,8 @@ func (h Handler) submitForm(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, http.StatusNotFound, "form not found", nil)
 		return
 	}
-	if h.SubmissionLimiter != nil && !h.SubmissionLimiter.Allow(formKey+":"+requestIP(r)) {
-		security.WriteRateLimitedResponse(w, "too many form submissions", time.Minute)
+	if h.SubmissionLimiter != nil && !security.AllowForRequest(h.SubmissionLimiter, r.Context(), formKey+":"+requestIP(r)) {
+		security.WriteRateLimitedForRequest(w, r, "too many form submissions", time.Minute)
 		return
 	}
 	input, ok := h.readSubmission(w, r, form)
