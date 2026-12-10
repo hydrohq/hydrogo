@@ -14,9 +14,9 @@ func BoutiqueDefinitions() []contenttypes.Definition {
 	return []contenttypes.Definition{
 		{
 			ID:          "store_settings",
-			Label:       "Store and Appearance Settings",
+			Label:       "Mağaza Ayarları (Ham)",
 			Description: "Boutique store identity, color palette, typography and quick-order settings.",
-			Group:       "Store Management",
+			Group:       "Advanced",
 			Icon:        "palette",
 			TitleField:  "brand_name",
 			Public:      true,
@@ -66,7 +66,7 @@ func BoutiqueDefinitions() []contenttypes.Definition {
 			ID:          "products",
 			Label:       "Products",
 			Description: "Boutique product catalog, prices, variants and stock status.",
-			Group:       "Store Management",
+			Group:       "Advanced",
 			Icon:        "shopping-bag",
 			TitleField:  "title",
 			Public:      true,
@@ -75,6 +75,7 @@ func BoutiqueDefinitions() []contenttypes.Definition {
 			Fields: []contenttypes.Field{
 				{ID: "title", Label: "Product Title", Kind: "text", Required: true, List: true, Searchable: true},
 				{ID: "slug", Label: "URL Slug", Kind: "text", Required: true, Unique: true, List: true, Filterable: true},
+				{ID: "category", Label: "Category", Kind: "text", List: true, Filterable: true},
 				{ID: "price", Label: "Price (TRY)", Kind: "number", Decimals: intPtr(2), Min: floatPtr(0), Required: true, List: true, Filterable: true},
 				{ID: "compare_at_price", Label: "Compare-at Price (TRY)", Kind: "number", Decimals: intPtr(2), Min: floatPtr(0), List: true},
 				{ID: "description", Label: "Description", Kind: "richtext", Searchable: true},
@@ -93,9 +94,9 @@ func BoutiqueDefinitions() []contenttypes.Definition {
 		},
 		{
 			ID:          "orders",
-			Label:       "Orders",
+			Label:       "Hızlı Siparişler (Ham)",
 			Description: "Customer orders placed through WhatsApp and credit card.",
-			Group:       "Store Management",
+			Group:       "Advanced",
 			Icon:        "package",
 			TitleField:  "order_code",
 			Public:      false,

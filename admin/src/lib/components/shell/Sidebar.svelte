@@ -519,7 +519,7 @@
       </a>
       {/if}
 
-      {#if schema.platform && isAdmin}
+      {#if schema.platform && schema.modules['orchestrator'] === true && isAdmin}
       <a
         href="/admin/console"
         onclick={() => handleNavigate('/console')}

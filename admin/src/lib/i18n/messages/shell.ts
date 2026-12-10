@@ -527,7 +527,7 @@ export const tr: Record<keyof typeof en, string> = {
   'error.leaveAnyway': 'Yine de Ayrıl',
   'error.stayAndEdit': 'Düzenlemeye Devam Et',
   'nav.consoleBadge': 'Konsol',
-  'nav.subscription': 'Abonelik ve Ödeme',
+  'nav.subscription': 'Kurulum & Tasarım',
   'app.modulePlaceholder': 'Bu modüle özel arayüz burada görüntülenecektir.',
   'skeleton.sync': 'Eşitle',
   'skeleton.traffic': 'Trafik ve Analitik',

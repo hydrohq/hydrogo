@@ -106,7 +106,20 @@
     if (typeof p.category === 'object' && p.category?.name) return String(p.category.name);
     const catId = typeof p.category === 'object' && p.category?.id ? p.category.id : String(p.category ?? '');
     if (catId && categoryMap[catId]) return categoryMap[catId];
+    if (catId) return catId;
     return '—';
+  }
+
+  function getProductTitle(p: Product): string {
+    return String(p.name || p.title || '—');
+  }
+
+  function getProductCover(p: Product): string {
+    return resolveMediaUrl(p.cover_image || p.image_url);
+  }
+
+  function getProductPrice(p: Product): number | string | null | undefined {
+    return p.base_price ?? (p.price as number | string | null | undefined);
   }
 
   function formatPrice(amount: number | string | null | undefined, currency: string | null | undefined): string {
@@ -194,7 +207,7 @@
       return { vars: [], stockMap: {} };
     }
 
-    const vars = await fetchVariantsForProducts<Variant>(productIds);
+    const vars = await fetchVariantsForProducts<Variant>(productIds).catch(() => [] as Variant[]);
 
     const variantIds = vars.map((v) => v.id).filter(Boolean);
     const stockMap: Record<string, { available: number; reserved: number }> = {};
@@ -206,7 +219,7 @@
         chunkPromises.push(
           api.get<{ data: StockItem[] }>(
             `/api/v1/admin/commerce/stock?variant_ids=${chunk.map(encodeURIComponent).join(',')}`
-          )
+          ).catch(() => ({ data: [] as StockItem[] }))
         );
       }
       const stockResults = await Promise.all(chunkPromises);
@@ -460,10 +473,10 @@
                 <td class="px-4 py-3">
                   <div class="flex items-center gap-3">
                     <div class="size-10 rounded-md border border-border bg-muted overflow-hidden flex items-center justify-center shrink-0">
-                      {#if resolveMediaUrl(product.cover_image)}
+                      {#if getProductCover(product)}
                         <img
-                          src={resolveMediaUrl(product.cover_image)}
-                          alt={product.name || 'product'}
+                          src={getProductCover(product)}
+                          alt={getProductTitle(product)}
                           class="size-full object-cover"
                           onerror={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
                         />
@@ -476,7 +489,7 @@
                       {/if}
                     </div>
                     <div>
-                      <div class="font-medium text-foreground">{product.name || '—'}</div>
+                      <div class="font-medium text-foreground">{getProductTitle(product)}</div>
                       {#if product.slug}
                         <div class="text-[11px] text-muted-foreground font-mono">{product.slug}</div>
                       {/if}
@@ -491,7 +504,7 @@
 
                 <!-- Price -->
                 <td class="px-4 py-3 text-xs font-medium text-foreground whitespace-nowrap">
-                  {formatPrice(product.base_price, product.currency)}
+                  {formatPrice(getProductPrice(product), product.currency)}
                 </td>
 
                 <!-- Variant count -->
@@ -501,7 +514,11 @@
 
                 <!-- Total Stock -->
                 <td class="px-4 py-3 whitespace-nowrap">
-                  {#if stockInfo.isZero}
+                  {#if stockInfo.count === 0 && typeof product.stock_quantity === 'number' && product.stock_quantity > 0}
+                    <span class="text-xs font-mono text-foreground">{product.stock_quantity}</span>
+                  {:else if stockInfo.count === 0 && product.in_stock !== false}
+                    <Badge variant="outline" size="sm">Stokta</Badge>
+                  {:else if stockInfo.isZero}
                     <Badge variant="destructive" size="sm">{t('commerce.products.outOfStock')}</Badge>
                   {:else if stockInfo.isLow}
                     <Badge variant="warning" size="sm">{t('commerce.products.lowStock')}</Badge>

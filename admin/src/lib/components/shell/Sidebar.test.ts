@@ -164,15 +164,19 @@ describe('Sidebar', () => {
     expect(screen.queryByTitle(t('nav.subscription'))).toBeNull();
   });
 
-  it('shows console and subscription items when platform is true', () => {
-    // Arrange
-    schema.schema = { platform: true, modules: { pages: true }, resources: [] } as any;
+  it('shows console only on orchestrator and subscription when platform is true', () => {
+    // Customer tenant: platform=true, orchestrator=false -> subscription visible, console hidden.
+    schema.schema = { platform: true, modules: { pages: true, orchestrator: false }, resources: [] } as any;
     auth.user = { role: 'admin', email: 'admin@example.com' } as any;
 
-    // Act
-    render(Sidebar, { props: {} });
+    const { unmount } = render(Sidebar, { props: {} });
+    expect(screen.queryByTitle(t('nav.console'))).toBeNull();
+    expect(screen.getByTitle(t('nav.subscription'))).toBeTruthy();
+    unmount();
 
-    // Assert
+    // Platform orchestrator host: orchestrator=true -> console visible too.
+    schema.schema = { platform: true, modules: { pages: true, orchestrator: true }, resources: [] } as any;
+    render(Sidebar, { props: {} });
     expect(screen.getByTitle(t('nav.console'))).toBeTruthy();
     expect(screen.getByTitle(t('nav.subscription'))).toBeTruthy();
   });
