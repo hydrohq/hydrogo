@@ -151,18 +151,26 @@ func GetTenantUsage(ctx context.Context, db SQLExecutor, dialect string, tenantI
 		p1 = "$1"
 	}
 
+	// A failed usage query must fail the quota decision instead of reporting a
+	// smaller usage and letting an over-limit upload through.
 	// 1. Media Assets Storage
 	var assetBytes int64
 	var totalAssets int64
-	_ = db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0), COUNT(*) FROM media_assets WHERE tenant_id = `+p1+` AND deleted_at IS NULL`, tenantID).Scan(&assetBytes, &totalAssets)
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0), COUNT(*) FROM media_assets WHERE tenant_id = `+p1+` AND deleted_at IS NULL`, tenantID).Scan(&assetBytes, &totalAssets); err != nil {
+		return usage, fmt.Errorf("tenant usage: media assets: %w", err)
+	}
 
 	// 2. Media Variants Storage
 	var variantBytes int64
-	_ = db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM media_variants WHERE tenant_id = `+p1, tenantID).Scan(&variantBytes)
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM media_variants WHERE tenant_id = `+p1, tenantID).Scan(&variantBytes); err != nil {
+		return usage, fmt.Errorf("tenant usage: media variants: %w", err)
+	}
 
 	// 3. Collection Records Count
 	var totalRecords int64
-	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM hydro_collection_records WHERE tenant_id = `+p1, tenantID).Scan(&totalRecords)
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM hydro_collection_records WHERE tenant_id = `+p1, tenantID).Scan(&totalRecords); err != nil {
+		return usage, fmt.Errorf("tenant usage: collection records: %w", err)
+	}
 
 	usage.StorageBytes = assetBytes + variantBytes
 	usage.TotalMediaAssets = totalAssets

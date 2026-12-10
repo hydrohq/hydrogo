@@ -2,7 +2,9 @@ package media
 
 import (
 	"context"
+	"errors"
 	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -98,4 +100,35 @@ func (r *reader) Read(p []byte) (int, error) {
 	n := copy(p, r.data[r.pos:])
 	r.pos += n
 	return n, nil
+}
+
+type rejectingQuotaChecker struct{ err error }
+
+func (c rejectingQuotaChecker) CheckStorageQuota(context.Context, int64) error { return c.err }
+
+func TestServiceUploadQuotaRejectionKeepsAnExistingContentFile(t *testing.T) {
+	uploader, err := NewUploader(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := database.Open(context.Background(), database.SQLite, "file:media-quota-preserve?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	service := Service{Uploader: uploader, Assets: &recordingAssetRepository{}, Transactions: database.NewTransactor(db)}
+	png := createTestPNG(4, 4)
+
+	first, err := service.Upload(context.Background(), bytesReader(png), "asset.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantErr := errors.New("storage over limit")
+	service.QuotaChecker = rejectingQuotaChecker{err: wantErr}
+	if _, err := service.Upload(context.Background(), bytesReader(png), "asset.png"); !errors.Is(err, wantErr) {
+		t.Fatalf("second upload = %v, want %v", err, wantErr)
+	}
+	if _, err := os.Stat(first.StoragePath); err != nil {
+		t.Fatalf("existing content file was removed by a rejected re-upload: %v", err)
+	}
 }

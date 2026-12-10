@@ -12,6 +12,8 @@ import (
 
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/database"
+	"github.com/hydrohq/hydrogo/internal/storage"
+	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
 type HTTPHandler struct {
@@ -173,6 +175,9 @@ func editorAllowed(r *http.Request) bool {
 func mediaStatus(err error) int {
 	if errors.Is(err, ErrFileTooLarge) || errors.Is(err, ErrImageTooLarge) || errors.Is(err, ErrDisallowedMimeType) || errors.Is(err, ErrInvalidImageData) || errors.Is(err, ErrInvalidVisibility) || errors.Is(err, ErrInvalidFolder) {
 		return http.StatusBadRequest
+	}
+	if errors.Is(err, storage.ErrQuotaExceeded) || errors.Is(err, tenant.ErrStorageQuotaExceeded) {
+		return http.StatusInsufficientStorage
 	}
 	if errors.Is(err, ErrUploaderRequired) || errors.Is(err, ErrAssetRepositoryRequired) || errors.Is(err, database.ErrDatabaseRequired) {
 		return http.StatusServiceUnavailable

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/api"
-	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/guards"
 	"github.com/hydrohq/hydrogo/internal/tenant"
 )
@@ -48,8 +47,10 @@ func (h HTTPHandler) uploadURL(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if input.SizeBytes < 0 {
-		api.WriteValidation(w, r, map[string]string{"size_bytes": "invalid size"})
+	// A direct upload must declare the real byte count. Zero used to pass the
+	// quota guard as a no-op and leave a zero-byte pending asset.
+	if input.SizeBytes <= 0 {
+		api.WriteValidation(w, r, map[string]string{"size_bytes": "size_bytes must be positive"})
 		return
 	}
 	if h.Service.Uploader != nil && h.Service.Uploader.MaxBytes > 0 && input.SizeBytes > h.Service.Uploader.MaxBytes {
@@ -98,9 +99,10 @@ func (h HTTPHandler) uploadURL(w http.ResponseWriter, r *http.Request) {
 			Visibility:       visibility,
 			Status:           "pending",
 		}
-		_ = h.Service.Transactions.Within(r.Context(), func(tx database.Executor) error {
-			return h.Service.Assets.CreatePending(r.Context(), tx, pendingAsset)
-		})
+		if err := h.Service.CreatePendingAsset(r.Context(), pendingAsset); err != nil {
+			writeMediaError(w, r, err, "direct upload quota check failed")
+			return
+		}
 	}
 	api.WriteData(w, http.StatusCreated, map[string]any{
 		"asset_id":   assetID,
@@ -150,7 +152,11 @@ func (h HTTPHandler) confirmUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if input.SizeBytes < 0 || (h.Service.Uploader != nil && h.Service.Uploader.MaxBytes > 0 && input.SizeBytes > h.Service.Uploader.MaxBytes) {
+	if input.SizeBytes <= 0 {
+		api.WriteValidation(w, r, map[string]string{"size_bytes": "size_bytes must be positive"})
+		return
+	}
+	if h.Service.Uploader != nil && h.Service.Uploader.MaxBytes > 0 && input.SizeBytes > h.Service.Uploader.MaxBytes {
 		api.WriteValidation(w, r, map[string]string{"size_bytes": "exceeds maximum allowed size"})
 		return
 	}
@@ -179,9 +185,10 @@ func (h HTTPHandler) confirmUpload(w http.ResponseWriter, r *http.Request) {
 				Visibility:       input.Visibility,
 				Status:           "pending",
 			}
-			_ = h.Service.Transactions.Within(r.Context(), func(tx database.Executor) error {
-				return h.Service.Assets.CreatePending(r.Context(), tx, pendingAsset)
-			})
+			if err := h.Service.CreatePendingAsset(r.Context(), pendingAsset); err != nil {
+				writeMediaError(w, r, err, "direct upload quota check failed")
+				return
+			}
 		}
 	}
 	if err := h.Service.CompleteQuarantineUpload(r.Context(), assetID, input.ObjectKey, input.SizeBytes, input.SHA256, input.Visibility); err != nil {

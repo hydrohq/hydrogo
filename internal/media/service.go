@@ -3,10 +3,12 @@ package media
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"image"
 	"image/png"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/guards"
+	"github.com/hydrohq/hydrogo/internal/storage"
 	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
@@ -43,6 +46,12 @@ type AssetVisibilityRepository interface {
 
 type VerifiedAssetRepository interface {
 	MarkReadyVerified(context.Context, database.Executor, string, string, string) error
+}
+
+// AssetSizeRepository persists the measured byte count of a verified direct
+// upload. Implementations that omit it keep the pending size unchanged.
+type AssetSizeRepository interface {
+	SetSizeBytes(context.Context, database.Executor, string, int64) error
 }
 
 type AssetMetadataRepository interface {
@@ -142,6 +151,37 @@ type QuotaChecker interface {
 	CheckStorageQuota(ctx context.Context, incomingBytes int64) error
 }
 
+// QuotaReservation describes how an asset write changes the bytes counted for
+// a tenant. CountedBytes were already included by a pending row; IncomingBytes
+// replace them after this write.
+type QuotaReservation struct {
+	AssetID       string
+	CountedBytes  int64
+	IncomingBytes int64
+}
+
+// QuotaReserver is implemented by checkers that can make the quota decision in
+// the same transaction as the asset row write, so concurrent uploads cannot
+// both observe the same usage and pass.
+type QuotaReserver interface {
+	ReserveStorage(ctx context.Context, tx database.QueryExecutor, reservation QuotaReservation) error
+}
+
+// QuotaRejectRecorder is optionally implemented by a quota checker that also
+// persists enforcement state (warning/read-only transitions). It runs after the
+// asset transaction has rolled back, in its own transaction, so a rejection
+// does not discard the threshold state that justified it.
+type QuotaRejectRecorder interface {
+	RecordQuotaRejection(ctx context.Context, cause error, assetID string, incomingBytes int64)
+}
+
+// QuotaPreparer optionally initializes checker schema or caches before the
+// asset transaction starts. A first-use schema write must never run on a second
+// connection while the upload transaction already holds the database lock.
+type QuotaPreparer interface {
+	PrepareQuota(ctx context.Context) error
+}
+
 // Service coordinates immutable file creation with the pending/ready metadata state.
 // A failed metadata write leaves an unreferenced file for the storage sweeper.
 type Service struct {
@@ -204,10 +244,96 @@ func (s Service) UploadPrivateDocument(ctx context.Context, reader io.Reader, fi
 	return stored, nil
 }
 
+// releaseUploadFile drops this request's in-flight lease after the asset write
+// finished. The shared content file may be removed only when this was the last
+// request holding the key, this request created the file, nothing committed a
+// pending row, and the ownership lookup had no uncertainty. A duplicate upload
+// that is still committing therefore always wins over a failed request's
+// cleanup.
+func (s Service) releaseUploadFile(ctx context.Context, result *UploadResult, committed bool) {
+	if result == nil || result.lease == nil {
+		return
+	}
+	lease := result.lease
+	result.lease = nil
+	lock := contentKeyLock(result.ID)
+	lock.Lock()
+	defer lock.Unlock()
+	last := releaseContentLease(result.ID, lease)
+	if !last || committed || !result.Created {
+		return
+	}
+	if !guards.IsNil(s.Assets) {
+		exists, known := s.assetExists(ctx, result.ID)
+		if !known || exists {
+			return
+		}
+	}
+	_ = os.Remove(result.StoragePath)
+}
+
+// CreatePendingAsset records a direct-upload intent and reserves its declared
+// bytes in one transaction. Without the reservation two concurrent intents
+// could both read the same usage and leave the tenant over its cap before any
+// object is promoted.
+func (s Service) CreatePendingAsset(ctx context.Context, asset Asset) error {
+	if guards.IsNil(s.Assets) {
+		return ErrAssetRepositoryRequired
+	}
+	reserver, _ := s.QuotaChecker.(QuotaReserver)
+	if reserver == nil && s.QuotaChecker != nil {
+		// Legacy checker without transactions: fail closed before the row is
+		// written. The completion path still rechecks the measured bytes.
+		if err := s.QuotaChecker.CheckStorageQuota(ctx, asset.SizeBytes); err != nil {
+			return err
+		}
+	}
+	if preparer, ok := s.QuotaChecker.(QuotaPreparer); ok {
+		if err := preparer.PrepareQuota(ctx); err != nil {
+			return err
+		}
+	}
+	if err := s.Transactions.WithinQuery(ctx, func(tx database.QueryExecutor) error {
+		if reserver != nil {
+			if err := reserver.ReserveStorage(ctx, tx, QuotaReservation{AssetID: asset.ID, IncomingBytes: asset.SizeBytes}); err != nil {
+				return err
+			}
+		}
+		return s.Assets.CreatePending(ctx, tx, asset)
+	}); err != nil {
+		if recorder, ok := s.QuotaChecker.(QuotaRejectRecorder); ok {
+			recorder.RecordQuotaRejection(ctx, err, asset.ID, asset.SizeBytes)
+		}
+		return err
+	}
+	return nil
+}
+
+// assetExists is deliberately tri-state: a database error is not proof that
+// the row is absent, so the caller must keep the file.
+func (s Service) assetExists(ctx context.Context, id string) (exists, known bool) {
+	err := s.Transactions.Within(ctx, func(tx database.Executor) error {
+		asset, getErr := s.Assets.Get(ctx, tx, id)
+		if getErr != nil {
+			return getErr
+		}
+		exists = asset.ID != ""
+		return nil
+	})
+	if err == nil {
+		return exists, true
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, true
+	}
+	return false, false
+}
+
 func (s Service) storeUpload(ctx context.Context, result *UploadResult) (*UploadResult, error) {
+	committed := false
+	defer func() { s.releaseUploadFile(ctx, result, committed) }()
 	if s.QuotaChecker != nil {
 		if err := s.QuotaChecker.CheckStorageQuota(ctx, result.SizeBytes); err != nil {
-			_ = os.Remove(result.StoragePath)
 			return nil, err
 		}
 	}
@@ -228,9 +354,24 @@ func (s Service) storeUpload(ctx context.Context, result *UploadResult) (*Upload
 		FocalY:           0.5,
 		DominantColors:   result.DominantColors,
 	}
-	if err := s.Transactions.Within(ctx, func(tx database.Executor) error {
+	reserver, _ := s.QuotaChecker.(QuotaReserver)
+	if preparer, ok := s.QuotaChecker.(QuotaPreparer); ok {
+		if err := preparer.PrepareQuota(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.Transactions.WithinQuery(ctx, func(tx database.QueryExecutor) error {
+		if reserver != nil {
+			reservation := QuotaReservation{AssetID: asset.ID, IncomingBytes: asset.SizeBytes}
+			if err := reserver.ReserveStorage(ctx, tx, reservation); err != nil {
+				return err
+			}
+		}
 		return s.Assets.CreatePending(ctx, tx, asset)
 	}); err != nil {
+		if recorder, ok := s.QuotaChecker.(QuotaRejectRecorder); ok {
+			recorder.RecordQuotaRejection(ctx, err, result.ID, result.SizeBytes)
+		}
 		return nil, err
 	}
 	if s.BlobStore != nil {
@@ -243,6 +384,7 @@ func (s Service) storeUpload(ctx context.Context, result *UploadResult) (*Upload
 			return nil, err
 		}
 	}
+	committed = true
 	return result, nil
 }
 
@@ -331,11 +473,6 @@ func (s Service) CompleteQuarantineUpload(ctx context.Context, id, objectKey str
 	if s.BlobStore == nil || guards.IsNil(s.Assets) {
 		return ErrQuarantineCompletion
 	}
-	if s.QuotaChecker != nil {
-		if err := s.QuotaChecker.CheckStorageQuota(ctx, expectedSize); err != nil {
-			return err
-		}
-	}
 	scope, _ := tenant.FromContext(ctx)
 	if _, parts, err := validateObjectKey(objectKey); err != nil || !isQuarantineKeyForTenant(parts, scope.TenantID) {
 		return ErrQuarantineCompletion
@@ -344,7 +481,10 @@ func (s Service) CompleteQuarantineUpload(ctx context.Context, id, objectKey str
 	if s.Uploader != nil && s.Uploader.MaxBytes > 0 {
 		maxBytes = s.Uploader.MaxBytes
 	}
-	if expectedSize > maxBytes {
+	// A direct upload must declare a positive size. A missing/zero size used to
+	// skip the measured byte check and leave a zero-byte pending asset, which
+	// bypassed the storage quota.
+	if expectedSize <= 0 || expectedSize > maxBytes {
 		return ErrQuarantineCompletion
 	}
 	if expectedSHA256 != "" {
@@ -358,20 +498,53 @@ func (s Service) CompleteQuarantineUpload(ctx context.Context, id, objectKey str
 	}
 	data, readErr := io.ReadAll(io.LimitReader(rc, maxBytes+1))
 	_ = rc.Close()
-	if readErr != nil || int64(len(data)) > maxBytes || (expectedSize > 0 && int64(len(data)) != expectedSize) {
+	if readErr != nil || int64(len(data)) > maxBytes || int64(len(data)) != expectedSize {
 		return ErrQuarantineCompletion
 	}
-	if err := s.validateAndSanitizeQuarantineObject(ctx, objectKey, data, maxBytes); err != nil {
+	storedSize, err := s.validateAndSanitizeQuarantineObject(ctx, objectKey, data, maxBytes)
+	if err != nil {
 		return err
 	}
+	reserver, _ := s.QuotaChecker.(QuotaReserver)
+	if reserver == nil && s.QuotaChecker != nil {
+		if err := s.QuotaChecker.CheckStorageQuota(ctx, storedSize); err != nil {
+			if isQuotaRejection(err) {
+				s.discardQuarantineObject(ctx, id, objectKey)
+			}
+			return err
+		}
+	}
+	if preparer, ok := s.QuotaChecker.(QuotaPreparer); ok {
+		if err := preparer.PrepareQuota(ctx); err != nil {
+			return err
+		}
+	}
 	var asset Asset
-	err = s.Transactions.Within(ctx, func(tx database.Executor) error {
+	err = s.Transactions.WithinQuery(ctx, func(tx database.QueryExecutor) error {
+		pending, getErr := s.Assets.Get(ctx, tx, id)
+		if getErr != nil {
+			return getErr
+		}
+		if pending.Status != "pending" {
+			return ErrAssetState
+		}
+		if reserver != nil {
+			reservation := QuotaReservation{AssetID: id, CountedBytes: pending.SizeBytes, IncomingBytes: storedSize}
+			if err := reserver.ReserveStorage(ctx, tx, reservation); err != nil {
+				return err
+			}
+		}
 		if verified, ok := s.Assets.(VerifiedAssetRepository); ok {
 			if err := verified.MarkReadyVerified(ctx, tx, id, objectKey, visibility); err != nil {
 				return err
 			}
 		} else {
 			if err := s.Assets.MarkReady(ctx, tx, id, visibility); err != nil {
+				return err
+			}
+		}
+		if sizes, ok := s.Assets.(AssetSizeRepository); ok {
+			if err := sizes.SetSizeBytes(ctx, tx, id, storedSize); err != nil {
 				return err
 			}
 		}
@@ -385,6 +558,12 @@ func (s Service) CompleteQuarantineUpload(ctx context.Context, id, objectKey str
 		return nil
 	})
 	if err != nil {
+		if isQuotaRejection(err) {
+			if recorder, ok := s.QuotaChecker.(QuotaRejectRecorder); ok {
+				recorder.RecordQuotaRejection(ctx, err, id, storedSize)
+			}
+			s.discardQuarantineObject(ctx, id, objectKey)
+		}
 		return err
 	}
 	if s.Optimizer != nil && asset.ID != "" {
@@ -393,9 +572,9 @@ func (s Service) CompleteQuarantineUpload(ctx context.Context, id, objectKey str
 	return nil
 }
 
-func (s Service) validateAndSanitizeQuarantineObject(ctx context.Context, objectKey string, data []byte, maxBytes int64) error {
+func (s Service) validateAndSanitizeQuarantineObject(ctx context.Context, objectKey string, data []byte, maxBytes int64) (int64, error) {
 	if len(data) == 0 {
-		return ErrQuarantineCompletion
+		return 0, ErrQuarantineCompletion
 	}
 	head := data
 	if len(head) > 512 {
@@ -404,19 +583,55 @@ func (s Service) validateAndSanitizeQuarantineObject(ctx context.Context, object
 	if ValidateMagicBytes("image/svg+xml", head) {
 		var sanitized bytes.Buffer
 		if err := SanitizeSVG(bytes.NewReader(data), &sanitized, maxBytes); err != nil {
-			return ErrQuarantineCompletion
+			return 0, ErrQuarantineCompletion
 		}
 		if err := s.BlobStore.Put(ctx, objectKey, bytes.NewReader(sanitized.Bytes()), int64(sanitized.Len()), "image/svg+xml"); err != nil {
-			return err
+			return 0, err
 		}
-		return nil
+		return int64(sanitized.Len()), nil
 	}
 	detectedMime := http.DetectContentType(head)
 	detectedMime = strings.ToLower(strings.TrimSpace(strings.Split(detectedMime, ";")[0]))
 	if _, allowed := AllowedMimeTypes[detectedMime]; !allowed || !ValidateMagicBytes(detectedMime, head) {
-		return ErrQuarantineCompletion
+		return 0, ErrQuarantineCompletion
 	}
-	return nil
+	return int64(len(data)), nil
+}
+
+// discardQuarantineObject removes a verified tenant quarantine object after a
+// quota rejection. The key has already passed tenant-scope validation, so this
+// cannot delete another tenant's object.
+// discardQuarantineObject deletes a rejected quarantine object only after the
+// pending asset row proves that this exact object key belongs to it. A caller
+// can supply another asset's object key with the same tenant, and an unverified
+// or unreadable row must never authorize a delete.
+func (s Service) discardQuarantineObject(ctx context.Context, assetID, objectKey string) {
+	if s.BlobStore == nil || assetID == "" || objectKey == "" || guards.IsNil(s.Assets) {
+		return
+	}
+	verified := false
+	err := s.Transactions.Within(ctx, func(tx database.Executor) error {
+		asset, getErr := s.Assets.Get(ctx, tx, assetID)
+		if getErr != nil {
+			return getErr
+		}
+		if asset.ID == assetID && asset.StorageKey == objectKey && asset.Status == "pending" {
+			verified = true
+		}
+		return nil
+	})
+	if err != nil || !verified {
+		slog.WarnContext(ctx, "quarantine cleanup skipped: object ownership not verified",
+			"asset_id", assetID, "key", objectKey, "error", err)
+		return
+	}
+	if err := s.BlobStore.Delete(ctx, objectKey); err != nil {
+		slog.WarnContext(ctx, "failed to remove rejected quarantine object", "key", objectKey, "error", err)
+	}
+}
+
+func isQuotaRejection(err error) bool {
+	return errors.Is(err, storage.ErrQuotaExceeded) || errors.Is(err, tenant.ErrStorageQuotaExceeded)
 }
 
 func (s Service) SetVisibility(ctx context.Context, id, visibility string) error {

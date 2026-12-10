@@ -288,6 +288,39 @@ func (s Store) MarkReady(ctx context.Context, tx database.Executor, id, visibili
 	return nil
 }
 
+// SetSizeBytes persists the measured byte count of a verified direct upload so
+// quota accounting reflects the stored object, not the client's claim.
+func (s Store) SetSizeBytes(ctx context.Context, tx database.Executor, id string, sizeBytes int64) error {
+	if sizeBytes <= 0 {
+		return media.ErrAssetState
+	}
+	scope, scoped, err := s.scope(ctx)
+	if err != nil {
+		return err
+	}
+	if err := database.RequireExecutor(tx); err != nil {
+		return err
+	}
+	query := "UPDATE media_assets SET size_bytes = " + s.p(1) + ", updated_at = " + s.p(2) + " WHERE id = " + s.p(3)
+	args := []any{sizeBytes, s.dbNow(), id}
+	if scoped {
+		query += " AND tenant_id = " + s.p(4)
+		args = append(args, scope.TenantID)
+	}
+	result, err := tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return media.ErrAssetState
+	}
+	return nil
+}
+
 func (s Store) MarkReadyVerified(ctx context.Context, tx database.Executor, id, storageKey, visibility string) error {
 	scope, scoped, err := s.scope(ctx)
 	if err != nil {
