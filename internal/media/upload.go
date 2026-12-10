@@ -87,6 +87,9 @@ type UploadResult struct {
 	// remove it when a later quota check rejects the request.
 	Created bool     `json:"-"`
 	Tags    []string `json:"tags,omitempty"`
+	// lease counts this request as an in-flight holder of the shared content
+	// file. storeUpload must release it exactly once.
+	lease *contentLease
 }
 
 type Uploader struct {
@@ -378,7 +381,12 @@ func (u *Uploader) saveContext(ctx context.Context, r io.Reader, originalFilenam
 
 	// Publish atomically with a hard link: only one concurrent upload of the
 	// same bytes can create the content-addressed path. Losers reuse the winner's
-	// immutable file and must never remove it.
+	// immutable file and must never remove it. The per-key lock makes publish
+	// and lease-retain one step, so a failure cleanup in another request cannot
+	// delete the file between them.
+	publish := contentKeyLock(hashHex)
+	publish.Lock()
+	defer publish.Unlock()
 	created := false
 	if err := os.Link(tempFile.Name(), finalPath); err != nil {
 		if !errors.Is(err, os.ErrExist) {
@@ -398,7 +406,7 @@ func (u *Uploader) saveContext(ctx context.Context, r io.Reader, originalFilenam
 		created = true
 	}
 
-	return &UploadResult{
+	result := &UploadResult{
 		ID:             hashHex,
 		Filename:       safeOriginalFilename(originalFilename),
 		StoragePath:    finalPath,
@@ -409,7 +417,9 @@ func (u *Uploader) saveContext(ctx context.Context, r io.Reader, originalFilenam
 		BlurHash:       blurHash,
 		DominantColors: dominantColors,
 		Created:        created,
-	}, nil
+	}
+	result.lease = retainContentLease(result.ID)
+	return result, nil
 }
 
 func safeOriginalFilename(value string) string {

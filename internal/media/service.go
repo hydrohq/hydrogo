@@ -3,6 +3,7 @@ package media
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"image"
 	"image/png"
@@ -166,6 +167,21 @@ type QuotaReserver interface {
 	ReserveStorage(ctx context.Context, tx database.QueryExecutor, reservation QuotaReservation) error
 }
 
+// QuotaRejectRecorder is optionally implemented by a quota checker that also
+// persists enforcement state (warning/read-only transitions). It runs after the
+// asset transaction has rolled back, in its own transaction, so a rejection
+// does not discard the threshold state that justified it.
+type QuotaRejectRecorder interface {
+	RecordQuotaRejection(ctx context.Context, cause error, assetID string, incomingBytes int64)
+}
+
+// QuotaPreparer optionally initializes checker schema or caches before the
+// asset transaction starts. A first-use schema write must never run on a second
+// connection while the upload transaction already holds the database lock.
+type QuotaPreparer interface {
+	PrepareQuota(ctx context.Context) error
+}
+
 // Service coordinates immutable file creation with the pending/ready metadata state.
 // A failed metadata write leaves an unreferenced file for the storage sweeper.
 type Service struct {
@@ -228,23 +244,28 @@ func (s Service) UploadPrivateDocument(ctx context.Context, reader io.Reader, fi
 	return stored, nil
 }
 
-// removeCreatedFile removes a content-addressed file only when this request won
-// its creation and no committed asset row already references it. A duplicate
-// upload shares the file with another request and must never delete it.
-func (s Service) removeCreatedFile(ctx context.Context, result *UploadResult) {
-	if result == nil || !result.Created {
+// releaseUploadFile drops this request's in-flight lease after the asset write
+// finished. The shared content file may be removed only when this was the last
+// request holding the key, this request created the file, nothing committed a
+// pending row, and the ownership lookup had no uncertainty. A duplicate upload
+// that is still committing therefore always wins over a failed request's
+// cleanup.
+func (s Service) releaseUploadFile(ctx context.Context, result *UploadResult, committed bool) {
+	if result == nil || result.lease == nil {
+		return
+	}
+	lease := result.lease
+	result.lease = nil
+	lock := contentKeyLock(result.ID)
+	lock.Lock()
+	defer lock.Unlock()
+	last := releaseContentLease(result.ID, lease)
+	if !last || committed || !result.Created {
 		return
 	}
 	if !guards.IsNil(s.Assets) {
-		claimed := false
-		_ = s.Transactions.Within(ctx, func(tx database.Executor) error {
-			asset, err := s.Assets.Get(ctx, tx, result.ID)
-			if err == nil && asset.ID != "" {
-				claimed = true
-			}
-			return nil
-		})
-		if claimed {
+		exists, known := s.assetExists(ctx, result.ID)
+		if !known || exists {
 			return
 		}
 	}
@@ -267,26 +288,57 @@ func (s Service) CreatePendingAsset(ctx context.Context, asset Asset) error {
 			return err
 		}
 	}
-	return s.Transactions.WithinQuery(ctx, func(tx database.QueryExecutor) error {
+	if preparer, ok := s.QuotaChecker.(QuotaPreparer); ok {
+		if err := preparer.PrepareQuota(ctx); err != nil {
+			return err
+		}
+	}
+	if err := s.Transactions.WithinQuery(ctx, func(tx database.QueryExecutor) error {
 		if reserver != nil {
 			if err := reserver.ReserveStorage(ctx, tx, QuotaReservation{AssetID: asset.ID, IncomingBytes: asset.SizeBytes}); err != nil {
 				return err
 			}
 		}
 		return s.Assets.CreatePending(ctx, tx, asset)
+	}); err != nil {
+		if recorder, ok := s.QuotaChecker.(QuotaRejectRecorder); ok {
+			recorder.RecordQuotaRejection(ctx, err, asset.ID, asset.SizeBytes)
+		}
+		return err
+	}
+	return nil
+}
+
+// assetExists is deliberately tri-state: a database error is not proof that
+// the row is absent, so the caller must keep the file.
+func (s Service) assetExists(ctx context.Context, id string) (exists, known bool) {
+	err := s.Transactions.Within(ctx, func(tx database.Executor) error {
+		asset, getErr := s.Assets.Get(ctx, tx, id)
+		if getErr != nil {
+			return getErr
+		}
+		exists = asset.ID != ""
+		return nil
 	})
+	if err == nil {
+		return exists, true
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, true
+	}
+	return false, false
 }
 
 func (s Service) storeUpload(ctx context.Context, result *UploadResult) (*UploadResult, error) {
+	committed := false
+	defer func() { s.releaseUploadFile(ctx, result, committed) }()
 	if s.QuotaChecker != nil {
 		if err := s.QuotaChecker.CheckStorageQuota(ctx, result.SizeBytes); err != nil {
-			s.removeCreatedFile(ctx, result)
 			return nil, err
 		}
 	}
 	storageKey, err := StorageKeyForContext(ctx, filepath.Base(result.StoragePath))
 	if err != nil {
-		s.removeCreatedFile(ctx, result)
 		return nil, err
 	}
 	asset := Asset{
@@ -303,6 +355,11 @@ func (s Service) storeUpload(ctx context.Context, result *UploadResult) (*Upload
 		DominantColors:   result.DominantColors,
 	}
 	reserver, _ := s.QuotaChecker.(QuotaReserver)
+	if preparer, ok := s.QuotaChecker.(QuotaPreparer); ok {
+		if err := preparer.PrepareQuota(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.Transactions.WithinQuery(ctx, func(tx database.QueryExecutor) error {
 		if reserver != nil {
 			reservation := QuotaReservation{AssetID: asset.ID, IncomingBytes: asset.SizeBytes}
@@ -312,7 +369,9 @@ func (s Service) storeUpload(ctx context.Context, result *UploadResult) (*Upload
 		}
 		return s.Assets.CreatePending(ctx, tx, asset)
 	}); err != nil {
-		s.removeCreatedFile(ctx, result)
+		if recorder, ok := s.QuotaChecker.(QuotaRejectRecorder); ok {
+			recorder.RecordQuotaRejection(ctx, err, result.ID, result.SizeBytes)
+		}
 		return nil, err
 	}
 	if s.BlobStore != nil {
@@ -325,6 +384,7 @@ func (s Service) storeUpload(ctx context.Context, result *UploadResult) (*Upload
 			return nil, err
 		}
 	}
+	committed = true
 	return result, nil
 }
 
@@ -449,8 +509,13 @@ func (s Service) CompleteQuarantineUpload(ctx context.Context, id, objectKey str
 	if reserver == nil && s.QuotaChecker != nil {
 		if err := s.QuotaChecker.CheckStorageQuota(ctx, storedSize); err != nil {
 			if isQuotaRejection(err) {
-				s.discardQuarantineObject(ctx, objectKey)
+				s.discardQuarantineObject(ctx, id, objectKey)
 			}
+			return err
+		}
+	}
+	if preparer, ok := s.QuotaChecker.(QuotaPreparer); ok {
+		if err := preparer.PrepareQuota(ctx); err != nil {
 			return err
 		}
 	}
@@ -494,7 +559,10 @@ func (s Service) CompleteQuarantineUpload(ctx context.Context, id, objectKey str
 	})
 	if err != nil {
 		if isQuotaRejection(err) {
-			s.discardQuarantineObject(ctx, objectKey)
+			if recorder, ok := s.QuotaChecker.(QuotaRejectRecorder); ok {
+				recorder.RecordQuotaRejection(ctx, err, id, storedSize)
+			}
+			s.discardQuarantineObject(ctx, id, objectKey)
 		}
 		return err
 	}
@@ -533,8 +601,28 @@ func (s Service) validateAndSanitizeQuarantineObject(ctx context.Context, object
 // discardQuarantineObject removes a verified tenant quarantine object after a
 // quota rejection. The key has already passed tenant-scope validation, so this
 // cannot delete another tenant's object.
-func (s Service) discardQuarantineObject(ctx context.Context, objectKey string) {
-	if s.BlobStore == nil {
+// discardQuarantineObject deletes a rejected quarantine object only after the
+// pending asset row proves that this exact object key belongs to it. A caller
+// can supply another asset's object key with the same tenant, and an unverified
+// or unreadable row must never authorize a delete.
+func (s Service) discardQuarantineObject(ctx context.Context, assetID, objectKey string) {
+	if s.BlobStore == nil || assetID == "" || objectKey == "" || guards.IsNil(s.Assets) {
+		return
+	}
+	verified := false
+	err := s.Transactions.Within(ctx, func(tx database.Executor) error {
+		asset, getErr := s.Assets.Get(ctx, tx, assetID)
+		if getErr != nil {
+			return getErr
+		}
+		if asset.ID == assetID && asset.StorageKey == objectKey && asset.Status == "pending" {
+			verified = true
+		}
+		return nil
+	})
+	if err != nil || !verified {
+		slog.WarnContext(ctx, "quarantine cleanup skipped: object ownership not verified",
+			"asset_id", assetID, "key", objectKey, "error", err)
 		return
 	}
 	if err := s.BlobStore.Delete(ctx, objectKey); err != nil {

@@ -21,6 +21,15 @@ var mediaStorageQuotaHook func(ctx context.Context, db *sql.DB, dialect, tenantI
 // already counted by a pending row, and reject before the asset row commits.
 var mediaStorageReserveHook func(ctx context.Context, tx database.QueryExecutor, db *sql.DB, dialect, tenantID string, reservation media.QuotaReservation) error
 
+// mediaStorageRejectHook persists enforcement state after a rejected upload
+// transaction has rolled back. It runs in its own transaction so warning and
+// read-only transitions are not lost with the failed asset row.
+var mediaStorageRejectHook func(ctx context.Context, db *sql.DB, dialect, tenantID string, incomingBytes int64, cause error)
+
+// mediaStoragePrepareHook initializes platform quota schema before the upload
+// transaction opens, so a first-use DDL write cannot deadlock against it.
+var mediaStoragePrepareHook func(ctx context.Context, db *sql.DB, dialect string) error
+
 // mediaQuotaChecker enforces a tenant's storage quota on media uploads.
 type mediaQuotaChecker struct {
 	db      *sql.DB
@@ -74,4 +83,27 @@ func (c mediaQuotaChecker) ReserveStorage(ctx context.Context, tx database.Query
 		}
 	}
 	return nil
+}
+
+// PrepareQuota runs before the asset transaction so the platform guard schema
+// exists on the first upload of a process.
+func (c mediaQuotaChecker) PrepareQuota(ctx context.Context) error {
+	if mediaStoragePrepareHook == nil {
+		return nil
+	}
+	return mediaStoragePrepareHook(ctx, c.db, c.dialect)
+}
+
+// RecordQuotaRejection runs after a rejected reservation was rolled back. It
+// re-evaluates the tenant in its own transaction so a warning or read-only
+// transition survives the rejected upload.
+func (c mediaQuotaChecker) RecordQuotaRejection(ctx context.Context, cause error, _ string, incomingBytes int64) {
+	if mediaStorageRejectHook == nil {
+		return
+	}
+	scope, err := tenant.FromContext(ctx)
+	if err != nil {
+		return
+	}
+	mediaStorageRejectHook(ctx, c.db, c.dialect, scope.TenantID, incomingBytes, cause)
 }
