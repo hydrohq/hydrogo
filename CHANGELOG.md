@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-11
+
 - **Public Go extensibility SDK (`github.com/hydrohq/hydrogo`, ADR 0039):** External Go modules and `init()` plugins can now attach synchronous validation/enrichment hooks (`OnBeforeMemberRegister`, `OnBeforeRecordCreate`, `OnBeforeRecordUpdate`, `OnBeforeRecordDelete`), post-commit hooks (`OnAfterMemberRegister`, `OnAfterRecordCreate/Update/Delete`, `OnAfterOrderPaid`), authenticated custom HTTP routes (`PublicAccess`, `RequireMember`, `RequireStaff`, optional `CSRFExempt`), distributed cron jobs (`App.Cron` backed by atomic `ext_cron` job slots), and named workflow actions (`App.WorkflowAction`), with `hydrogo.HTTPError` surfacing controlled 4xx responses through the standard error envelope.
 - **`hydro build` CLI & `member.registered` event:** Added `hydro build --with <module-or-dir>` to compile custom single-binary distributions without modifying a core checkout, added `examples/custom-backend`, and published `member.registered` in `internal/eventcatalog`.
 

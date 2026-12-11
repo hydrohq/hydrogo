@@ -200,11 +200,11 @@ func runCustomBinaryBuild(coreDir, outputPath string, specs []buildPluginSpec, s
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(tmpMod, modBytes, 0o600); err != nil {
+	if err := os.WriteFile(tmpMod, modBytes, 0o600); err != nil { // #nosec G703 -- private temp build directory created by os.MkdirTemp
 		return err
 	}
 	if sumBytes, err := os.ReadFile(filepath.Join(coreDir, "go.sum")); err == nil { // #nosec G304 -- verified core go.sum
-		if err := os.WriteFile(tmpSum, sumBytes, 0o600); err != nil {
+		if err := os.WriteFile(tmpSum, sumBytes, 0o600); err != nil { // #nosec G703 -- private temp build directory created by os.MkdirTemp
 			return err
 		}
 	}
