@@ -389,3 +389,125 @@ func doStaffRequest(t *testing.T, client *http.Client, method, targetURL, sessio
 	}
 	return resp
 }
+
+func TestWorkflowRuntimeWhenAndTriggerFromGoRoute(t *testing.T) {
+	ext := hydrogo.New()
+	var vipCalls, stdCalls atomic.Int32
+
+	if err := ext.WorkflowAction("vip.notify", func(_ context.Context, _ *hydrogo.Runtime, _ map[string]any) (map[string]any, error) {
+		vipCalls.Add(1)
+		return map[string]any{"notified": "vip"}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ext.WorkflowAction("std.notify", func(_ context.Context, _ *hydrogo.Runtime, _ map[string]any) (map[string]any, error) {
+		stdCalls.Add(1)
+		return map[string]any{"notified": "standard"}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ext.Route("POST /api/v1/ext/checkout-notify", hydrogo.PublicAccess(), func(w http.ResponseWriter, r *http.Request) {
+		rt, ok := hydrogo.RuntimeFromContext(r.Context())
+		if !ok {
+			http.Error(w, "missing runtime", http.StatusInternalServerError)
+			return
+		}
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		runID, err := rt.TriggerWorkflow(r.Context(), "tier-router", payload)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		hydrogo.WriteData(w, http.StatusCreated, map[string]string{"run_id": runID}, nil)
+	}, hydrogo.CSRFExempt()); err != nil {
+		t.Fatal(err)
+	}
+
+	yamlDefs := map[string]string{
+		"tier-router.yaml": `id: tier-router
+name: Tier Router
+trigger:
+  manual: true
+steps:
+  - id: vip_bonus
+    action: go.handler
+    handler: vip.notify
+    when: "event.total_cents >= 50000"
+  - id: standard_notice
+    action: go.handler
+    handler: std.notify
+    when: "steps.vip_bonus.skipped == true"
+`,
+	}
+
+	app, ts := newWorkflowTestServer(t, ext, []string{"workflows"}, yamlDefs)
+	client := ts.Client()
+
+	triggerViaRoute := func(totalCents int) string {
+		t.Helper()
+		resp, err := client.Post(ts.URL+"/api/v1/ext/checkout-notify", "application/json", strings.NewReader(`{"total_cents":`+strconvItoa(totalCents)+`}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("checkout-notify status = %d", resp.StatusCode)
+		}
+		var body struct {
+			Data struct {
+				RunID string `json:"run_id"`
+			} `json:"data"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Data.RunID == "" {
+			t.Fatal("expected non-empty run_id from rt.TriggerWorkflow")
+		}
+		return body.Data.RunID
+	}
+
+	// Low-value trigger: skips VIP step, runs standard step.
+	lowRunID := triggerViaRoute(20000)
+	if worked, err := app.workflowEngine.RunOnce(context.Background()); err != nil || !worked {
+		t.Fatalf("RunOnce low worked=%v err=%v", worked, err)
+	}
+	if vipCalls.Load() != 0 || stdCalls.Load() != 1 {
+		t.Fatalf("after low trigger vipCalls=%d stdCalls=%d", vipCalls.Load(), stdCalls.Load())
+	}
+	lowSteps, err := app.workflowStore.ListSteps(context.Background(), lowRunID)
+	if err != nil || len(lowSteps) != 2 {
+		t.Fatalf("lowSteps=%+v err=%v", lowSteps, err)
+	}
+	if lowSteps[0].Status != workflows.StatusSkipped || lowSteps[1].Status != workflows.StatusCompleted {
+		t.Fatalf("unexpected lowSteps: %+v", lowSteps)
+	}
+
+	// High-value trigger: runs VIP step, skips standard step.
+	highRunID := triggerViaRoute(80000)
+	if worked, err := app.workflowEngine.RunOnce(context.Background()); err != nil || !worked {
+		t.Fatalf("RunOnce high worked=%v err=%v", worked, err)
+	}
+	if vipCalls.Load() != 1 || stdCalls.Load() != 1 {
+		t.Fatalf("after high trigger vipCalls=%d stdCalls=%d", vipCalls.Load(), stdCalls.Load())
+	}
+	highSteps, err := app.workflowStore.ListSteps(context.Background(), highRunID)
+	if err != nil || len(highSteps) != 2 {
+		t.Fatalf("highSteps=%+v err=%v", highSteps, err)
+	}
+	if highSteps[0].Status != workflows.StatusCompleted || highSteps[1].Status != workflows.StatusSkipped {
+		t.Fatalf("unexpected highSteps: %+v", highSteps)
+	}
+}
+
+func strconvItoa(v int) string {
+	return json.Number(func() string {
+		b, _ := json.Marshal(v)
+		return string(b)
+	}()).String()
+}

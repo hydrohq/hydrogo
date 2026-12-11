@@ -475,6 +475,7 @@ export interface WorkflowRetryPolicy {
 export interface WorkflowStepDef {
   id: string;
   action: string;
+  when?: string;
   duration?: string;
   handler?: string;
   collection?: string;
@@ -490,7 +491,7 @@ export interface WorkflowDefinition {
   steps: WorkflowStepDef[];
 }
 
-export type WorkflowStatus = 'pending' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled' | string;
+export type WorkflowStatus = 'pending' | 'running' | 'waiting' | 'skipped' | 'completed' | 'failed' | 'cancelled' | string;
 
 export interface WorkflowRun {
   id: string;

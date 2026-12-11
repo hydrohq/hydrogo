@@ -97,6 +97,17 @@ describe('WorkflowsView', () => {
                 id: 'wfs_1',
                 run_id: 'wfr_fail',
                 step_index: 0,
+                step_id: 'vip_bonus',
+                action: 'mail.send',
+                status: 'skipped',
+                attempt: 0,
+                output_json: '{"skipped":true}',
+                started_at: '2026-12-11T10:00:00Z',
+              },
+              {
+                id: 'wfs_2',
+                run_id: 'wfr_fail',
+                step_index: 1,
                 step_id: 's1',
                 action: 'go.handler',
                 status: 'failed',
@@ -117,7 +128,10 @@ describe('WorkflowsView', () => {
     await waitFor(() => expect(screen.getByText('wfr_fail')).toBeTruthy());
 
     await fireEvent.click(screen.getByText('Inspect'));
-    await waitFor(() => expect(screen.getByText('go.handler')).toBeTruthy());
+    await waitFor(() => {
+      expect(screen.getByText('go.handler')).toBeTruthy();
+      expect(screen.getByText('Skipped')).toBeTruthy();
+    });
     await fireEvent.click(screen.getByText('Close'));
 
     await fireEvent.click(screen.getByText('Replay'));

@@ -258,3 +258,75 @@ func TestEngineRetryPanicRecoveryAndReplay(t *testing.T) {
 		t.Fatalf("doneRun=%+v step1Runs=%d step2Runs=%d", doneRun, step1Runs.Load(), step2Runs.Load())
 	}
 }
+
+func TestEngineWhenConditionSkipsAndAdvances(t *testing.T) {
+	ctx := context.Background()
+	store := openWorkflowTestStore(t)
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+
+	var vipCalls, fallbackCalls atomic.Int32
+	actions := mapGoActions{
+		"vip": func(_ context.Context, _ map[string]any) (map[string]any, error) {
+			vipCalls.Add(1)
+			return map[string]any{"tier": "vip"}, nil
+		},
+		"standard": func(_ context.Context, _ map[string]any) (map[string]any, error) {
+			fallbackCalls.Add(1)
+			return map[string]any{"tier": "standard"}, nil
+		},
+	}
+
+	def := workflows.Definition{
+		ID:      "tier_router",
+		Trigger: workflows.Trigger{Manual: true},
+		Steps: []workflows.Step{
+			{ID: "vip_bonus", Action: "go.handler", Handler: "vip", When: "event.total_cents >= 50000"},
+			{ID: "standard_path", Action: "go.handler", Handler: "standard", When: "steps.vip_bonus.skipped == true"},
+		},
+	}
+
+	engine := workflows.Engine{
+		Definitions: []workflows.Definition{def},
+		Store:       store,
+		Actions:     workflows.ActionExecutor{GoActions: actions},
+		Now:         func() time.Time { return now },
+	}
+
+	// Low total skips VIP step and executes standard_path.
+	lowRun, _, err := engine.StartRun(ctx, "tier_router", "manual", "", map[string]any{"total_cents": 20000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := engine.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("lowRun worked=%v err=%v", worked, err)
+	}
+	if vipCalls.Load() != 0 || fallbackCalls.Load() != 1 {
+		t.Fatalf("lowRun calls vip=%d fallback=%d", vipCalls.Load(), fallbackCalls.Load())
+	}
+	lowSteps, err := store.ListSteps(ctx, lowRun.ID)
+	if err != nil || len(lowSteps) != 2 {
+		t.Fatalf("lowSteps=%+v err=%v", lowSteps, err)
+	}
+	if lowSteps[0].Status != workflows.StatusSkipped || lowSteps[1].Status != workflows.StatusCompleted {
+		t.Fatalf("unexpected lowSteps statuses: %+v", lowSteps)
+	}
+
+	// High total runs VIP step and skips standard_path.
+	highRun, _, err := engine.StartRun(ctx, "tier_router", "manual", "", map[string]any{"total_cents": 80000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := engine.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("highRun worked=%v err=%v", worked, err)
+	}
+	if vipCalls.Load() != 1 || fallbackCalls.Load() != 1 {
+		t.Fatalf("highRun calls vip=%d fallback=%d", vipCalls.Load(), fallbackCalls.Load())
+	}
+	highSteps, err := store.ListSteps(ctx, highRun.ID)
+	if err != nil || len(highSteps) != 2 {
+		t.Fatalf("highSteps=%+v err=%v", highSteps, err)
+	}
+	if highSteps[0].Status != workflows.StatusCompleted || highSteps[1].Status != workflows.StatusSkipped {
+		t.Fatalf("unexpected highSteps statuses: %+v", highSteps)
+	}
+}
