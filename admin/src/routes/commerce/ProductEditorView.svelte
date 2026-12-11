@@ -35,11 +35,14 @@
     'locale',
     'expanded',
     'name',
+    'title',
     'slug',
     'category',
     'description',
     'cover_image',
+    'image_url',
     'base_price',
+    'price',
     'currency',
     'compare_at_price',
     'genuine_leather',
@@ -48,6 +51,12 @@
     'seo_description',
   ]);
   const productCollection = $derived(schema.getCollection('products'));
+  const usesBoutiqueProductSchema = $derived(
+    Boolean(
+      productCollection?.fields?.some((f) => (f.id || f.name) === 'title') &&
+        !productCollection?.fields?.some((f) => (f.id || f.name) === 'name')
+    )
+  );
   const hasGenuineLeatherField = $derived(
     Boolean(productCollection?.fields?.some((f) => (f.id || f.name) === 'genuine_leather'))
   );
@@ -235,12 +244,12 @@ export interface ProductRecord {
       extraData = preserved;
 
       formData = {
-        name: data.name ?? '',
+        name: String(data.name || data.title || ''),
         slug: data.slug ?? '',
         category: catId,
         description: data.description ?? '',
-        cover_image: data.cover_image ?? '',
-        base_price: data.base_price != null ? data.base_price : '',
+        cover_image: String(data.cover_image || data.image_url || ''),
+        base_price: data.base_price != null ? data.base_price : (data.price != null ? String(data.price) : ''),
         currency: data.currency || 'TRY',
         compare_at_price: data.compare_at_price != null ? data.compare_at_price : '',
         genuine_leather: Boolean(data.genuine_leather),
@@ -301,23 +310,39 @@ export interface ProductRecord {
 
     saving = true;
     try {
-      const payload: Record<string, unknown> = {
-        ...extraData,
-        name: formData.name.trim(),
-        slug: formData.slug.trim(),
-        category: formData.category || null,
-        description: formData.description || '',
-        cover_image: formData.cover_image || null,
-        base_price: Number(formData.base_price),
-        currency: formData.currency || 'TRY',
-        compare_at_price:
-          formData.compare_at_price !== '' && formData.compare_at_price != null && !isNaN(Number(formData.compare_at_price))
-            ? Number(formData.compare_at_price)
-            : null,
-        sku: formData.sku.trim() || null,
-        seo_title: formData.seo_title.trim() || null,
-        seo_description: formData.seo_description.trim() || null,
-      };
+      const payload: Record<string, unknown> = usesBoutiqueProductSchema
+        ? {
+            ...extraData,
+            title: formData.name.trim(),
+            slug: formData.slug.trim(),
+            category: formData.category || '',
+            description: formData.description || '',
+            image_url: formData.cover_image || '',
+            cover_image: formData.cover_image || null,
+            price: Number(formData.base_price),
+            compare_at_price:
+              formData.compare_at_price !== '' && formData.compare_at_price != null && !isNaN(Number(formData.compare_at_price))
+                ? Number(formData.compare_at_price)
+                : null,
+            in_stock: extraData.in_stock !== undefined ? Boolean(extraData.in_stock) : true,
+          }
+        : {
+            ...extraData,
+            name: formData.name.trim(),
+            slug: formData.slug.trim(),
+            category: formData.category || null,
+            description: formData.description || '',
+            cover_image: formData.cover_image || null,
+            base_price: Number(formData.base_price),
+            currency: formData.currency || 'TRY',
+            compare_at_price:
+              formData.compare_at_price !== '' && formData.compare_at_price != null && !isNaN(Number(formData.compare_at_price))
+                ? Number(formData.compare_at_price)
+                : null,
+            sku: formData.sku.trim() || null,
+            seo_title: formData.seo_title.trim() || null,
+            seo_description: formData.seo_description.trim() || null,
+          };
       for (const f of extraSchemaFields) {
         const key = (f.id || f.name)!;
         const val = extraData[key];
@@ -636,12 +661,21 @@ export interface ProductRecord {
           </div>
 
           <!-- Category -->
-          <RelationField
-            id="category"
-            label={t('products.editor.category')}
-            target="categories"
-            bind:value={formData.category}
-          />
+          {#if usesBoutiqueProductSchema}
+            <Input
+              id="category"
+              label={t('products.editor.category')}
+              placeholder="Örn: Kahve & Fincan, Giyim, Dekorasyon"
+              bind:value={formData.category}
+            />
+          {:else}
+            <RelationField
+              id="category"
+              label={t('products.editor.category')}
+              target="categories"
+              bind:value={formData.category}
+            />
+          {/if}
 
           <!-- Description -->
           <div class="space-y-1.5">
