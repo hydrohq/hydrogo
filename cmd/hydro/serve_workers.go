@@ -200,6 +200,12 @@ func (a *serveApp) startWorkers() {
 			rt := a.extensionRuntime()
 			a.spawn(func() { runExtensionCrons(ctx, a.extensionApp(), rt, db, cfg.Database.Dialect, time.Now, logger) })
 		}
+		if modules["workflows"] && a.workflowEngine != nil {
+			a.spawn(func() { runWorkflowWorker(ctx, a.workflowEngine, a.getTenantScopes, requireTenantScope, logger) })
+			a.spawn(func() {
+				runWorkflowCronTriggers(ctx, a.workflowEngine, db, cfg.Database.Dialect, a.getTenantScopes, requireTenantScope, time.Now, logger)
+			})
+		}
 		a.startAuditSinkAddons(ctx)
 	}
 	if !cgiMode && (cfg.Database.Dialect == database.SQLite || cfg.Database.Dialect == database.Postgres) {

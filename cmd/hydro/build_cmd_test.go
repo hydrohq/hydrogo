@@ -105,3 +105,46 @@ func init() {
 		t.Fatal("expected non-empty version output from custom binary")
 	}
 }
+
+func TestResolveGoBinary(t *testing.T) {
+	tmp := t.TempDir()
+	binDir := filepath.Join(tmp, "bin")
+	if err := os.MkdirAll(binDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	exeName := "go"
+	if runtime.GOOS == "windows" {
+		exeName = "go.exe"
+	}
+	fakeGo := filepath.Join(binDir, exeName)
+	if err := os.WriteFile(fakeGo, []byte("#!/bin/sh\necho go1.27.5\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	noLook := func(string) (string, error) { return "", os.ErrNotExist }
+	noHome := func() (string, error) { return tmp, nil }
+
+	// Explicit file path wins.
+	got, err := resolveGoBinaryWith(fakeGo, "", noLook, os.Stat, runtime.GOOS, noHome)
+	if err != nil || got != fakeGo {
+		t.Fatalf("explicit go path = %q err=%v, want %q", got, err, fakeGo)
+	}
+
+	// Explicit parent / root folder resolves bin/go cleanly.
+	gotDir, err := resolveGoBinaryWith(tmp, "", noLook, os.Stat, runtime.GOOS, noHome)
+	if err != nil || gotDir != fakeGo {
+		t.Fatalf("explicit dir = %q err=%v, want %q", gotDir, err, fakeGo)
+	}
+
+	// HYDRO_GO_BIN env fallback works when flag is omitted.
+	gotEnv, err := resolveGoBinaryWith("", fakeGo, noLook, os.Stat, runtime.GOOS, noHome)
+	if err != nil || gotEnv != fakeGo {
+		t.Fatalf("env go path = %q err=%v, want %q", gotEnv, err, fakeGo)
+	}
+
+	// Missing Go everywhere yields clear actionable error.
+	emptyStat := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	if _, err := resolveGoBinaryWith("", "", noLook, emptyStat, runtime.GOOS, noHome); err == nil || !strings.Contains(err.Error(), "--go-bin") {
+		t.Fatalf("expected actionable missing-go error, got %v", err)
+	}
+}

@@ -84,6 +84,7 @@ func serve(args []string, stderr io.Writer) (serveErr error) {
 		app.initSite,
 		app.initNews,
 		app.initAdminStudio,
+		app.initWorkflows,
 		app.initStorefront,
 		app.initFirstRunSetup,
 	} {

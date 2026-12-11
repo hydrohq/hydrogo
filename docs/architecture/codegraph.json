@@ -19,9 +19,9 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 83,
+      "files": 85,
       "fan_in": 0,
-      "fan_out": 86,
+      "fan_out": 88,
       "imports": [
         ".",
         "content-types",
@@ -91,6 +91,8 @@
         "internal/trash/transport",
         "internal/updater",
         "internal/webhooks",
+        "internal/workflows",
+        "internal/workflows/sqlstore",
         "migrations",
         "modules/commerce",
         "modules/commerce/repository/sqlstore",
@@ -597,13 +599,14 @@
       "layer": "internal",
       "doc": "Package cron parses five-field cron expressions (\"minute hour day month weekday\") and answers whether a minute matches.",
       "files": 1,
-      "fan_in": 3,
+      "fan_in": 4,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
         ".",
         "cmd/hydro",
-        "internal/config"
+        "internal/config",
+        "internal/workflows"
       ]
     },
     {
@@ -622,7 +625,7 @@
       "id": "internal/database",
       "layer": "internal",
       "files": 15,
-      "fan_in": 51,
+      "fan_in": 52,
       "fan_out": 3,
       "imports": [
         "internal/storage/sqlite",
@@ -663,6 +666,7 @@
         "internal/trash",
         "internal/trash/sqlstore",
         "internal/webhooks",
+        "internal/workflows/sqlstore",
         "modules/commerce",
         "modules/commerce/repository/sqlstore",
         "modules/members",
@@ -718,13 +722,14 @@
       "layer": "internal",
       "doc": "Package eventcatalog defines the stable event names that may cross the HydroGo Core boundary through the durable outbox and signed webhook layer.",
       "files": 1,
-      "fan_in": 3,
+      "fan_in": 4,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
         "cmd/hydro",
         "internal/config",
-        "internal/outbox/sqlstore"
+        "internal/outbox/sqlstore",
+        "internal/workflows"
       ]
     },
     {
@@ -904,9 +909,9 @@
     {
       "id": "internal/mcp",
       "layer": "internal",
-      "files": 4,
+      "files": 5,
       "fan_in": 1,
-      "fan_out": 8,
+      "fan_out": 9,
       "imports": [
         "internal/audit",
         "internal/audit/sqlstore",
@@ -915,7 +920,8 @@
         "internal/contenttypes",
         "internal/database",
         "internal/openapi",
-        "internal/tenant"
+        "internal/tenant",
+        "internal/workflows"
       ],
       "imported_by": [
         "cmd/hydro"
@@ -1295,7 +1301,7 @@
       "id": "internal/security",
       "layer": "internal",
       "files": 23,
-      "fan_in": 16,
+      "fan_in": 17,
       "fan_out": 3,
       "imports": [
         "internal/guards",
@@ -1314,6 +1320,7 @@
         "internal/security/sqlstore",
         "internal/server",
         "internal/webhooks",
+        "internal/workflows",
         "modules/commerce/transport",
         "modules/members/transport",
         "modules/news",
@@ -1463,7 +1470,7 @@
       "layer": "internal",
       "doc": "Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters.",
       "files": 9,
-      "fan_in": 40,
+      "fan_in": 41,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
@@ -1496,6 +1503,7 @@
         "internal/server",
         "internal/trash/sqlstore",
         "internal/webhooks",
+        "internal/workflows/sqlstore",
         "modules/commerce/repository/sqlstore",
         "modules/members",
         "modules/members/sqlstore",
@@ -1633,6 +1641,39 @@
         "internal/outbox",
         "internal/security",
         "internal/tenant"
+      ],
+      "imported_by": [
+        "cmd/hydro"
+      ]
+    },
+    {
+      "id": "internal/workflows",
+      "layer": "internal",
+      "doc": "Package workflows provides declarative, crash-recoverable durable workflows backed by SQL persistence, retry policies, delays, and tenant isolation.",
+      "files": 5,
+      "fan_in": 3,
+      "fan_out": 3,
+      "imports": [
+        "internal/cron",
+        "internal/eventcatalog",
+        "internal/security"
+      ],
+      "imported_by": [
+        "cmd/hydro",
+        "internal/mcp",
+        "internal/workflows/sqlstore"
+      ]
+    },
+    {
+      "id": "internal/workflows/sqlstore",
+      "layer": "internal",
+      "files": 1,
+      "fan_in": 1,
+      "fan_out": 3,
+      "imports": [
+        "internal/database",
+        "internal/tenant",
+        "internal/workflows"
       ],
       "imported_by": [
         "cmd/hydro"
@@ -2181,7 +2222,7 @@
   "external": [
     {
       "path": "gopkg.in/yaml.v3",
-      "packages": 9
+      "packages": 10
     },
     {
       "path": "golang.org/x/net",

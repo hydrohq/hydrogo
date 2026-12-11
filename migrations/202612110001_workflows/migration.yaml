@@ -1,0 +1,28 @@
+id: "202612110001_workflows"
+module: "workflows"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "f9a04c81327f0efab0a03ce55ae39dafa9289d17489ac327edea47bd7242e21b"
+  postgres: "1117d0d0ddc1d96d86d51dd0cbef0d31b59a3144dc7c1ca8201ca513256f10a3"
+  mysql: "74f4d11488bf0dce4ef508c82d25f72d0ac2bdec996381fccd1ed88b1880b4c1"
+dependencies:
+  - "202611110001_postgres_rls_single_tenant_default"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "workflows module enabled"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Creates empty workflow_runs and workflow_steps tables with tenant_id and fail-closed PostgreSQL RLS policies"
+compatibility: "Additive expand-only migration; inactive when the workflows module is disabled"
+smoke:
+  - "New workflow_runs and workflow_steps rows persist across restarts and are isolated per tenant."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; drop or ignore unused tables only on restore."

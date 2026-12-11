@@ -461,3 +461,75 @@ export interface RefundsRequiredCount {
   count: number;
 }
 
+export interface WorkflowTrigger {
+  event?: string;
+  cron?: string;
+  manual?: boolean;
+}
+
+export interface WorkflowRetryPolicy {
+  max_attempts?: number;
+  backoff?: string;
+}
+
+export interface WorkflowStepDef {
+  id: string;
+  action: string;
+  duration?: string;
+  handler?: string;
+  collection?: string;
+  retry?: WorkflowRetryPolicy;
+}
+
+export interface WorkflowDefinition {
+  id: string;
+  name?: string;
+  description?: string;
+  enabled?: boolean;
+  trigger: WorkflowTrigger;
+  steps: WorkflowStepDef[];
+}
+
+export type WorkflowStatus = 'pending' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled' | string;
+
+export interface WorkflowRun {
+  id: string;
+  tenant_id?: string;
+  workflow_id: string;
+  trigger_topic?: string;
+  trigger_event_id?: string;
+  status: WorkflowStatus;
+  payload_json: string;
+  state_json: string;
+  current_step_index: number;
+  current_step_id?: string;
+  attempts: number;
+  next_run_at: string;
+  lease_owner?: string;
+  lease_until?: string | null;
+  last_error?: string;
+  created_at: string;
+  updated_at: string;
+  completed_at?: string | null;
+}
+
+export interface WorkflowStepExecution {
+  id: string;
+  tenant_id?: string;
+  run_id: string;
+  step_index: number;
+  step_id: string;
+  action: string;
+  status: WorkflowStatus;
+  attempt: number;
+  output_json: string;
+  last_error?: string;
+  started_at: string;
+  finished_at?: string | null;
+}
+
+export interface WorkflowRunDetail {
+  run: WorkflowRun;
+  steps: WorkflowStepExecution[];
+}
+

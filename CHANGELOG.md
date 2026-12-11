@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-11
+
+- **Declarative Durable Workflows (`internal/workflows`, opt-in `workflows` module, ADR 0040):** Load YAML workflows from `workflows_dir` (`workflows/` by default, `HYDRO_WORKFLOWS_DIR` override) triggered by lifecycle events (`member.registered`, `content.created`, `content.updated`, `content.deleted`, `order.paid`), distributed cron schedules (`internal/cron` + `jobs_slots`), or manual triggers.
+- **Crash-Recoverable Execution Engine & Built-in Actions:** Atomic lease claiming, step checkpointing, exponential backoff retries, `delay` suspension/resumption, panic recovery, failed-step replay, SSRF-protected `http.request`/`http.post`/`http.get`, `mail.send`, `record.create`/`record.update`, and Go `go.handler` bridge to `hydrogo.App.WorkflowAction`.
+- **Three-Dialect Migrations & Fail-Closed RLS:** Added `202612110001_workflows` (`workflow_runs`, `workflow_steps`) for SQLite, PostgreSQL, and MySQL, enrolled in tenant backfill and PostgreSQL `hydrogo_tenant_isolation` contract verification.
+- **Admin Studio, API, CLI & MCP:** Added `/api/v1/admin/workflows*` endpoints (definitions, runs filter, run/step detail, manual trigger, failed-run replay), Svelte 5 `/admin/workflows` dashboard view, `hydro workflow validate|list|runs`, and `workflow_list` / `workflow_runs` MCP tools.
+- **Zero-Friction Go Toolchain Setup (`install.sh`, `install.ps1`, `hydro build --go-bin`):** Installers now detect an existing Go installation and offer to install Go automatically, configure a custom Go binary/directory path, or skip; `hydro build` accepts `--go-bin` / `HYDRO_GO_BIN` and returns actionable remediation if Go is missing.
+
 ## [0.9.0] - 2026-12-11
 
 - **Public Go extensibility SDK (`github.com/hydrohq/hydrogo`, ADR 0039):** External Go modules and `init()` plugins can now attach synchronous validation/enrichment hooks (`OnBeforeMemberRegister`, `OnBeforeRecordCreate`, `OnBeforeRecordUpdate`, `OnBeforeRecordDelete`), post-commit hooks (`OnAfterMemberRegister`, `OnAfterRecordCreate/Update/Delete`, `OnAfterOrderPaid`), authenticated custom HTTP routes (`PublicAccess`, `RequireMember`, `RequireStaff`, optional `CSRFExempt`), distributed cron jobs (`App.Cron` backed by atomic `ext_cron` job slots), and named workflow actions (`App.WorkflowAction`), with `hydrogo.HTTPError` surfacing controlled 4xx responses through the standard error envelope.

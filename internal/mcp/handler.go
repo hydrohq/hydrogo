@@ -19,6 +19,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/openapi"
 	"github.com/hydrohq/hydrogo/internal/tenant"
+	"github.com/hydrohq/hydrogo/internal/workflows"
 	"gopkg.in/yaml.v3"
 )
 
@@ -33,6 +34,8 @@ type Config struct {
 	SyncSchema             func(ctx context.Context, def contenttypes.Definition) error
 	AuditStore             audit.DetailRecorder
 	DB                     database.Executor
+	Workflows              func() []workflows.Definition
+	WorkflowStore          workflows.Store
 }
 
 func (h *Handler) contentTypes(ctx context.Context) []contenttypes.Definition {
@@ -301,6 +304,7 @@ func (h *Handler) handleToolsList(ctx context.Context, w http.ResponseWriter, re
 			},
 		},
 	}
+	tools = append(tools, h.workflowTools()...)
 
 	writeRPCResult(w, req.ID, map[string]any{"tools": tools})
 }
@@ -342,6 +346,14 @@ func (h *Handler) handleToolsCall(ctx context.Context, w http.ResponseWriter, re
 	case "system_verify_audit":
 		if err = h.requireScope(ctx, "agent:ops"); err == nil {
 			res, err = h.toolSystemVerifyAudit(ctx)
+		}
+	case "workflow_list":
+		if err = h.requireScope(ctx, "agent:read"); err == nil {
+			res, err = h.toolWorkflowList(ctx)
+		}
+	case "workflow_runs":
+		if err = h.requireScope(ctx, "agent:read"); err == nil {
+			res, err = h.toolWorkflowRuns(ctx, callParams.Arguments)
 		}
 	default:
 		writeRPCError(w, req.ID, -32601, fmt.Sprintf("Tool not found: %s", callParams.Name))

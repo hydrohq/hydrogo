@@ -41,6 +41,8 @@ import (
 	"github.com/hydrohq/hydrogo/internal/tenant"
 	"github.com/hydrohq/hydrogo/internal/updater"
 	"github.com/hydrohq/hydrogo/internal/webhooks"
+	"github.com/hydrohq/hydrogo/internal/workflows"
+	workflowstore "github.com/hydrohq/hydrogo/internal/workflows/sqlstore"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 	"github.com/hydrohq/hydrogo/modules/members"
 	memberstore "github.com/hydrohq/hydrogo/modules/members/sqlstore"
@@ -179,6 +181,9 @@ type serveApp struct {
 	setupURL         string
 	logger           *slog.Logger
 	extApp           *hydrogo.App
+	workflowDefs     []workflows.Definition
+	workflowStore    workflowstore.Store
+	workflowEngine   *workflows.Engine
 }
 
 // onClose registers a cleanup step; close runs them last-in, first-out, like

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -127,6 +128,11 @@ func (a *serveApp) wireMemberHooks() {
 			MemberID:  member.ID,
 			CreatedAt: member.CreatedAt,
 		})
+		a.triggerWorkflowEvent(ctx, "member.registered", "member-registered-"+member.ID, map[string]any{
+			"id":         member.ID,
+			"email":      member.Email,
+			"created_at": member.CreatedAt.UTC().Format(time.RFC3339),
+		})
 	}
 }
 
@@ -158,6 +164,12 @@ func (a *serveApp) collectionRecordHooks() *collections.RecordHooks {
 				Data:       rec.Data,
 				Version:    rec.Version,
 			})
+			a.triggerWorkflowEvent(ctx, "content.created", "content-created-"+rec.CollectionID+"-"+rec.ID+"-v"+strconv.Itoa(rec.Version), map[string]any{
+				"collection": rec.CollectionID,
+				"id":         rec.ID,
+				"version":    rec.Version,
+				"data":       rec.Data,
+			})
 		},
 		BeforeUpdate: func(ctx context.Context, collectionID, id string, data map[string]any, stored *collections.Record) error {
 			var storedData map[string]any
@@ -180,6 +192,12 @@ func (a *serveApp) collectionRecordHooks() *collections.RecordHooks {
 				ID:         rec.ID,
 				Data:       rec.Data,
 				Version:    rec.Version,
+			})
+			a.triggerWorkflowEvent(ctx, "content.updated", "content-updated-"+rec.CollectionID+"-"+rec.ID+"-v"+strconv.Itoa(rec.Version), map[string]any{
+				"collection": rec.CollectionID,
+				"id":         rec.ID,
+				"version":    rec.Version,
+				"data":       rec.Data,
 			})
 		},
 		BeforeDelete: func(ctx context.Context, collectionID, id string, stored *collections.Record) error {
@@ -209,6 +227,12 @@ func (a *serveApp) collectionRecordHooks() *collections.RecordHooks {
 				Stored:     storedData,
 				Version:    storedVersion,
 			})
+			a.triggerWorkflowEvent(ctx, "content.deleted", "content-deleted-"+collectionID+"-"+id+"-v"+strconv.Itoa(storedVersion), map[string]any{
+				"collection": collectionID,
+				"id":         id,
+				"version":    storedVersion,
+				"stored":     storedData,
+			})
 		},
 	}
 }
@@ -226,6 +250,14 @@ func (a *serveApp) wireCommerceHooks(svc *commerce.Service) {
 			CustomerEmail: order.GuestEmail,
 			MemberID:      order.MemberID,
 			TotalCents:    order.TotalCents,
+		})
+		a.triggerWorkflowEvent(ctx, "order.paid", "order-paid-"+order.ID, map[string]any{
+			"order_id":       order.ID,
+			"order_number":   order.OrderNumber,
+			"currency":       order.Currency,
+			"customer_email": order.GuestEmail,
+			"member_id":      order.MemberID,
+			"total_cents":    order.TotalCents,
 		})
 	}
 }

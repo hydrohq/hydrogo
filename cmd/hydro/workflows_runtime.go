@@ -1,0 +1,480 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/hydrohq/hydrogo"
+	"github.com/hydrohq/hydrogo/internal/api"
+	"github.com/hydrohq/hydrogo/internal/auth"
+	"github.com/hydrohq/hydrogo/internal/cron"
+	"github.com/hydrohq/hydrogo/internal/database"
+	jobsstore "github.com/hydrohq/hydrogo/internal/jobs/sqlstore"
+	"github.com/hydrohq/hydrogo/internal/mailer"
+	"github.com/hydrohq/hydrogo/internal/router"
+	"github.com/hydrohq/hydrogo/internal/tenant"
+	"github.com/hydrohq/hydrogo/internal/workflows"
+	workflowstore "github.com/hydrohq/hydrogo/internal/workflows/sqlstore"
+)
+
+const (
+	workflowWorkerPollInterval  = 500 * time.Millisecond
+	maxWorkflowRunsBatchPerTick = 32
+	maxWorkflowTriggerBodyBytes = 1 << 20 // 1 MiB
+)
+
+func (a *serveApp) initWorkflows() error {
+	if a == nil || !a.modules["workflows"] {
+		return nil
+	}
+	dir := a.resolveWorkflowsDir()
+	defs, err := workflows.LoadDir(dir)
+	if err != nil {
+		return err
+	}
+	if defs == nil {
+		defs = []workflows.Definition{}
+	}
+
+	store := workflowstore.Store{
+		DB:                 a.db,
+		Dialect:            a.cfg.Database.Dialect,
+		RequireTenantScope: a.requireTenantScope,
+	}
+
+	var mailAdapter workflows.Mailer
+	if a.smtpSender != nil {
+		mailAdapter = workflowMailerAdapter{sender: a.smtpSender}
+	}
+	var recordAdapter workflows.RecordWriter
+	if a.modules["collections"] {
+		recordAdapter = workflowRecordAdapter{app: a}
+	}
+
+	workerID := "workflow-worker"
+	if host, hErr := os.Hostname(); hErr == nil && strings.TrimSpace(host) != "" {
+		workerID = strings.TrimSpace(host)
+	}
+
+	engine := &workflows.Engine{
+		Definitions: defs,
+		Store:       store,
+		Actions: workflows.ActionExecutor{
+			Mailer:    mailAdapter,
+			Records:   recordAdapter,
+			GoActions: workflowGoActionAdapter{app: a},
+		},
+		Logger:   a.logger,
+		WorkerID: workerID,
+	}
+
+	a.workflowDefs = defs
+	a.workflowStore = store
+	a.workflowEngine = engine
+	return nil
+}
+
+func (a *serveApp) resolveWorkflowsDir() string {
+	dir := strings.TrimSpace(a.cfg.WorkflowsDir)
+	if dir == "" {
+		dir = "workflows"
+	}
+	if !filepath.IsAbs(dir) && a.opts.runtime.configPath != nil {
+		if cfgPath := strings.TrimSpace(*a.opts.runtime.configPath); cfgPath != "" {
+			candidate := filepath.Join(filepath.Dir(cfgPath), dir)
+			if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+				return candidate
+			}
+		}
+	}
+	return dir
+}
+
+type workflowMailerAdapter struct {
+	sender mailer.Sender
+}
+
+func (m workflowMailerAdapter) Send(ctx context.Context, to, subject, text string) error {
+	if m.sender == nil {
+		return mailer.ErrSenderRequired
+	}
+	return m.sender.Send(ctx, mailer.Message{
+		To:      to,
+		Subject: subject,
+		Body:    text,
+	})
+}
+
+type workflowRecordAdapter struct {
+	app *serveApp
+}
+
+func (r workflowRecordAdapter) Create(ctx context.Context, collection string, data map[string]any) (string, error) {
+	if r.app == nil {
+		return "", errors.New("collections service unavailable")
+	}
+	rec, err := r.app.collectionService.CreateRecord(ctx, collection, data)
+	if err != nil {
+		return "", err
+	}
+	return rec.ID, nil
+}
+
+func (r workflowRecordAdapter) Update(ctx context.Context, collection, id string, data map[string]any) error {
+	if r.app == nil {
+		return errors.New("collections service unavailable")
+	}
+	_, err := r.app.collectionService.UpdateRecord(ctx, collection, id, data)
+	return err
+}
+
+type workflowGoActionAdapter struct {
+	app *serveApp
+}
+
+func (g workflowGoActionAdapter) Resolve(name string) (func(ctx context.Context, input map[string]any) (map[string]any, error), bool) {
+	if g.app == nil {
+		return nil, false
+	}
+	fn, ok := g.app.extensionApp().WorkflowActionByName(name)
+	if !ok || fn == nil {
+		return nil, false
+	}
+	rt := g.app.extensionRuntime()
+	return func(ctx context.Context, input map[string]any) (map[string]any, error) {
+		return fn(hydrogo.WithRuntimeContext(ctx, rt), rt, input)
+	}, true
+}
+
+func (a *serveApp) triggerWorkflowEvent(ctx context.Context, topic, eventID string, payload map[string]any) {
+	if a == nil || !a.modules["workflows"] || a.workflowEngine == nil || a.cfg.SafeMode {
+		return
+	}
+	if _, err := a.workflowEngine.TriggerEvent(ctx, topic, eventID, payload); err != nil && a.logger != nil {
+		a.logger.WarnContext(ctx, "trigger workflow event failed", "topic", topic, "event_id", eventID, "error", err)
+	}
+}
+
+func (a *serveApp) workflowRoutes() []router.Route {
+	if a == nil || !a.modules["workflows"] || a.workflowEngine == nil {
+		return nil
+	}
+	protected := func(pattern string, handler http.HandlerFunc) router.Route {
+		return router.Route{
+			Pattern:    pattern,
+			Access:     router.Protected,
+			Permission: auth.PermissionOperations,
+			Handler:    handler,
+		}
+	}
+	return []router.Route{
+		protected("GET /api/v1/admin/workflows", a.adminWorkflowsListHandler),
+		protected("GET /api/v1/admin/workflows/runs", a.adminWorkflowRunsListHandler),
+		protected("GET /api/v1/admin/workflows/runs/{id}", a.adminWorkflowRunGetHandler),
+		protected("POST /api/v1/admin/workflows/{id}/trigger", a.adminWorkflowTriggerHandler),
+		protected("POST /api/v1/admin/workflows/runs/{id}/replay", a.adminWorkflowReplayHandler),
+	}
+}
+
+func requireWorkflowAdmin(w http.ResponseWriter, r *http.Request) bool {
+	user := auth.UserFromContext(r.Context())
+	if user == nil || !user.Active || !auth.Can(user, auth.PermissionOperations) {
+		api.WriteError(w, r, http.StatusForbidden, "forbidden", nil)
+		return false
+	}
+	return true
+}
+
+func (a *serveApp) adminWorkflowsListHandler(w http.ResponseWriter, r *http.Request) {
+	if !requireWorkflowAdmin(w, r) {
+		return
+	}
+	defs := a.workflowDefs
+	if defs == nil {
+		defs = []workflows.Definition{}
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusOK, map[string]any{"workflows": defs}, nil)
+}
+
+func (a *serveApp) adminWorkflowRunsListHandler(w http.ResponseWriter, r *http.Request) {
+	if !requireWorkflowAdmin(w, r) {
+		return
+	}
+	limit := 50
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed <= 0 || parsed > 200 {
+			api.WriteError(w, r, http.StatusBadRequest, "limit must be between 1 and 200", nil)
+			return
+		}
+		limit = parsed
+	}
+	filter := workflows.ListRunsFilter{
+		WorkflowID: strings.TrimSpace(r.URL.Query().Get("workflow_id")),
+		Status:     workflows.Status(strings.TrimSpace(r.URL.Query().Get("status"))),
+		Limit:      limit,
+	}
+	runs, err := a.workflowStore.ListRuns(r.Context(), filter)
+	if err != nil {
+		api.WriteInternalError(w, r, "could not list workflow runs", err)
+		return
+	}
+	if runs == nil {
+		runs = []workflows.Run{}
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusOK, map[string]any{"runs": runs}, nil)
+}
+
+func (a *serveApp) adminWorkflowRunGetHandler(w http.ResponseWriter, r *http.Request) {
+	if !requireWorkflowAdmin(w, r) {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		api.WriteError(w, r, http.StatusBadRequest, "workflow run id is required", nil)
+		return
+	}
+	run, err := a.workflowStore.GetRun(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, workflows.ErrRunNotFound) {
+			api.WriteError(w, r, http.StatusNotFound, "workflow run not found", nil)
+			return
+		}
+		api.WriteInternalError(w, r, "could not load workflow run", err)
+		return
+	}
+	steps, err := a.workflowStore.ListSteps(r.Context(), run.ID)
+	if err != nil {
+		api.WriteInternalError(w, r, "could not load workflow steps", err)
+		return
+	}
+	if steps == nil {
+		steps = []workflows.StepExecution{}
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusOK, map[string]any{"run": run, "steps": steps}, nil)
+}
+
+func (a *serveApp) adminWorkflowTriggerHandler(w http.ResponseWriter, r *http.Request) {
+	if !requireWorkflowAdmin(w, r) {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		api.WriteError(w, r, http.StatusBadRequest, "workflow id is required", nil)
+		return
+	}
+	payload, err := decodeWorkflowTriggerPayload(r)
+	if err != nil {
+		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
+		return
+	}
+	run, _, err := a.workflowEngine.StartRun(r.Context(), id, "manual", "", payload)
+	if err != nil {
+		msg := err.Error()
+		if strings.Contains(msg, "unknown workflow") {
+			api.WriteError(w, r, http.StatusNotFound, msg, nil)
+			return
+		}
+		if strings.Contains(msg, "is disabled") {
+			api.WriteError(w, r, http.StatusConflict, msg, nil)
+			return
+		}
+		api.WriteInternalError(w, r, "could not start workflow run", err)
+		return
+	}
+	api.WriteData(w, http.StatusCreated, map[string]any{"run": run}, nil)
+}
+
+func (a *serveApp) adminWorkflowReplayHandler(w http.ResponseWriter, r *http.Request) {
+	if !requireWorkflowAdmin(w, r) {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		api.WriteError(w, r, http.StatusBadRequest, "workflow run id is required", nil)
+		return
+	}
+	run, err := a.workflowEngine.ReplayRun(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, workflows.ErrRunNotFound) {
+			api.WriteError(w, r, http.StatusNotFound, "workflow run not found", nil)
+			return
+		}
+		if errors.Is(err, workflows.ErrRunNotReplayable) {
+			api.WriteError(w, r, http.StatusConflict, err.Error(), nil)
+			return
+		}
+		api.WriteInternalError(w, r, "could not replay workflow run", err)
+		return
+	}
+	api.WriteData(w, http.StatusOK, map[string]any{"run": run}, nil)
+}
+
+func decodeWorkflowTriggerPayload(r *http.Request) (map[string]any, error) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxWorkflowTriggerBodyBytes))
+	if err != nil {
+		return nil, errors.New("could not read request body")
+	}
+	trimmed := strings.TrimSpace(string(body))
+	if trimmed == "" || trimmed == "{}" {
+		return map[string]any{}, nil
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &decoded); err != nil {
+		return nil, errors.New("request body must be a JSON object")
+	}
+	if nested, ok := decoded["payload"].(map[string]any); ok && len(decoded) == 1 {
+		return nested, nil
+	}
+	return decoded, nil
+}
+
+func runWorkflowWorker(ctx context.Context, engine *workflows.Engine, getScopes func() []tenant.Scope, requireTenantScope bool, logger *slog.Logger) {
+	if engine == nil {
+		return
+	}
+	ticker := time.NewTicker(workflowWorkerPollInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			drainWorkflowTick(ctx, engine, getScopes, requireTenantScope, logger)
+		}
+	}
+}
+
+func drainWorkflowTick(ctx context.Context, engine *workflows.Engine, getScopes func() []tenant.Scope, requireTenantScope bool, logger *slog.Logger) {
+	runContexts := workflowTenantContexts(ctx, getScopes, requireTenantScope)
+	for _, runCtx := range runContexts {
+		for i := 0; i < maxWorkflowRunsBatchPerTick; i++ {
+			if ctx.Err() != nil {
+				return
+			}
+			processed, err := engine.RunOnce(runCtx)
+			if err != nil {
+				if logger != nil && ctx.Err() == nil {
+					logger.WarnContext(runCtx, "workflow worker execution error", "error", err)
+				}
+				break
+			}
+			if !processed {
+				break
+			}
+		}
+	}
+}
+
+func runWorkflowCronTriggers(ctx context.Context, engine *workflows.Engine, db *sql.DB, dialect database.Dialect, getScopes func() []tenant.Scope, requireTenantScope bool, now func() time.Time, logger *slog.Logger) {
+	if engine == nil || db == nil {
+		return
+	}
+	hasCron := false
+	for _, def := range engine.Definitions {
+		if def.IsEnabled() && strings.TrimSpace(def.Trigger.Cron) != "" {
+			hasCron = true
+			break
+		}
+	}
+	if !hasCron {
+		return
+	}
+	if now == nil {
+		now = time.Now
+	}
+	for {
+		wait := time.Until(now().UTC().Truncate(time.Minute).Add(time.Minute))
+		if wait <= 0 || wait > time.Minute {
+			wait = time.Minute
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		fireWorkflowCronsAt(ctx, engine, db, dialect, getScopes, requireTenantScope, now().UTC().Truncate(time.Minute), logger)
+	}
+}
+
+func fireWorkflowCronsAt(ctx context.Context, engine *workflows.Engine, db *sql.DB, dialect database.Dialect, getScopes func() []tenant.Scope, requireTenantScope bool, minute time.Time, logger *slog.Logger) {
+	if engine == nil || db == nil {
+		return
+	}
+	store := jobsstore.Store{Dialect: dialect}
+	minuteUTC := minute.UTC().Truncate(time.Minute)
+	owner, _ := os.Hostname()
+	if owner == "" {
+		owner = "hydro"
+	}
+	if minuteUTC.Minute() == 0 {
+		_ = store.PruneCronSlots(ctx, db, minuteUTC.Add(-2*time.Hour))
+	}
+	slotKeySuffix := minuteUTC.Format("200601021504")
+	runContexts := workflowTenantContexts(ctx, getScopes, requireTenantScope)
+
+	for _, def := range engine.Definitions {
+		specRaw := strings.TrimSpace(def.Trigger.Cron)
+		if !def.IsEnabled() || specRaw == "" {
+			continue
+		}
+		spec, err := cron.Parse(specRaw)
+		if err != nil || !spec.Matches(minuteUTC) {
+			continue
+		}
+		for _, runCtx := range runContexts {
+			tenantKey := "default"
+			if scope, err := tenant.FromContext(runCtx); err == nil && scope.TenantID != "" {
+				tenantKey = scope.TenantID
+			}
+			slotID := "workflow:" + tenantKey + ":" + def.ID + ":" + slotKeySuffix
+			won, err := store.TryClaimCronSlot(ctx, db, slotID, def.ID, owner, minuteUTC, 24*time.Hour)
+			if err != nil {
+				if logger != nil {
+					logger.WarnContext(runCtx, "workflow cron slot claim failed", "workflow", def.ID, "error", err)
+				}
+				continue
+			}
+			if !won {
+				continue
+			}
+			eventID := "cron-" + def.ID + "-" + slotKeySuffix
+			payload := map[string]any{
+				"scheduled_at": minuteUTC.Format(time.RFC3339),
+			}
+			if _, _, err := engine.StartRun(runCtx, def.ID, "cron", eventID, payload); err != nil && logger != nil {
+				logger.WarnContext(runCtx, "workflow cron start failed", "workflow", def.ID, "error", err)
+			}
+		}
+	}
+}
+
+func workflowTenantContexts(ctx context.Context, getScopes func() []tenant.Scope, requireTenantScope bool) []context.Context {
+	if !requireTenantScope {
+		return []context.Context{ctx}
+	}
+	if getScopes == nil {
+		return nil
+	}
+	scopes := getScopes()
+	out := make([]context.Context, 0, len(scopes))
+	for _, scope := range scopes {
+		out = append(out, tenant.WithScope(ctx, scope))
+	}
+	return out
+}

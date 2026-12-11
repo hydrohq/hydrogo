@@ -1,0 +1,41 @@
+CREATE TABLE workflow_runs (
+    id VARCHAR(128) PRIMARY KEY,
+    tenant_id VARCHAR(128) NOT NULL DEFAULT '',
+    workflow_id VARCHAR(128) NOT NULL,
+    trigger_topic VARCHAR(128) NOT NULL DEFAULT '',
+    trigger_event_id VARCHAR(191) NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'pending',
+    payload_json LONGTEXT NOT NULL,
+    state_json LONGTEXT NOT NULL,
+    current_step_index INT NOT NULL DEFAULT 0,
+    current_step_id VARCHAR(128) NOT NULL DEFAULT '',
+    attempts INT NOT NULL DEFAULT 0,
+    next_run_at DATETIME(6) NOT NULL,
+    lease_owner VARCHAR(191) NULL,
+    lease_token VARCHAR(191) NULL,
+    lease_until DATETIME(6) NULL,
+    last_error TEXT NULL,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    completed_at DATETIME(6) NULL,
+    UNIQUE KEY idx_workflow_runs_idempotency (tenant_id, workflow_id, trigger_event_id),
+    INDEX idx_workflow_runs_due (status, next_run_at),
+    INDEX idx_workflow_runs_tenant_created (tenant_id, workflow_id, status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE workflow_steps (
+    id VARCHAR(128) PRIMARY KEY,
+    tenant_id VARCHAR(128) NOT NULL DEFAULT '',
+    run_id VARCHAR(128) NOT NULL,
+    step_index INT NOT NULL,
+    step_id VARCHAR(128) NOT NULL,
+    action VARCHAR(64) NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'pending',
+    attempt INT NOT NULL DEFAULT 0,
+    output_json LONGTEXT NOT NULL,
+    last_error TEXT NULL,
+    started_at DATETIME(6) NOT NULL,
+    finished_at DATETIME(6) NULL,
+    UNIQUE KEY idx_workflow_steps_run_step (run_id, step_id),
+    INDEX idx_workflow_steps_run_order (tenant_id, run_id, step_index)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

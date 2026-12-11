@@ -35,6 +35,7 @@ func buildCommand(args []string, stdout, stderr io.Writer) error {
 	}
 	outputPath := fs.String("output", defaultOut, "output binary path")
 	coreDirFlag := fs.String("core-dir", "", "path to a HydroGo core checkout (defaults to current directory)")
+	goBinFlag := fs.String("go-bin", "", "path to go binary or bin directory (defaults to HYDRO_GO_BIN or PATH)")
 	fs.Var(&withSpecs, "with", "Go plugin module import path (with optional @version) or local module directory")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -48,6 +49,10 @@ func buildCommand(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	coreDir, err := resolveBuildCoreDir(*coreDirFlag, cwd)
+	if err != nil {
+		return err
+	}
+	goBin, err := resolveGoBinary(*goBinFlag)
 	if err != nil {
 		return err
 	}
@@ -73,7 +78,7 @@ func buildCommand(args []string, stdout, stderr io.Writer) error {
 		specs = append(specs, spec)
 	}
 
-	if err := runCustomBinaryBuild(coreDir, absOut, specs, stderr); err != nil {
+	if err := runCustomBinaryBuild(goBin, coreDir, absOut, specs, stderr); err != nil {
 		return err
 	}
 	if stdout != nil {
@@ -183,9 +188,84 @@ func renderPluginImportsGo(importPaths []string) string {
 	return b.String()
 }
 
-func runCustomBinaryBuild(coreDir, outputPath string, specs []buildPluginSpec, stderr io.Writer) error {
+func resolveGoBinary(flagVal string) (string, error) {
+	return resolveGoBinaryWith(flagVal, os.Getenv("HYDRO_GO_BIN"), exec.LookPath, os.Stat, runtime.GOOS, os.UserHomeDir)
+}
+
+func resolveGoBinaryWith(flagVal, envVal string, lookPath func(string) (string, error), stat func(string) (os.FileInfo, error), goos string, homeDir func() (string, error)) (string, error) {
+	exeName := "go"
+	if goos == "windows" {
+		exeName = "go.exe"
+	}
+
+	explicit := strings.TrimSpace(flagVal)
+	if explicit == "" {
+		explicit = strings.TrimSpace(envVal)
+	}
+	if explicit != "" {
+		resolved, err := validateGoCandidate(explicit, exeName, stat, goos)
+		if err != nil {
+			return "", fmt.Errorf("invalid go toolchain path %q: %w", explicit, err)
+		}
+		return resolved, nil
+	}
+
+	if lookPath != nil {
+		if found, err := lookPath(exeName); err == nil && found != "" {
+			return found, nil
+		}
+	}
+
+	var candidates []string
+	if homeDir != nil {
+		if home, err := homeDir(); err == nil && home != "" {
+			if goos == "windows" {
+				if localApp := strings.TrimSpace(os.Getenv("LOCALAPPDATA")); localApp != "" {
+					candidates = append(candidates, filepath.Join(localApp, "HydroGo", "go", "bin", exeName))
+				}
+			} else {
+				candidates = append(candidates, filepath.Join(home, ".local", "go", "bin", exeName))
+			}
+		}
+	}
+	if goos == "windows" {
+		candidates = append(candidates, filepath.Join(`C:\Program Files\Go\bin`, exeName))
+	} else {
+		candidates = append(candidates, "/usr/local/go/bin/"+exeName, "/opt/homebrew/bin/"+exeName)
+	}
+
+	for _, cand := range candidates {
+		if resolved, err := validateGoCandidate(cand, exeName, stat, goos); err == nil {
+			return resolved, nil
+		}
+	}
+
+	return "", errors.New("go toolchain not found in PATH — install Go automatically with 'HYDRO_INSTALL_GO=1 sh install.sh' (or visit https://go.dev/dl/), or pass --go-bin /path/to/go (or set HYDRO_GO_BIN)")
+}
+
+func validateGoCandidate(candidate, exeName string, stat func(string) (os.FileInfo, error), goos string) (string, error) {
+	cleaned := filepath.Clean(strings.TrimSpace(candidate))
+	info, err := stat(cleaned)
+	if err != nil {
+		return "", err
+	}
+	if info.IsDir() {
+		for _, sub := range []string{filepath.Join(cleaned, exeName), filepath.Join(cleaned, "bin", exeName)} {
+			if subInfo, subErr := stat(sub); subErr == nil && !subInfo.IsDir() && (goos == "windows" || subInfo.Mode()&0o111 != 0) {
+				return sub, nil
+			}
+		}
+		return "", errors.New("directory does not contain executable go binary")
+	}
+	if goos != "windows" && info.Mode()&0o111 == 0 {
+		return "", errors.New("file is not executable")
+	}
+	return cleaned, nil
+}
+
+func runCustomBinaryBuild(goBin, coreDir, outputPath string, specs []buildPluginSpec, stderr io.Writer) error {
 	if len(specs) == 0 {
-		return runGoTool(coreDir, stderr, "build", "-o", outputPath, "./cmd/hydro")
+		return runGoTool(goBin, coreDir, stderr, "build", "-o", outputPath, "./cmd/hydro")
 	}
 
 	tmpDir, err := os.MkdirTemp("", "hydro-build-*")
@@ -213,7 +293,7 @@ func runCustomBinaryBuild(coreDir, outputPath string, specs []buildPluginSpec, s
 	for _, spec := range specs {
 		imports = append(imports, spec.ImportPath)
 		if spec.LocalDir != "" {
-			if err := runGoTool(coreDir, stderr, "mod", "edit", "-modfile="+tmpMod,
+			if err := runGoTool(goBin, coreDir, stderr, "mod", "edit", "-modfile="+tmpMod,
 				"-require="+spec.ImportPath+"@"+spec.Version,
 				"-replace="+spec.ImportPath+"="+spec.LocalDir); err != nil {
 				return err
@@ -223,7 +303,7 @@ func runCustomBinaryBuild(coreDir, outputPath string, specs []buildPluginSpec, s
 			if spec.Version != "" {
 				target += "@" + spec.Version
 			}
-			if err := runGoTool(coreDir, stderr, "get", "-modfile="+tmpMod, target); err != nil {
+			if err := runGoTool(goBin, coreDir, stderr, "get", "-modfile="+tmpMod, target); err != nil {
 				return err
 			}
 		}
@@ -249,11 +329,11 @@ func runCustomBinaryBuild(coreDir, outputPath string, specs []buildPluginSpec, s
 		return err
 	}
 
-	return runGoTool(coreDir, stderr, "build", "-mod=mod", "-modfile="+tmpMod, "-overlay="+overlayPath, "-o", outputPath, "./cmd/hydro")
+	return runGoTool(goBin, coreDir, stderr, "build", "-mod=mod", "-modfile="+tmpMod, "-overlay="+overlayPath, "-o", outputPath, "./cmd/hydro")
 }
 
-func runGoTool(dir string, stderr io.Writer, args ...string) error {
-	cmd := exec.Command("go", args...) // #nosec G204 -- invokes go toolchain directly with validated arguments, no shell
+func runGoTool(goBin, dir string, stderr io.Writer, args ...string) error {
+	cmd := exec.Command(goBin, args...) // #nosec G204 G702 -- invokes validated go toolchain executable with structured args, no shell
 	cmd.Dir = dir
 	var combined bytes.Buffer
 	cmd.Stdout = &combined
