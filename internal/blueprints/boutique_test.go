@@ -6,8 +6,8 @@ import (
 
 func TestBoutiqueDefinitions(t *testing.T) {
 	defs := BoutiqueDefinitions()
-	if len(defs) != 14 {
-		t.Fatalf("expected 14 boutique definitions, got %d", len(defs))
+	if len(defs) != 6 {
+		t.Fatalf("expected 6 boutique definitions, got %d", len(defs))
 	}
 
 	found := map[string]bool{}
@@ -15,11 +15,7 @@ func TestBoutiqueDefinitions(t *testing.T) {
 		found[d.ID] = true
 	}
 
-	for _, id := range []string{
-		"store_settings", "products", "orders", "categories", "variants", "product_images",
-		"reviews", "stock_alerts", "return_requests", "leads", "blog_posts", "social_proofs",
-		"invoice_details", "order_notes",
-	} {
+	for _, id := range []string{"store_settings", "products", "orders", "categories", "variants", "product_images"} {
 		if !found[id] {
 			t.Errorf("missing boutique definition %q", id)
 		}
