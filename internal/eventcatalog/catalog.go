@@ -46,6 +46,7 @@ var definitions = []Definition{
 	{Topic: "content.deleted", PayloadVersion: 1},
 	{Topic: "tenant.provisioned", PayloadVersion: 1},
 	{Topic: "user.invited", PayloadVersion: 1, PII: true},
+	{Topic: "member.registered", PayloadVersion: 1, PII: true},
 }
 
 func Definitions() []Definition { return append([]Definition(nil), definitions...) }

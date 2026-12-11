@@ -100,3 +100,30 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64)
 	}
 	return true
 }
+
+// PublicStatusError marks an error whose 4xx HTTP status, message, and field
+// errors are safe to surface directly to API callers (for example from a
+// developer-registered validation hook). Non-4xx statuses and ordinary errors are
+// never forwarded raw.
+type PublicStatusError interface {
+	error
+	HTTPStatus() int
+	PublicMessage() string
+	ErrorFields() map[string]string
+}
+
+// WritePublicError writes a 4xx PublicStatusError response and reports true.
+// Errors that do not implement PublicStatusError or fall outside 400..499 are
+// left unhandled and return false so callers fall back to generic sanitization.
+func WritePublicError(w http.ResponseWriter, r *http.Request, err error) bool {
+	var pubErr PublicStatusError
+	if !errors.As(err, &pubErr) {
+		return false
+	}
+	status := pubErr.HTTPStatus()
+	if status < http.StatusBadRequest || status >= http.StatusInternalServerError {
+		return false
+	}
+	WriteError(w, r, status, pubErr.PublicMessage(), pubErr.ErrorFields())
+	return true
+}

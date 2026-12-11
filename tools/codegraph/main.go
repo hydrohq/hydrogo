@@ -75,6 +75,7 @@ func isAddOn(id string) bool {
 }
 
 var layerPurpose = map[string]string{
+	"root":      "Public Go extensibility SDK (hooks, custom routes, cron, workflow actions).",
 	"cmd":       "Binary entry points: CLI commands, server composition, HTTP routes and admin APIs.",
 	"internal":  "Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more.",
 	"modules":   "Feature modules: pages, news, members, site, seo, commerce.",
@@ -167,6 +168,8 @@ func build(module string, pkgs []listedPackage) Graph {
 		n := &Node{ID: id, Layer: layerOf(id), Doc: firstSentence(p.Doc), Files: len(p.GoFiles)}
 		for _, imp := range p.Imports {
 			switch {
+			case imp == module:
+				n.Imports = append(n.Imports, ".")
 			case strings.HasPrefix(imp, module+"/"):
 				n.Imports = append(n.Imports, strings.TrimPrefix(imp, module+"/"))
 			case isThirdParty(imp):

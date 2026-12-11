@@ -129,6 +129,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return contentTypeCommand(args[1:], stdout, stderr)
 	case "new", "init":
 		return newCommand(args[0], args[1:], stdin, stdout, stderr)
+	case "build":
+		return buildCommand(args[1:], stdout, stderr)
 	case "serve":
 		return serve(args[1:], stderr)
 	case "run", "dev":

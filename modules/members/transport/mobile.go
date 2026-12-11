@@ -99,6 +99,9 @@ func (h Handler) mobileRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	member, err := h.Service.Register(r.Context(), input.Email, input.Password)
 	if err != nil {
+		if api.WritePublicError(w, r, err) {
+			return
+		}
 		switch {
 		case errors.Is(err, members.ErrMemberExists):
 			api.WriteError(w, r, http.StatusConflict, "An account with this email already exists.", nil)

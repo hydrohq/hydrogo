@@ -38,7 +38,7 @@ func main() {
 	steps := []step{
 		{name: "build", args: []string{"go", "build", "./..."}},
 		{name: "vet", args: []string{"go", "vet", "./..."}},
-		{name: "gofmt", args: []string{"gofmt", "-l", "cmd", "internal", "modules", "extension", "tools", "tests", "migrations"}, check: func(output string) error {
+		{name: "gofmt", args: []string{"gofmt", "-l", "hydrogo.go", "errors.go", "hooks.go", "routes.go", "cron.go", "runtime.go", "hydrogo_test.go", "cmd", "internal", "modules", "extension", "tools", "tests", "migrations"}, check: func(output string) error {
 			if strings.TrimSpace(output) != "" {
 				return fmt.Errorf("run gofmt -w on:\n%s", output)
 			}
@@ -56,7 +56,8 @@ func main() {
 			// The real binary against a throw-away project: the security promises and
 			// the API's speed on 10,000 records. About 20 seconds, no credentials.
 			step{name: "smoke (real server: security and performance)", args: []string{"go", "test", "-tags", "smoke", "./tests/smoke", "-count=1", "-timeout=10m"}},
-			step{name: "side-service example", dir: "examples/side-service", args: []string{"go", "test", "./...", "-count=1"}})
+			step{name: "side-service example", dir: "examples/side-service", args: []string{"go", "test", "./...", "-count=1"}},
+			step{name: "custom-backend example", dir: "examples/custom-backend", args: []string{"go", "test", "./...", "-count=1"}})
 
 		npm := "npm"
 		if runtime.GOOS == "windows" {

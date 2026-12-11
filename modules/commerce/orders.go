@@ -83,8 +83,9 @@ func (s Service) OrderByNumber(ctx context.Context, code string) (Order, error) 
 // recorded; the caller should acknowledge the provider and alert a human.
 func (s Service) ConfirmPayment(ctx context.Context, payment Payment) (bool, error) {
 	var (
-		applied bool
-		outcome error
+		applied   bool
+		outcome   error
+		paidOrder Order
 	)
 	err := s.Transactions.Within(ctx, func(tx database.Executor) error {
 		isNewEvent, err := s.Repository.RecordPaymentNotification(ctx, tx, payment.Provider, payment.EventID)
@@ -176,6 +177,8 @@ func (s Service) ConfirmPayment(ctx context.Context, payment Payment) (bool, err
 		if err := s.emit(ctx, tx, "order.paid", payment.OrderID); err != nil {
 			return err
 		}
+		order.PaymentStatus = PaymentPaid
+		paidOrder = order
 		applied = true
 		return nil
 	})
@@ -184,6 +187,9 @@ func (s Service) ConfirmPayment(ctx context.Context, payment Payment) (bool, err
 			return false, nil
 		}
 		return false, err
+	}
+	if applied && s.AfterOrderPaid != nil {
+		s.AfterOrderPaid(ctx, paidOrder)
 	}
 	return applied, outcome
 }

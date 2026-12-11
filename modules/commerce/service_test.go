@@ -821,3 +821,46 @@ func TestReshippingCancelledShipmentUsesDistinctOutboxID(t *testing.T) {
 		t.Fatalf("order.fulfilled outbox rows = %d, want 2", count)
 	}
 }
+
+func TestAfterOrderPaidFiresExactlyOnce(t *testing.T) {
+	svc, db := newTestService(t)
+	ctx := context.Background()
+
+	var paid []commerce.Order
+	svc.AfterOrderPaid = func(_ context.Context, order commerce.Order) {
+		paid = append(paid, order)
+	}
+
+	if err := svc.Repository.EnsureStock(ctx, db, "variant-hook", 5); err != nil {
+		t.Fatal(err)
+	}
+	cart := seedCartWithItem(t, svc, db, "variant-hook", 1, 1500)
+	order, err := svc.Checkout(ctx, commerce.CheckoutRequest{
+		CartID:         cart.ID,
+		GuestEmail:     "buyer@example.com",
+		IdempotencyKey: "idem-hook-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paid) != 0 {
+		t.Fatalf("AfterOrderPaid fired before payment: %d", len(paid))
+	}
+
+	applied, err := pay(svc, ctx, "mock-provider", "evt-hook-1", order.ID)
+	if err != nil || !applied {
+		t.Fatalf("applied=%v err=%v", applied, err)
+	}
+	if len(paid) != 1 || paid[0].ID != order.ID || paid[0].PaymentStatus != commerce.PaymentPaid {
+		t.Fatalf("paid events = %+v", paid)
+	}
+
+	// Duplicate payment callback must not fire AfterOrderPaid again.
+	appliedAgain, err := pay(svc, ctx, "mock-provider", "evt-hook-1", order.ID)
+	if err != nil || appliedAgain {
+		t.Fatalf("duplicate applied=%v err=%v", appliedAgain, err)
+	}
+	if len(paid) != 1 {
+		t.Fatalf("AfterOrderPaid fired twice on duplicate webhook: %d", len(paid))
+	}
+}

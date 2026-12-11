@@ -211,6 +211,9 @@ func toStorage(schema collections.Schema, payload map[string]any) map[string]any
 // transitions; 409 for a stale version; 422 with per-field codes for
 // validation and uniqueness failures.
 func writeServiceError(w http.ResponseWriter, r *http.Request, err error, schema collections.Schema) {
+	if api.WritePublicError(w, r, err) {
+		return
+	}
 	status, message, fields := serviceFailure(err, schema)
 	api.WriteError(w, r, status, message, fields)
 }

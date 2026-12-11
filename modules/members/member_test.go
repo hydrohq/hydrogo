@@ -236,3 +236,41 @@ func TestMemberRegistrationAndAuthentication(t *testing.T) {
 		t.Fatalf("expected ErrInvalidCredentials after revoke, got: %v", err)
 	}
 }
+
+func TestRegisterHooks(t *testing.T) {
+	ctx := context.Background()
+	store := newMemoryMemberStore()
+	sessions := newMemorySessionStore()
+
+	var afterEmails []string
+	wantErr := errors.New("invite required")
+	svc := members.Service{
+		Members:     store,
+		Sessions:    sessions,
+		ArgonParams: auth.DefaultArgon2Params,
+		BeforeRegister: func(_ context.Context, email string) error {
+			if email != "invited@example.com" {
+				return wantErr
+			}
+			return nil
+		},
+		AfterRegister: func(_ context.Context, m *members.Member) {
+			afterEmails = append(afterEmails, m.Email)
+		},
+	}
+
+	if _, err := svc.Register(ctx, "stranger@example.com", "Amber-River7!Cedar"); !errors.Is(err, wantErr) {
+		t.Fatalf("expected wantErr, got %v", err)
+	}
+	if len(afterEmails) != 0 || len(store.members) != 0 {
+		t.Fatalf("AfterRegister or Create ran on rejected registration")
+	}
+
+	mem, err := svc.Register(ctx, "Invited@Example.com", "Amber-River7!Cedar")
+	if err != nil {
+		t.Fatalf("expected registration to pass, got %v", err)
+	}
+	if len(afterEmails) != 1 || afterEmails[0] != mem.Email {
+		t.Fatalf("afterEmails = %v", afterEmails)
+	}
+}

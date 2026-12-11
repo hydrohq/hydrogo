@@ -14,6 +14,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 | `internal` | 86 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
 | `other` | 3 |  |
+| `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
 | `tests` | 3 | Contract and end-to-end tests. |
 | `tools` | 13 | Repository guards and developer tooling. |
 
@@ -26,11 +27,13 @@ flowchart LR
   cmd -->|65| internal
   cmd -->|17| modules
   cmd -->|3| other
+  cmd -->|1| root
   extension -->|1| internal
   internal -->|3| extension
   internal -->|2| other
   modules -->|3| extension
   modules -->|100| internal
+  root -->|2| internal
   tests -->|6| internal
   tools -->|6| internal
   tools -->|1| other
@@ -46,8 +49,8 @@ Changing one of these touches the most code.
 | `internal/tenant` | 40 | 0 |
 | `internal/auth` | 21 | 10 |
 | `internal/security` | 16 | 3 |
+| `internal/api` | 14 | 1 |
 | `internal/guards` | 14 | 0 |
-| `internal/api` | 13 | 1 |
 | `internal/canonical` | 12 | 0 |
 | `internal/requestmeta` | 12 | 0 |
 | `internal/router` | 9 | 2 |
@@ -64,7 +67,7 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 85 | 0 |
+| `cmd/hydro` | 86 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
 | `modules/news` | 13 | 3 |
@@ -87,7 +90,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 85)
+- `cmd/hydro`: (no package comment) (in 0, out 86)
 
 ### extension
 
@@ -103,7 +106,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/ai/prompts`: (no package comment) (in 2, out 0)
 - `internal/analytics`: (no package comment) (in 3, out 6)
 - `internal/analytics/sqlstore`: Package sqlstore provides the optional, aggregate-only analytics store. (in 1, out 4)
-- `internal/api`: (no package comment) (in 13, out 1)
+- `internal/api`: (no package comment) (in 14, out 1)
 - `internal/audit`: (no package comment) (in 6, out 5)
 - `internal/audit/sqlstore`: (no package comment) (in 3, out 4)
 - `internal/auth`: (no package comment) (in 21, out 10)
@@ -119,7 +122,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/content`: (no package comment) (in 1, out 0)
 - `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 6, out 7)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
-- `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 2, out 0)
+- `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 3, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
 - `internal/database`: (no package comment) (in 51, out 3)
 - `internal/database/baselinegen`: Package baselinegen builds and verifies the schema baseline (ADR 0009). (in 2, out 1)
@@ -208,6 +211,10 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `content-types`: Package contenttypedata embeds the stock content type definitions so the hydro binary can scaffold new projects without the source tree. (in 2, out 0)
 - `docs/api`: Package apidocs embeds the hand-written API specifications so the binary can serve and extend them without the repository checkout. (in 1, out 0)
 - `migrations`: (no package comment) (in 3, out 0)
+
+### root
+
+- `.`: Package hydrogo exposes the public Go extensibility SDK for HydroGo. (in 1, out 2)
 
 ### tests
 

@@ -98,10 +98,12 @@ type AuditStore interface {
 }
 
 type Service struct {
-	Members     Repository
-	Sessions    SessionRepository
-	Audit       AuditStore
-	ArgonParams auth.Argon2Params
+	Members        Repository
+	Sessions       SessionRepository
+	Audit          AuditStore
+	ArgonParams    auth.Argon2Params
+	BeforeRegister func(ctx context.Context, email string) error
+	AfterRegister  func(ctx context.Context, member *Member)
 }
 
 func (s Service) Register(ctx context.Context, email, password string) (*Member, error) {
@@ -115,6 +117,11 @@ func (s Service) Register(ctx context.Context, email, password string) (*Member,
 	if err := auth.ValidatePasswordStrength(password); err != nil {
 		return nil, err
 	}
+	if s.BeforeRegister != nil {
+		if err := s.BeforeRegister(ctx, email); err != nil {
+			return nil, err
+		}
+	}
 	if existing, err := s.Members.GetByEmail(ctx, email); err == nil && existing != nil {
 		return nil, ErrMemberExists
 	} else if err != nil && !errors.Is(err, ErrMemberNotFound) {
@@ -127,6 +134,9 @@ func (s Service) Register(ctx context.Context, email, password string) (*Member,
 	member := &Member{ID: newID(), Email: email, PasswordHash: hash, Active: true, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
 	if err := s.Members.Create(ctx, member); err != nil {
 		return nil, err
+	}
+	if s.AfterRegister != nil {
+		s.AfterRegister(ctx, member)
 	}
 	return member, nil
 }
