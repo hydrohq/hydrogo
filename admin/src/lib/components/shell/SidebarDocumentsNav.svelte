@@ -1,6 +1,7 @@
 <script lang="ts">
   // Grouped content-type sections for the admin sidebar (split from Sidebar.svelte to stay concise).
   import { t } from '$lib/i18n/index.svelte';
+  import { collectionLabel, groupLabel as translateGroupLabel } from '$lib/i18n/labels';
   import { sidebar } from '$lib/stores/sidebar.svelte';
   import type { Collection } from '$lib/api/types';
   import {
@@ -43,7 +44,7 @@
   {@const isDefault = isDefaultContentGroup(group.name)}
   {@const isAdvanced = isAdvancedGroup(group.name)}
   {@const showSchemaButton = canWriteContent && group.name === schemaGroupName}
-  {@const groupLabel = isDefault ? t('nav.documents') : isAdvanced ? t('nav.advanced') : group.name}
+  {@const groupLabel = isDefault ? t('nav.documents') : isAdvanced ? t('nav.advanced') : translateGroupLabel(group.name)}
   {@const collapsed = sidebar.open && !isDefault && isGroupCollapsed(group.name)}
 
   <div class="mt-4 flex flex-col gap-0.5">
@@ -102,12 +103,13 @@
       <div class="flex flex-col gap-0.5">
         {#each group.collections as collection (collection.id)}
           {@const isSingleton = collection.type === 'global'}
+          {@const colTitle = collectionLabel(collection.id, collection.plural || collection.label)}
           <div class="relative group flex items-center" data-dropdown="doc-{collection.id}">
             <a
               href="/admin/content/{collection.id}"
               onclick={() => handleNavigate(`/content/${collection.id}`)}
               class="flex h-8 flex-1 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors duration-150 {isActive(`/content/${collection.id}`) ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-xs' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground'}"
-              title={collection.plural || collection.label}
+              title={colTitle}
             >
               <svg class="size-4 shrink-0 text-sidebar-foreground/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                 {#if isSingleton}
@@ -123,7 +125,7 @@
                 {/if}
               </svg>
               {#if sidebar.open}
-                <span class="truncate">{collection.plural || collection.label}</span>
+                <span class="truncate">{colTitle}</span>
               {/if}
             </a>
 
