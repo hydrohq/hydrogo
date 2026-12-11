@@ -2,12 +2,28 @@
   "module": "github.com/hydrohq/hydrogo",
   "nodes": [
     {
+      "id": ".",
+      "layer": "root",
+      "doc": "Package hydrogo exposes the public Go extensibility SDK for HydroGo.",
+      "files": 6,
+      "fan_in": 1,
+      "fan_out": 2,
+      "imports": [
+        "internal/api",
+        "internal/cron"
+      ],
+      "imported_by": [
+        "cmd/hydro"
+      ]
+    },
+    {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 81,
+      "files": 83,
       "fan_in": 0,
-      "fan_out": 85,
+      "fan_out": 86,
       "imports": [
+        ".",
         "content-types",
         "docs/api",
         "internal/adminstudio",
@@ -268,12 +284,13 @@
       "id": "internal/api",
       "layer": "internal",
       "files": 1,
-      "fan_in": 13,
+      "fan_in": 14,
       "fan_out": 1,
       "imports": [
         "internal/security"
       ],
       "imported_by": [
+        ".",
         "cmd/hydro",
         "internal/auth",
         "internal/contenttypes",
@@ -580,10 +597,11 @@
       "layer": "internal",
       "doc": "Package cron parses five-field cron expressions (\"minute hour day month weekday\") and answers whether a minute matches.",
       "files": 1,
-      "fan_in": 2,
+      "fan_in": 3,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
+        ".",
         "cmd/hydro",
         "internal/config"
       ]
@@ -826,7 +844,7 @@
       "id": "internal/jobs/sqlstore",
       "layer": "internal",
       "doc": "Package sqlstore provides a durable job lease store for SQLite and PostgreSQL.",
-      "files": 2,
+      "files": 3,
       "fan_in": 1,
       "fan_out": 2,
       "imports": [

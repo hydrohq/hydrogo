@@ -164,7 +164,7 @@ func (a *serveApp) commerceService() commerce.Service {
 		ShippingFreeSKUPrefixes: shipping.FreeSKUPrefixes,
 		MethodDiscountPercent:   a.methodDiscounts(),
 	}
-	return commerce.Service{
+	svc := commerce.Service{
 		Transactions:           a.transactioner,
 		Repository:             store,
 		Outbox:                 outboxstore.Store{Dialect: a.cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope},
@@ -174,6 +174,8 @@ func (a *serveApp) commerceService() commerce.Service {
 		InvoiceCustomers:       collectionInvoiceCustomers{records: func() collections.Service { return a.collectionService }},
 		DiscountRequiresMember: a.cfg.Commerce.DiscountRequiresMember,
 	}
+	a.wireCommerceHooks(&svc)
+	return svc
 }
 
 // commerceRoutes registers the public cart/checkout API and the protected

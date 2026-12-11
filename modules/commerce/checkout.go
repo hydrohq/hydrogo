@@ -293,6 +293,9 @@ func (s Service) PlaceOrder(ctx context.Context, req CheckoutRequest) (Order, bo
 	if err != nil {
 		return Order{}, false, err
 	}
+	if created && result.PaymentStatus == PaymentPaid && s.AfterOrderPaid != nil {
+		s.AfterOrderPaid(ctx, result)
+	}
 	return result, created, nil
 }
 

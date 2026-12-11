@@ -36,7 +36,7 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 	}
 	collectionDB := collectionstore.Store{DB: db, Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope, MaxRecords: cfg.Limits.RecordsPerType}
 	collectionDB.Events = contentEvents(cfg, outboxstore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope})
-	collectionService := collections.Service{Repository: collectionDB}
+	collectionService := collections.Service{Repository: collectionDB, Hooks: a.collectionRecordHooks()}
 	a.collectionService = collectionService
 	a.contentLocales = contenttypes.NewLocales(cfg.I18N.Enabled, cfg.I18N.DefaultLocale, cfg.I18N.Locales)
 	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules))

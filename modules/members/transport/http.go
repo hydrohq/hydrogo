@@ -181,6 +181,15 @@ func (h Handler) register(w http.ResponseWriter, r *http.Request) {
 	}
 	m, err := h.Service.Register(r.Context(), email, password)
 	if err != nil {
+		var pubErr api.PublicStatusError
+		if errors.As(err, &pubErr) && pubErr.HTTPStatus() >= http.StatusBadRequest && pubErr.HTTPStatus() < http.StatusInternalServerError {
+			if strings.HasPrefix(contentType, "application/json") {
+				api.WritePublicError(w, r, err)
+			} else {
+				http.Error(w, pubErr.PublicMessage(), pubErr.HTTPStatus())
+			}
+			return
+		}
 		if errors.Is(err, auth.ErrWeakPassword) {
 			http.Error(w, "password too weak: choose a longer, less common password", http.StatusBadRequest)
 			return

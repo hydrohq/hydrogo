@@ -1,0 +1,119 @@
+package hydrogo
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+)
+
+// Record represents a collection record exposed to extension handlers and jobs.
+type Record struct {
+	ID         string         `json:"id"`
+	Collection string         `json:"collection"`
+	Data       map[string]any `json:"data"`
+	Version    int            `json:"version"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
+// RecordStore provides tenant-scoped CRUD access to dynamic YAML collections.
+type RecordStore interface {
+	Get(ctx context.Context, collection, id string) (Record, error)
+	Create(ctx context.Context, collection string, data map[string]any) (Record, error)
+	Update(ctx context.Context, collection, id string, data map[string]any) (Record, error)
+	Delete(ctx context.Context, collection, id string) error
+}
+
+// WorkflowStepFunc executes a named Go workflow step (used directly or from
+// declarative durable workflows).
+type WorkflowStepFunc func(ctx context.Context, rt *Runtime, input map[string]any) (map[string]any, error)
+
+// WorkflowAction registers a named Go workflow action handler on a.
+func (a *App) WorkflowAction(name string, fn WorkflowStepFunc) error {
+	if a == nil {
+		return errors.New("app is required")
+	}
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" || fn == nil {
+		return errors.New("workflow action name and function are required")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.workflowActions == nil {
+		a.workflowActions = make(map[string]WorkflowStepFunc)
+	}
+	if _, exists := a.workflowActions[trimmed]; exists {
+		return fmt.Errorf("duplicate workflow action %q", trimmed)
+	}
+	a.workflowActions[trimmed] = fn
+	return nil
+}
+
+// WorkflowActionByName returns a registered WorkflowStepFunc by name.
+func (a *App) WorkflowActionByName(name string) (WorkflowStepFunc, bool) {
+	if a == nil {
+		return nil, false
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	fn, ok := a.workflowActions[strings.TrimSpace(name)]
+	return fn, ok
+}
+
+// Runtime exposes host services (database, logger, collections store) to custom
+// route handlers, cron jobs, and workflow steps.
+type Runtime struct {
+	db      *sql.DB
+	logger  *slog.Logger
+	records RecordStore
+}
+
+// NewRuntime constructs a Runtime from host dependencies.
+func NewRuntime(db *sql.DB, logger *slog.Logger, records RecordStore) *Runtime {
+	return &Runtime{db: db, logger: logger, records: records}
+}
+
+// DB returns the underlying database handle (nil if not initialized).
+func (r *Runtime) DB() *sql.DB {
+	if r == nil {
+		return nil
+	}
+	return r.db
+}
+
+// Logger returns the server structured logger (falling back to slog.Default()).
+func (r *Runtime) Logger() *slog.Logger {
+	if r == nil || r.logger == nil {
+		return slog.Default()
+	}
+	return r.logger
+}
+
+// Records returns the tenant-scoped RecordStore for querying or mutating
+// collection records (nil if the collections module is inactive).
+func (r *Runtime) Records() RecordStore {
+	if r == nil {
+		return nil
+	}
+	return r.records
+}
+
+type runtimeContextKey struct{}
+
+// WithRuntimeContext attaches rt to ctx.
+func WithRuntimeContext(ctx context.Context, rt *Runtime) context.Context {
+	return context.WithValue(ctx, runtimeContextKey{}, rt)
+}
+
+// RuntimeFromContext extracts the *Runtime attached to a request or job context.
+func RuntimeFromContext(ctx context.Context) (*Runtime, bool) {
+	if ctx == nil {
+		return nil, false
+	}
+	rt, ok := ctx.Value(runtimeContextKey{}).(*Runtime)
+	return rt, ok && rt != nil
+}

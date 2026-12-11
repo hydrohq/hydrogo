@@ -129,6 +129,8 @@ type Service struct {
 	InvoiceCustomers InvoiceCustomerResolver
 	// DiscountRequiresMember refuses a discount code on a guest checkout (a code is a member benefit).
 	DiscountRequiresMember bool
+	// AfterOrderPaid is invoked after an order transitions to paid and commits.
+	AfterOrderPaid func(ctx context.Context, order Order)
 }
 
 // EffectivePricing returns the active pricing configuration for ctx,

@@ -17,6 +17,7 @@ Usage:
   hydro serve [--cgi | --fastcgi --fastcgi-address 127.0.0.1:9001] [--dev] [runtime flags]
   hydro run [--address ADDR] [--app-address ADDR] [--database-dsn DSN] [--redis-url URL] [--dependencies auto|none|required] [--poll DUR]
   hydro dev [--service NAME=COMMAND ...] [serve options]  (in a project: server + side services in one terminal; in a checkout: alias for hydro run)
+  hydro build [--with MODULE_OR_DIR ...] [--output PATH] [--core-dir PATH]
   hydro mcp [--config PATH] [--content-types-dir DIR] [runtime flags]
   hydro mcp config [--config PATH]
   hydro version [--json]

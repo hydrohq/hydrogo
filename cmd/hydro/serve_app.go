@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hydrohq/hydrogo"
 	"github.com/hydrohq/hydrogo/internal/adminstudio"
 	aicore "github.com/hydrohq/hydrogo/internal/ai"
 	"github.com/hydrohq/hydrogo/internal/analytics"
@@ -177,6 +178,7 @@ type serveApp struct {
 	setupState       *adminSetupState
 	setupURL         string
 	logger           *slog.Logger
+	extApp           *hydrogo.App
 }
 
 // onClose registers a cleanup step; close runs them last-in, first-out, like

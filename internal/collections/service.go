@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 )
@@ -37,7 +38,22 @@ type Repository interface {
 	RecordExists(context.Context, string, string) (bool, error)
 }
 
-type Service struct{ Repository Repository }
+// RecordHooks lets host extensions intercept collection record mutations
+// synchronously before persistence (to validate, reject, or enrich fields) and
+// react after persistence commits.
+type RecordHooks struct {
+	BeforeCreate func(ctx context.Context, collectionID string, data map[string]any) error
+	AfterCreate  func(ctx context.Context, record Record)
+	BeforeUpdate func(ctx context.Context, collectionID, id string, data map[string]any, stored *Record) error
+	AfterUpdate  func(ctx context.Context, record Record)
+	BeforeDelete func(ctx context.Context, collectionID, id string, stored *Record) error
+	AfterDelete  func(ctx context.Context, collectionID, id string, stored *Record)
+}
+
+type Service struct {
+	Repository Repository
+	Hooks      *RecordHooks
+}
 
 func (s Service) ListSchemas(ctx context.Context) ([]Schema, error) {
 	if s.Repository == nil {
@@ -179,12 +195,54 @@ func (s Service) saveRecord(ctx context.Context, collectionID, id string, data m
 	if err != nil {
 		return Record{}, err
 	}
-	if len(schema.RollupParents) == 0 {
-		return s.saveChecked(ctx, schema, id, data, expectedVersion)
+	payload := data
+	if s.Hooks != nil {
+		if payload == nil {
+			payload = make(map[string]any)
+		} else {
+			payload = maps.Clone(payload)
+		}
+		if id == "" {
+			if s.Hooks.BeforeCreate != nil {
+				if err := s.Hooks.BeforeCreate(ctx, collectionID, payload); err != nil {
+					return Record{}, err
+				}
+			}
+		} else if s.Hooks.BeforeUpdate != nil {
+			existing, err := s.Repository.GetRecord(ctx, collectionID, id)
+			if err != nil {
+				return Record{}, err
+			}
+			storedCopy := existing
+			storedCopy.Data = maps.Clone(existing.Data)
+			if err := s.Hooks.BeforeUpdate(ctx, collectionID, id, payload, &storedCopy); err != nil {
+				return Record{}, err
+			}
+		}
 	}
-	return s.withRollups(ctx, schema, id, func(tx Service) (Record, error) {
-		return tx.saveChecked(ctx, schema, id, data, expectedVersion)
-	})
+	var (
+		saved Record
+	)
+	if len(schema.RollupParents) == 0 {
+		saved, err = s.saveChecked(ctx, schema, id, payload, expectedVersion)
+	} else {
+		saved, err = s.withRollups(ctx, schema, id, func(tx Service) (Record, error) {
+			return tx.saveChecked(ctx, schema, id, payload, expectedVersion)
+		})
+	}
+	if err != nil {
+		return Record{}, err
+	}
+	if s.Hooks != nil {
+		if id == "" {
+			if s.Hooks.AfterCreate != nil {
+				s.Hooks.AfterCreate(ctx, saved)
+			}
+		} else if s.Hooks.AfterUpdate != nil {
+			s.Hooks.AfterUpdate(ctx, saved)
+		}
+	}
+	return saved, nil
 }
 
 // saveChecked validates and saves one record of schema.
@@ -365,13 +423,36 @@ func (s Service) DeleteRecord(ctx context.Context, collectionID, id string) erro
 	if id == "" {
 		return errors.New("record id is required")
 	}
-	if schema, err := s.Repository.GetSchema(ctx, collectionID); err == nil && len(schema.RollupParents) > 0 {
-		_, err := s.withRollups(ctx, schema, id, func(tx Service) (Record, error) {
+	var storedSnapshot *Record
+	if s.Hooks != nil && (s.Hooks.BeforeDelete != nil || s.Hooks.AfterDelete != nil) {
+		stored, err := s.Repository.GetRecord(ctx, collectionID, id)
+		if err != nil {
+			return err
+		}
+		copyRec := stored
+		copyRec.Data = maps.Clone(stored.Data)
+		storedSnapshot = &copyRec
+		if s.Hooks.BeforeDelete != nil {
+			if err := s.Hooks.BeforeDelete(ctx, collectionID, id, storedSnapshot); err != nil {
+				return err
+			}
+		}
+	}
+	var err error
+	if schema, schemaErr := s.Repository.GetSchema(ctx, collectionID); schemaErr == nil && len(schema.RollupParents) > 0 {
+		_, err = s.withRollups(ctx, schema, id, func(tx Service) (Record, error) {
 			return Record{}, tx.deleteChecked(ctx, collectionID, id)
 		})
+	} else {
+		err = s.deleteChecked(ctx, collectionID, id)
+	}
+	if err != nil {
 		return err
 	}
-	return s.deleteChecked(ctx, collectionID, id)
+	if s.Hooks != nil && s.Hooks.AfterDelete != nil {
+		s.Hooks.AfterDelete(ctx, collectionID, id, storedSnapshot)
+	}
+	return nil
 }
 
 func (s Service) deleteChecked(ctx context.Context, collectionID, id string) error {

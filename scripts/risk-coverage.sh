@@ -4,6 +4,7 @@ set -euo pipefail
 # Package-specific floors prevent a broad repository average from hiding
 # regressions in security and member paths.
 targets=(
+  ".:70.0"
   "internal/auth/sqlstore:4.0"
   "modules/members/transport:45.0"
 )

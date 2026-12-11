@@ -160,7 +160,7 @@ func (a *serveApp) startWorkers() {
 			}
 		}
 	}
-	if !cfg.SafeMode && !cgiMode && (modules["pages"] || modules["news"] || modules["commerce"] || (modules["collections"] && subscribesToContent(cfg.Webhooks)) || (modules["site"] && subscribesToSite(cfg.Webhooks))) {
+	if !cfg.SafeMode && !cgiMode && (modules["pages"] || modules["news"] || modules["commerce"] || (modules["collections"] && subscribesToContent(cfg.Webhooks)) || (modules["site"] && subscribesToSite(cfg.Webhooks)) || (modules["members"] && subscribesToMember(cfg.Webhooks))) {
 		a.spawn(func() {
 			runOutboxWorker(ctx, webhooks.Worker{DB: db, Store: outboxstore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope}, TenantScopes: tenantScopes, Dispatcher: webhooks.Dispatcher{Endpoints: a.webhookEndpoints}, WorkerID: "outbox-worker-0", Lease: time.Minute, RetryAfter: time.Minute}, stderr)
 		})
@@ -196,6 +196,10 @@ func (a *serveApp) startWorkers() {
 	}
 	if !cfg.SafeMode && !cgiMode {
 		a.spawn(func() { runHookSchedules(ctx, cfg, a.hookCaller(), time.Now, logger) })
+		if len(a.extensionApp().CronJobs()) > 0 {
+			rt := a.extensionRuntime()
+			a.spawn(func() { runExtensionCrons(ctx, a.extensionApp(), rt, db, cfg.Database.Dialect, time.Now, logger) })
+		}
 		a.startAuditSinkAddons(ctx)
 	}
 	if !cgiMode && (cfg.Database.Dialect == database.SQLite || cfg.Database.Dialect == database.Postgres) {
