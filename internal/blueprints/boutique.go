@@ -117,6 +117,52 @@ func BoutiqueDefinitions() []contenttypes.Definition {
 				{ID: "order_channel", Label: "Channel", Kind: "text"},
 			},
 		},
+		{
+			ID:          "categories",
+			Label:       "Kategoriler",
+			Description: "Storefront product categories.",
+			Group:       "Advanced",
+			Icon:        "folder",
+			TitleField:  "name",
+			Public:      true,
+			Fields: []contenttypes.Field{
+				{ID: "name", Label: "Kategori Adı", Kind: "text", Required: true, List: true, Searchable: true},
+				{ID: "slug", Label: "URL Slug", Kind: "text", Required: true, Unique: true, List: true, Filterable: true},
+				{ID: "description", Label: "Açıklama", Kind: "textarea", Searchable: true},
+			},
+		},
+		{
+			ID:          "variants",
+			Label:       "Ürün Varyantları",
+			Description: "Size/color/weight combinations per product linked to atomic commerce stock.",
+			Group:       "Advanced",
+			Icon:        "layers",
+			TitleField:  "sku",
+			Public:      true,
+			Fields: []contenttypes.Field{
+				{ID: "product", Label: "Ürün", Kind: "relation", To: "products", Required: true, List: true, Filterable: true},
+				{ID: "sku", Label: "SKU", Kind: "text", Required: true, Unique: true, List: true, Searchable: true},
+				{ID: "size", Label: "Beden / Ölçü", Kind: "text", List: true, Filterable: true},
+				{ID: "color", Label: "Renk / Seçenek", Kind: "text", List: true, Filterable: true},
+				{ID: "price_override", Label: "Özel Fiyat (TRY)", Kind: "number", Decimals: intPtr(2), Min: floatPtr(0)},
+				{ID: "image", Label: "Varyant Görseli", Kind: "media"},
+			},
+		},
+		{
+			ID:          "product_images",
+			Label:       "Ürün Galerisi",
+			Description: "Additional photos per product.",
+			Group:       "Advanced",
+			Icon:        "image",
+			TitleField:  "alt",
+			Public:      true,
+			Fields: []contenttypes.Field{
+				{ID: "product", Label: "Ürün", Kind: "relation", To: "products", Required: true, List: true, Filterable: true},
+				{ID: "image", Label: "Görsel", Kind: "media", Required: true},
+				{ID: "alt", Label: "Alt Metin", Kind: "text"},
+				{ID: "sort_order", Label: "Sıra", Kind: "number", Min: floatPtr(0)},
+			},
+		},
 	}
 }
 
