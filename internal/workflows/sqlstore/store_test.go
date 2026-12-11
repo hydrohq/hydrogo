@@ -3,6 +3,7 @@ package sqlstore_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -54,27 +55,32 @@ func TestMySQLWorkflowStoreTenantIsolation(t *testing.T) {
 
 func runWorkflowStoreContract(t *testing.T, store sqlstore.Store) {
 	t.Helper()
-	scopeA, err := tenant.NewScope("tenant-a", "tenant-a")
+	now := time.Now().UTC()
+	suffix := fmt.Sprintf("_%d", now.UnixNano())
+	tenantA := "tenant-a" + suffix
+	tenantB := "tenant-b" + suffix
+	sharedEvt := "evt-shared" + suffix
+
+	scopeA, err := tenant.NewScope(tenantA, tenantA)
 	if err != nil {
 		t.Fatal(err)
 	}
-	scopeB, err := tenant.NewScope("tenant-b", "tenant-b")
+	scopeB, err := tenant.NewScope(tenantB, tenantB)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctxA := tenant.WithScope(context.Background(), scopeA)
 	ctxB := tenant.WithScope(context.Background(), scopeB)
-	now := time.Now().UTC()
 
 	// Missing tenant context must fail closed.
 	if _, _, err := store.CreateRun(context.Background(), workflows.Run{
-		ID: "wfr_fail", WorkflowID: "wf", Status: workflows.StatusPending, PayloadJSON: "{}", StateJSON: "{}", NextRunAt: now, CreatedAt: now, UpdatedAt: now,
+		ID: "wfr_fail" + suffix, WorkflowID: "wf", Status: workflows.StatusPending, PayloadJSON: "{}", StateJSON: "{}", NextRunAt: now, CreatedAt: now, UpdatedAt: now,
 	}); err == nil {
 		t.Fatal("expected error without tenant context")
 	}
 
 	runA, created, err := store.CreateRun(ctxA, workflows.Run{
-		ID: "wfr_a1", WorkflowID: "welcome", TriggerEventID: "evt-shared", Status: workflows.StatusPending,
+		ID: "wfr_a1" + suffix, WorkflowID: "welcome", TriggerEventID: sharedEvt, Status: workflows.StatusPending,
 		PayloadJSON: `{"a":1}`, StateJSON: "{}", NextRunAt: now, CreatedAt: now, UpdatedAt: now,
 	})
 	if err != nil || !created {
@@ -83,7 +89,7 @@ func runWorkflowStoreContract(t *testing.T, store sqlstore.Store) {
 
 	// Tenant B with same trigger_event_id gets its own isolated run.
 	runB, created, err := store.CreateRun(ctxB, workflows.Run{
-		ID: "wfr_b1", WorkflowID: "welcome", TriggerEventID: "evt-shared", Status: workflows.StatusPending,
+		ID: "wfr_b1" + suffix, WorkflowID: "welcome", TriggerEventID: sharedEvt, Status: workflows.StatusPending,
 		PayloadJSON: `{"b":1}`, StateJSON: "{}", NextRunAt: now, CreatedAt: now, UpdatedAt: now,
 	})
 	if err != nil || !created {
