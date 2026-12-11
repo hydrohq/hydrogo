@@ -15,6 +15,7 @@ import * as search from './messages/search';
 import * as schema from './messages/schema';
 import * as site from './messages/site';
 import * as commerce from './messages/commerce';
+import * as workflows from './messages/workflows';
 
 export const tr: Record<MessageKey, string> = {
   ...shell.tr,
@@ -33,4 +34,5 @@ export const tr: Record<MessageKey, string> = {
   ...schema.tr,
   ...site.tr,
   ...commerce.tr,
+  ...workflows.tr,
 };

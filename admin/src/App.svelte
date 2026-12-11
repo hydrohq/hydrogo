@@ -34,6 +34,7 @@
   const loadAuditView = () => import('./routes/audit/AuditView.svelte');
   const loadSystemView = () => import('./routes/system/SystemView.svelte');
   const loadAccountView = () => import('./routes/account/AccountView.svelte');
+  const loadWorkflowsView = () => import('./routes/workflows/WorkflowsView.svelte');
   const loadContentTypesView = () => import('./routes/contenttypes/ContentTypesView.svelte');
   // Hosted-platform screens are optional extensions; without them the globs are empty
   // and those routes fall through to the generic module screen.
@@ -269,6 +270,8 @@
         <LazyView load={loadSystemView} />
       {:else if routeInfo.module === 'account'}
         <LazyView load={loadAccountView} />
+      {:else if routeInfo.module === 'workflows'}
+        <LazyView load={loadWorkflowsView} />
       {:else if loadSubscriptionView && (routeInfo.module === 'subscription' || routeInfo.module === 'billing')}
         <LazyView load={loadSubscriptionView} />
       {:else if loadConsoleView && (routeInfo.module === 'console' || routeInfo.module === 'superadmin')}

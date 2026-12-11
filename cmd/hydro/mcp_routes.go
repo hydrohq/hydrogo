@@ -7,6 +7,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/mcp"
 	"github.com/hydrohq/hydrogo/internal/router"
+	"github.com/hydrohq/hydrogo/internal/workflows"
 )
 
 func (a *serveApp) mcpRoutes() []router.Route {
@@ -17,7 +18,7 @@ func (a *serveApp) mcpRoutes() []router.Route {
 		detailRecorder = newAuditRecorder(a.db, a.cfg.Database.Dialect, a.requireTenantScope)
 	}
 
-	handler := mcp.NewHandler(mcp.Config{
+	cfg := mcp.Config{
 		CollectionService:      a.collectionService,
 		ContentTypesDir:        a.cfg.ContentTypesDir,
 		RequireTenantScope:     a.requireTenantScope,
@@ -29,7 +30,12 @@ func (a *serveApp) mcpRoutes() []router.Route {
 		},
 		AuditStore: detailRecorder,
 		DB:         a.db,
-	})
+	}
+	if a.modules["workflows"] && a.workflowEngine != nil {
+		cfg.Workflows = func() []workflows.Definition { return a.workflowDefs }
+		cfg.WorkflowStore = a.workflowStore
+	}
+	handler := mcp.NewHandler(cfg)
 
 	return []router.Route{
 		{Pattern: "GET /api/v1/mcp", Access: router.Public, Handler: handler},

@@ -37,6 +37,7 @@
 | [0037](0037-first-run-locale-and-translated-labels.md) | English first run and translated content type labels | Accepted |
 | [0038](0038-telemetry-opt-out.md) | Installation telemetry is on by default and opt-out | Accepted |
 | [0039](0039-go-extensibility-api.md) | Public Go extensibility API (`github.com/hydrohq/hydrogo`) | Accepted |
+| [0040](0040-durable-workflows.md) | Declarative durable workflows engine | Accepted |
 
 Write a record only when a change moves a module boundary, changes a public
 contract (routes, API, config, migrations), or reverses a decision listed here.

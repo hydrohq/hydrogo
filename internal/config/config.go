@@ -20,6 +20,7 @@ type Config struct {
 	Database        Database         `yaml:"database"`
 	Media           Media            `yaml:"media"`
 	ContentTypesDir string           `yaml:"content_types_dir"`
+	WorkflowsDir    string           `yaml:"workflows_dir"`
 	AdminExtensions AdminExtensions  `yaml:"admin_extensions"`
 	AdminSupport    AdminSupport     `yaml:"admin_support"`
 	Tenancy         Tenancy          `yaml:"tenancy"`

@@ -11,7 +11,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 |---|---:|---|
 | `cmd` | 1 | Binary entry points: CLI commands, server composition, HTTP routes and admin APIs. |
 | `extension` | 2 | Public extension SDK. |
-| `internal` | 86 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
+| `internal` | 88 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
 | `other` | 3 |  |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
@@ -24,7 +24,7 @@ The number is how many package-to-package imports cross that line.
 
 ```mermaid
 flowchart LR
-  cmd -->|65| internal
+  cmd -->|67| internal
   cmd -->|17| modules
   cmd -->|3| other
   cmd -->|1| root
@@ -45,10 +45,10 @@ Changing one of these touches the most code.
 
 | Package | Imported by | Imports |
 |---|---:|---:|
-| `internal/database` | 51 | 3 |
-| `internal/tenant` | 40 | 0 |
+| `internal/database` | 52 | 3 |
+| `internal/tenant` | 41 | 0 |
 | `internal/auth` | 21 | 10 |
-| `internal/security` | 16 | 3 |
+| `internal/security` | 17 | 3 |
 | `internal/api` | 14 | 1 |
 | `internal/guards` | 14 | 0 |
 | `internal/canonical` | 12 | 0 |
@@ -67,7 +67,7 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 86 | 0 |
+| `cmd/hydro` | 88 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
 | `modules/news` | 13 | 3 |
@@ -75,7 +75,7 @@ Usually composition code: the place to look when wiring changes.
 | `internal/auth` | 10 | 21 |
 | `internal/server` | 10 | 1 |
 | `modules/members/transport` | 10 | 1 |
-| `internal/mcp` | 8 | 1 |
+| `internal/mcp` | 9 | 1 |
 | `modules/pages/service` | 8 | 2 |
 
 ## Module dependencies
@@ -90,7 +90,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 86)
+- `cmd/hydro`: (no package comment) (in 0, out 88)
 
 ### extension
 
@@ -122,12 +122,12 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/content`: (no package comment) (in 1, out 0)
 - `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 6, out 7)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
-- `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 3, out 0)
+- `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
-- `internal/database`: (no package comment) (in 51, out 3)
+- `internal/database`: (no package comment) (in 52, out 3)
 - `internal/database/baselinegen`: Package baselinegen builds and verifies the schema baseline (ADR 0009). (in 2, out 1)
 - `internal/erasure`: Package erasure stores durable, replayable deletion intents outside the application DB. (in 1, out 2)
-- `internal/eventcatalog`: Package eventcatalog defines the stable event names that may cross the HydroGo Core boundary through the durable outbox and signed webhook layer. (in 3, out 0)
+- `internal/eventcatalog`: Package eventcatalog defines the stable event names that may cross the HydroGo Core boundary through the durable outbox and signed webhook layer. (in 4, out 0)
 - `internal/forms`: Package forms defines a bounded, provider-neutral form contract. (in 4, out 0)
 - `internal/forms/sqlstore`: (no package comment) (in 2, out 3)
 - `internal/geolocation`: Package geolocation resolves coarse request locations from an operator-managed offline database and explicitly trusted proxy metadata. (in 2, out 1)
@@ -139,7 +139,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/linkcheck`: Package linkcheck crawls one public HTTP origin and reports broken links and assets. (in 1, out 0)
 - `internal/mailer`: Package mailer provides bounded outbound notification adapters. (in 5, out 2)
 - `internal/mailer/sqlstore`: (no package comment) (in 1, out 3)
-- `internal/mcp`: (no package comment) (in 1, out 8)
+- `internal/mcp`: (no package comment) (in 1, out 9)
 - `internal/media`: (no package comment) (in 5, out 7)
 - `internal/media/sqlstore`: (no package comment) (in 1, out 4)
 - `internal/modules`: (no package comment) (in 0, out 3)
@@ -163,7 +163,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/scaffold`: Package scaffold creates the files of a new HydroGo project: a config, the content types of a chosen preset, a .gitignore and a short README. (in 1, out 1)
 - `internal/sdkdist`: (no package comment) (in 1, out 0)
 - `internal/search`: Package search defines the provider-neutral search boundary. (in 1, out 5)
-- `internal/security`: (no package comment) (in 16, out 3)
+- `internal/security`: (no package comment) (in 17, out 3)
 - `internal/security/bffpolicy`: Package bffpolicy contains the narrow request boundary a separate web BFF must apply before calling HydroGo. (in 1, out 0)
 - `internal/security/bffproxy`: Package bffproxy provides a deliberately small server-side BFF adapter. (in 0, out 3)
 - `internal/security/bffsession`: Package bffsession contains a bounded reference session adapter for a web BFF. (in 1, out 0)
@@ -174,7 +174,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/storefront`: (no package comment) (in 1, out 1)
 - `internal/taxonomy`: Package taxonomy contains the provider-neutral taxonomy contract. (in 0, out 1)
 - `internal/telemetry`: Package telemetry contains dependency-light tracing primitives usable by low-level packages without importing HTTP/auth observability middleware. (in 2, out 0)
-- `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 40, out 0)
+- `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 41, out 0)
 - `internal/testgen`: Package testgen turns content-type definitions into Playwright specs that prove every admin role gets exactly the read/write access its declared permissions ... (in 1, out 1)
 - `internal/testhttp`: Package testhttp contains in-memory HTTP transports for tests that do not need to exercise socket behavior. (in 0, out 0)
 - `internal/testmysql`: Package testmysql creates isolated databases for opt-in MySQL integration contracts. (in 0, out 2)
@@ -184,6 +184,8 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/trash/transport`: (no package comment) (in 1, out 4)
 - `internal/updater`: Package updater implements signed, runtime-aware self-update checks, atomic binary replacement, and rollback for HydroGo. (in 2, out 1)
 - `internal/webhooks`: Package webhooks delivers signed application events to configured external systems. (in 1, out 5)
+- `internal/workflows`: Package workflows provides declarative, crash-recoverable durable workflows backed by SQL persistence, retry policies, delays, and tenant isolation. (in 3, out 3)
+- `internal/workflows/sqlstore`: (no package comment) (in 1, out 3)
 - `internal/xlsx`: Package xlsx writes bounded UTF-8 spreadsheets without external runtimes. (in 2, out 0)
 
 ### modules
@@ -244,7 +246,7 @@ By import path prefix, with the number of repository packages that import them.
 
 | Module | Packages |
 |---|---:|
-| `gopkg.in/yaml.v3` | 9 |
+| `gopkg.in/yaml.v3` | 10 |
 | `golang.org/x/net` | 6 |
 | `github.com/redis/go-redis` | 5 |
 | `github.com/go-sql-driver/mysql` | 4 |

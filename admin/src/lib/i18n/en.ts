@@ -17,6 +17,7 @@ import * as search from './messages/search';
 import * as schema from './messages/schema';
 import * as site from './messages/site';
 import * as commerce from './messages/commerce';
+import * as workflows from './messages/workflows';
 
 export const en = {
   ...shell.en,
@@ -35,6 +36,7 @@ export const en = {
   ...schema.en,
   ...site.en,
   ...commerce.en,
+  ...workflows.en,
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -62,6 +62,8 @@ var BackfillTables = []string{
 	"hydro_role_permissions",
 	"admin_user_permissions",
 	"api_tokens",
+	"workflow_runs",
+	"workflow_steps",
 }
 
 // isMissingTableError identifies when a table does not exist across PostgreSQL and SQLite
