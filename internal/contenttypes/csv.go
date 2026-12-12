@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hydrohq/hydrogo/internal/api"
 	"github.com/hydrohq/hydrogo/internal/collections"
+	"github.com/hydrohq/hydrogo/internal/xlsx"
 )
 
 // CSV transfer limits.
@@ -19,8 +22,6 @@ const (
 	MaxImportRows    = 1000
 	maxImportBytes   = 5 << 20
 )
-
-var errDryRun = errors.New("dry run")
 
 // exportColumns are the fields written to CSV: everything the caller may
 // read. Values of one record are joined with ";" for lists.
@@ -113,40 +114,85 @@ func csvCell(value any) string {
 	return text
 }
 
-// importCSV creates one record per CSV row, all in one transaction: the
+// importCSV creates one record per CSV/XLSX row, all in one transaction: the
 // first failing row rolls everything back and is named as rows[i].<field>.
 // The first row names the columns (field ids; "id" is not accepted). Add
-// ?dry_run=1 to validate without saving. Needs write access to the type and,
-// with row access, the rows become the caller's.
+// ?dry_run=1 to validate without saving and receive a dry_run_token. Needs
+// write access to the type and, with row access, the rows become the caller's.
 //
-//	POST /api/v1/admin/content/deals/_import   (Content-Type: text/csv)
+//	POST /api/v1/admin/content/deals/_import   (Content-Type: text/csv or xlsx)
 func (a AdminAPI) importCSV(w http.ResponseWriter, r *http.Request) {
 	definition, _, ok := a.resolve(w, r, true)
 	if !ok {
 		return
 	}
-	rows, columns, err := a.readImport(r, w, definition)
-	if err != nil {
-		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	dryRun := r.URL.Query().Get("dry_run") == "1"
+	dryRun := r.URL.Query().Get("dry_run") == "1" || strings.EqualFold(r.URL.Query().Get("dry_run"), "true")
 	r = a.withActor(r)
 	schema, err := a.Service.GetSchema(r.Context(), definition.ID)
 	if err != nil {
 		writeServiceError(w, r, err, schema)
 		return
 	}
+
+	dryRunToken := strings.TrimSpace(r.Header.Get("X-Dry-Run-Token"))
+	if dryRunToken == "" {
+		dryRunToken = strings.TrimSpace(r.URL.Query().Get("dry_run_token"))
+	}
+	idempotencyKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+
+	if !dryRun && dryRunToken != "" && r.ContentLength == 0 {
+		a.commitWithToken(w, r, definition, schema, dryRunToken, "")
+		return
+	}
+
+	rows, columns, err := a.readImport(r, w, definition)
+	if err != nil {
+		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
+		return
+	}
+
+	if dryRun {
+		report, payloads := a.simulateImport(r, definition, schema, rows, columns)
+		if report.Valid && a.ImportStore != nil {
+			payloadHash := computeImportHash(definition.ID, columns, rows)
+			token, expiresAt := a.ImportStore.registerDryRun(r.Context(), definition.ID, payloadHash, payloads)
+			report.DryRunToken = token
+			report.PayloadHash = payloadHash
+			report.ExpiresAt = expiresAt.Format(time.RFC3339)
+		}
+		api.WriteData(w, http.StatusOK, report, nil)
+		return
+	}
+
+	payloadHash := computeImportHash(definition.ID, columns, rows)
+	var lease *commitLease
+	if a.ImportStore != nil {
+		switch {
+		case dryRunToken != "":
+			lease, err = a.ImportStore.acquireCommit(r.Context(), definition.ID, "token", dryRunToken, payloadHash)
+		case idempotencyKey != "":
+			lease, err = a.ImportStore.acquireCommit(r.Context(), definition.ID, "idem", idempotencyKey, payloadHash)
+		}
+		if err != nil {
+			a.writeIdempotencyError(w, r, err)
+			return
+		}
+		if lease != nil && lease.replay {
+			api.WriteData(w, lease.status, lease.body, nil)
+			return
+		}
+	}
+
 	// Convert every row and consult the hooks before the transaction opens, so
-	// no hook call runs while the database holds locks. A dry run asks the
-	// hooks too (they should only decide, not act).
+	// no hook call runs while the database holds locks.
 	payloads := make([]map[string]any, 0, len(rows))
 	for index, row := range rows {
 		payload := make(map[string]any, len(columns))
 		for position, field := range columns {
-			value, present, err := csvValue(field, row[position])
-			if err != nil {
-				a.writeImportFailure(w, r, &batchError{index: index, err: err, schema: schema})
+			value, present, convErr := csvValue(field, row[position])
+			if convErr != nil {
+				lease.finish(0, nil, false)
+				a.writeImportFailure(w, r, &batchError{index: index, err: convErr, schema: schema})
 				return
 			}
 			if present {
@@ -155,18 +201,85 @@ func (a AdminAPI) importCSV(w http.ResponseWriter, r *http.Request) {
 		}
 		payloads = append(payloads, payload)
 	}
+	a.executeImportCommit(w, r, definition, schema, payloads, lease)
+}
+
+// commitImport commits a previously validated dry-run import idempotently.
+//
+//	POST /api/v1/admin/content/{type}/_import/commit
+func (a AdminAPI) commitImport(w http.ResponseWriter, r *http.Request) {
+	definition, _, ok := a.resolve(w, r, true)
+	if !ok {
+		return
+	}
+	token := strings.TrimSpace(r.Header.Get("X-Dry-Run-Token"))
+	if token == "" {
+		token = strings.TrimSpace(r.URL.Query().Get("dry_run_token"))
+	}
+	if token == "" && r.ContentLength != 0 {
+		var body struct {
+			DryRunToken string `json:"dry_run_token"`
+		}
+		if !api.DecodeJSON(w, r, &body, api.DefaultMaxBodyBytes) {
+			return
+		}
+		token = strings.TrimSpace(body.DryRunToken)
+	}
+	if token == "" {
+		api.WriteError(w, r, http.StatusBadRequest, "dry_run_token is required", nil)
+		return
+	}
+	r = a.withActor(r)
+	schema, err := a.Service.GetSchema(r.Context(), definition.ID)
+	if err != nil {
+		writeServiceError(w, r, err, schema)
+		return
+	}
+	a.commitWithToken(w, r, definition, schema, token, "")
+}
+
+func (a AdminAPI) commitWithToken(w http.ResponseWriter, r *http.Request, definition Definition, schema collections.Schema, token, payloadHash string) {
+	if a.ImportStore == nil {
+		api.WriteError(w, r, http.StatusNotFound, errInvalidDryRunToken.Error(), nil)
+		return
+	}
+	lease, err := a.ImportStore.acquireCommit(r.Context(), definition.ID, "token", token, payloadHash)
+	if err != nil {
+		a.writeIdempotencyError(w, r, err)
+		return
+	}
+	if lease.replay {
+		api.WriteData(w, lease.status, lease.body, nil)
+		return
+	}
+	a.executeImportCommit(w, r, definition, schema, lease.payloads, lease)
+}
+
+func (a AdminAPI) writeIdempotencyError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, errInvalidDryRunToken):
+		api.WriteError(w, r, http.StatusNotFound, err.Error(), nil)
+	case errors.Is(err, errIdempotencyConflict):
+		api.WriteError(w, r, http.StatusConflict, err.Error(), nil)
+	default:
+		api.WriteError(w, r, http.StatusRequestTimeout, "import request cancelled", nil)
+	}
+}
+
+func (a AdminAPI) executeImportCommit(w http.ResponseWriter, r *http.Request, definition Definition, schema collections.Schema, payloads []map[string]any, lease *commitLease) {
 	if len(definition.Hooks) > 0 {
 		hookRequest, cancel := a.hookBudget(r)
 		defer cancel()
 		for index, payload := range payloads {
 			if err := a.runHooks(hookRequest, definition, HookEvent{On: "create", Fields: toStorage(schema, payload)}); err != nil {
+				lease.finish(0, nil, false)
 				a.writeImportFailure(w, r, &batchError{index: index, err: err, schema: schema})
 				return
 			}
 		}
 	}
 	var created []string
-	err = a.Service.InTransaction(r.Context(), func(tx collections.Service) error {
+	err := a.Service.InTransaction(r.Context(), func(tx collections.Service) error {
 		inTx := a
 		inTx.hooksDone = true
 		inTx.Service = tx
@@ -178,20 +291,27 @@ func (a AdminAPI) importCSV(w http.ResponseWriter, r *http.Request) {
 			id, _ := record["id"].(string)
 			created = append(created, id)
 		}
-		if dryRun {
-			return errDryRun
-		}
 		return nil
 	})
 	var failed *batchError
 	switch {
-	case err == nil || errors.Is(err, errDryRun):
-		api.WriteData(w, http.StatusOK, map[string]any{"rows": len(rows), "created": len(created), "dry_run": dryRun}, nil)
+	case err == nil:
+		resp := map[string]any{
+			"rows":              len(payloads),
+			"created":           len(created),
+			"dry_run":           false,
+			"idempotent_replay": false,
+		}
+		lease.finish(http.StatusOK, resp, true)
+		api.WriteData(w, http.StatusOK, resp, nil)
 	case errors.As(err, &failed):
+		lease.finish(0, nil, false)
 		a.writeImportFailure(w, r, failed)
 	case errors.Is(err, collections.ErrNoTransactions):
+		lease.finish(0, nil, false)
 		api.WriteError(w, r, http.StatusNotImplemented, "import is not available with this storage", nil)
 	default:
+		lease.finish(0, nil, false)
 		writeServiceError(w, r, err, collections.Schema{})
 	}
 }
@@ -209,21 +329,23 @@ func (a AdminAPI) writeImportFailure(w http.ResponseWriter, r *http.Request, fai
 	api.WriteError(w, r, status, fmt.Sprintf("row %d failed: %s", failed.index+1, message), prefixed)
 }
 
-// readImport parses the body into rows aligned with the returned columns.
+// readImport parses a CSV or XLSX body into rows aligned with the returned columns.
 func (a AdminAPI) readImport(r *http.Request, w http.ResponseWriter, definition Definition) ([][]string, []Field, error) {
-	reader := csv.NewReader(http.MaxBytesReader(w, r.Body, maxImportBytes))
-	reader.FieldsPerRecord = -1
-	header, err := reader.Read()
+	allRows, err := a.readImportGrid(r, w)
 	if err != nil {
-		return nil, nil, errors.New("the CSV needs a header row of field ids")
+		return nil, nil, err
 	}
+	if len(allRows) == 0 {
+		return nil, nil, errors.New("the import file needs a header row of field ids")
+	}
+	header := allRows[0]
 	columns := make([]Field, 0, len(header))
 	seen := map[string]bool{}
 	for _, name := range header {
 		name = strings.TrimSpace(strings.TrimPrefix(name, "\ufeff"))
 		field, found := fieldByID(definition, name)
 		switch {
-		case !found || field.Computed != "" || field.Sequence != nil || (definition.States != nil && definition.States.Field == field.ID) || !a.fieldReadable(r, field) || !a.fieldWritable(r, field):
+		case !found || !isImportableField(definition, field) || !a.fieldReadable(r, field) || !a.fieldWritable(r, field):
 			return nil, nil, fmt.Errorf("column %q is not a field that can be imported", name)
 		case seen[name]:
 			return nil, nil, fmt.Errorf("column %q appears twice", name)
@@ -231,26 +353,79 @@ func (a AdminAPI) readImport(r *http.Request, w http.ResponseWriter, definition 
 		seen[name] = true
 		columns = append(columns, field)
 	}
-	var rows [][]string
+	rows := allRows[1:]
+	if len(rows) > MaxImportRows {
+		return nil, nil, fmt.Errorf("at most %d rows per import", MaxImportRows)
+	}
+	if len(rows) == 0 {
+		return nil, nil, errors.New("the import file has no rows")
+	}
+	for index, row := range rows {
+		if len(row) != len(columns) {
+			return nil, nil, fmt.Errorf("row %d has %d cells, the header has %d", index+1, len(row), len(columns))
+		}
+	}
+	return rows, columns, nil
+}
+
+func (a AdminAPI) readImportGrid(r *http.Request, w http.ResponseWriter) ([][]string, error) {
+	contentType := strings.ToLower(r.Header.Get("Content-Type"))
+	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
+
+	if strings.HasPrefix(contentType, "multipart/form-data") {
+		r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes)
+		if err := r.ParseMultipartForm(maxImportBytes); err != nil { // #nosec G120 -- body bounded by http.MaxBytesReader above
+			return nil, errors.New("the import file could not be read (too large or malformed)")
+		}
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			return nil, errors.New("missing multipart file field")
+		}
+		defer file.Close()
+		ext := strings.ToLower(filepath.Ext(header.Filename))
+		if ext == ".xlsx" || format == "xlsx" {
+			rows, err := xlsx.Read(file, maxImportBytes, MaxImportRows)
+			if err != nil {
+				return nil, errors.New("the XLSX could not be read (too large or malformed)")
+			}
+			return rows, nil
+		}
+		return readCSVGrid(file)
+	}
+
+	limited := http.MaxBytesReader(w, r.Body, maxImportBytes)
+	if format == "xlsx" || strings.Contains(contentType, "spreadsheetml.sheet") {
+		rows, err := xlsx.Read(limited, maxImportBytes, MaxImportRows)
+		if err != nil {
+			return nil, errors.New("the XLSX could not be read (too large or malformed)")
+		}
+		return rows, nil
+	}
+	return readCSVGrid(limited)
+}
+
+func readCSVGrid(src io.Reader) ([][]string, error) {
+	reader := csv.NewReader(src)
+	reader.FieldsPerRecord = -1
+	header, err := reader.Read()
+	if err != nil {
+		return nil, errors.New("the CSV needs a header row of field ids")
+	}
+	rows := [][]string{header}
 	for {
 		row, err := reader.Read()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return nil, nil, errors.New("the CSV could not be read (too large or malformed)")
+			return nil, errors.New("the CSV could not be read (too large or malformed)")
 		}
-		if len(row) != len(columns) {
-			return nil, nil, fmt.Errorf("row %d has %d cells, the header has %d", len(rows)+1, len(row), len(columns))
+		if len(rows) > MaxImportRows {
+			return nil, fmt.Errorf("at most %d rows per import", MaxImportRows)
 		}
-		if rows = append(rows, row); len(rows) > MaxImportRows {
-			return nil, nil, fmt.Errorf("at most %d rows per import", MaxImportRows)
-		}
+		rows = append(rows, row)
 	}
-	if len(rows) == 0 {
-		return nil, nil, errors.New("the CSV has no rows")
-	}
-	return rows, columns, nil
+	return rows, nil
 }
 
 // csvValue converts a cell to the field's value; empty cells are left out.
@@ -277,6 +452,16 @@ func csvValue(field Field, cell string) (any, bool, error) {
 			return false, true, nil
 		}
 		return invalid()
+	case "select", "multi_select":
+		if field.Kind == "multi_select" || field.Many {
+			var items []any
+			for _, item := range strings.Split(cell, ";") {
+				if item = strings.TrimSpace(item); item != "" {
+					items = append(items, item)
+				}
+			}
+			return items, true, nil
+		}
 	case "relation":
 		if field.Many {
 			var ids []any
