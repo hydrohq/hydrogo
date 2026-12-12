@@ -41,6 +41,7 @@ var BackfillTables = []string{
 	"member_sessions",
 	"member_mobile_device_sessions",
 	"commerce_stock",
+	"commerce_stock_movements",
 	"commerce_shopping_carts",
 	"commerce_shopping_cart_items",
 	"commerce_customer_orders",

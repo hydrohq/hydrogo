@@ -13,8 +13,18 @@ vi.mock('$lib/api/client', () => ({
   },
   ApiClientError: class ApiClientError extends Error {
     requestId = '';
+    code = '';
+    fields?: Record<string, string>;
+    status = 400;
+    constructor(msg = 'API error', fields?: Record<string, string>, status = 409) {
+      super(msg);
+      this.fields = fields;
+      this.status = status;
+    }
   },
 }));
+
+import { ApiClientError } from '$lib/api/client';
 
 describe('StockView', () => {
   beforeEach(() => {
@@ -35,6 +45,22 @@ describe('StockView', () => {
             { id: 'v1', product: 'p1', sku: 'SS-BLK-S', color: 'Black', size: 'S' },
             { id: 'v2', product: 'p1', sku: 'SS-BLK-M', color: 'Black', size: 'M' },
             { id: 'v3', product: 'p1', sku: 'SS-RED-S', color: 'Red', size: 'S' },
+          ],
+        });
+      }
+      if (url.includes('/api/v1/admin/commerce/stock/v1/movements')) {
+        return Promise.resolve({
+          data: [
+            {
+              id: 'smv_1',
+              variant_id: 'v1',
+              delta: 5,
+              available_before: 0,
+              available_after: 5,
+              kind: 'restock',
+              note: 'Opening batch',
+              created_at: '2026-12-12T10:00:00Z',
+            },
           ],
         });
       }
@@ -68,9 +94,9 @@ describe('StockView', () => {
     expect(screen.getByText('M')).toBeTruthy();
 
     // v1: Black S has 5 available and 2 reserved
-    const inputV1 = screen.getByLabelText('Silk Shirt Black S') as HTMLInputElement;
-    expect(inputV1.value).toBe('5');
-    expect(screen.getByText('2 rezerve')).toBeTruthy();
+    const cellV1 = screen.getByLabelText('Silk Shirt Black S') as HTMLButtonElement;
+    expect(cellV1.textContent?.trim()).toBe('5');
+    expect(screen.getByText(t('stock.reserved', { count: 2 }))).toBeTruthy();
 
     // Red M combination has no variant, renders dash
     expect(screen.getByText('-')).toBeTruthy();
@@ -152,36 +178,103 @@ describe('StockView', () => {
     });
   });
 
-  it('editing a cell posts to /api/v1/admin/commerce/stock with the right body', async () => {
+  it('opens delta adjuster by default, submits +N delta with idempotency_key, and renders movement history', async () => {
+    (api.post as any).mockResolvedValueOnce({
+      data: {
+        stock: { variant_id: 'v1', available: 15, reserved: 2 },
+        movement: {
+          id: 'smv_2',
+          variant_id: 'v1',
+          delta: 10,
+          available_before: 5,
+          available_after: 15,
+          kind: 'restock',
+          note: 'Shelf box',
+          created_at: '2026-12-12T11:00:00Z',
+        },
+        duplicate: false,
+      },
+    });
+
     render(StockView);
 
-    const inputV1 = (await screen.findByLabelText('Silk Shirt Black S')) as HTMLInputElement;
-    expect(inputV1.value).toBe('5');
+    const cellV1 = (await screen.findByLabelText('Silk Shirt Black S')) as HTMLButtonElement;
+    await fireEvent.click(cellV1);
 
-    await fireEvent.input(inputV1, { target: { value: '12' } });
-    await fireEvent.blur(inputV1);
+    expect(await screen.findByText('Opening batch', { exact: false })).toBeTruthy();
 
-    expect(api.post).toHaveBeenCalledWith('/api/v1/admin/commerce/stock', {
-      variant_id: 'v1',
-      available: 12,
+    await fireEvent.click(screen.getByRole('button', { name: '+10' }));
+    const noteInput = screen.getByPlaceholderText(t('stock.adjust.notePlaceholder'));
+    await fireEvent.input(noteInput, { target: { value: 'Shelf box' } });
+    await fireEvent.click(screen.getByRole('button', { name: t('stock.adjust.submit') }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/api/v1/admin/commerce/stock/adjust',
+        expect.objectContaining({
+          variant_id: 'v1',
+          delta: 10,
+          kind: 'restock',
+          note: 'Shelf box',
+          idempotency_key: expect.any(String),
+        })
+      );
     });
+    expect(cellV1.textContent?.trim()).toBe('15');
+  });
+
+  it('handles 409 stock_conflict in Physical Count mode and updates live count', async () => {
+    (api.post as any).mockRejectedValueOnce(
+      new (ApiClientError as any)('conflict', {
+        code: 'stock_conflict',
+        current_available: '3',
+        current_reserved: '4',
+      }, 409)
+    );
+
+    render(StockView);
+
+    const cellV1 = (await screen.findByLabelText('Silk Shirt Black S')) as HTMLButtonElement;
+    await fireEvent.click(cellV1);
+
+    await fireEvent.click(screen.getByRole('button', { name: t('stock.tab.count') }));
+    const countInput = screen.getByLabelText(t('stock.count.target')) as HTMLInputElement;
+    await fireEvent.input(countInput, { target: { value: '12' } });
+    await fireEvent.click(screen.getByRole('button', { name: t('stock.count.submit') }));
+
+    expect(
+      await screen.findByText(t('stock.conflict.banner', { available: 3, reserved: 4 }))
+    ).toBeTruthy();
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/v1/admin/commerce/stock',
+      expect.objectContaining({
+        variant_id: 'v1',
+        available: 12,
+        expected_available: 5,
+        idempotency_key: expect.any(String),
+      })
+    );
+    expect(cellV1.textContent?.trim()).toBe('3');
   });
 
   it('applies 0-stock styling for out-of-stock variants', async () => {
     render(StockView);
 
-    const inputV2 = (await screen.findByLabelText('Silk Shirt Black M')) as HTMLInputElement;
-    expect(inputV2.value).toBe('0');
-    expect(inputV2.className).toContain('bg-red');
+    const cellV2 = (await screen.findByLabelText('Silk Shirt Black M')) as HTMLButtonElement;
+    expect(cellV2.textContent?.trim()).toBe('0');
+    expect(cellV2.className).toContain('bg-red');
   });
 
-  it('disables inputs when user has no write permission', async () => {
+  it('disables adjustment controls when user has no write permission', async () => {
     auth.user = { role: 'viewer' } as any;
     auth.permissions = [];
 
     render(StockView);
 
-    const inputV1 = (await screen.findByLabelText('Silk Shirt Black S')) as HTMLInputElement;
-    expect(inputV1.disabled).toBe(true);
+    const cellV1 = (await screen.findByLabelText('Silk Shirt Black S')) as HTMLButtonElement;
+    await fireEvent.click(cellV1);
+
+    const submitBtn = (await screen.findByRole('button', { name: t('stock.adjust.submit') })) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
   });
 });
