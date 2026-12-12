@@ -597,3 +597,74 @@ func TestSenderProviderAcceptsOperatorChannelsThroughDispatcher(t *testing.T) {
 		t.Fatalf("expected unsupported channel to be rejected, got %v", err)
 	}
 }
+
+func TestClaimDueLeasesEachRowToOneWorker(t *testing.T) {
+	ctx := context.Background()
+	db, store := setupOutboxTestDB(t)
+	store.ClaimLease = 2 * time.Second
+	if err := store.Enqueue(ctx, db, "telegram", notify.Message{Title: "Alert", Body: "once"}); err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	now := time.Now().UTC().Add(time.Second)
+
+	first, err := store.ClaimDue(ctx, db, now, 5, 10)
+	if err != nil {
+		t.Fatalf("first claim: %v", err)
+	}
+	if len(first) != 1 {
+		t.Fatalf("expected one claimed row, got %d", len(first))
+	}
+	// A second worker polling at the same instant must not get the row again.
+	second, err := store.ClaimDue(ctx, db, now, 5, 10)
+	if err != nil {
+		t.Fatalf("second claim: %v", err)
+	}
+	if len(second) != 0 {
+		t.Fatalf("lease did not hide the claimed row: %d", len(second))
+	}
+	// After the lease expires the row is reclaimed instead of being stuck.
+	later, err := store.ClaimDue(ctx, db, now.Add(3*time.Second), 5, 10)
+	if err != nil {
+		t.Fatalf("claim after lease: %v", err)
+	}
+	if len(later) != 1 {
+		t.Fatalf("expected the row after the lease expired, got %d", len(later))
+	}
+}
+
+func TestConcurrentWorkersDeliverDueRowOnce(t *testing.T) {
+	ctx := context.Background()
+	db, store := setupOutboxTestDB(t)
+	store.ClaimLease = time.Minute
+	if err := store.Enqueue(ctx, db, "operational", notify.Message{Title: "Alert", Body: "once"}); err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	sender := &mockFailingSender{}
+	w1 := notify.Worker{DB: db, Store: store, Sender: sender, ConsentChecker: notify.AllowAllConsentChecker{}}
+	w2 := notify.Worker{DB: db, Store: store, Sender: sender, ConsentChecker: notify.AllowAllConsentChecker{}}
+	now := time.Now().UTC().Add(time.Second)
+
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	var wg sync.WaitGroup
+	for _, worker := range []notify.Worker{w1, w2} {
+		wg.Add(1)
+		go func(w notify.Worker) {
+			defer wg.Done()
+			<-start
+			_, err := w.RunOnce(ctx, now)
+			errs <- err
+		}(worker)
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("worker: %v", err)
+		}
+	}
+	if sender.callCount != 1 {
+		t.Fatalf("expected exactly one delivery across workers, got %d", sender.callCount)
+	}
+}

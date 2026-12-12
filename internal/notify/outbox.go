@@ -29,6 +29,17 @@ type NotificationRecord struct {
 type OutboxStore struct {
 	Dialect            database.Dialect
 	RequireTenantScope bool
+	// ClaimLease is how long a claimed row stays invisible to other workers.
+	// It bounds re-delivery after a crashed worker; zero means one minute.
+	ClaimLease time.Duration
+}
+
+// claimLease returns the configured lease or the safe default.
+func (s OutboxStore) claimLease() time.Duration {
+	if s.ClaimLease <= 0 {
+		return time.Minute
+	}
+	return s.ClaimLease
 }
 
 func (s OutboxStore) p(n int) string {
@@ -188,7 +199,34 @@ func (s OutboxStore) claimDue(ctx context.Context, db database.QueryExecutor, no
 		rec.TenantID = tenantID.String
 		records = append(records, rec)
 	}
-	return records, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+
+	// Claim every selected row with a conditional UPDATE before returning it.
+	// Workers that selected the same due row race here, and only the update
+	// that still sees next_attempt_at <= now moves it forward. That keeps one
+	// row owned by one worker; a crashed worker's lease expires and the row is
+	// retried after ClaimLease.
+	claimUntil := s.dbTime(now.Add(s.claimLease()))
+	claimQuery := `UPDATE notification_outbox SET next_attempt_at = ` + s.p(1) + `
+		WHERE id = ` + s.p(2) + ` AND sent_at IS NULL AND next_attempt_at <= ` + s.p(3)
+	claimed := make([]NotificationRecord, 0, len(records))
+	for _, rec := range records {
+		res, execErr := db.ExecContext(ctx, claimQuery, claimUntil, rec.ID, s.dbTime(now))
+		if execErr != nil {
+			return nil, execErr
+		}
+		affected, rowsErr := res.RowsAffected()
+		if rowsErr != nil {
+			return nil, rowsErr
+		}
+		if affected == 1 {
+			claimed = append(claimed, rec)
+		}
+	}
+	return claimed, nil
 }
 
 func (s OutboxStore) markSent(ctx context.Context, db database.Executor, id string, sentAt time.Time) error {
