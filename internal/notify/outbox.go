@@ -209,7 +209,9 @@ func (s OutboxStore) claimDue(ctx context.Context, db database.QueryExecutor, no
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	rows.Close()
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
 
 	// Claim every selected row with a conditional UPDATE before returning it.
 	// Workers that selected the same due row race here, and only the update
