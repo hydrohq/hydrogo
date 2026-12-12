@@ -394,11 +394,20 @@ func pingWithRetry(ctx context.Context, db *sql.DB, dialect Dialect) error {
 		if dialect != SQLite || (!strings.Contains(err.Error(), "locked") && !strings.Contains(err.Error(), "busy")) {
 			return err
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(20 * time.Millisecond):
+		if err := sleepWithContext(ctx, 20*time.Millisecond); err != nil {
+			return err
 		}
 	}
 	return err
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }

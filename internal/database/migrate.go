@@ -469,12 +469,10 @@ func sqliteDatabasePath(ctx context.Context, conn *sql.Conn) (string, error) {
 			if time.Now().After(deadline) {
 				return "", fmt.Errorf("timeout waiting for sqlite database list: %w", err)
 			}
-			select {
-			case <-ctx.Done():
-				return "", ctx.Err()
-			case <-time.After(25 * time.Millisecond):
-				continue
+			if err := sleepWithContext(ctx, 25*time.Millisecond); err != nil {
+				return "", err
 			}
+			continue
 		}
 		return "", err
 	}
