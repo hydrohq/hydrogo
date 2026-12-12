@@ -56,8 +56,8 @@ func TestPublicAPIAggregationsAndGroupBy(t *testing.T) {
 	if count, _ := hw["count"].(float64); count != 3 {
 		t.Errorf("hardware count: want 3, got %v", count)
 	}
-	if sum, _ := hw["sum_price"].(float64); sum != 350.5 {
-		t.Errorf("hardware sum_price: want 350.5, got %v", sum)
+	if sum, _ := hw["sum_price"].(string); sum != "350.5" {
+		t.Errorf("hardware sum_price: want \"350.5\", got %v (%T)", hw["sum_price"], hw["sum_price"])
 	}
 
 	// Filtered aggregate: in_stock = true
@@ -74,7 +74,18 @@ func TestPublicAPIAggregationsAndGroupBy(t *testing.T) {
 	if count, _ := firstFlt["count"].(float64); count != 3 {
 		t.Errorf("filtered count: want 3, got %v", count)
 	}
-	if sum, _ := firstFlt["sum_price"].(float64); sum != 380.5 {
-		t.Errorf("filtered sum_price: want 380.5, got %v", sum)
+	if sum, _ := firstFlt["sum_price"].(string); sum != "380.5" {
+		t.Errorf("filtered sum_price: want \"380.5\", got %v (%T)", firstFlt["sum_price"], firstFlt["sum_price"])
+	}
+
+	// Non-whitelisted / non-filterable / non-number fields must be rejected.
+	for _, badPath := range []string{
+		"/api/v1/content/products?aggregate=sum(category)",
+		"/api/v1/content/products?aggregate=count&group_by=price",
+		"/api/v1/content/products?aggregate=count&group_by=unknown",
+	} {
+		if rBad, _ := call(t, pubHandler, http.MethodGet, badPath, ""); rBad.Code != http.StatusBadRequest {
+			t.Errorf("%s: want 400, got %d", badPath, rBad.Code)
+		}
 	}
 }

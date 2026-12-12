@@ -39,6 +39,7 @@ const AdminAPIPath = "/api/v1/admin/content"
 //	POST   .../{id}/presence                   heartbeat
 //	GET    .../{id}/presence                   active editors
 //	DELETE .../{id}/presence                   leave
+//	GET    .../aggregate?group_by=&metrics=    counts and exact aggregates, per group
 //	GET    .../_aggregate?group_by=&sum=       counts and exact sums, per group
 //	GET    .../_export                         CSV of the matching records
 //	POST   .../_import[?dry_run=1]             CSV body, one atomic transaction
@@ -62,6 +63,7 @@ func (a AdminAPI) Routes() []router.Route {
 		handler func(AdminAPI, http.ResponseWriter, *http.Request)
 	}{
 		{"GET " + base, AdminAPI.list},
+		{"GET " + base + AdminAggregatePath, AdminAPI.aggregate},
 		{"GET " + base + AggregatePath, AdminAPI.aggregate},
 		{"GET " + base + "/_export", AdminAPI.export},
 		{"POST " + base + "/_import", AdminAPI.importCSV},
