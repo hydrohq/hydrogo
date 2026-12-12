@@ -119,6 +119,16 @@ func TestFieldReadAndWritePermissionsHTTP(t *testing.T) {
 		t.Fatalf("PUT with unchanged readable discount = %d %s, want 200", res.Code, res.Body)
 	}
 
+	// Omitting a write_permission field must keep the stored value: a replace-save
+	// by a caller who cannot write it must not delete it.
+	res, body = call(t, readOnlyDiscount, http.MethodPut, base+"/"+id, `{"title":"Title only","kind":"custom"}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("PUT omitting protected discount = %d %s, want 200", res.Code, res.Body)
+	}
+	if got := data(t, body); got["title"] != "Title only" || got["discount"] != 10.0 {
+		t.Fatalf("omitted protected field was not preserved: %v", got)
+	}
+
 	// Sending an unreadable & unwritable field on PUT is always 403 (even if value matches stored).
 	if res, _ := call(t, readOnlyDiscount, http.MethodPut, base+"/"+id, `{"title":"Updated","internal_note":"vip"}`); res.Code != http.StatusForbidden {
 		t.Fatalf("PUT with unreadable+unwritable internal_note = %d, want 403", res.Code)

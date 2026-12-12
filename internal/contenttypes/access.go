@@ -115,52 +115,66 @@ func (e *fieldWriteForbiddenError) Unwrap() error {
 }
 
 // checkWritePermissions rejects writes that attempt to set or modify any
-// write_permission-protected field the caller lacks permission for.
+// write_permission-protected field the caller lacks permission for, and returns
+// the stored values of protected fields the payload leaves out. A save replaces
+// the whole record, so those values must be carried over or an unauthorized
+// caller would silently delete a field they never touched.
 //
-// When it accepts an update that carries protected fields it also returns the
-// version the comparison was made against. Callers must write with that
-// expectedVersion so a concurrent change cannot slip between the check and the
-// write: the guarded update then fails with ErrVersionConflict instead of
-// silently overwriting a newer, authorized value.
-func (a AdminAPI) checkWritePermissions(r *http.Request, definition Definition, id string, payload map[string]any) (int, bool, error) {
-	var restricted []Field
+// For updates it also returns the version the comparison was made against.
+// Callers must write with that expectedVersion so a concurrent change cannot
+// slip between the check and the write: the guarded update then fails with
+// ErrVersionConflict instead of silently overwriting a newer, authorized value.
+func (a AdminAPI) checkWritePermissions(r *http.Request, definition Definition, id string, payload map[string]any) (int, bool, map[string]any, error) {
+	var protected []Field
 	for _, field := range definition.Fields {
-		if a.fieldWritable(r, field) {
-			continue
-		}
-		if _, present := payload[field.ID]; present {
-			restricted = append(restricted, field)
+		if !a.fieldWritable(r, field) {
+			protected = append(protected, field)
 		}
 	}
-	if len(restricted) == 0 {
-		return 0, false, nil
+	if len(protected) == 0 {
+		return 0, false, nil, nil
 	}
 	if id == "" {
-		return 0, true, &fieldWriteForbiddenError{fieldID: restricted[0].ID}
+		for _, field := range protected {
+			if _, present := payload[field.ID]; present {
+				return 0, true, nil, &fieldWriteForbiddenError{fieldID: field.ID}
+			}
+		}
+		return 0, false, nil, nil
 	}
-	for _, field := range restricted {
+	for _, field := range protected {
+		if _, present := payload[field.ID]; !present {
+			continue
+		}
 		if !a.fieldReadable(r, field) {
-			return 0, true, &fieldWriteForbiddenError{fieldID: field.ID}
+			return 0, true, nil, &fieldWriteForbiddenError{fieldID: field.ID}
 		}
 	}
 	record, err := a.Service.GetRecord(r.Context(), definition.ID, id)
 	if err != nil {
-		return 0, true, err
+		return 0, true, nil, err
 	}
-	for _, field := range restricted {
-		newVal := payload[field.ID]
+	preserve := make(map[string]any, len(protected))
+	for _, field := range protected {
+		newVal, present := payload[field.ID]
 		storedVal, hadStored := record.Data[field.ID]
+		if !present {
+			if hadStored {
+				preserve[field.ID] = storedVal
+			}
+			continue
+		}
 		if !hadStored {
 			if newVal != nil {
-				return 0, true, &fieldWriteForbiddenError{fieldID: field.ID}
+				return 0, true, nil, &fieldWriteForbiddenError{fieldID: field.ID}
 			}
 			continue
 		}
 		if !fieldValuesEqual(newVal, storedVal) {
-			return 0, true, &fieldWriteForbiddenError{fieldID: field.ID}
+			return 0, true, nil, &fieldWriteForbiddenError{fieldID: field.ID}
 		}
 	}
-	return record.Version, true, nil
+	return record.Version, true, preserve, nil
 }
 
 func fieldValuesEqual(a, b any) bool {

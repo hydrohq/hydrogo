@@ -76,7 +76,7 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 		if err := a.scopePayload(r, definition, id, payload); err != nil {
 			return nil, err
 		}
-		guardedVersion, guarded, err := a.checkWritePermissions(r, definition, id, payload)
+		guardedVersion, guarded, preserve, err := a.checkWritePermissions(r, definition, id, payload)
 		if err != nil {
 			return nil, err
 		}
@@ -88,6 +88,13 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 				return nil, &saveError{err: collections.ErrVersionConflict, data: toStorage(schema, payload)}
 			}
 			expectedVersion = guardedVersion
+			// A save replaces the record, so a protected field the caller did not
+			// send keeps its stored value instead of being deleted.
+			for fieldID, value := range preserve {
+				if _, present := payload[fieldID]; !present {
+					payload[fieldID] = value
+				}
+			}
 		}
 		if err := a.keepHidden(r, definition, id, payload); err != nil {
 			return nil, err
