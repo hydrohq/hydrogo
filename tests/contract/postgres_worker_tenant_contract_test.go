@@ -139,7 +139,13 @@ func TestPostgresWorkersDeliverEveryTenant(t *testing.T) {
 		t.Fatalf("webhook worker delivered %v; want both tenants' events", delivered)
 	}
 	sender := &recordingSender{}
-	notifyWorker := notify.Worker{DB: db, Store: notes, Sender: sender, TenantScopes: scopes}
+	notifyWorker := notify.Worker{
+		DB:             db,
+		Store:          notes,
+		Sender:         sender,
+		ConsentChecker: notify.AllowAllConsentChecker{},
+		TenantScopes:   scopes,
+	}
 	if n, err := notifyWorker.RunOnce(ctx, time.Now().UTC().Add(time.Second)); err != nil || n != 2 {
 		t.Fatalf("notification worker processed %d (err %v); want 2", n, err)
 	}

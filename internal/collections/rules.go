@@ -203,3 +203,9 @@ func (s Schema) hasReadonlyRules() bool {
 	}
 	return false
 }
+
+// RequiresVersion reports whether updates to existing records in this schema
+// must supply an explicit positive expectedVersion.
+func (s Schema) RequiresVersion() bool {
+	return s.RequireVersion
+}

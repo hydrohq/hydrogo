@@ -53,6 +53,16 @@ func sdkOperations(doc openAPIDocument) ([]sdkOperation, error) {
 			}
 			item.ReturnSchema = successSchema(responses)
 			item.NoContent = operationHasOnlyNoContentResponses(responses)
+			for _, response := range responses {
+				if _, ok := response.Content["text/event-stream"]; ok {
+					item.SSE = true
+					item.EventType = "HydroRealtimeEvent"
+					if strings.Contains(path, "/api/v1/content/") {
+						item.EventType = "HydroContentEvent"
+					}
+					break
+				}
+			}
 			result = append(result, item)
 		}
 	}

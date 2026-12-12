@@ -191,7 +191,7 @@ func (p PublicAPI) present(typeID, locale string, record collections.Record) map
 			continue
 		}
 		for _, field := range definition.Fields {
-			if field.Private {
+			if field.Private || field.Permission != "" || field.ReadPermission != "" {
 				delete(result, field.ID)
 				continue
 			}
@@ -341,11 +341,20 @@ func (p PublicAPI) List(w http.ResponseWriter, r *http.Request) {
 	}
 	var aggregates any
 	if hasAgg {
+		if err := validatePublicAggregate(definition, aggQuery); err != nil {
+			api.WriteError(w, r, http.StatusBadRequest, "invalid aggregate query", nil)
+			return
+		}
 		aggQuery.Where = checkedQuery.Where
 		aggQuery.AnyOf = checkedQuery.AnyOf
 		aggQuery.AccessRule = checkedQuery.AccessRule
 		aggQuery.AuthContext = checkedQuery.AuthContext
-		aggregates, err = p.Service.AggregateRecords(r.Context(), typeID, aggQuery)
+		checkedAgg, err := schema.ValidateAggregateQuery(aggQuery)
+		if err != nil {
+			api.WriteError(w, r, http.StatusBadRequest, "invalid aggregate query", nil)
+			return
+		}
+		aggregates, err = p.Service.AggregateRecords(r.Context(), typeID, checkedAgg)
 		if err != nil {
 			writeServiceError(w, r, err, collections.Schema{})
 			return
@@ -454,4 +463,26 @@ func (p PublicAPI) Get(w http.ResponseWriter, r *http.Request) {
 		item["expanded"] = related
 	}
 	api.WriteData(w, http.StatusOK, item, nil)
+}
+
+func validatePublicAggregate(definition Definition, aggQuery collections.AggregateQuery) error {
+	for _, spec := range aggQuery.Aggregates {
+		if spec.Func == collections.AggCount {
+			continue
+		}
+		field, found := fieldByID(definition, spec.Field)
+		if !found || field.Private || field.Permission != "" || field.Kind != "number" {
+			return errAggregate
+		}
+	}
+	for _, grp := range aggQuery.EffectiveGroupBy() {
+		if grp.Field == collections.SortCreatedAt || grp.Field == collections.SortUpdatedAt {
+			continue
+		}
+		field, found := fieldByID(definition, grp.Field)
+		if !found || field.Private || field.Permission != "" || field.Many || !field.Filterable || !groupable(field.Kind) {
+			return errAggregate
+		}
+	}
+	return nil
 }

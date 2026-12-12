@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"reflect"
 
 	"github.com/hydrohq/hydrogo/internal/collections"
 )
@@ -79,9 +80,127 @@ func (a AdminAPI) visibleTo(r *http.Request) func(Definition, collections.Record
 	}
 }
 
-// fieldReadable reports whether the caller may see a field.
+// fieldReadable reports whether the caller may see a field. Fail-closed when Can is nil.
 func (a AdminAPI) fieldReadable(r *http.Request, field Field) bool {
-	return field.Permission == "" || (a.Can != nil && a.Can(r, field.Permission))
+	if field.Permission != "" && (a.Can == nil || !a.Can(r, field.Permission)) {
+		return false
+	}
+	if field.ReadPermission != "" && (a.Can == nil || !a.Can(r, field.ReadPermission)) {
+		return false
+	}
+	return true
+}
+
+// fieldWritable reports whether the caller may set or modify a field guarded by
+// WritePermission. Fail-closed when Can is nil.
+func (a AdminAPI) fieldWritable(r *http.Request, field Field) bool {
+	if field.WritePermission == "" {
+		return true
+	}
+	return a.Can != nil && a.Can(r, field.WritePermission)
+}
+
+var errFieldWriteForbidden = errors.New("forbidden to modify field")
+
+type fieldWriteForbiddenError struct {
+	fieldID string
+}
+
+func (e *fieldWriteForbiddenError) Error() string {
+	return "forbidden to modify field: " + e.fieldID
+}
+
+func (e *fieldWriteForbiddenError) Unwrap() error {
+	return errFieldWriteForbidden
+}
+
+// checkWritePermissions rejects writes that attempt to set or modify any
+// write_permission-protected field the caller lacks permission for, and returns
+// the stored values of protected fields the payload leaves out. A save replaces
+// the whole record, so those values must be carried over or an unauthorized
+// caller would silently delete a field they never touched.
+//
+// For updates it also returns the version the comparison was made against.
+// Callers must write with that expectedVersion so a concurrent change cannot
+// slip between the check and the write: the guarded update then fails with
+// ErrVersionConflict instead of silently overwriting a newer, authorized value.
+func (a AdminAPI) checkWritePermissions(r *http.Request, definition Definition, id string, payload map[string]any) (int, bool, map[string]any, error) {
+	var protected []Field
+	for _, field := range definition.Fields {
+		if !a.fieldWritable(r, field) {
+			protected = append(protected, field)
+		}
+	}
+	if len(protected) == 0 {
+		return 0, false, nil, nil
+	}
+	if id == "" {
+		for _, field := range protected {
+			if _, present := payload[field.ID]; present {
+				return 0, true, nil, &fieldWriteForbiddenError{fieldID: field.ID}
+			}
+		}
+		return 0, false, nil, nil
+	}
+	for _, field := range protected {
+		if _, present := payload[field.ID]; !present {
+			continue
+		}
+		if !a.fieldReadable(r, field) {
+			return 0, true, nil, &fieldWriteForbiddenError{fieldID: field.ID}
+		}
+	}
+	record, err := a.Service.GetRecord(r.Context(), definition.ID, id)
+	if err != nil {
+		return 0, true, nil, err
+	}
+	preserve := make(map[string]any, len(protected))
+	for _, field := range protected {
+		newVal, present := payload[field.ID]
+		storedVal, hadStored := record.Data[field.ID]
+		if !present {
+			if hadStored {
+				preserve[field.ID] = storedVal
+			}
+			continue
+		}
+		if !hadStored {
+			if newVal != nil {
+				return 0, true, nil, &fieldWriteForbiddenError{fieldID: field.ID}
+			}
+			continue
+		}
+		if !fieldValuesEqual(newVal, storedVal) {
+			return 0, true, nil, &fieldWriteForbiddenError{fieldID: field.ID}
+		}
+	}
+	return record.Version, true, preserve, nil
+}
+
+func fieldValuesEqual(a, b any) bool {
+	if fa, ok := asFloat64(a); ok {
+		if fb, ok := asFloat64(b); ok {
+			return fa == fb
+		}
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+func asFloat64(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case float32:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case int32:
+		return float64(n), true
+	default:
+		return 0, false
+	}
 }
 
 // hiddenFields lists the fields of definition the caller may not see.
@@ -97,27 +216,25 @@ func (a AdminAPI) hiddenFields(r *http.Request, definition Definition) []Field {
 
 // keepHidden makes a write leave fields the caller may not see alone: values
 // they send are dropped and, for an existing record, the stored values carry
-// over (a save replaces the whole record).
-func (a AdminAPI) keepHidden(r *http.Request, definition Definition, id string, payload map[string]any) error {
+// over (a save replaces the whole record). It returns the version of the record
+// it read so the write can be bound to it; a concurrent change then fails with
+// ErrVersionConflict instead of overwriting a value read before the change.
+func (a AdminAPI) keepHidden(r *http.Request, definition Definition, id string, payload map[string]any) (int, error) {
 	hidden := a.hiddenFields(r, definition)
-	if len(hidden) == 0 {
-		return nil
+	if len(hidden) == 0 || id == "" {
+		return 0, nil
 	}
-	var stored map[string]any
-	if id != "" {
-		record, err := a.Service.GetRecord(r.Context(), definition.ID, id)
-		if err != nil {
-			return err
-		}
-		stored = record.Data
+	record, err := a.Service.GetRecord(r.Context(), definition.ID, id)
+	if err != nil {
+		return 0, err
 	}
 	for _, field := range hidden {
 		delete(payload, field.ID)
-		if value, ok := stored[field.ID]; ok {
+		if value, ok := record.Data[field.ID]; ok {
 			payload[field.ID] = value
 		}
 	}
-	return nil
+	return record.Version, nil
 }
 
 // checkFilters rejects filters and sorts on fields the caller may not see,

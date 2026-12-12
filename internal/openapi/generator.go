@@ -114,6 +114,20 @@ func BuildDocument(baseSpec []byte, definitions []contenttypes.Definition) ([]by
 		components["schemas"] = schemas
 	}
 
+	if _, exists := schemas["ErrorResponse"]; !exists {
+		schemas["ErrorResponse"] = map[string]any{
+			"type":                 "object",
+			"additionalProperties": false,
+			"required":             []string{"code", "message", "request_id"},
+			"properties": map[string]any{
+				"code":       map[string]any{"type": "string"},
+				"message":    map[string]any{"type": "string"},
+				"fields":     map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}},
+				"request_id": map[string]any{"type": "string"},
+			},
+		}
+	}
+
 	for _, def := range definitions {
 		pascal := ToPascalCase(def.ID)
 		recordName := pascal + "Record"
@@ -122,6 +136,8 @@ func BuildDocument(baseSpec []byte, definitions []contenttypes.Definition) ([]by
 		// 1. Build Record Schema
 		properties := map[string]any{
 			"id":         map[string]any{"type": "string"},
+			"version":    map[string]any{"type": "integer"},
+			"locale":     map[string]any{"type": "string"},
 			"created_at": map[string]any{"type": "string", "format": "date-time"},
 			"updated_at": map[string]any{"type": "string", "format": "date-time"},
 		}
@@ -182,6 +198,7 @@ func BuildDocument(baseSpec []byte, definitions []contenttypes.Definition) ([]by
 					map[string]any{"name": "after", "in": "query", "required": false, "schema": map[string]any{"type": "string"}},
 					map[string]any{"name": "sort", "in": "query", "required": false, "schema": map[string]any{"type": "string"}},
 					map[string]any{"name": "search", "in": "query", "required": false, "schema": map[string]any{"type": "string"}},
+					map[string]any{"name": "expand", "in": "query", "required": false, "schema": map[string]any{"type": "string"}},
 				},
 				"responses": map[string]any{
 					"200": map[string]any{
@@ -230,6 +247,7 @@ func BuildDocument(baseSpec []byte, definitions []contenttypes.Definition) ([]by
 				"parameters": []any{
 					map[string]any{"name": "id", "in": "path", "required": true, "schema": map[string]any{"type": "string"}},
 					map[string]any{"name": "locale", "in": "query", "required": false, "schema": map[string]any{"type": "string"}},
+					map[string]any{"name": "expand", "in": "query", "required": false, "schema": map[string]any{"type": "string"}},
 				},
 				"responses": map[string]any{
 					"200": map[string]any{
@@ -289,6 +307,92 @@ func BuildDocument(baseSpec []byte, definitions []contenttypes.Definition) ([]by
 					},
 				},
 			},
+		}
+
+		if def.Realtime {
+			paths[collectionPath+"/subscribe"] = map[string]any{
+				"get": map[string]any{
+					"operationId": "subscribe" + pascal,
+					"summary":     "Subscribe to " + def.Label + " realtime events",
+					"parameters": []any{
+						map[string]any{"name": "last_event_id", "in": "query", "required": false, "schema": map[string]any{"type": "string"}},
+					},
+					"responses": map[string]any{
+						"200": map[string]any{
+							"description": "Server-Sent Events stream for " + def.Label,
+							"content": map[string]any{
+								"text/event-stream": map[string]any{
+									"schema": map[string]any{"type": "string"},
+								},
+							},
+						},
+					},
+				},
+			}
+		}
+	}
+
+	if len(definitions) > 0 {
+		if _, exists := paths["/api/v1/search"]; !exists {
+			schemas["SearchHit"] = map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"required":             []string{"collection_id", "record_id", "status", "score", "title", "updated_at"},
+				"properties": map[string]any{
+					"collection_id": map[string]any{"type": "string"},
+					"record_id":     map[string]any{"type": "string"},
+					"locale":        map[string]any{"type": "string"},
+					"status":        map[string]any{"type": "string"},
+					"score":         map[string]any{"type": "number"},
+					"title":         map[string]any{"type": "string"},
+					"snippet":       map[string]any{"type": "string"},
+					"updated_at":    map[string]any{"type": "string", "format": "date-time"},
+				},
+			}
+			schemas["SearchResponse"] = map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"required":             []string{"data", "metadata"},
+				"properties": map[string]any{
+					"data": map[string]any{
+						"type":  "array",
+						"items": map[string]any{"$ref": "#/components/schemas/SearchHit"},
+					},
+					"metadata": map[string]any{
+						"type":     "object",
+						"required": []string{"total", "limit", "offset"},
+						"properties": map[string]any{
+							"total":  map[string]any{"type": "integer"},
+							"limit":  map[string]any{"type": "integer"},
+							"offset": map[string]any{"type": "integer"},
+						},
+					},
+				},
+			}
+			paths["/api/v1/search"] = map[string]any{
+				"get": map[string]any{
+					"operationId": "searchContent",
+					"summary":     "Search across content collections",
+					"parameters": []any{
+						map[string]any{"name": "q", "in": "query", "required": true, "schema": map[string]any{"type": "string"}},
+						map[string]any{"name": "collections", "in": "query", "required": false, "schema": map[string]any{"type": "string"}},
+						map[string]any{"name": "locale", "in": "query", "required": false, "schema": map[string]any{"type": "string"}},
+						map[string]any{"name": "limit", "in": "query", "required": false, "schema": map[string]any{"type": "integer"}},
+						map[string]any{"name": "offset", "in": "query", "required": false, "schema": map[string]any{"type": "integer"}},
+						map[string]any{"name": "include_drafts", "in": "query", "required": false, "schema": map[string]any{"type": "boolean"}},
+					},
+					"responses": map[string]any{
+						"200": map[string]any{
+							"description": "Search results",
+							"content": map[string]any{
+								"application/json": map[string]any{
+									"schema": map[string]any{"$ref": "#/components/schemas/SearchResponse"},
+								},
+							},
+						},
+					},
+				},
+			}
 		}
 	}
 
