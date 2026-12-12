@@ -1,5 +1,5 @@
 import { api } from '$lib/api/client';
-import type { AdminSchema, Collection, ApiResponse } from '$lib/api/types';
+import type { AdminAppShell, AdminSchema, Collection, ApiResponse } from '$lib/api/types';
 import { i18n } from '$lib/i18n/index.svelte';
 
 /** Swaps in the content type's own translation for the active admin language, if it has one. */
@@ -48,6 +48,10 @@ class SchemaState {
 
   get externalStorefront(): boolean {
     return Boolean(this.schema?.external_storefront);
+  }
+
+  get appShell(): AdminAppShell | null {
+    return this.schema?.app_shell ?? null;
   }
 
   getCollection(id: string): Collection | undefined {

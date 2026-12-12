@@ -26,6 +26,7 @@ func (a *serveApp) adminStudioRoutes() []router.Route {
 		routes = append(routes, router.Route{Pattern: "GET /api/v1/admin/search", Access: router.Protected, Handler: adminsearch.AdminSearchHandler{DB: db, Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope, Modules: modules}})
 	}
 	routes = append(routes, router.Route{Pattern: "GET /api/v1/admin/schema", Access: router.Protected, Handler: http.HandlerFunc(a.adminSchema)})
+	routes = append(routes, router.Route{Pattern: "GET /api/v1/admin/sidebar-data", Access: router.Protected, Handler: http.HandlerFunc(a.adminSidebarDataHandler)})
 	// The sign-in screen needs the project's name, logo and colour before anyone is signed in.
 	routes = append(routes, router.Route{Pattern: "GET /api/v1/admin/branding", Access: router.Public, Handler: http.HandlerFunc(a.adminBrandingHandler)})
 	return routes
@@ -120,18 +121,20 @@ type adminSchema struct {
 	Locales            adminSchemaLocales       `json:"locales"`
 	Permissions        []string                 `json:"permissions"`
 	Branding           adminBranding            `json:"branding"`
+	AppShell           *adminAppShell           `json:"app_shell,omitempty"`
 	Platform           bool                     `json:"platform"`
 	SiteURL            string                   `json:"site_url"`
 	ExternalStorefront bool                     `json:"external_storefront"`
 }
 
-// adminBranding is the name, logo, accent colour and favicon an administrator
-// set in Site settings; empty fields mean the HydroGo defaults.
+// adminBranding is the name, logo, accent colour, favicon, and optional theme an administrator
+// configured; empty fields mean the HydroGo defaults.
 type adminBranding struct {
-	Name       string `json:"name"`
-	LogoURL    string `json:"logo_url"`
-	Color      string `json:"color"`
-	FaviconURL string `json:"favicon_url"`
+	Name       string             `json:"name"`
+	LogoURL    string             `json:"logo_url"`
+	Color      string             `json:"color"`
+	FaviconURL string             `json:"favicon_url"`
+	Theme      *adminThemePayload `json:"theme,omitempty"`
 }
 
 type adminSchemaContentType struct {
@@ -155,7 +158,8 @@ type adminSchemaLocales struct {
 }
 
 func (a *serveApp) adminSchema(w http.ResponseWriter, r *http.Request) {
-	if user := auth.UserFromContext(r.Context()); user == nil || !user.Active {
+	user := auth.UserFromContext(r.Context())
+	if user == nil || !user.Active {
 		api.WriteError(w, r, http.StatusForbidden, "forbidden", nil)
 		return
 	}
@@ -166,6 +170,7 @@ func (a *serveApp) adminSchema(w http.ResponseWriter, r *http.Request) {
 	schema.Resources = contenttypes.HideUnreadableFields(schema.Resources, defs, func(permission string) bool { return contentTypeCan(r, permission) })
 	schema.Locales.AdminDefault = a.adminDefaultLocale(r.Context())
 	schema.Branding = a.adminBranding(r.Context())
+	schema.AppShell = a.resolveAdminAppShell(user)
 	api.WriteData(w, http.StatusOK, schema, nil)
 }
 
@@ -194,8 +199,9 @@ func (a *serveApp) adminBrandingHandler(w http.ResponseWriter, r *http.Request) 
 }
 
 func (a *serveApp) adminBranding(ctx context.Context) adminBranding {
+	theme := a.resolveAdminTheme()
 	if !a.modules["site"] {
-		return adminBranding{}
+		return adminBranding{Theme: theme}
 	}
 	get := func(key string) string {
 		if a.db == nil {
@@ -230,6 +236,7 @@ func (a *serveApp) adminBranding(ctx context.Context) adminBranding {
 		LogoURL:    logoURL,
 		Color:      get("admin.brand_color"),
 		FaviconURL: faviconURL,
+		Theme:      theme,
 	}
 	if !sitetransport.ValidBrandColor(branding.Color) {
 		branding.Color = ""
@@ -251,7 +258,7 @@ func (a *serveApp) adminHeadMeta(r *http.Request) adminui.HeadMeta {
 			}
 		}
 	}
-	return adminui.HeadMeta{
+	meta := adminui.HeadMeta{
 		Title:         title,
 		BrandName:     branding.Name,
 		LogoURL:       branding.LogoURL,
@@ -259,6 +266,12 @@ func (a *serveApp) adminHeadMeta(r *http.Request) adminui.HeadMeta {
 		FaviconURL:    branding.FaviconURL,
 		DefaultLocale: locale,
 	}
+	if branding.Theme != nil {
+		meta.ThemePreset = branding.Theme.Preset
+		meta.ForceLight = branding.Theme.ForceLight
+		meta.CustomCSSURL = branding.Theme.CustomCSSURL
+	}
+	return meta
 }
 
 func (a *serveApp) buildAdminSchema() adminSchema {

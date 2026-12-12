@@ -12,7 +12,11 @@
   import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
   import { confirmDialogState, resolveConfirm } from '$lib/confirm';
   import LazyView from '$lib/components/shell/LazyView.svelte';
+  import RemoteExtensionHost from '$lib/components/shell/RemoteExtensionHost.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { theme } from '$lib/stores/theme.svelte';
+  import { sidebar } from '$lib/stores/sidebar.svelte';
+  import { matchExtensionPath, matchExtensionRoute } from '$lib/extensions/registry';
 
   // Each route view ships in its own chunk, downloaded only when visited —
   // keeps the app shell small (the Pages/News editors pull in TipTap).
@@ -46,7 +50,7 @@
   const loadSubscriptionView = cloudLoader('subscription');
 
   import { i18n, isLocale } from '$lib/i18n/index.svelte';
-  import { applyBrandColor, applyBrandFavicon } from '$lib/branding';
+  import { applyAdminTheme, applyBrandColor, applyBrandFavicon } from '$lib/branding';
   import { brandingStore } from '$lib/stores/branding.svelte';
 
   let initializing = $state(true);
@@ -70,10 +74,13 @@
         const isPlatformRoute = p === '/console' || p.startsWith('/console/') ||
                                 p === '/orchestrator' || p.startsWith('/orchestrator/') ||
                                 p === '/subscription' || p.startsWith('/subscription/');
+        const appDefaultRoute = !isConsole ? schema.appShell?.default_route : undefined;
         if (router.path === '/login' || (isConsole && (router.path === '/' || router.path === '/dashboard'))) {
-          router.navigate(isConsole ? '/console' : '/dashboard');
+          router.navigate(isConsole ? '/console' : (appDefaultRoute || '/dashboard'));
+        } else if (appDefaultRoute && (router.path === '/' || router.path === '/dashboard' || router.path === '/admin' || router.path === '/admin/')) {
+          router.navigate(appDefaultRoute);
         } else if (isPlatformRoute && !schema.platform) {
-          router.navigate('/dashboard');
+          router.navigate(appDefaultRoute || '/dashboard');
         }
       } else {
         if (!isPublicPath(router.path)) {
@@ -111,8 +118,20 @@
     const branding = brandingStore.branding ?? schema.schema?.branding;
     applyBrandColor(branding?.color);
     applyBrandFavicon(branding?.favicon_url);
+    applyAdminTheme(branding?.theme);
+    theme.setForcedLight(Boolean(branding?.theme?.force_light));
+    sidebar.applyPresetDefault(branding?.theme?.preset);
     const name = branding?.name;
     if (name) document.title = name;
+  });
+
+  $effect(() => {
+    if (auth.isAuthenticated && schema.schema && !schema.isLoading) {
+      const defRoute = schema.appShell?.default_route;
+      if (defRoute && (router.path === '/' || router.path === '/dashboard') && defRoute !== '/dashboard') {
+        router.navigate(defRoute);
+      }
+    }
   });
 
   $effect(() => {
@@ -132,6 +151,23 @@
         router.navigate('/dashboard');
       }
     }
+  });
+
+  const matchedLocalExtension = $derived(
+    matchExtensionRoute(router.path, auth.user?.role, (perm) => auth.hasPermission(perm)),
+  );
+
+  const matchedRemoteExtension = $derived.by(() => {
+    const p = router.path;
+    for (const ext of schema.appShell?.extensions || []) {
+      for (const r of ext.routes || []) {
+        const params = matchExtensionPath(r.path, p);
+        if (params !== null) {
+          return { ext, route: r, params };
+        }
+      }
+    }
+    return null;
   });
 
   const routeInfo = $derived.by(() => {
@@ -283,6 +319,17 @@
         <LazyView load={loadOrchestratorView} />
       {:else if routeInfo.module === 'content-types' || routeInfo.view === 'content-types'}
         <LazyView load={loadContentTypesView} props={{ mode: routeInfo.mode }} />
+      {:else if matchedLocalExtension}
+        <LazyView
+          load={matchedLocalExtension.loader}
+          props={{ params: matchedLocalExtension.params, routePath: matchedLocalExtension.route.path }}
+        />
+      {:else if matchedRemoteExtension}
+        <RemoteExtensionHost
+          url={matchedRemoteExtension.route.entry}
+          routePath={matchedRemoteExtension.route.path}
+          params={matchedRemoteExtension.params}
+        />
       {:else}
         <!-- Module screen fallback (renders generic collection if schema matches or info panel) -->
         {#if schema.getCollection(routeInfo.module || '')?.type === 'global'}

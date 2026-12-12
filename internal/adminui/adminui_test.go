@@ -76,6 +76,9 @@ func TestAdminUIRoutes(t *testing.T) {
 				Color:         "#1F1B16",
 				FaviconURL:    "/favicon.svg?v=2",
 				DefaultLocale: "tr",
+				ThemePreset:   "soft-app",
+				ForceLight:    true,
+				CustomCSSURL:  "/admin/custom.css?v=abcd1234",
 			}
 		})
 		brandedHandler, err := router.New(brandedRoutes, func(r *http.Request) bool { return true })
@@ -92,11 +95,16 @@ func TestAdminUIRoutes(t *testing.T) {
 			t.Fatalf("default HydroGo title or favicon leaked into branded HTML:\n%s", body)
 		}
 		for _, want := range []string{
+			`data-admin-theme="soft-app"`,
+			`data-admin-force-light="true"`,
 			`lang="tr"`,
 			`<title>Acme Store Yönetim</title>`,
 			`href="/favicon.svg?v=2"`,
 			`<meta name="hydro-brand-name" content="Acme Store" />`,
 			`<meta name="hydro-default-locale" content="tr" />`,
+			`<meta name="hydro-theme-preset" content="soft-app" />`,
+			`<meta name="hydro-theme-force-light" content="true" />`,
+			`<link rel="stylesheet" data-hydro-custom-css="true" href="/admin/custom.css?v=abcd1234" />`,
 		} {
 			if !strings.Contains(body, want) {
 				t.Errorf("missing %s in rendered HTML:\n%s", want, body)

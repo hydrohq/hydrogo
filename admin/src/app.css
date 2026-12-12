@@ -84,6 +84,75 @@
   --radius: 0.5rem;
 }
 
+/* Preset: soft-app (airy ice-grey sidebar, elevated white cards, 16px radius) */
+:root[data-admin-theme="soft-app"] {
+  --background: 210 25% 97.8%;
+  --foreground: 222 18% 12%;
+
+  --card: 0 0% 100%;
+  --card-foreground: 222 18% 12%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 18% 12%;
+
+  --secondary: 214 22% 94.5%;
+  --secondary-foreground: 222 18% 14%;
+
+  --muted: 214 22% 94.5%;
+  --muted-foreground: 220 10% 45%;
+
+  --accent: 214 24% 92.5%;
+  --accent-foreground: 222 18% 12%;
+
+  --border: 214 18% 89.5%;
+  --input: 214 18% 87%;
+
+  --sidebar-background: 214 24% 95.5%;
+  --sidebar-foreground: 222 14% 22%;
+  --sidebar-accent: 0 0% 100%;
+  --sidebar-accent-foreground: 222 18% 12%;
+  --sidebar-border: 214 18% 89%;
+
+  --radius: 1rem;
+}
+
+.dark[data-admin-theme="soft-app"] {
+  --background: 222 14% 9.5%;
+  --card: 222 14% 12.5%;
+  --popover: 222 14% 12.5%;
+  --border: 222 12% 18.5%;
+  --input: 222 12% 20%;
+  --sidebar-background: 222 16% 7.5%;
+  --sidebar-accent: 222 14% 15%;
+  --sidebar-border: 222 12% 17%;
+}
+
+/* Preset: minimal-rail (slim crisp rail, structured hairline surfaces) */
+:root[data-admin-theme="minimal-rail"] {
+  --background: 0 0% 98.5%;
+  --card: 0 0% 100%;
+  --border: 240 5% 89%;
+  --sidebar-background: 0 0% 100%;
+  --sidebar-accent: 240 5% 94.5%;
+  --sidebar-border: 240 5% 90%;
+  --radius: 0.625rem;
+}
+
+.dark[data-admin-theme="minimal-rail"] {
+  --sidebar-background: 240 4% 7%;
+  --sidebar-border: 240 4% 15%;
+}
+
+:root[data-admin-theme="soft-app"] .admin-page {
+  padding: 1.25rem;
+}
+
+@media (min-width: 1024px) {
+  :root[data-admin-theme="soft-app"] .admin-page {
+    padding: 1.75rem 2rem;
+  }
+}
+
 .dark {
   /* Unslop Graphite Ramp (Dark: #0f0f10 sidebar -> #141415 page -> #19191b card -> #232325 raised) */
   --background: 240 4% 8.2%;
@@ -129,6 +198,7 @@ body {
   min-height: 100vh;
   background-color: hsl(var(--background));
   color: hsl(var(--foreground));
+  font-family: var(--admin-font-sans, inherit);
   font-feature-settings: "rlig" 1, "calt" 1;
 }
 
