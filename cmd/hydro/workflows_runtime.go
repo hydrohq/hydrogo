@@ -76,6 +76,18 @@ func (a *serveApp) initWorkflows() error {
 		},
 		Logger:   a.logger,
 		WorkerID: workerID,
+		OnRunFailed: func(ctx context.Context, run workflows.Run, stepID, errMsg string) {
+			if a.realtimeHub == nil {
+				return
+			}
+			_ = (extensionRealtimePublisher{app: a}).Publish(ctx, "staff:workflows", map[string]any{
+				"event":       "workflow.failed",
+				"run_id":      run.ID,
+				"workflow_id": run.WorkflowID,
+				"step_id":     stepID,
+				"error":       errMsg,
+			})
+		},
 	}
 
 	a.workflowDefs = defs

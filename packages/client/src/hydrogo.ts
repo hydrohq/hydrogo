@@ -30,6 +30,45 @@ export type ContentQuery = { limit?: number; offset?: number; after?: string; so
 export type ContentList<T> = { data: T[]; metadata: { limit: number; has_more: boolean; locale?: string; next_cursor?: string } };
 export type ContentEvent<T = Record<string, unknown>> = { action: "create" | "update" | "delete"; type: string; record: T };
 export type ConnectionState = "connecting" | "connected" | "disconnected" | "reconnecting";
+export type CollectionSearchQuery = {
+  q: string;
+  collections?: string[];
+  locale?: string;
+  limit?: number;
+  offset?: number;
+  includeDrafts?: boolean;
+  token?: string;
+};
+export type CollectionSearchHit = {
+  collection_id: string;
+  record_id: string;
+  locale?: string;
+  status: string;
+  score: number;
+  title: string;
+  snippet?: string;
+  updated_at: string;
+};
+export type CollectionSearchResponse = {
+  data: CollectionSearchHit[];
+  metadata: { total: number; limit: number; offset: number };
+};
+export type RealtimeEvent<T = unknown> = {
+  id: string;
+  topic: string;
+  time: string;
+  data?: T;
+};
+export type RealtimeSubscribeOptions = {
+  transport?: "sse" | "ws";
+  token?: string;
+  lastEventId?: string;
+  onStateChange?: (state: ConnectionState) => void;
+  minBackoffMs?: number;
+  maxBackoffMs?: number;
+  maxRetries?: number;
+  WebSocketImpl?: new (url: string) => WebSocket;
+};
 export type ContentSubscribeOptions = {
   token?: string;
   onStateChange?: (state: ConnectionState) => void;
@@ -308,6 +347,242 @@ export class HydroGoClient {
     return new RecordService<T>(this, name);
   }
 
+  get realtime() {
+    return {
+      subscribe: <T = unknown>(
+        channels: string | string[],
+        callback: (event: RealtimeEvent<T>) => void,
+        options?: RealtimeSubscribeOptions,
+      ): (() => void) => this.subscribeRealtime<T>(channels, callback, options),
+    };
+  }
+
+  async search(query: CollectionSearchQuery, options?: HydroGoRequestOptions): Promise<CollectionSearchResponse> {
+    const q = query.q.trim();
+    if (!q || q.length > 256) {
+      throw new RangeError("search q must contain between 1 and 256 characters");
+    }
+    const params = new URLSearchParams({ q });
+    if (query.collections && query.collections.length > 0) {
+      const cleaned = query.collections.map((c) => c.trim()).filter(Boolean);
+      if (cleaned.length > 0) params.set("collections", cleaned.join(","));
+    }
+    if (query.locale?.trim()) params.set("locale", query.locale.trim());
+    if (query.limit !== undefined) {
+      if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 100) {
+        throw new RangeError("search limit must be between 1 and 100");
+      }
+      params.set("limit", String(query.limit));
+    }
+    if (query.offset !== undefined) {
+      if (!Number.isInteger(query.offset) || query.offset < 0 || query.offset > 10000) {
+        throw new RangeError("search offset must be between 0 and 10000");
+      }
+      params.set("offset", String(query.offset));
+    }
+    if (query.includeDrafts) params.set("include_drafts", "true");
+
+    const effectiveToken = query.token ?? (this.authStore.isValid ? this.authStore.token : undefined);
+    const headers: Record<string, string> = {};
+    if (effectiveToken) headers["Authorization"] = `Bearer ${effectiveToken}`;
+
+    const raw = await this.request<{
+      data?: CollectionSearchHit[];
+      metadata?: { total?: number; limit?: number; offset?: number };
+      meta?: { total?: number; limit?: number; offset?: number };
+    }>(`/api/v1/search?${params.toString()}`, { headers }, options);
+
+    const meta = raw.metadata ?? raw.meta ?? {};
+    const data = Array.isArray(raw.data) ? raw.data : [];
+    return {
+      data,
+      metadata: {
+        total: meta.total ?? data.length,
+        limit: meta.limit ?? query.limit ?? 20,
+        offset: meta.offset ?? query.offset ?? 0,
+      },
+    };
+  }
+
+  private subscribeRealtime<T = unknown>(
+    channels: string | string[],
+    callback: (event: RealtimeEvent<T>) => void,
+    options: RealtimeSubscribeOptions = {},
+  ): () => void {
+    const channelList = (Array.isArray(channels) ? channels : channels.split(","))
+      .map((c) => c.trim())
+      .filter(Boolean);
+    if (channelList.length === 0 || channelList.length > 16) {
+      throw new RangeError("realtime channels must contain between 1 and 16 topics");
+    }
+
+    const transport = options.transport ?? "sse";
+    const token = options.token ?? (this.authStore.isValid ? this.authStore.token : undefined);
+    const onStateChange = options.onStateChange;
+    const minBackoffMs = options.minBackoffMs ?? 500;
+    const maxBackoffMs = options.maxBackoffMs ?? 30_000;
+    const maxRetries = options.maxRetries ?? Infinity;
+
+    let aborted = false;
+    let lastEventId = options.lastEventId ?? "";
+    let retryAttempt = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let activeController: AbortController | null = null;
+    let activeSocket: WebSocket | null = null;
+
+    const setState = (state: ConnectionState) => {
+      onStateChange?.(state);
+    };
+
+    const scheduleReconnect = () => {
+      if (aborted || retryAttempt >= maxRetries) {
+        setState("disconnected");
+        return;
+      }
+      setState("reconnecting");
+      const baseBackoff = Math.min(maxBackoffMs, minBackoffMs * Math.pow(2, retryAttempt));
+      const backoff = baseBackoff + Math.random() * Math.min(200, minBackoffMs);
+      retryAttempt++;
+      reconnectTimer = setTimeout(() => {
+        if (!aborted) connect();
+      }, backoff);
+    };
+
+    const connectSSE = async () => {
+      activeController = new AbortController();
+      const params = new URLSearchParams({ channels: channelList.join(",") });
+      const url = `${this.origin}/api/v1/realtime/events?${params.toString()}`;
+      const headers: Record<string, string> = { Accept: "text/event-stream" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      if (lastEventId) headers["Last-Event-ID"] = lastEventId;
+
+      try {
+        const response = await this.requestFetch(url, {
+          method: "GET",
+          headers,
+          signal: activeController.signal,
+        });
+        if (!response.ok || !response.body) {
+          throw new Error(`Realtime SSE failed with status ${response.status}`);
+        }
+        setState("connected");
+        retryAttempt = 0;
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (!aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split("\n\n");
+          buffer = blocks.pop() ?? "";
+
+          for (const block of blocks) {
+            let eventData = "";
+            for (const line of block.split("\n")) {
+              if (line.startsWith("id: ")) {
+                lastEventId = line.slice(4).trim();
+              } else if (line.startsWith("data: ")) {
+                eventData = line.slice(6);
+              }
+            }
+            if (!eventData) continue;
+            try {
+              const parsed = JSON.parse(eventData) as RealtimeEvent<T>;
+              if (parsed.id) lastEventId = parsed.id;
+              callback(parsed);
+            } catch {
+              // Ignore heartbeats or malformed frames
+            }
+          }
+        }
+      } catch {
+        // Stream failed or aborted
+      }
+
+      if (aborted) {
+        setState("disconnected");
+        return;
+      }
+      scheduleReconnect();
+    };
+
+    const connectWS = () => {
+      const WSClass = options.WebSocketImpl ?? (typeof globalThis.WebSocket !== "undefined" ? globalThis.WebSocket : undefined);
+      if (!WSClass) {
+        throw new Error("WebSocket implementation is unavailable in this runtime");
+      }
+      const baseOrigin = this.origin || (typeof window !== "undefined" ? window.location.origin : "");
+      if (!baseOrigin) {
+        throw new RangeError("absolute origin is required for WebSocket realtime subscriptions");
+      }
+      const wsOrigin = baseOrigin.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
+      const params = new URLSearchParams({ channels: channelList.join(",") });
+      if (lastEventId) params.set("last_event_id", lastEventId);
+
+      const socket = new WSClass(`${wsOrigin}/api/v1/realtime/ws?${params.toString()}`);
+      activeSocket = socket;
+
+      socket.onopen = () => {
+        if (aborted) {
+          socket.close();
+          return;
+        }
+        setState("connected");
+        retryAttempt = 0;
+      };
+      socket.onmessage = (msg) => {
+        if (typeof msg.data !== "string") return;
+        try {
+          const parsed = JSON.parse(msg.data) as RealtimeEvent<T>;
+          if (parsed.id) lastEventId = parsed.id;
+          callback(parsed);
+        } catch {
+          // Ignore non-JSON frames
+        }
+      };
+      socket.onerror = () => {
+        // Closed handler triggers reconnect if needed
+      };
+      socket.onclose = () => {
+        if (activeSocket === socket) activeSocket = null;
+        if (aborted) {
+          setState("disconnected");
+          return;
+        }
+        scheduleReconnect();
+      };
+    };
+
+    const connect = () => {
+      if (aborted) return;
+      setState(retryAttempt === 0 ? "connecting" : "reconnecting");
+      if (transport === "ws") {
+        connectWS();
+      } else {
+        void connectSSE();
+      }
+    };
+
+    connect();
+
+    return () => {
+      aborted = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (activeController) activeController.abort();
+      if (activeSocket) {
+        try {
+          activeSocket.close();
+        } catch {
+          // Ignore close errors during teardown
+        }
+      }
+      setState("disconnected");
+    };
+  }
+
   async getPage(locale: string, slug: string, options?: HydroGoRequestOptions): Promise<Page> {
     return this.getData<Page>(`/api/v1/pages/by-slug?locale=${encodeURIComponent(locale)}&slug=${encodeURIComponent(slug)}`, options);
   }
@@ -529,7 +804,8 @@ export class HydroGoClient {
       }
 
       setState("reconnecting");
-      const backoff = Math.min(maxBackoffMs, minBackoffMs * Math.pow(2, retryAttempt)) + Math.random() * 200;
+      const baseBackoff = Math.min(maxBackoffMs, minBackoffMs * Math.pow(2, retryAttempt));
+      const backoff = baseBackoff + Math.random() * Math.min(200, minBackoffMs);
       retryAttempt++;
 
       reconnectTimer = setTimeout(() => {

@@ -204,11 +204,17 @@ func TestEngineRetryPanicRecoveryAndReplay(t *testing.T) {
 		},
 	}
 
+	var failNotifs atomic.Int32
+	var lastFailStep string
 	engine := workflows.Engine{
 		Definitions: defs,
 		Store:       store,
 		Actions:     workflows.ActionExecutor{GoActions: actions},
 		Now:         func() time.Time { return now },
+		OnRunFailed: func(_ context.Context, _ workflows.Run, stepID, _ string) {
+			failNotifs.Add(1)
+			lastFailStep = stepID
+		},
 	}
 
 	run, created, err := engine.StartRun(ctx, "retry_flow", "manual", "", nil)
@@ -239,6 +245,9 @@ func TestEngineRetryPanicRecoveryAndReplay(t *testing.T) {
 	}
 	if failedRun.Status != workflows.StatusFailed || failedRun.LastError != "temporary outage" {
 		t.Fatalf("unexpected failed state: %+v", failedRun)
+	}
+	if failNotifs.Load() != 1 || lastFailStep != "second" {
+		t.Fatalf("expected OnRunFailed once on second, got count=%d step=%q", failNotifs.Load(), lastFailStep)
 	}
 
 	// Fix transient issue and replay: step 1 must NOT run again!
