@@ -46,20 +46,25 @@ func (r FieldRegistry) Supports(kind FieldKind) bool {
 }
 
 type Field struct {
-	ID            string            `json:"id"`
-	Label         string            `json:"label"`
-	Labels        map[string]string `json:"labels,omitempty"`
-	Kind          FieldKind         `json:"kind"`
-	Widget        string            `json:"widget,omitempty"`
-	Required      bool              `json:"required"`
-	ReadOnly      bool              `json:"read_only,omitempty"`
-	Private       bool              `json:"private,omitempty"`
-	Localized     bool              `json:"localized,omitempty"`
-	VisibleInList bool              `json:"visible_in_list"`
-	Searchable    bool              `json:"searchable,omitempty"`
-	Filterable    bool              `json:"filterable,omitempty"`
-	Options       []string          `json:"options,omitempty"`
-	Relation      *RelationRef      `json:"relation,omitempty"`
+	ID               string            `json:"id"`
+	Label            string            `json:"label"`
+	Labels           map[string]string `json:"labels,omitempty"`
+	Kind             FieldKind         `json:"kind"`
+	Widget           string            `json:"widget,omitempty"`
+	Required         bool              `json:"required"`
+	ReadOnly         bool              `json:"read_only,omitempty"`
+	ReadOnlyWhen     string            `json:"read_only_when,omitempty"`
+	Private          bool              `json:"private,omitempty"`
+	Localized        bool              `json:"localized,omitempty"`
+	VisibleInList    bool              `json:"visible_in_list"`
+	Searchable       bool              `json:"searchable,omitempty"`
+	Filterable       bool              `json:"filterable,omitempty"`
+	Options          []string          `json:"options,omitempty"`
+	Relation         *RelationRef      `json:"relation,omitempty"`
+	ReadPermission   string            `json:"read_permission,omitempty"`
+	WritePermission  string            `json:"write_permission,omitempty"`
+	ConditionalField string            `json:"conditional_field,omitempty"`
+	ConditionalValue any               `json:"conditional_value,omitempty"`
 }
 
 type RelationRef struct {

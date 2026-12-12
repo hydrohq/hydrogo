@@ -94,7 +94,28 @@ func runRulesContract(t *testing.T, db database.Executor, dialect database.Diale
 	if _, err := service.Transition(ctx, "orders", order.ID, "approved", 1, allow); !errors.Is(err, collections.ErrVersionConflict) && !errors.Is(err, collections.ErrTransitionNotAllowed) {
 		t.Fatalf("repeat approve: %v", err)
 	}
-	posted, err := service.Transition(ctx, "orders", order.ID, "posted", 0, deny)
+	// Omitting version (0) on a state transition must fail with ErrVersionConflict.
+	if _, err := service.Transition(ctx, "orders", order.ID, "posted", 0, deny); !errors.Is(err, collections.ErrVersionConflict) {
+		t.Fatalf("post without version: %v", err)
+	}
+	// Marked critical collection (RequireVersion: true) rejects updates without expectedVersion.
+	critical := collections.Schema{
+		ID:             "critical",
+		Label:          "Critical",
+		RequireVersion: true,
+		Fields:         []collections.Field{{ID: "title", Label: "Title", Kind: collections.Text, Required: true}},
+	}
+	if err := service.CreateSchema(ctx, critical); err != nil {
+		t.Fatal(err)
+	}
+	critRec, err := service.CreateRecord(ctx, "critical", map[string]any{"title": "v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.UpdateRecord(ctx, "critical", critRec.ID, map[string]any{"title": "v2"}); !errors.Is(err, collections.ErrVersionConflict) {
+		t.Fatalf("update without version on RequireVersion collection: %v", err)
+	}
+	posted, err := service.Transition(ctx, "orders", order.ID, "posted", approved.Version, deny)
 	if err != nil || posted.Data["status"] != "posted" {
 		t.Fatalf("post = %v, %v", posted.Data, err)
 	}
@@ -106,8 +127,12 @@ func runRulesContract(t *testing.T, db database.Executor, dialect database.Diale
 	if err := service.DeleteRecord(ctx, "orders", order.ID); !errors.Is(err, collections.ErrRuleViolated) {
 		t.Fatalf("delete of a posted order: %v", err)
 	}
-	// ... but a transition still works.
-	voided, err := service.Transition(ctx, "orders", order.ID, "void", 0, deny)
+	// Transitioning a readonly-locked record without expectedVersion must fail with ErrVersionConflict.
+	if _, err := service.Transition(ctx, "orders", order.ID, "void", 0, deny); !errors.Is(err, collections.ErrVersionConflict) {
+		t.Fatalf("void without version: %v", err)
+	}
+	// ... but a transition with the current version still works.
+	voided, err := service.Transition(ctx, "orders", order.ID, "void", posted.Version, deny)
 	if err != nil || voided.Data["status"] != "void" {
 		t.Fatalf("void = %v, %v", voided.Data, err)
 	}
@@ -117,7 +142,7 @@ func runRulesContract(t *testing.T, db database.Executor, dialect database.Diale
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Transition(ctx, "orders", empty.ID, "approved", 0, allow); err != nil {
+	if _, err := service.Transition(ctx, "orders", empty.ID, "approved", empty.Version, allow); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.Transition(ctx, "orders", empty.ID, "posted", 0, allow); !errors.Is(err, collections.ErrTransitionNotAllowed) {

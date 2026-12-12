@@ -176,7 +176,8 @@ func (s Service) UpdateRecord(ctx context.Context, collectionID, id string, data
 }
 
 // UpdateRecordVersion updates a record only if its stored version equals
-// expectedVersion (optimistic locking). An expectedVersion of 0 skips the check.
+// expectedVersion (optimistic locking). An expectedVersion of 0 skips the
+// check unless the schema sets RequireVersion.
 func (s Service) UpdateRecordVersion(ctx context.Context, collectionID, id string, data map[string]any, expectedVersion int) (Record, error) {
 	if s.Repository == nil || id == "" {
 		return Record{}, ErrRecordNotFound
@@ -262,6 +263,9 @@ func (s Service) saveChecked(ctx context.Context, schema Schema, id string, data
 		if err := schema.checkReadonly(record.Data); err != nil {
 			return Record{}, err
 		}
+	}
+	if id != "" && schema.RequiresVersion() && expectedVersion < 1 {
+		return Record{}, ErrVersionConflict
 	}
 	if machine := schema.States; machine != nil {
 		// The state is never taken from the client: new records start in
@@ -386,6 +390,9 @@ func (s Service) Transition(ctx context.Context, collectionID, id, to string, ex
 	clean, err := schema.ValidateRecord(data)
 	if err != nil {
 		return Record{}, err
+	}
+	if expectedVersion < 1 {
+		return Record{}, ErrVersionConflict
 	}
 	clean[machine.Field] = to
 	return s.persist(ctx, schema, id, clean, &stored, expectedVersion)

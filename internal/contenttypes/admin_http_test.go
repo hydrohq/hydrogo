@@ -270,3 +270,73 @@ func TestAdminContentAPILocales(t *testing.T) {
 		t.Fatalf("copy onto itself: %d", same.Code)
 	}
 }
+
+func TestAdminContentAPIOptimisticLockingEnforcement(t *testing.T) {
+	const guardedYAML = `id: guarded
+label: Guarded
+require_version: true
+fields:
+  - {id: title, label: Title, kind: text, required: true}
+`
+	const ordersYAML = `id: orders
+label: Orders
+rules:
+  - {when: "status == 'posted'", readonly: true}
+states:
+  field: status
+  initial: draft
+  transitions:
+    - {from: draft, to: posted}
+    - {from: posted, to: void}
+fields:
+  - {id: title, label: Title, kind: text, required: true}
+  - {id: status, label: Status, kind: select, options: [draft, posted, void]}
+`
+	service, types := newServiceFor(t, adminFAQ, guardedYAML, ordersYAML)
+	admin := adminMux(AdminAPI{
+		Service:   service,
+		Types:     types,
+		Authorize: allowAll,
+		Can:       func(*http.Request, string) bool { return true },
+	})
+
+	// 1. Drafts workflow without version returns 409 Conflict with request_id.
+	_, faqBody := call(t, admin, http.MethodPost, AdminAPIPath+"/faq", `{"question":"Versioned workflow?"}`)
+	faqID := data(t, faqBody)["id"].(string)
+	if missingVer, body := call(t, admin, http.MethodPost, AdminAPIPath+"/faq/"+faqID+"/workflow", `{"target":"published"}`); missingVer.Code != http.StatusConflict || body["code"] != "conflict" || body["request_id"] == nil {
+		t.Fatalf("workflow without version: %d %s", missingVer.Code, missingVer.Body)
+	}
+	// Regular unversioned collection PUT still preserves backward compatibility.
+	if compat, _ := call(t, admin, http.MethodPut, AdminAPIPath+"/faq/"+faqID, `{"question":"Updated without version"}`); compat.Code != http.StatusOK {
+		t.Fatalf("unversioned PUT backward compat: %d %s", compat.Code, compat.Body)
+	}
+
+	// 2. Critical collection marked with require_version rejects omitted version on PUT.
+	_, guardedBody := call(t, admin, http.MethodPost, AdminAPIPath+"/guarded", `{"title":"v1"}`)
+	guardedID := data(t, guardedBody)["id"].(string)
+	if missingVer, body := call(t, admin, http.MethodPut, AdminAPIPath+"/guarded/"+guardedID, `{"title":"v2"}`); missingVer.Code != http.StatusConflict || body["code"] != "conflict" || body["request_id"] == nil {
+		t.Fatalf("guarded PUT without version: %d %s", missingVer.Code, missingVer.Body)
+	}
+	if okResp, _ := call(t, admin, http.MethodPut, AdminAPIPath+"/guarded/"+guardedID, `{"version":1,"title":"v2"}`); okResp.Code != http.StatusOK {
+		t.Fatalf("guarded PUT with version: %d %s", okResp.Code, okResp.Body)
+	}
+
+	// 3. State transitions and readonly-locked transitions require explicit version.
+	_, orderBody := call(t, admin, http.MethodPost, AdminAPIPath+"/orders", `{"title":"Order 1"}`)
+	orderID := data(t, orderBody)["id"].(string)
+	if missingVer, body := call(t, admin, http.MethodPost, AdminAPIPath+"/orders/"+orderID+"/state", `{"to":"posted"}`); missingVer.Code != http.StatusConflict || body["code"] != "conflict" || body["request_id"] == nil {
+		t.Fatalf("state transition without version: %d %s", missingVer.Code, missingVer.Body)
+	}
+	if posted, _ := call(t, admin, http.MethodPost, AdminAPIPath+"/orders/"+orderID+"/state", `{"to":"posted","version":1}`); posted.Code != http.StatusOK {
+		t.Fatalf("state transition with version: %d %s", posted.Code, posted.Body)
+	}
+	if stale, body := call(t, admin, http.MethodPost, AdminAPIPath+"/orders/"+orderID+"/state", `{"to":"void","version":1}`); stale.Code != http.StatusConflict || body["code"] != "conflict" || body["request_id"] == nil {
+		t.Fatalf("readonly transition with stale version: %d %s", stale.Code, stale.Body)
+	}
+	if missingVer, body := call(t, admin, http.MethodPost, AdminAPIPath+"/orders/"+orderID+"/state", `{"to":"void"}`); missingVer.Code != http.StatusConflict || body["code"] != "conflict" || body["request_id"] == nil {
+		t.Fatalf("readonly transition without version: %d %s", missingVer.Code, missingVer.Body)
+	}
+	if voided, _ := call(t, admin, http.MethodPost, AdminAPIPath+"/orders/"+orderID+"/state", `{"to":"void","version":2}`); voided.Code != http.StatusOK {
+		t.Fatalf("readonly transition with current version: %d %s", voided.Code, voided.Body)
+	}
+}

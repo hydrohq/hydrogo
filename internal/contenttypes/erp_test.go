@@ -2,6 +2,7 @@ package contenttypes
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -52,7 +53,7 @@ func TestERPLiteFlow(t *testing.T) {
 	if r, _ := call(t, admin, http.MethodPost, root+"/order_lines", `{"order":"`+orderID+`","product":"`+product+`","quantity":0,"unit_price":1}`); r.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("zero quantity: %d", r.Code)
 	}
-	if r, _ := call(t, admin, http.MethodPost, root+"/sales_orders/"+orderID+"/state", `{"to":"confirmed"}`); r.Code != http.StatusOK {
+	if r, _ := call(t, admin, http.MethodPost, root+"/sales_orders/"+orderID+"/state", fmt.Sprintf(`{"to":"confirmed","version":%v}`, order["version"])); r.Code != http.StatusOK {
 		t.Fatalf("confirm: %d %s", r.Code, r.Body)
 	}
 
@@ -63,10 +64,11 @@ func TestERPLiteFlow(t *testing.T) {
 		t.Fatalf("invoice line: %d %s", r.Code, r.Body)
 	}
 	_, body = call(t, admin, http.MethodGet, root+"/invoices/"+invoiceID, "")
-	if invoice := data(t, body); invoice["number"] == "" || invoice["subtotal"].(float64) != 59.97 || invoice["total"].(float64) != 70.76 {
+	invoice := data(t, body)
+	if invoice["number"] == "" || invoice["subtotal"].(float64) != 59.97 || invoice["total"].(float64) != 70.76 {
 		t.Fatalf("invoice = %v", invoice)
 	}
-	if r, _ := call(t, admin, http.MethodPost, root+"/invoices/"+invoiceID+"/state", `{"to":"posted"}`); r.Code != http.StatusOK {
+	if r, _ := call(t, admin, http.MethodPost, root+"/invoices/"+invoiceID+"/state", fmt.Sprintf(`{"to":"posted","version":%v}`, invoice["version"])); r.Code != http.StatusOK {
 		t.Fatalf("post: %d %s", r.Code, r.Body)
 	}
 	if r, b := call(t, admin, http.MethodPut, root+"/invoices/"+invoiceID, `{"account":"`+account+`","subtotal":1,"tax":0}`); r.Code != http.StatusUnprocessableEntity || b["message"] != "Posted invoices are locked" {
@@ -79,7 +81,8 @@ func TestERPLiteFlow(t *testing.T) {
 	if r, _ := call(t, admin, http.MethodPost, root+"/payments", `{"invoice":"`+invoiceID+`","amount":70.76,"paid_on":"2026-10-21","method":"bank_transfer"}`); r.Code != http.StatusCreated {
 		t.Fatalf("payment: %d %s", r.Code, r.Body)
 	}
-	if r, _ := call(t, admin, http.MethodPost, root+"/invoices/"+invoiceID+"/state", `{"to":"paid"}`); r.Code != http.StatusOK {
+	_, body = call(t, admin, http.MethodGet, root+"/invoices/"+invoiceID, "")
+	if r, _ := call(t, admin, http.MethodPost, root+"/invoices/"+invoiceID+"/state", fmt.Sprintf(`{"to":"paid","version":%v}`, data(t, body)["version"])); r.Code != http.StatusOK {
 		t.Fatalf("paid: %d %s", r.Code, r.Body)
 	}
 }
