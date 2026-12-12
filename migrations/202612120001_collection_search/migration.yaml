@@ -1,0 +1,28 @@
+id: "202612120001_collection_search"
+module: "collections"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "7b3fcd4f7f245bd1c67ef60a39cec198f7ddc6a88e591870c556400002e116ce"
+  postgres: "44352424a53b9b9014cf9bdf7143e64ad09cb0bad905a3cd148ac61cc474ed3e"
+  mysql: "f6ce962de4240a54dc8240e550e426f6acee5fe135e685b83b9635f38387148a"
+dependencies:
+  - "202611110006_postgres_rls_single_tenant_default_collections"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "collections module enabled"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Creates empty collection_search_documents table with FTS5/tsvector/FULLTEXT indexes and fail-closed PostgreSQL RLS policies"
+compatibility: "Additive expand-only migration; safe upgrade from 0.7.x and later releases"
+smoke:
+  - "Collection search documents index, update, delete, and isolate per tenant."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; drop or ignore unused table only on restore."

@@ -56,11 +56,11 @@ Changing one of these touches the most code.
 | `internal/requestmeta` | 12 | 0 |
 | `internal/router` | 9 | 2 |
 | `internal/realtime` | 8 | 2 |
+| `internal/contenttypes` | 7 | 7 |
 | `internal/pathguard` | 7 | 0 |
 | `internal/audit` | 6 | 5 |
-| `internal/contenttypes` | 6 | 7 |
+| `internal/collections` | 6 | 2 |
 | `internal/observability` | 6 | 2 |
-| `extension/v1` | 5 | 2 |
 
 ## Packages that import the most
 
@@ -117,11 +117,11 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/cache`: (no package comment) (in 3, out 3)
 - `internal/canonical`: (no package comment) (in 12, out 0)
 - `internal/capacity`: Package capacity defines topology profiles and their bounded local budgets. (in 2, out 0)
-- `internal/collections`: Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables. (in 5, out 2)
+- `internal/collections`: Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables. (in 6, out 2)
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
 - `internal/config`: (no package comment) (in 2, out 5)
 - `internal/content`: (no package comment) (in 1, out 0)
-- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 6, out 7)
+- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 7, out 7)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
@@ -163,7 +163,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/router`: (no package comment) (in 9, out 2)
 - `internal/scaffold`: Package scaffold creates the files of a new HydroGo project: a config, the content types of a chosen preset, a .gitignore and a short README. (in 1, out 1)
 - `internal/sdkdist`: (no package comment) (in 1, out 0)
-- `internal/search`: Package search defines the provider-neutral search boundary. (in 1, out 5)
+- `internal/search`: Package search defines the provider-neutral search boundary. (in 1, out 7)
 - `internal/security`: (no package comment) (in 17, out 3)
 - `internal/security/bffpolicy`: Package bffpolicy contains the narrow request boundary a separate web BFF must apply before calling HydroGo. (in 1, out 0)
 - `internal/security/bffproxy`: Package bffproxy provides a deliberately small server-side BFF adapter. (in 0, out 3)

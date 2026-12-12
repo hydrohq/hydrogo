@@ -50,6 +50,9 @@ func (c Config) Validate() error {
 	if err := validateExtensions(c); err != nil {
 		return err
 	}
+	if err := validateSearchConfig(c.Search); err != nil {
+		return err
+	}
 	if (c.Notifications.Telegram.BotToken == "") != (c.Notifications.Telegram.ChatID == "") {
 		return errors.New("Telegram notifications require both a bot token and a chat id")
 	}
@@ -472,6 +475,31 @@ func (c Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+func validateSearchConfig(s Search) error {
+	driver := strings.ToLower(strings.TrimSpace(s.Driver))
+	switch driver {
+	case "", "sql":
+		return nil
+	case "meilisearch":
+		if strings.TrimSpace(s.URL) == "" || strings.ContainsAny(s.URL, "\r\n\x00") {
+			return errors.New("search.url is required for the meilisearch driver")
+		}
+		parsed, err := url.Parse(strings.TrimSpace(s.URL))
+		if err != nil || parsed.Host == "" || parsed.User != nil {
+			return errors.New("search.url must be a valid http or https URL without embedded credentials")
+		}
+		if parsed.Scheme != "http" && parsed.Scheme != "https" {
+			return errors.New("search.url must use http or https")
+		}
+		if strings.ContainsAny(s.Index, "\r\n\x00") {
+			return errors.New("search.index contains invalid control characters")
+		}
+		return nil
+	default:
+		return fmt.Errorf("unsupported search.driver %q (expected sql or meilisearch)", s.Driver)
+	}
 }
 
 // IsPlaceholderText reports whether a config value still holds a template or TODO marker.

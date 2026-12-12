@@ -254,6 +254,9 @@ type Field struct {
 	// Searchable fields (text, textarea, richtext, select) are matched by
 	// the admin list search box and the public API's search parameter.
 	Searchable bool `json:"searchable" yaml:"searchable,omitempty"`
+	// SearchWeight sets an optional relevance boost (1-10) for searchable fields
+	// indexed into collection full-text search. Requires searchable: true.
+	SearchWeight int `json:"search_weight,omitempty" yaml:"search_weight,omitempty"`
 	// Filterable fields (see the package documentation) get a filter in
 	// the admin list and accept filter[field]= on the public API.
 	Filterable bool `json:"filterable" yaml:"filterable,omitempty"`
@@ -325,6 +328,12 @@ func (d Definition) Validate() error {
 		}
 		if field.Searchable && !oneOf(field.Kind, "text", "textarea", "richtext", "select") {
 			return fmt.Errorf("%w: field %q of kind %s cannot be searchable", ErrInvalidDefinition, field.ID, field.Kind)
+		}
+		if field.SearchWeight < 0 || field.SearchWeight > 10 {
+			return fmt.Errorf("%w: field %q search_weight must be between 0 and 10", ErrInvalidDefinition, field.ID)
+		}
+		if field.SearchWeight > 0 && !field.Searchable {
+			return fmt.Errorf("%w: field %q search_weight requires searchable: true", ErrInvalidDefinition, field.ID)
 		}
 		if field.Filterable && (!oneOf(field.Kind, "text", "textarea", "select", "number", "boolean", "date", "datetime", "relation") || field.Many) {
 			return fmt.Errorf("%w: field %q of kind %s cannot be filterable", ErrInvalidDefinition, field.ID, field.Kind)

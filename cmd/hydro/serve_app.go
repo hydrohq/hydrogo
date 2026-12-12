@@ -34,6 +34,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/observability"
 	pushservice "github.com/hydrohq/hydrogo/internal/push"
 	"github.com/hydrohq/hydrogo/internal/realtime"
+	"github.com/hydrohq/hydrogo/internal/search"
 	"github.com/hydrohq/hydrogo/internal/security"
 	securitystore "github.com/hydrohq/hydrogo/internal/security/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/server"
@@ -162,6 +163,7 @@ type serveApp struct {
 	// site locales they are served in; both feed the admin schema.
 	stateMu            sync.RWMutex
 	collectionService  collections.Service
+	searchDriver       search.IndexDriver
 	contentTypes       []contenttypes.Definition
 	tenantContentTypes map[string][]contenttypes.Definition
 	copilotLogs        map[string][]aicore.CopilotActionLog

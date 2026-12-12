@@ -47,6 +47,9 @@ func (a *serveApp) extensionRuntime() *hydrogo.Runtime {
 	if a != nil && a.modules["workflows"] {
 		rt.WithWorkflows(extensionWorkflowTriggerer{app: a})
 	}
+	if a != nil && a.realtimeHub != nil {
+		rt.WithRealtime(extensionRealtimePublisher{app: a})
+	}
 	return rt
 }
 
@@ -189,6 +192,7 @@ func (a *serveApp) collectionRecordHooks() *collections.RecordHooks {
 				"version":    rec.Version,
 				"data":       rec.Data,
 			})
+			a.syncCollectionSearchUpsert(ctx, rec)
 		},
 		BeforeUpdate: func(ctx context.Context, collectionID, id string, data map[string]any, stored *collections.Record) error {
 			var storedData map[string]any
@@ -218,6 +222,7 @@ func (a *serveApp) collectionRecordHooks() *collections.RecordHooks {
 				"version":    rec.Version,
 				"data":       rec.Data,
 			})
+			a.syncCollectionSearchUpsert(ctx, rec)
 		},
 		BeforeDelete: func(ctx context.Context, collectionID, id string, stored *collections.Record) error {
 			var storedData map[string]any
@@ -252,6 +257,7 @@ func (a *serveApp) collectionRecordHooks() *collections.RecordHooks {
 				"version":    storedVersion,
 				"stored":     storedData,
 			})
+			a.syncCollectionSearchDelete(ctx, collectionID, id)
 		},
 	}
 }
@@ -278,6 +284,21 @@ func (a *serveApp) wireCommerceHooks(svc *commerce.Service) {
 			"member_id":      order.MemberID,
 			"total_cents":    order.TotalCents,
 		})
+		if a.realtimeHub != nil {
+			pub := extensionRealtimePublisher{app: a}
+			eventPayload := map[string]any{
+				"event":        "order.paid",
+				"order_id":     order.ID,
+				"order_number": order.OrderNumber,
+				"currency":     order.Currency,
+				"total_cents":  order.TotalCents,
+				"member_id":    order.MemberID,
+			}
+			_ = pub.Publish(ctx, "staff:commerce", eventPayload)
+			if trimmedMember := strings.TrimSpace(order.MemberID); trimmedMember != "" {
+				_ = pub.Publish(ctx, "member:"+strings.ToLower(trimmedMember), eventPayload)
+			}
+		}
 	}
 }
 

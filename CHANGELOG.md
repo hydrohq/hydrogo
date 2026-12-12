@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-12
+
+- **Declarative Full-Text & Pluggable Collection Search (#41):** Added `search_weight` (1–10) validation on `searchable` content-type fields (`internal/contenttypes`), a zero-breakage three-dialect index migration (`202612120001_collection_search` with SQLite FTS5 + triggers, PostgreSQL `tsvector` + GIN + forced fail-closed RLS, and MySQL `FULLTEXT`), pluggable `search.IndexDriver` (`SQLIndexDriver` default + stdlib `MeilisearchDriver` via `search.driver` / `HYDRO_SEARCH_*`), automatic index sync on record create/update/delete, public `GET /api/v1/search` enforcing `access_rules` and hiding drafts unless authorized, and `hydro search reindex [--collection ID]`. Upgrades seamlessly from `0.7.x` and later releases with additive expand-only SQL.
+- **Auth-Aware Realtime SSE + Pure-Go WebSockets & `rt.Publish` (#42):** Added channel policy enforcement (`internal/realtime/channels.go`) across `public:*`, `member:<id>`, `staff:*`, and `content:<type>` namespaces (fail-closed default), `GET /api/v1/realtime/events` (SSE with `Last-Event-ID` replay) and `GET /api/v1/realtime/ws` (pure-Go RFC 6455 WebSocket upgrade with CSWSH Origin defense and Ping/Pong), automatic live `order.paid` broadcasts (`staff:commerce` and `member:<id>`), public `rt.Publish(ctx, channel, payload)` + `ErrRealtimeDisabled` on `hydrogo.Runtime`, and `hydrotest.RealtimeSpy` in `github.com/hydrohq/hydrogo/hydrotest`.
+
 ## [0.13.0] - 2026-12-12
 
 - **Admin Studio AI Access Screen (`/admin/ai-access`, #45):** Added `GET /api/v1/admin/ai-access`, `POST /api/v1/admin/ai-access/tokens/{id}/revoke`, and the dedicated Svelte 5 **AI Access & MCP** dashboard view displaying the live Streamable HTTP MCP endpoint, 1-click config copy tabs (`Antigravity`, `Cursor`, `Claude Code`, `Claude Desktop`), exposed MCP tools catalog, active API tokens/keys with instant revocation, and a filterable AI/MCP write audit log.

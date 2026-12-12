@@ -39,6 +39,7 @@ type Config struct {
 	Backup          Backup           `yaml:"backup"`
 	Audit           Audit            `yaml:"audit"`
 	Limits          Limits           `yaml:"limits"`
+	Search          Search           `yaml:"search"`
 	Commerce        Commerce         `yaml:"commerce"`
 	Notifications   Notifications    `yaml:"notifications"`
 	// Extensions holds the decoded sections owned by optional add-on modules (see
@@ -376,6 +377,15 @@ type License struct {
 	ProjectID string   `yaml:"project_id"`
 	Edition   string   `yaml:"edition"`
 	Features  []string `yaml:"features"`
+}
+
+// Search configures the collection full-text search backend (SQL by default,
+// or an external engine such as Meilisearch).
+type Search struct {
+	Driver string `yaml:"driver"`
+	URL    string `yaml:"url"`
+	APIKey string `yaml:"api_key"`
+	Index  string `yaml:"index"`
 }
 
 type Overrides struct {

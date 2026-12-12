@@ -33,6 +33,7 @@ Usage:
   hydro schema diff --baseline RELEASE.json --current RELEASE.json --public-key KEY
   hydro db diff [runtime flags]
   hydro db reindex [runtime flags]
+  hydro search reindex [--collection ID] [--json] [runtime flags]
 
   Content and users
   hydro content-type new ID [--dir content-types]

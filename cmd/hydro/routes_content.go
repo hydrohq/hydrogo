@@ -38,6 +38,7 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 	collectionDB.Events = contentEvents(cfg, outboxstore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope})
 	collectionService := collections.Service{Repository: collectionDB, Hooks: a.collectionRecordHooks()}
 	a.collectionService = collectionService
+	a.initCollectionSearch()
 	a.contentLocales = contenttypes.NewLocales(cfg.I18N.Enabled, cfg.I18N.DefaultLocale, cfg.I18N.Locales)
 	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules))
 	if err != nil {
@@ -140,10 +141,18 @@ func (a *serveApp) trashRoutes() []router.Route {
 func (a *serveApp) searchRoutes() []router.Route {
 	cfg, db, modules := a.cfg, a.db, a.modules
 	requireTenantScope := a.requireTenantScope
-	if !modules["search"] {
-		return nil
-	}
 	var routes []router.Route
+	if modules["collections"] || modules["search"] {
+		if a.searchDriver == nil && db != nil {
+			a.initCollectionSearch()
+		}
+		if a.searchDriver != nil {
+			routes = append(routes, router.Route{Pattern: "GET /api/v1/search", Access: router.Public, Handler: http.HandlerFunc(a.handlePublicCollectionSearch)})
+		}
+	}
+	if !modules["search"] {
+		return routes
+	}
 	routes = append(routes, router.Route{Pattern: "GET /api/v1/search/autocomplete", Access: router.Public, Handler: adminsearch.AutocompleteHandler{DB: db, Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope, Modules: modules}})
 	return routes
 }

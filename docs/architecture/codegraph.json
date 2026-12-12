@@ -20,7 +20,7 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 88,
+      "files": 91,
       "fan_in": 0,
       "fan_out": 88,
       "imports": [
@@ -508,7 +508,7 @@
       "layer": "internal",
       "doc": "Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables.",
       "files": 15,
-      "fan_in": 5,
+      "fan_in": 6,
       "fan_out": 2,
       "imports": [
         "internal/database",
@@ -519,7 +519,8 @@
         "internal/blueprints",
         "internal/collections/sqlstore",
         "internal/contenttypes",
-        "internal/mcp"
+        "internal/mcp",
+        "internal/search"
       ]
     },
     {
@@ -572,7 +573,7 @@
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
       "files": 20,
-      "fan_in": 6,
+      "fan_in": 7,
       "fan_out": 7,
       "imports": [
         "internal/adminstudio",
@@ -589,6 +590,7 @@
         "internal/blueprints",
         "internal/mcp",
         "internal/openapi",
+        "internal/search",
         "internal/testgen"
       ]
     },
@@ -1175,7 +1177,7 @@
     {
       "id": "internal/realtime",
       "layer": "internal",
-      "files": 4,
+      "files": 6,
       "fan_in": 8,
       "fan_out": 2,
       "imports": [
@@ -1296,13 +1298,15 @@
       "id": "internal/search",
       "layer": "internal",
       "doc": "Package search defines the provider-neutral search boundary.",
-      "files": 4,
+      "files": 6,
       "fan_in": 1,
-      "fan_out": 5,
+      "fan_out": 7,
       "imports": [
         "internal/api",
         "internal/auth",
         "internal/canonical",
+        "internal/collections",
+        "internal/contenttypes",
         "internal/database",
         "internal/tenant"
       ],
