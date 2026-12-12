@@ -78,7 +78,7 @@ jobs:
             -c "GRANT CONNECT, CREATE ON DATABASE hydro_contract TO hydro_contract_test" \
             -c "GRANT USAGE, CREATE ON SCHEMA public TO hydro_contract_test"
       - name: Run parallel SQLite Go suite
-        run: env -u HYDRO_TEST_POSTGRES_URL -u HYDRO_TEST_REDIS_URL go test ./... -count=1 -timeout=5m
+        run: env -u HYDRO_TEST_POSTGRES_URL -u HYDRO_TEST_REDIS_URL go test $(go list ./... | grep -v '^github.com/hydrohq/hydrogo/tests/contract$') -count=1 -timeout=5m
       - name: Run live PostgreSQL contract matrix
         run: go test ./tests/contract -run '^TestPostgres' -count=1 -p 1 -timeout=5m
       - name: Risk-weighted coverage floors

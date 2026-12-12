@@ -233,7 +233,7 @@ jobs:
         run: go vet ./...
       - name: Run parallel SQLite/in-memory Go unit suite
         if: needs.changes.outputs.docs_only != 'true'
-        run: env -u HYDRO_TEST_POSTGRES_URL -u HYDRO_TEST_REDIS_URL go test ./... -count=1 -timeout=5m
+        run: env -u HYDRO_TEST_POSTGRES_URL -u HYDRO_TEST_REDIS_URL go test $(go list ./... | grep -v '^github.com/hydrohq/hydrogo/tests/contract$') -count=1 -timeout=5m
       - name: Run external custom-backend example tests
         if: needs.changes.outputs.docs_only != 'true'
         run: go test -C examples/custom-backend -race -count=1 ./...
