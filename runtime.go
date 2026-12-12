@@ -32,9 +32,18 @@ type RecordStore interface {
 // durable workflows module is not active.
 var ErrWorkflowsDisabled = errors.New("workflows module is not enabled")
 
+// ErrRealtimeDisabled is returned by Runtime.Publish when the realtime hub
+// module is not active.
+var ErrRealtimeDisabled = errors.New("realtime module is not enabled")
+
 // WorkflowTriggerer starts durable workflow runs on behalf of Runtime.
 type WorkflowTriggerer interface {
 	Trigger(ctx context.Context, workflowID string, payload map[string]any) (string, error)
+}
+
+// RealtimePublisher broadcasts structured events onto named realtime channels.
+type RealtimePublisher interface {
+	Publish(ctx context.Context, channel string, payload any) error
 }
 
 // WorkflowStepFunc executes a named Go workflow step (used directly or from
@@ -81,6 +90,7 @@ type Runtime struct {
 	logger    *slog.Logger
 	records   RecordStore
 	workflows WorkflowTriggerer
+	realtime  RealtimePublisher
 }
 
 // NewRuntime constructs a Runtime from host dependencies.
@@ -94,6 +104,27 @@ func (r *Runtime) WithWorkflows(t WorkflowTriggerer) *Runtime {
 		r.workflows = t
 	}
 	return r
+}
+
+// WithRealtime attaches a RealtimePublisher to r and returns r for chaining.
+func (r *Runtime) WithRealtime(pub RealtimePublisher) *Runtime {
+	if r != nil {
+		r.realtime = pub
+	}
+	return r
+}
+
+// Publish emits payload onto a realtime channel (e.g. "public:alerts",
+// "member:m_1", "staff:commerce"). Returns ErrRealtimeDisabled when realtime is off.
+func (r *Runtime) Publish(ctx context.Context, channel string, payload any) error {
+	if r == nil || r.realtime == nil {
+		return ErrRealtimeDisabled
+	}
+	ch := strings.TrimSpace(channel)
+	if ch == "" {
+		return errors.New("realtime channel is required")
+	}
+	return r.realtime.Publish(ctx, ch, payload)
 }
 
 // TriggerWorkflow enqueues a durable workflow run by workflowID with payload

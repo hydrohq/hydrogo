@@ -51,7 +51,7 @@ func clearPublicCaches(page pageCache, newsItems newsCache, html *server.PublicH
 
 var (
 	// version, edition, builtPlugins, sdkVersion, and default update coordinates are overridden at release/build time via -ldflags.
-	version                  = "0.13.0"
+	version                  = "0.14.0"
 	edition                  = "core"
 	builtPlugins             = ""
 	sdkVersion               = "1.0.0"
@@ -200,6 +200,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return jobsCommand(args[1:], stdout, stderr)
 	case "workflow":
 		return workflowCommand(args[1:], stdout, stderr)
+	case "search":
+		return searchCommand(args[1:], stdout, stderr)
 	case "commerce":
 		return commerceCommand(args[1:], stdout, stderr)
 	case "tenant":

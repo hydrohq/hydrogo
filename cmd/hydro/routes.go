@@ -25,6 +25,7 @@ func (a *serveApp) routes() ([]router.Route, error) {
 	routes = append(routes, a.pushRoutes()...)
 	routes = append(routes, a.trashRoutes()...)
 	routes = append(routes, a.searchRoutes()...)
+	routes = append(routes, a.realtimeRoutes()...)
 	routes = append(routes, a.mobileAuthHTTP.RouterRoutes()...)
 	routes = append(routes, a.pageRoutes()...)
 	routes = append(routes, a.memberRoutes()...)
@@ -63,6 +64,7 @@ func (a *serveApp) routes() ([]router.Route, error) {
 				strings.HasPrefix(path, "/metrics") ||
 				strings.HasPrefix(path, "/api/v1/internal/") ||
 				strings.HasPrefix(path, "/api/v1/admin/") ||
+				strings.HasPrefix(path, "/api/v1/realtime/") ||
 				strings.HasPrefix(path, "/pages/") ||
 				strings.HasPrefix(path, "/news/") {
 				continue

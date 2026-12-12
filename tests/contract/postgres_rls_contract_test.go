@@ -64,6 +64,7 @@ var expectedRLSTables = []string{
 	"admin_digest_preferences",
 	"workflow_runs",
 	"workflow_steps",
+	"collection_search_documents",
 }
 
 // tenantColumnWithoutRLS lists tables that have a tenant_id column but no RLS,

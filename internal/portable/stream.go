@@ -307,7 +307,8 @@ func isSafeCollection(name string) bool {
 		return false
 	}
 	lower := strings.ToLower(name)
-	if lower == "hydro_search_fts" || strings.HasPrefix(lower, "hydro_search_fts_") {
+	if lower == "hydro_search_fts" || strings.HasPrefix(lower, "hydro_search_fts_") ||
+		lower == "collection_search_fts" || strings.HasPrefix(lower, "collection_search_fts_") {
 		return false
 	}
 	return !denylistedTables[lower]

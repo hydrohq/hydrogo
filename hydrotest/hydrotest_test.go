@@ -158,6 +158,19 @@ func TestHarnessRoutesHooksCronAndWorkflowActions(t *testing.T) {
 	}
 	h.Records.AssertCount(t, "audit_runs", 1)
 
+	// Realtime spy captures Runtime.Publish calls.
+	if err := h.Runtime.Publish(context.Background(), "public:alerts", map[string]any{"msg": "deployed"}); err != nil {
+		t.Fatalf("Runtime.Publish: %v", err)
+	}
+	events := h.Realtime.Events()
+	if len(events) != 1 || events[0].Channel != "public:alerts" {
+		t.Fatalf("unexpected realtime spy events: %+v", events)
+	}
+	h.Realtime.Reset()
+	if len(h.Realtime.Events()) != 0 {
+		t.Fatal("expected empty events after Reset")
+	}
+
 	out, err := h.RunWorkflowAction(t, "erp.handle", map[string]any{"id": "42"})
 	if err != nil || out["handled"] != "42" {
 		t.Fatalf("out=%+v err=%v", out, err)

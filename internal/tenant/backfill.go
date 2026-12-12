@@ -64,6 +64,7 @@ var BackfillTables = []string{
 	"api_tokens",
 	"workflow_runs",
 	"workflow_steps",
+	"collection_search_documents",
 }
 
 // isMissingTableError identifies when a table does not exist across PostgreSQL and SQLite

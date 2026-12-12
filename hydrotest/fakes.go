@@ -234,3 +234,49 @@ func (w *WorkflowSpy) AssertTriggered(t testing.TB, workflowID string) Triggered
 	t.Fatalf("expected workflow %q to be triggered (captured=%d)", workflowID, len(w.calls))
 	return TriggeredWorkflow{}
 }
+
+// PublishedEvent represents a captured Runtime.Publish call.
+type PublishedEvent struct {
+	Channel string
+	Payload any
+	At      time.Time
+}
+
+// RealtimeSpy implements hydrogo.RealtimePublisher for unit tests.
+type RealtimeSpy struct {
+	mu     sync.Mutex
+	events []PublishedEvent
+}
+
+// NewRealtimeSpy constructs an empty RealtimeSpy.
+func NewRealtimeSpy() *RealtimeSpy {
+	return &RealtimeSpy{}
+}
+
+// Publish records an emitted realtime channel event.
+func (s *RealtimeSpy) Publish(_ context.Context, channel string, payload any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.events = append(s.events, PublishedEvent{
+		Channel: strings.TrimSpace(channel),
+		Payload: payload,
+		At:      time.Now().UTC(),
+	})
+	return nil
+}
+
+// Events returns a snapshot slice of captured events in publish order.
+func (s *RealtimeSpy) Events() []PublishedEvent {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]PublishedEvent, len(s.events))
+	copy(out, s.events)
+	return out
+}
+
+// Reset clears captured events.
+func (s *RealtimeSpy) Reset() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.events = nil
+}

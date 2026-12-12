@@ -27,6 +27,7 @@ func isStreamingRequest(r *http.Request) bool {
 		return false
 	}
 	return strings.Contains(r.Header.Get("Accept"), "text/event-stream") ||
+		strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
 		strings.HasSuffix(r.URL.Path, "/subscribe") ||
 		strings.HasSuffix(r.URL.Path, "/events")
 }

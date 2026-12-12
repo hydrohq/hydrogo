@@ -26,6 +26,7 @@ type Harness struct {
 	Runtime   *hydrogo.Runtime
 	Records   *MemoryRecordStore
 	Workflows *WorkflowSpy
+	Realtime  *RealtimeSpy
 	Logs      *bytes.Buffer
 }
 
@@ -36,12 +37,14 @@ func New(t testing.TB) *Harness {
 	logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	records := NewMemoryRecordStore()
 	workflows := NewWorkflowSpy()
-	rt := hydrogo.NewRuntime(nil, logger, records).WithWorkflows(workflows)
+	rtSpy := NewRealtimeSpy()
+	rt := hydrogo.NewRuntime(nil, logger, records).WithWorkflows(workflows).WithRealtime(rtSpy)
 	return &Harness{
 		App:       hydrogo.New(),
 		Runtime:   rt,
 		Records:   records,
 		Workflows: workflows,
+		Realtime:  rtSpy,
 		Logs:      &logs,
 	}
 }

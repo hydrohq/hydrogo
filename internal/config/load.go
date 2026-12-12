@@ -283,6 +283,18 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 	if value, ok := lookup("HYDRO_REDIS_KEY_PREFIX"); ok && value != "" {
 		result.Redis.KeyPrefix = value
 	}
+	if value, ok := lookup("HYDRO_SEARCH_DRIVER"); ok && strings.TrimSpace(value) != "" {
+		result.Search.Driver = strings.ToLower(strings.TrimSpace(value))
+	}
+	if value, ok := lookup("HYDRO_SEARCH_URL"); ok && strings.TrimSpace(value) != "" {
+		result.Search.URL = strings.TrimSpace(value)
+	}
+	if value, ok := lookup("HYDRO_SEARCH_API_KEY"); ok && value != "" {
+		result.Search.APIKey = value
+	}
+	if value, ok := lookup("HYDRO_SEARCH_INDEX"); ok && strings.TrimSpace(value) != "" {
+		result.Search.Index = strings.TrimSpace(value)
+	}
 	if value, ok := lookup("HYDRO_LICENSE_REQUIRED"); ok && value != "" {
 		required, err := strconv.ParseBool(value)
 		if err != nil {
