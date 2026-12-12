@@ -236,6 +236,8 @@ function buildContentQueryParams(query?: HydroContentQuery): URLSearchParams {
 
 function subscribeSSE<T>(
   transport: HydroTransport,
+  baseUrl: string,
+  clientToken: string | undefined,
   path: string,
   onEvent: (event: T) => void,
   options?: HydroSubscribeOptions,
@@ -248,17 +250,18 @@ function subscribeSSE<T>(
       options.signal.addEventListener("abort", () => controller.abort(options.signal?.reason), { once: true });
     }
   }
-  const headers: Record<string, string> = {
-    Accept: "text/event-stream",
-    ...(options?.headers ?? {}),
-  };
-  if (options?.lastEventId) headers["Last-Event-ID"] = options.lastEventId;
+  const headers = new Headers({ Accept: "text/event-stream", ...(options?.headers ?? {}) });
+  if (options?.lastEventId) headers.set("Last-Event-ID", options.lastEventId);
+  const authToken = options?.token ?? clientToken;
+  if (authToken) headers.set("Authorization", "Bearer " + authToken);
   const init: HydroRequestInit = { method: "GET", headers, signal: controller.signal };
   if (options?.token !== undefined) init.token = options.token;
 
   void (async () => {
     try {
-      const response = transport.stream ? await transport.stream(path, init) : await fetch(path, init);
+      // A custom transport without stream() must still reach the configured
+      // base URL with the same auth header as request(), never a bare fetch(path).
+      const response = transport.stream ? await transport.stream(path, init) : await fetch(baseUrl + path, init);
       if (!response.ok) throw await parseErrorResponse(response);
       const reader = response.body?.getReader();
       if (!reader) return;
@@ -314,7 +317,11 @@ export class HydroClient {
     ) => () => void;
   };
 
-  constructor(private readonly transport: HydroTransport) {
+  constructor(
+    private readonly transport: HydroTransport,
+    private readonly baseUrl = "",
+    private readonly token?: string,
+  ) {
     this.content = {
 {{range .Collections}}      {{.TSName}}: this.collection({{.TSName}}),
 {{end}}    };
@@ -328,6 +335,8 @@ export class HydroClient {
         const params = new URLSearchParams({ channels: channelList });
         return subscribeSSE<HydroRealtimeEvent>(
           this.transport,
+          this.baseUrl,
+          this.token,
           "/api/v1/realtime/events?" + params.toString(),
           onEvent,
           options,
@@ -374,7 +383,7 @@ export class HydroClient {
         }
       },
       subscribe: (onEvent: (event: HydroContentEvent<HydroCollections[K]>) => void, options?: HydroSubscribeOptions): (() => void) =>
-        subscribeSSE<HydroContentEvent<HydroCollections[K]>>(this.transport, base + "/subscribe", onEvent, options),
+        subscribeSSE<HydroContentEvent<HydroCollections[K]>>(this.transport, this.baseUrl, this.token, base + "/subscribe", onEvent, options),
     };
   }
 
@@ -400,7 +409,7 @@ export class HydroClient {
 }
 
 export function createHydroClient(baseUrl = "", token?: string): HydroClient {
-  return new HydroClient(new FetchTransport(baseUrl, token));
+  return new HydroClient(new FetchTransport(baseUrl, token), baseUrl, token);
 }
 `
 	model := buildSDKTemplateData(doc, operations)
