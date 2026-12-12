@@ -39,6 +39,27 @@ type BackendConfig struct {
 	SeedCount        int
 }
 
+// ValidateBackendConfig rejects configurations that would silently produce a
+// meaningless report (zero requests, zero workers or a non-positive runtime).
+func ValidateBackendConfig(cfg BackendConfig) error {
+	if cfg.Dialect == "" {
+		return fmt.Errorf("dialect is required")
+	}
+	if cfg.Duration <= 0 {
+		return fmt.Errorf("duration must be greater than zero, got %s", cfg.Duration)
+	}
+	if cfg.ReadConcurrency <= 0 {
+		return fmt.Errorf("read-concurrency must be greater than zero, got %d", cfg.ReadConcurrency)
+	}
+	if cfg.WriteConcurrency <= 0 {
+		return fmt.Errorf("write-concurrency must be greater than zero, got %d", cfg.WriteConcurrency)
+	}
+	if cfg.SeedCount < 0 {
+		return fmt.Errorf("seed must be zero or greater, got %d", cfg.SeedCount)
+	}
+	return nil
+}
+
 // BuildReleaseBinary compiles ./cmd/hydro with release flags into outDir and measures its size.
 func BuildReleaseBinary(repoRoot, outDir string) (string, BinaryMetrics, error) {
 	binPath := filepath.Join(outDir, "hydro")
@@ -65,6 +86,9 @@ func BuildReleaseBinary(repoRoot, outDir string) (string, BinaryMetrics, error) 
 
 // RunBackendBenchmark runs startup, memory, and concurrent read/write benchmarks on one backend.
 func RunBackendBenchmark(binPath string, cfg BackendConfig) (BackendReport, error) {
+	if err := ValidateBackendConfig(cfg); err != nil {
+		return BackendReport{}, err
+	}
 	tempDir, err := os.MkdirTemp("", fmt.Sprintf("hydro-bench-%s-*", cfg.Dialect))
 	if err != nil {
 		return BackendReport{}, fmt.Errorf("create temp workspace: %w", err)

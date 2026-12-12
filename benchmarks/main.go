@@ -27,6 +27,33 @@ func main() {
 	postgresURL := flag.String("postgres-url", os.Getenv("HYDRO_BENCH_POSTGRES_URL"), "optional PostgreSQL DSN to benchmark alongside SQLite")
 	flag.Parse()
 
+	backends := []BackendConfig{
+		{
+			Dialect:          "sqlite",
+			Duration:         *duration,
+			ReadConcurrency:  *readConc,
+			WriteConcurrency: *writeConc,
+			SeedCount:        *seedCount,
+		},
+	}
+	if *postgresURL != "" {
+		backends = append(backends, BackendConfig{
+			Dialect:          "postgres",
+			PostgresURL:      *postgresURL,
+			Duration:         *duration,
+			ReadConcurrency:  *readConc,
+			WriteConcurrency: *writeConc,
+			SeedCount:        *seedCount,
+		})
+	}
+
+	for _, b := range backends {
+		if err := ValidateBackendConfig(b); err != nil {
+			fmt.Fprintf(os.Stderr, "invalid benchmark configuration: %v\n", err)
+			os.Exit(2)
+		}
+	}
+
 	repoRoot, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "getwd: %v\n", err)
@@ -48,26 +75,6 @@ func main() {
 	}
 	fmt.Printf("    Binary size: %d bytes (%.2f MiB) built in %.1f ms\n",
 		binMetrics.SizeBytes, binMetrics.SizeMiB, binMetrics.BuildDurationMs)
-
-	backends := []BackendConfig{
-		{
-			Dialect:          "sqlite",
-			Duration:         *duration,
-			ReadConcurrency:  *readConc,
-			WriteConcurrency: *writeConc,
-			SeedCount:        *seedCount,
-		},
-	}
-	if *postgresURL != "" {
-		backends = append(backends, BackendConfig{
-			Dialect:          "postgres",
-			PostgresURL:      *postgresURL,
-			Duration:         *duration,
-			ReadConcurrency:  *readConc,
-			WriteConcurrency: *writeConc,
-			SeedCount:        *seedCount,
-		})
-	}
 
 	var backendReports []BackendReport
 	for _, b := range backends {
