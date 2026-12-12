@@ -2,11 +2,19 @@ package contenttypes
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/hydrohq/hydrogo/internal/collections"
+	"github.com/hydrohq/hydrogo/internal/collections/sqlstore"
+	"github.com/hydrohq/hydrogo/internal/database"
+	"github.com/hydrohq/hydrogo/internal/tenant"
+	"github.com/hydrohq/hydrogo/migrations"
 )
 
 const relatedYAML = `id: customers
@@ -228,5 +236,166 @@ func TestRecordActivityTimeline(t *testing.T) {
 	}
 	if bad, _ := call(t, admin, http.MethodGet, base+"/"+id+"/activity?limit=500", ""); bad.Code != http.StatusBadRequest {
 		t.Fatalf("bad limit: %d", bad.Code)
+	}
+}
+
+func TestRelatedListsAreDerivedFromRelationFields(t *testing.T) {
+	const customers = `id: customers
+label: Customers
+fields: [{id: name, label: Name, kind: text}]
+`
+	const invoices = `id: invoices
+label: Invoices
+fields:
+  - {id: customer, label: Customer, kind: relation, to: customers, required: true}
+  - {id: amount, label: Amount, kind: number}
+  - {id: secret, label: Secret, kind: text, read_permission: invoices.secret}
+`
+	service, types := newServiceFor(t, customers, invoices)
+	admin := adminMux(AdminAPI{
+		Service: service, Types: types, Authorize: allowAll,
+		Can: func(_ *http.Request, permission string) bool { return permission != "invoices.secret" },
+	})
+	base := AdminAPIPath + "/customers"
+	_, body := call(t, admin, http.MethodPost, base, `{"name":"Ada"}`)
+	id := data(t, body)["id"].(string)
+	if created, _ := call(t, admin, http.MethodPost, AdminAPIPath+"/invoices", `{"customer":"`+id+`","amount":10,"secret":"hidden"}`); created.Code != http.StatusCreated {
+		t.Fatalf("invoice: %d %s", created.Code, created.Body)
+	}
+
+	// No related_lists declared: the relation field yields the tab.
+	tabs, tabsBody := call(t, admin, http.MethodGet, base+"/"+id+"/related", "")
+	if tabs.Code != http.StatusOK {
+		t.Fatalf("tabs: %d %s", tabs.Code, tabs.Body)
+	}
+	list := tabsBody["data"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["id"] != "invoices" || list[0].(map[string]any)["field"] != "customer" {
+		t.Fatalf("derived tab = %v", tabsBody)
+	}
+	records, recordsBody := call(t, admin, http.MethodGet, base+"/"+id+"/related/invoices", "")
+	if records.Code != http.StatusOK {
+		t.Fatalf("records: %d %s", records.Code, records.Body)
+	}
+	row := recordsBody["data"].([]any)[0].(map[string]any)
+	if _, leaked := row["secret"]; leaked {
+		t.Fatalf("read_permission field leaked: %v", row)
+	}
+	if row["amount"] != float64(10) {
+		t.Fatalf("row = %v", row)
+	}
+}
+
+func TestRelatedListsAreTenantScoped(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "tenant.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	files := map[string]string{
+		"customers.yaml": "id: customers\nlabel: Customers\nfields: [{id: name, label: Name, kind: text}]\n",
+		"invoices.yaml":  "id: invoices\nlabel: Invoices\nfields: [{id: customer, label: Customer, kind: relation, to: customers, required: true}]\n",
+	}
+	for file, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	types, err := LoadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schemas, err := Schemas(types)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopeA, _ := tenant.NewScope("tenant_a", "tenant-a")
+	scopeB, _ := tenant.NewScope("tenant_b", "tenant-b")
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	for _, id := range []string{"tenant_a", "tenant_b"} {
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO tenants (tenant_id, state, default_locale, timezone, created_at, updated_at) VALUES (?, 'active', 'en', 'UTC', ?, ?)`,
+			id, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := sqlstore.Store{DB: db, Dialect: database.SQLite, RequireTenantScope: true}
+	service := collections.Service{Repository: store}
+	for _, scope := range []tenant.Scope{scopeA, scopeB} {
+		if err := service.SyncSchemas(tenant.WithScope(ctx, scope), schemas); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := []struct{ tenant, collection, id, data string }{
+		{"tenant_a", "customers", "c1", `{"name":"A"}`},
+		{"tenant_a", "invoices", "i1", `{"customer":"c1","amount":10}`},
+		{"tenant_b", "customers", "c1", `{"name":"B"}`},
+	}
+	for _, row := range rows {
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO hydro_collection_records (tenant_id, collection_id, id, data_json, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)`,
+			row.tenant, row.collection, row.id, row.data, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	admin := adminMux(AdminAPI{Service: service, Types: types, Authorize: allowAll})
+	status := func(scope tenant.Scope) (int, int) {
+		request := httptest.NewRequest(http.MethodGet, AdminAPIPath+"/customers/c1/related", nil)
+		request = request.WithContext(tenant.WithScope(request.Context(), scope))
+		recorder := httptest.NewRecorder()
+		admin.ServeHTTP(recorder, request)
+		var body struct {
+			Data []map[string]any `json:"data"`
+		}
+		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+		if len(body.Data) != 1 {
+			t.Fatalf("tabs = %s", recorder.Body)
+		}
+		count, _ := body.Data[0]["count"].(float64)
+		return recorder.Code, int(count)
+	}
+	if code, count := status(scopeA); code != http.StatusOK || count != 1 {
+		t.Fatalf("tenant A: %d count=%d", code, count)
+	}
+	if code, count := status(scopeB); code != http.StatusOK || count != 0 {
+		t.Fatalf("tenant B saw another tenant's records: %d count=%d", code, count)
+	}
+}
+
+func TestActivityTimelineIncludesStateChanges(t *testing.T) {
+	service, types := newServiceFor(t, relatedYAML, relatedInvoicesYAML)
+	admin := adminMux(AdminAPI{Service: service, Types: types, Authorize: allowAll, Can: func(*http.Request, string) bool { return true }, Actor: func(*http.Request) string { return "alice@example.test" }})
+	_, customer := call(t, admin, http.MethodPost, AdminAPIPath+"/customers", `{"name":"Ada"}`)
+	customerID := data(t, customer)["id"].(string)
+	_, invoice := call(t, admin, http.MethodPost, AdminAPIPath+"/invoices", `{"customer":"`+customerID+`","amount":10}`)
+	invoiceID := data(t, invoice)["id"].(string)
+	if moved, _ := call(t, admin, http.MethodPost, AdminAPIPath+"/invoices/"+invoiceID+"/state", `{"to":"paid","version":1}`); moved.Code != http.StatusOK {
+		t.Fatalf("state: %d %s", moved.Code, moved.Body)
+	}
+
+	response, body := call(t, admin, http.MethodGet, AdminAPIPath+"/invoices/"+invoiceID+"/activity", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("activity: %d %s", response.Code, response.Body)
+	}
+	entries := body["data"].([]any)
+	if len(entries) != 2 {
+		t.Fatalf("entries = %v", entries)
+	}
+	stateEntry := entries[0].(map[string]any)
+	if stateEntry["action"] != "state" || stateEntry["actor"] != "alice@example.test" {
+		t.Fatalf("state entry = %v", stateEntry)
+	}
+	changes := stateEntry["changes"].([]any)
+	change := changes[0].(map[string]any)
+	if change["field"] != "status" || change["from"] != "draft" || change["to"] != "paid" || change["label"] != "Status" {
+		t.Fatalf("state change = %v", change)
+	}
+	if entries[1].(map[string]any)["action"] != "created" {
+		t.Fatalf("created entry = %v", entries[1])
 	}
 }

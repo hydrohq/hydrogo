@@ -68,9 +68,47 @@ func checkRelatedLists(definitions []Definition) error {
 	return nil
 }
 
-// relatedList finds a declared backlink.
-func (d Definition) relatedList(id string) (RelatedList, bool) {
-	for _, list := range d.RelatedLists {
+// backlinks returns the parent's related lists: the declared ones first, then
+// one for every single relation field of another type that points here, so a
+// relation yields a tab without extra configuration.
+func (a AdminAPI) backlinks(parent Definition) []RelatedList {
+	lists := append([]RelatedList(nil), parent.RelatedLists...)
+	used := make(map[string]bool, len(lists))
+	covered := make(map[[2]string]bool, len(lists))
+	for _, list := range lists {
+		used[list.ID] = true
+		covered[[2]string{list.Collection, list.Field}] = true
+	}
+	for _, child := range a.types() {
+		if child.ID == parent.ID {
+			continue
+		}
+		for _, field := range child.Fields {
+			if field.Kind != "relation" || field.Many || field.To != parent.ID {
+				continue
+			}
+			if covered[[2]string{child.ID, field.ID}] {
+				continue
+			}
+			id := child.ID
+			if used[id] {
+				id = child.ID + "_" + field.ID
+			}
+			used[id] = true
+			covered[[2]string{child.ID, field.ID}] = true
+			label := child.Label
+			if label == "" {
+				label = child.ID
+			}
+			lists = append(lists, RelatedList{ID: id, Label: label, Collection: child.ID, Field: field.ID})
+		}
+	}
+	return lists
+}
+
+// relatedList finds a declared or derived backlink.
+func (a AdminAPI) relatedList(parent Definition, id string) (RelatedList, bool) {
+	for _, list := range a.backlinks(parent) {
 		if list.ID == id {
 			return list, true
 		}
@@ -92,8 +130,9 @@ func (a AdminAPI) related(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, r, err, collections.Schema{})
 		return
 	}
-	tabs := make([]map[string]any, 0, len(definition.RelatedLists))
-	for _, list := range definition.RelatedLists {
+	lists := a.backlinks(definition)
+	tabs := make([]map[string]any, 0, len(lists))
+	for _, list := range lists {
 		count, ok := a.relatedCount(r, list, definition.ID, id)
 		if !ok {
 			continue
@@ -165,7 +204,7 @@ func (a AdminAPI) relatedRecords(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	list, found := definition.relatedList(r.PathValue("list"))
+	list, found := a.relatedList(definition, r.PathValue("list"))
 	if !found {
 		api.WriteError(w, r, http.StatusNotFound, "not found", nil)
 		return
