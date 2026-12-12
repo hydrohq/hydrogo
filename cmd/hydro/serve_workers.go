@@ -168,9 +168,17 @@ func (a *serveApp) startWorkers() {
 	if sender := a.operationalNotifier(); sender != nil && !cgiMode && !cfg.SafeMode {
 		a.spawn(func() {
 			worker := notify.Worker{
-				DB:                  db,
-				Store:               notify.OutboxStore{Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope},
-				Sender:              sender,
+				DB:    db,
+				Store: notify.OutboxStore{Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope},
+				// Operational alerts go to the operator's own chat channels, so the
+				// explicit allow-all checker keeps them flowing while still going
+				// through the same fail-closed consent gate as every other send.
+				Provider: notify.SenderProvider{
+					ProviderName: "operational",
+					Channels:     []notify.Channel{"telegram", "slack", "discord", "operational"},
+					Sender:       sender,
+				},
+				ConsentChecker:      notify.AllowAllConsentChecker{},
 				MaxDeliveryAttempts: 5,
 				InitialBackoff:      time.Second,
 				MaxBackoff:          time.Hour,
