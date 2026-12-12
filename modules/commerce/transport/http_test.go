@@ -1799,3 +1799,106 @@ func TestShippingCarriersOffersAndCancelEndpoints(t *testing.T) {
 		t.Fatalf("unexpected order after cancel: %+v, cancelledID=%q", afterCancel, provider.cancelledID)
 	}
 }
+
+func TestAdminAdjustStockCASAndMovementsHTTP(t *testing.T) {
+	h, _ := newTestHandler(t)
+	h.AdminActorID = func(*http.Request) string { return "staff-99" }
+
+	// 1. Verify routes are declared with proper permissions.
+	hasAdjust, hasMovements := false, false
+	for _, rt := range h.Routes() {
+		if rt.Pattern == "POST /api/v1/admin/commerce/stock/adjust" && rt.Protected && rt.Permission == PermissionWrite {
+			hasAdjust = true
+		}
+		if rt.Pattern == "GET /api/v1/admin/commerce/stock/{variantID}/movements" && rt.Protected && rt.Permission == PermissionRead {
+			hasMovements = true
+		}
+	}
+	if !hasAdjust || !hasMovements {
+		t.Fatalf("expected adjust and movements admin routes registered (adjust=%v movements=%v)", hasAdjust, hasMovements)
+	}
+
+	// 2. Reject invalid adjustment input (zero delta / bad kind).
+	badReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/commerce/stock/adjust", strings.NewReader(`{"variant_id":"v-http-1","delta":0,"kind":"restock"}`))
+	badRec := httptest.NewRecorder()
+	h.adjustStock(badRec, badReq)
+	if badRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("zero delta status = %d, want 422 (%s)", badRec.Code, badRec.Body.String())
+	}
+
+	// 3. Apply +10 restock with Idempotency-Key header fallback.
+	adjReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/commerce/stock/adjust", strings.NewReader(`{"variant_id":"v-http-1","delta":10,"kind":"restock","note":"initial box"}`))
+	adjReq.Header.Set("Idempotency-Key", "http-adj-1")
+	adjRec := httptest.NewRecorder()
+	h.adjustStock(adjRec, adjReq)
+	if adjRec.Code != http.StatusOK {
+		t.Fatalf("adjustStock status = %d, want 200 (%s)", adjRec.Code, adjRec.Body.String())
+	}
+	var adjRes commerce.AdjustStockResult
+	decodeBody(t, adjRec, &adjRes)
+	if adjRes.Stock.Available != 10 || adjRes.Movement.Delta != 10 || adjRes.Movement.ActorID != "staff-99" || adjRes.Duplicate {
+		t.Fatalf("unexpected adjustStock response: %+v", adjRes)
+	}
+
+	// 4. Retry exact same idempotency key -> duplicate=true, available stays 10.
+	dupReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/commerce/stock/adjust", strings.NewReader(`{"variant_id":"v-http-1","delta":10,"kind":"restock","idempotency_key":"http-adj-1"}`))
+	dupRec := httptest.NewRecorder()
+	h.adjustStock(dupRec, dupReq)
+	if dupRec.Code != http.StatusOK {
+		t.Fatalf("duplicate adjustStock status = %d, want 200", dupRec.Code)
+	}
+	var dupRes commerce.AdjustStockResult
+	decodeBody(t, dupRec, &dupRes)
+	if !dupRes.Duplicate || dupRes.Stock.Available != 10 {
+		t.Fatalf("expected duplicate no-op, got %+v", dupRes)
+	}
+
+	// 5. Reject underflow (-11 on available=10) with 409 Conflict.
+	underReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/commerce/stock/adjust", strings.NewReader(`{"variant_id":"v-http-1","delta":-11,"kind":"damage"}`))
+	underRec := httptest.NewRecorder()
+	h.adjustStock(underRec, underReq)
+	if underRec.Code != http.StatusConflict {
+		t.Fatalf("underflow status = %d, want 409 (%s)", underRec.Code, underRec.Body.String())
+	}
+
+	// 6. CAS Physical Count with stale expected_available=4 returns 409 + stock_conflict fields.
+	casStaleReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/commerce/stock", strings.NewReader(`{"variant_id":"v-http-1","available":20,"expected_available":4,"note":"shelf count"}`))
+	casStaleRec := httptest.NewRecorder()
+	h.setStock(casStaleRec, casStaleReq)
+	if casStaleRec.Code != http.StatusConflict {
+		t.Fatalf("CAS stale status = %d, want 409 (%s)", casStaleRec.Code, casStaleRec.Body.String())
+	}
+	var conflictPayload struct {
+		Code    string            `json:"code"`
+		Message string            `json:"message"`
+		Fields  map[string]string `json:"fields"`
+	}
+	if err := json.Unmarshal(casStaleRec.Body.Bytes(), &conflictPayload); err != nil {
+		t.Fatalf("decode CAS conflict: %v (%s)", err, casStaleRec.Body.String())
+	}
+	if conflictPayload.Fields["code"] != "stock_conflict" || conflictPayload.Fields["current_available"] != "10" {
+		t.Fatalf("unexpected CAS conflict payload: %+v (%s)", conflictPayload, casStaleRec.Body.String())
+	}
+
+	// 7. CAS Physical Count with fresh expected_available=10 succeeds and logs count movement.
+	casFreshReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/commerce/stock", strings.NewReader(`{"variant_id":"v-http-1","available":14,"expected_available":10,"note":"shelf count ok","idempotency_key":"http-cnt-1"}`))
+	casFreshRec := httptest.NewRecorder()
+	h.setStock(casFreshRec, casFreshReq)
+	if casFreshRec.Code != http.StatusOK {
+		t.Fatalf("CAS fresh status = %d, want 200 (%s)", casFreshRec.Code, casFreshRec.Body.String())
+	}
+
+	// 8. List movements returns both restock (+10) and count (+4) rows.
+	movReq := httptest.NewRequest(http.MethodGet, "/api/v1/admin/commerce/stock/v-http-1/movements?limit=10", nil)
+	movReq.SetPathValue("variantID", "v-http-1")
+	movRec := httptest.NewRecorder()
+	h.listStockMovements(movRec, movReq)
+	if movRec.Code != http.StatusOK {
+		t.Fatalf("listStockMovements status = %d, want 200 (%s)", movRec.Code, movRec.Body.String())
+	}
+	var movements []commerce.StockMovement
+	decodeBody(t, movRec, &movements)
+	if len(movements) != 2 {
+		t.Fatalf("expected 2 stock movements, got %d (%+v)", len(movements), movements)
+	}
+}

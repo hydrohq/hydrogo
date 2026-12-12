@@ -1,0 +1,28 @@
+id: "202612130001_commerce_stock_movements"
+module: "commerce"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "afa474aacc12e2375166a1a4985beba857b760ddc702e828203fdab750e347de"
+  postgres: "39b10de2ef7f26b3754fdf37074f34352850781d397aefeee2f1dcfbf8ea8bfd"
+  mysql: "1edf8e5d06c045f0f2d6e8a778f896c5b0b3272ad65c5bc67969a6598476849d"
+dependencies:
+  - "202611110007_postgres_rls_single_tenant_default_commerce"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "commerce module enabled"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Creates empty commerce_stock_movements ledger table with idempotency index and fail-closed PostgreSQL RLS policies"
+compatibility: "Additive expand-only migration; safe upgrade from v0.14.x and later releases"
+smoke:
+  - "Atomic stock delta adjustments and CAS physical counts log immutable movements isolated per tenant."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; drop or ignore unused table only on restore."

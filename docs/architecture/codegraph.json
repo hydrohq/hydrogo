@@ -1744,7 +1744,7 @@
       "id": "modules/commerce/repository/sqlstore",
       "layer": "modules",
       "doc": "Package sqlstore is modules/commerce's persistence layer: stock reservation, carts and orders.",
-      "files": 6,
+      "files": 7,
       "fan_in": 1,
       "fan_out": 3,
       "imports": [

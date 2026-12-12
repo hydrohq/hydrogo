@@ -108,6 +108,39 @@ func runTenantScopedStoreContract(t *testing.T, executor database.Executor, dial
 		if stockB.Available != 9 || stockB.Reserved != 0 {
 			t.Fatalf("tenant B stock must be untouched by tenant A, got %+v", stockB)
 		}
+		if _, movA, _, err := store.SetStockChecked(a, nil, commerce.SetStockInput{}); err == nil {
+			t.Fatalf("expected error on nil executor, got %+v", movA)
+		}
+		err = transactions.Within(a, func(db database.Executor) error {
+			_, _, _, adjErr := store.AdjustStock(a, db, commerce.AdjustStockInput{
+				VariantID:      "variant-shared",
+				Delta:          3,
+				Kind:           commerce.StockMovementRestock,
+				IdempotencyKey: "shared-key",
+			})
+			return adjErr
+		})
+		if err != nil {
+			t.Fatalf("tenant A AdjustStock: %v", err)
+		}
+		err = transactions.Within(b, func(db database.Executor) error {
+			_, _, _, adjErr := store.AdjustStock(b, db, commerce.AdjustStockInput{
+				VariantID:      "variant-shared",
+				Delta:          1,
+				Kind:           commerce.StockMovementRestock,
+				IdempotencyKey: "shared-key",
+			})
+			return adjErr
+		})
+		if err != nil {
+			t.Fatalf("tenant B AdjustStock with same idempotency_key in distinct tenant: %v", err)
+		}
+		movsA, err := inTenant(t, transactions, a, func(db database.Executor) ([]commerce.StockMovement, error) {
+			return store.ListStockMovements(a, db, "variant-shared", 10, 0)
+		})
+		if err != nil || len(movsA) < 1 || movsA[0].Delta != 3 {
+			t.Fatalf("tenant A movements = %+v, err=%v", movsA, err)
+		}
 	})
 
 	t.Run("reconcile queries run under tenant scope", func(t *testing.T) {

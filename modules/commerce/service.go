@@ -15,6 +15,10 @@ import (
 // tested without a real database.
 type Repository interface {
 	EnsureStock(ctx context.Context, db database.Executor, variantID string, available int) error
+	AdjustStock(ctx context.Context, db database.Executor, input AdjustStockInput) (Stock, StockMovement, bool, error)
+	SetStockChecked(ctx context.Context, db database.Executor, input SetStockInput) (Stock, StockMovement, bool, error)
+	GetStockMovementByIdempotencyKey(ctx context.Context, db database.Executor, key string) (StockMovement, bool, error)
+	ListStockMovements(ctx context.Context, db database.Executor, variantID string, limit, offset int) ([]StockMovement, error)
 	GetStock(ctx context.Context, db database.Executor, variantID string) (Stock, error)
 	StocksByVariantIDs(ctx context.Context, db database.Executor, variantIDs []string) ([]Stock, error)
 	ListLowStock(ctx context.Context, db database.Executor, threshold, limit int) ([]Stock, error)
