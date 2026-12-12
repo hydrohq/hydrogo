@@ -144,6 +144,9 @@ func (s OutboxStore) claimDue(ctx context.Context, db database.QueryExecutor, no
 	if db == nil {
 		return nil, errors.New("database is required")
 	}
+	if err := s.deadLetterExpiredLeases(ctx, db, now, maxAttempts); err != nil {
+		return nil, err
+	}
 	var (
 		rows *sql.Rows
 		err  error
@@ -239,6 +242,28 @@ func (s OutboxStore) claimDue(ctx context.Context, db database.QueryExecutor, no
 // markSent clears the row only while attempt still owns it. A late worker whose
 // lease expired (another claim incremented attempts) loses the CAS and must not
 // rewrite the row.
+// deadLetterExpiredLeases recovers rows whose final allowed claim was taken by a
+// worker that then crashed. Their attempts count is already maxAttempts, so the
+// claim query below would never select them again; without this sweep they would
+// stay pending forever.
+func (s OutboxStore) deadLetterExpiredLeases(ctx context.Context, db database.Executor, now time.Time, maxAttempts int) error {
+	deadErr := "dead_letter: lease expired after final delivery attempt"
+	farFuture := now.Add(365 * 24 * time.Hour)
+	query := `UPDATE notification_outbox SET next_attempt_at = ` + s.p(1) + `, last_error = ` + s.p(2) + `
+		WHERE sent_at IS NULL AND next_attempt_at <= ` + s.p(3) + ` AND attempts >= ` + s.p(4)
+	args := []any{s.dbTime(farFuture), deadErr, s.dbTime(now), maxAttempts}
+	if s.RequireTenantScope {
+		tid, err := s.tenantID(ctx)
+		if err != nil {
+			return err
+		}
+		query += ` AND tenant_id = ` + s.p(5)
+		args = append(args, tid)
+	}
+	_, err := db.ExecContext(ctx, query, args...)
+	return err
+}
+
 func (s OutboxStore) markSent(ctx context.Context, db database.Executor, id string, attempt int, sentAt time.Time) error {
 	if err := database.RequireExecutor(db); err != nil {
 		return err

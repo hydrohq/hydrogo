@@ -744,3 +744,49 @@ func TestRenewLeaseKeepsOwnershipAndRejectsStaleToken(t *testing.T) {
 		t.Fatalf("stale renew = %v, want ErrLeaseLost", err)
 	}
 }
+
+func TestExpiredFinalAttemptIsDeadLettered(t *testing.T) {
+	ctx := context.Background()
+	db, store := setupOutboxTestDB(t)
+	store.ClaimLease = time.Second
+	if err := store.Enqueue(ctx, db, "telegram", notify.Message{Title: "Alert", Body: "final attempt"}); err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	now := time.Now().UTC().Add(time.Second)
+
+	// maxAttempts=1: the claim takes the only allowed attempt, then the worker
+	// "crashes" without marking it sent or retrying it.
+	claimed, err := store.ClaimDue(ctx, db, now, 1, 10)
+	if err != nil || len(claimed) != 1 || claimed[0].Attempts != 1 {
+		t.Fatalf("claim final attempt: err=%v n=%d", err, len(claimed))
+	}
+
+	// After the lease expires the row must be recovered, not left pending forever.
+	again, err := store.ClaimDue(ctx, db, now.Add(5*time.Second), 1, 10)
+	if err != nil {
+		t.Fatalf("claim after crash: %v", err)
+	}
+	if len(again) != 0 {
+		t.Fatalf("exhausted row must not be claimable again, got %d", len(again))
+	}
+
+	var sentAt *string
+	var nextRaw string
+	var lastErr string
+	if err := db.QueryRowContext(ctx, "SELECT sent_at, next_attempt_at, last_error FROM notification_outbox").Scan(&sentAt, &nextRaw, &lastErr); err != nil {
+		t.Fatalf("query outbox: %v", err)
+	}
+	if sentAt != nil {
+		t.Fatalf("expected sent_at nil, got %v", *sentAt)
+	}
+	if !strings.HasPrefix(lastErr, "dead_letter:") || !strings.Contains(lastErr, "lease expired after final delivery attempt") {
+		t.Fatalf("expected dead-letter recovery error, got %q", lastErr)
+	}
+	next, err := time.Parse(time.RFC3339Nano, nextRaw)
+	if err != nil {
+		t.Fatalf("parse next_attempt_at: %v", err)
+	}
+	if !next.After(now.Add(90 * 24 * time.Hour)) {
+		t.Fatalf("expected dead-lettered row parked far in the future, got %v", next)
+	}
+}
