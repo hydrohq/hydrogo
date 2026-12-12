@@ -119,6 +119,8 @@ type Schema struct {
 	// Revisions keeps a snapshot of every saved version of a record (see
 	// MaxRevisionsPerRecord).
 	Revisions bool `json:"revisions,omitempty"`
+	// RequireVersion enforces explicit expectedVersion >= 1 on record updates.
+	RequireVersion bool `json:"require_version,omitempty"`
 	// Rules validate and lock records; States restricts how a select field
 	// changes. See Rule and StateMachine.
 	Rules  []Rule        `json:"rules,omitempty"`

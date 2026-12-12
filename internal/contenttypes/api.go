@@ -83,8 +83,37 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 		if err := a.scopePayload(r, definition, id, payload); err != nil {
 			return nil, err
 		}
-		if err := a.keepHidden(r, definition, id, payload); err != nil {
+		guardedVersion, guarded, preserve, err := a.checkWritePermissions(r, definition, id, payload)
+		if err != nil {
 			return nil, err
+		}
+		if guarded && id != "" {
+			// Bind the write to the version the permission check read. A
+			// concurrent update since then turns into a 409 instead of silently
+			// replacing an authorized value with the old protected one.
+			if expectedVersion > 0 && expectedVersion != guardedVersion {
+				return nil, &saveError{err: collections.ErrVersionConflict, data: toStorage(schema, payload)}
+			}
+			expectedVersion = guardedVersion
+			// A save replaces the record, so a protected field the caller did not
+			// send keeps its stored value instead of being deleted.
+			for fieldID, value := range preserve {
+				if _, present := payload[fieldID]; !present {
+					payload[fieldID] = value
+				}
+			}
+		}
+		hiddenVersion, err := a.keepHidden(r, definition, id, payload)
+		if err != nil {
+			return nil, err
+		}
+		if hiddenVersion > 0 {
+			// The hidden-field read must be part of the same CAS, otherwise a
+			// value read here could be written back over a newer record.
+			if expectedVersion > 0 && expectedVersion != hiddenVersion {
+				return nil, &saveError{err: collections.ErrVersionConflict, data: toStorage(schema, payload)}
+			}
+			expectedVersion = hiddenVersion
 		}
 		if err := a.guardPeriod(r, definition, id, payload); err != nil {
 			return nil, err
@@ -243,6 +272,12 @@ func serviceFailure(err error, schema collections.Schema) (int, string, map[stri
 		errors.Is(err, errNoRevisions), errors.Is(err, errLocale):
 		return http.StatusNotFound, "not found", nil
 	case errors.Is(err, errBatchForbidden):
+		return http.StatusForbidden, "forbidden", nil
+	case errors.Is(err, errFieldWriteForbidden):
+		var forbidden *fieldWriteForbiddenError
+		if errors.As(err, &forbidden) && forbidden.fieldID != "" {
+			return http.StatusForbidden, "forbidden", map[string]string{forbidden.fieldID: "forbidden"}
+		}
 		return http.StatusForbidden, "forbidden", nil
 	case errors.Is(err, collections.ErrRuleViolated):
 		_, text, _ := strings.Cut(err.Error(), ": ")
