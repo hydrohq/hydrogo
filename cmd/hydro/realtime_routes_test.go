@@ -6,10 +6,12 @@ import (
 	"crypto/sha1" // #nosec G401 G505 -- SHA-1 required by RFC 6455 test client verification
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,9 +19,16 @@ import (
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
+	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/realtime"
 	"github.com/hydrohq/hydrogo/internal/server"
+	"github.com/hydrohq/hydrogo/internal/tenant"
+	"github.com/hydrohq/hydrogo/internal/workflows"
+	workflowstore "github.com/hydrohq/hydrogo/internal/workflows/sqlstore"
+	"github.com/hydrohq/hydrogo/migrations"
 	"github.com/hydrohq/hydrogo/modules/commerce"
+	"github.com/hydrohq/hydrogo/modules/members"
+	memberstore "github.com/hydrohq/hydrogo/modules/members/sqlstore"
 )
 
 func TestRealtimeRoutesAuthorizationAndLiveDelivery(t *testing.T) {
@@ -189,4 +198,126 @@ func TestRealtimeRoutesAuthorizationAndLiveDelivery(t *testing.T) {
 	if !ok || len(topics) != 1 || topics[0] != "staff:ops" {
 		t.Fatalf("admin should authorize staff:ops: ok=%v topics=%v code=%d", ok, topics, rec.Code)
 	}
+}
+
+func TestRealtimeMemberStaffTenantAndWorkflowFailureBroadcast(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "rt_auth.sqlite")
+	db, err := database.Open(ctx, database.SQLite, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+
+	mStore := memberstore.Store{DB: db, Dialect: database.SQLite}
+	mSvc := members.Service{
+		Members:     mStore,
+		Sessions:    memberstore.SessionStore{DB: db, Dialect: database.SQLite},
+		Audit:       memberstore.AuditStore{DB: db, Dialect: database.SQLite},
+		ArgonParams: auth.DefaultArgon2Params,
+	}
+	m1, err := mSvc.Register(ctx, "m1@example.test", "StrongPass!2026")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok1, _, err := mSvc.CreateSession(ctx, m1.ID, "ua", "127.0.0.1", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	hub := &realtime.Hub{}
+	app := &serveApp{
+		db:            db,
+		cfg:           config.Config{Database: config.Database{Dialect: database.SQLite, DSN: dbPath}},
+		modules:       map[string]bool{"members": true, "realtime": true, "workflows": true},
+		realtimeHub:   hub,
+		memberService: mSvc,
+	}
+
+	// Member allowed on own member:<id> and forbidden on other member or staff channel.
+	ownReq := httptest.NewRequest(http.MethodGet, "/api/v1/realtime/events?channels=member:"+m1.ID, nil)
+	ownReq.AddCookie(&http.Cookie{Name: members.SessionCookieName, Value: tok1})
+	if _, topics, ok := app.authorizeRealtimeRequest(httptest.NewRecorder(), ownReq); !ok || len(topics) != 1 {
+		t.Fatalf("member should authorize own channel: ok=%v topics=%v", ok, topics)
+	}
+
+	otherRec := httptest.NewRecorder()
+	otherReq := httptest.NewRequest(http.MethodGet, "/api/v1/realtime/events?channels=member:someone_else", nil)
+	otherReq.AddCookie(&http.Cookie{Name: members.SessionCookieName, Value: tok1})
+	if _, _, ok := app.authorizeRealtimeRequest(otherRec, otherReq); ok || otherRec.Code != http.StatusForbidden {
+		t.Fatalf("member on foreign channel: ok=%v code=%d want 403", ok, otherRec.Code)
+	}
+
+	// Staff editor allowed on staff:workflows, forbidden on member channel.
+	editorCtx := auth.WithUser(ctx, &auth.User{ID: "ed_1", Role: auth.RoleEditor, Active: true})
+	if _, _, ok := app.authorizeRealtimeRequest(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v1/realtime/events?channels=staff:workflows", nil).WithContext(editorCtx)); !ok {
+		t.Fatal("staff editor should authorize staff:workflows")
+	}
+	edMemRec := httptest.NewRecorder()
+	if _, _, ok := app.authorizeRealtimeRequest(edMemRec, httptest.NewRequest(http.MethodGet, "/api/v1/realtime/events?channels=member:"+m1.ID, nil).WithContext(editorCtx)); ok || edMemRec.Code != http.StatusForbidden {
+		t.Fatalf("staff editor on member channel: ok=%v code=%d want 403", ok, edMemRec.Code)
+	}
+
+	// Multi-tenant fail-closed check, then scoped allow.
+	app.requireTenantScope = true
+	noScopeRec := httptest.NewRecorder()
+	if _, _, ok := app.authorizeRealtimeRequest(noScopeRec, httptest.NewRequest(http.MethodGet, "/api/v1/realtime/events?channels=public:ping", nil)); ok || noScopeRec.Code != http.StatusForbidden {
+		t.Fatalf("missing tenant scope status=%d want 403", noScopeRec.Code)
+	}
+	sc, _ := tenant.NewScope("rt_tenant", "rt_tenant")
+	tid, scTopics, ok := app.authorizeRealtimeRequest(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v1/realtime/events?channels=public:ping", nil).WithContext(tenant.WithScope(ctx, sc)))
+	if !ok || tid != "rt_tenant" || len(scTopics) != 1 {
+		t.Fatalf("scoped authorize failed: ok=%v tid=%q topics=%v", ok, tid, scTopics)
+	}
+	app.requireTenantScope = false
+
+	// Workflow Engine.OnRunFailed integration publishes to staff:workflows!
+	sub, err := hub.SubscribeStream("", []string{"staff:workflows"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+
+	wfEngine := workflows.Engine{
+		Definitions: []workflows.Definition{{
+			ID:      "erp_push",
+			Trigger: workflows.Trigger{Manual: true},
+			Steps:   []workflows.Step{{ID: "push", Action: "go.handler", Handler: "fail_step"}},
+		}},
+		Store: workflowstore.Store{DB: db, Dialect: database.SQLite},
+		Actions: workflows.ActionExecutor{
+			GoActions: stubGoActionResolver(func(context.Context, map[string]any) (map[string]any, error) {
+				return nil, errors.New("erp timeout")
+			}),
+		},
+		OnRunFailed: func(c context.Context, run workflows.Run, stepID, errMsg string) {
+			_ = (extensionRealtimePublisher{app: app}).Publish(c, "staff:workflows", map[string]any{
+				"event": "workflow.failed", "run_id": run.ID, "workflow_id": run.WorkflowID, "step_id": stepID, "error": errMsg,
+			})
+		},
+	}
+	if _, _, err := wfEngine.StartRun(ctx, "erp_push", "manual", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := wfEngine.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("RunOnce worked=%v err=%v", worked, err)
+	}
+
+	select {
+	case ev := <-sub.C:
+		if ev.Topic != "staff:workflows" || !strings.Contains(string(ev.Data), `"workflow_id":"erp_push"`) {
+			t.Fatalf("unexpected workflow failure broadcast: %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for workflow.failed broadcast on staff:workflows")
+	}
+}
+
+type stubGoActionResolver func(context.Context, map[string]any) (map[string]any, error)
+
+func (fn stubGoActionResolver) Resolve(_ string) (func(context.Context, map[string]any) (map[string]any, error), bool) {
+	return fn, true
 }

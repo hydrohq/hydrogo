@@ -644,6 +644,59 @@ assert.equal(wsSockets[1].url, "wss://hydrogo.example/api/v1/realtime/ws?channel
 stopWS();
 assert.equal(wsSockets[1].closed, true);
 assert.ok(wsStates.includes("connected"));
+
+// Edge & negative cases for search + realtime SDK
+assert.throws(() => searchClient.realtime.subscribe([], () => {}), RangeError);
+assert.throws(
+  () => searchClient.realtime.subscribe(Array.from({ length: 17 }, (_, i) => `public:c${i}`), () => {}),
+  RangeError,
+);
+const relClient = createHydroGoClient({ origin: "", fetch: async () => new Response("{}") });
+assert.throws(
+  () => relClient.realtime.subscribe("public:news", () => {}, { transport: "ws", WebSocketImpl: MockWebSocket }),
+  RangeError,
+);
+
+let failingSSEAttempts = 0;
+const retryStates = [];
+const failingSSEClient = createHydroGoClient({
+  origin: "https://hydrogo.example",
+  fetch: async () => {
+    failingSSEAttempts++;
+    return new Response("down", { status: 503 });
+  },
+});
+const stopFailSSE = failingSSEClient.realtime.subscribe(
+  "public:news",
+  () => {},
+  {
+    maxRetries: 1,
+    minBackoffMs: 5,
+    maxBackoffMs: 10,
+    onStateChange: (s) => retryStates.push(s),
+  },
+);
+await new Promise((r) => setTimeout(r, 80));
+stopFailSSE();
+assert.ok(failingSSEAttempts >= 2, `expected >= 2 attempts, got ${failingSSEAttempts}`);
+assert.ok(retryStates.includes("reconnecting") && retryStates.includes("disconnected"));
+
+// authStore token automatically forwarded + includeDrafts query param
+let seenDraftUrl = "";
+let seenStoreAuth = "";
+const authedStore = new MemoryAuthStore("mem_stored_tok");
+const draftSearchClient = createHydroGoClient({
+  origin: "https://hydrogo.example",
+  authStore: authedStore,
+  fetch: async (url, init) => {
+    seenDraftUrl = String(url);
+    seenStoreAuth = new Headers(init?.headers).get("authorization") ?? "";
+    return new Response(JSON.stringify({ data: [], metadata: { total: 0, limit: 20, offset: 0 } }));
+  },
+});
+await draftSearchClient.search({ q: "internal", includeDrafts: true });
+assert.equal(seenDraftUrl, "https://hydrogo.example/api/v1/search?q=internal&include_drafts=true");
+assert.equal(seenStoreAuth, "Bearer mem_stored_tok");
 console.log("PASS: v0.14.1 search and realtime (SSE + WebSocket) SDK contract");
 
 

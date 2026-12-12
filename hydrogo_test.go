@@ -348,3 +348,45 @@ func TestRuntimeTriggerWorkflow(t *testing.T) {
 		t.Fatalf("got runID=%q id=%q payload=%v", runID, trig.gotID, trig.gotPayload)
 	}
 }
+
+type stubRealtimePublisher struct {
+	ch      string
+	payload any
+	err     error
+}
+
+func (s *stubRealtimePublisher) Publish(_ context.Context, channel string, payload any) error {
+	s.ch = channel
+	s.payload = payload
+	return s.err
+}
+
+func TestRuntimePublishAndNilSafety(t *testing.T) {
+	var nilRT *hydrogo.Runtime
+	if nilRT.DB() != nil || nilRT.Records() != nil || nilRT.Logger() == nil {
+		t.Fatal("nil runtime accessors returned invalid values")
+	}
+	if err := nilRT.Publish(context.Background(), "public:news", nil); !errors.Is(err, hydrogo.ErrRealtimeDisabled) {
+		t.Fatalf("nil runtime Publish err = %v, want ErrRealtimeDisabled", err)
+	}
+	if ctxRT, ok := hydrogo.RuntimeFromContext(nil); ok || ctxRT != nil {
+		t.Fatal("expected nil ctx RuntimeFromContext to return false")
+	}
+
+	rt := hydrogo.NewRuntime(nil, nil, nil)
+	if err := rt.Publish(context.Background(), "public:news", map[string]any{"x": 1}); !errors.Is(err, hydrogo.ErrRealtimeDisabled) {
+		t.Fatalf("unwired Publish err = %v, want ErrRealtimeDisabled", err)
+	}
+
+	pub := &stubRealtimePublisher{}
+	rt.WithRealtime(pub)
+	if err := rt.Publish(context.Background(), "   ", nil); err == nil {
+		t.Fatal("expected empty channel error")
+	}
+	if err := rt.Publish(context.Background(), " staff:alerts ", map[string]any{"ok": true}); err != nil {
+		t.Fatalf("Publish unexpected error: %v", err)
+	}
+	if pub.ch != "staff:alerts" {
+		t.Fatalf("got trimmed channel %q, want staff:alerts", pub.ch)
+	}
+}

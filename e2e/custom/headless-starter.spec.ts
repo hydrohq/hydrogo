@@ -21,4 +21,11 @@ test("headless starter reads published content through the versioned API", async
   expect(page.status).toBe("published");
   expect(page.title).toBeTruthy();
   expect(page.locale).toBe("tr");
+
+  // Exercise real declarative search endpoint and client validation against live server.
+  const searchResult = await client.search({ q: "demo", limit: 5 });
+  expect(Array.isArray(searchResult.data)).toBe(true);
+  expect(typeof searchResult.metadata.total).toBe("number");
+  expect(searchResult.metadata.limit).toBe(5);
+  await expect(client.search({ q: "   " })).rejects.toThrow(RangeError);
 });

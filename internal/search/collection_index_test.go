@@ -231,3 +231,85 @@ func TestMeilisearchDriverHTTP(t *testing.T) {
 		t.Fatalf("expected 4 requests, got %v", seenPaths)
 	}
 }
+
+func TestSearchEdgeCasesAndValidationErrors(t *testing.T) {
+	db := openCollectionSearchTestDB(t)
+	ctx := context.Background()
+
+	// DocumentID sanitization
+	docID := (IndexDocument{TenantID: "", CollectionID: "blog.posts", RecordID: "rec/1", Locale: "en-US"}).DocumentID()
+	if docID != "default__blog_posts__rec_1__en-US" {
+		t.Fatalf("unexpected sanitized DocumentID: %q", docID)
+	}
+
+	// BuildDocument with non-searchable TitleField falls back cleanly to searchable field, strips script tags,
+	// truncates >240-rune title, and caps body to <= 64 KiB valid UTF-8.
+	longTitle := strings.Repeat("ü", 260)
+	hugeBody := strings.Repeat("ö", 40000)
+	def := contenttypes.Definition{
+		ID:         "docs",
+		Label:      "Docs",
+		TitleField: "internal_code",
+		Public:     true,
+		Fields: []contenttypes.Field{
+			{ID: "internal_code", Label: "Code", Kind: "text", Searchable: false},
+			{ID: "headline", Label: "Headline", Kind: "text", Searchable: true, SearchWeight: 99},
+			{ID: "content", Label: "Content", Kind: "richtext", Searchable: true},
+		},
+	}
+	built, ok := BuildDocument(def, "", collections.Record{
+		ID: "r_huge",
+		Data: map[string]any{
+			"internal_code": "DO-NOT-INDEX",
+			"headline":      longTitle,
+			"content":       `<p>Alpha &amp; <script>bad</script>` + hugeBody + `</p>`,
+		},
+	}, "")
+	if !ok {
+		t.Fatal("expected BuildDocument ok")
+	}
+	if strings.Contains(built.Body, "DO-NOT-INDEX") {
+		t.Fatal("non-searchable TitleField must not leak into search body")
+	}
+	if len([]rune(built.Title)) != maxSearchTitleRunes || built.WeightTitle != 10 {
+		t.Fatalf("unexpected truncated title/clamped weight: runes=%d weight=%d", len([]rune(built.Title)), built.WeightTitle)
+	}
+	if len(built.Body) > maxSearchBodyBytes {
+		t.Fatalf("body exceeded maxSearchBodyBytes: %d", len(built.Body))
+	}
+
+	// Nil executor / unsupported dialect / query boundary errors
+	if err := (SQLIndexDriver{Dialect: database.SQLite}).Upsert(ctx, built); err == nil {
+		t.Fatal("expected error for nil DB")
+	}
+	if err := (SQLIndexDriver{DB: db, Dialect: database.Dialect("oracle")}).Upsert(ctx, built); err == nil {
+		t.Fatal("expected unsupported dialect error on Upsert")
+	}
+	sqliteDriver := SQLIndexDriver{DB: db, Dialect: database.SQLite}
+	if _, err := sqliteDriver.Search(ctx, CollectionQuery{CollectionIDs: []string{"docs"}, Text: ""}); err == nil {
+		t.Fatal("expected error for empty query text")
+	}
+	if _, err := sqliteDriver.Search(ctx, CollectionQuery{CollectionIDs: []string{"docs"}, Text: "abc", Offset: MaxOffset + 1}); err == nil {
+		t.Fatal("expected error for excessive offset")
+	}
+	if emptyCols, err := sqliteDriver.Search(ctx, CollectionQuery{Text: "abc"}); err != nil || emptyCols.Total != 0 {
+		t.Fatalf("expected empty response for empty CollectionIDs, err=%v res=%+v", err, emptyCols)
+	}
+
+	// MeilisearchDriver validation & HTTP error propagation
+	meiliMissingURL := MeilisearchDriver{}
+	if meiliMissingURL.indexName() != defaultMeiliIndex {
+		t.Fatalf("expected default index %q", defaultMeiliIndex)
+	}
+	if err := meiliMissingURL.Upsert(ctx, built); err == nil {
+		t.Fatal("expected error for empty BaseURL")
+	}
+	errSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+	}))
+	defer errSrv.Close()
+	errDriver := MeilisearchDriver{BaseURL: errSrv.URL, HTTPClient: errSrv.Client()}
+	if _, err := errDriver.Search(ctx, CollectionQuery{CollectionIDs: []string{"docs"}, Text: "alpha", IncludeDrafts: true}); err == nil {
+		t.Fatal("expected HTTP 500 error from MeilisearchDriver")
+	}
+}

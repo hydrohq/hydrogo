@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/collections"
@@ -18,7 +19,10 @@ import (
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/search"
+	"github.com/hydrohq/hydrogo/internal/tenant"
 	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/modules/members"
+	memberstore "github.com/hydrohq/hydrogo/modules/members/sqlstore"
 )
 
 func TestCollectionSearchEndpointAndSync(t *testing.T) {
@@ -274,5 +278,156 @@ fields:
 	})
 	if err != nil || res.Total != 1 || res.Items[0].Title != "Reindexed Bottle" {
 		t.Fatalf("expected reindexed item in FTS, err=%v res=%+v", err, res)
+	}
+
+	// Negative CLI argument & subcommand paths.
+	if err := searchCommand(nil, &stdout, &stderr); err == nil {
+		t.Fatal("expected error for missing search subcommand")
+	}
+	if err := searchCommand([]string{"reindex", "--config", cfgPath, "--collection", "nonexistent"}, &stdout, &stderr); err == nil {
+		t.Fatal("expected error for unknown --collection")
+	}
+	if err := searchCommand([]string{"reindex", "--config", cfgPath, "extra"}, &stdout, &stderr); err == nil {
+		t.Fatal("expected error for extra CLI args")
+	}
+}
+
+func TestCollectionSearchRowRulesCacheAndMultiTenant(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	dbPath := filepath.Join(tmp, "search_acl.sqlite")
+	db, err := database.Open(ctx, database.SQLite, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+
+	mStore := memberstore.Store{DB: db, Dialect: database.SQLite}
+	mSvc := members.Service{
+		Members:     mStore,
+		Sessions:    memberstore.SessionStore{DB: db, Dialect: database.SQLite},
+		Audit:       memberstore.AuditStore{DB: db, Dialect: database.SQLite},
+		ArgonParams: auth.DefaultArgon2Params,
+	}
+	m1, err := mSvc.Register(ctx, "owner@example.test", "StrongPass!2026")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m2, err := mSvc.Register(ctx, "other@example.test", "StrongPass!2026")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok1, _, err := mSvc.CreateSession(ctx, m1.ID, "ua", "127.0.0.1", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok2, _, err := mSvc.CreateSession(ctx, m2.ID, "ua", "127.0.0.1", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defs := []contenttypes.Definition{
+		{
+			ID: "public_faq", Label: "FAQ", TitleField: "title", Public: true,
+			Fields: []contenttypes.Field{{ID: "title", Label: "Title", Kind: "text", Required: true, Searchable: true}},
+		},
+		{
+			ID: "member_notes", Label: "Notes", TitleField: "title", Public: false,
+			AccessRules: &contenttypes.AccessRules{List: "@auth.id == owner_id", Read: "@auth.id == owner_id"},
+			Fields: []contenttypes.Field{
+				{ID: "title", Label: "Title", Kind: "text", Required: true, Searchable: true},
+				{ID: "owner_id", Label: "Owner", Kind: "text", Filterable: true},
+			},
+		},
+	}
+
+	app := &serveApp{
+		cfg: config.Config{
+			Database: config.Database{Dialect: database.SQLite, DSN: dbPath},
+			I18N:     config.I18N{DefaultLocale: "en", Locales: []string{"en"}},
+		},
+		db:            db,
+		modules:       map[string]bool{"collections": true, "members": true},
+		contentTypes:  defs,
+		memberService: mSvc,
+	}
+	colSvc := collections.Service{
+		Repository: collectionstore.Store{DB: db, Dialect: database.SQLite},
+		Hooks:      app.collectionRecordHooks(),
+	}
+	s0, _ := defs[0].Schema()
+	s1, _ := defs[1].Schema()
+	if err := colSvc.SyncSchemas(ctx, []collections.Schema{s0, s1}); err != nil {
+		t.Fatal(err)
+	}
+	app.collectionService = colSvc
+	app.initCollectionSearch()
+
+	if _, err := colSvc.CreateRecord(ctx, "public_faq", map[string]any{"title": "Alpine Care"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := colSvc.CreateRecord(ctx, "member_notes", map[string]any{"title": "Alpine Secret", "owner_id": m1.ID}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Owner m1 sees public_faq + own member_notes with private Cache-Control.
+	r1 := httptest.NewRequest(http.MethodGet, "/api/v1/search?q=alpine", nil)
+	r1.Header.Set("Authorization", "Bearer "+tok1)
+	rec1 := httptest.NewRecorder()
+	app.handlePublicCollectionSearch(rec1, r1)
+	if rec1.Code != http.StatusOK || rec1.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("m1 status=%d cache=%q body=%s", rec1.Code, rec1.Header().Get("Cache-Control"), rec1.Body.String())
+	}
+	if !strings.Contains(rec1.Body.String(), "Alpine Secret") || !strings.Contains(rec1.Body.String(), "Alpine Care") {
+		t.Fatalf("expected owner note and faq for m1, got %s", rec1.Body.String())
+	}
+
+	// Other member m2 MUST NOT see m1's row-owned note.
+	r2 := httptest.NewRequest(http.MethodGet, "/api/v1/search?q=alpine", nil)
+	r2.Header.Set("Authorization", "Bearer "+tok2)
+	rec2 := httptest.NewRecorder()
+	app.handlePublicCollectionSearch(rec2, r2)
+	if rec2.Code != http.StatusOK || strings.Contains(rec2.Body.String(), "Alpine Secret") {
+		t.Fatalf("m2 leaked owner row: %s", rec2.Body.String())
+	}
+
+	// Anon public query gets public cache header and validation rejects bad method/limit/empty q.
+	anonRec := httptest.NewRecorder()
+	app.handlePublicCollectionSearch(anonRec, httptest.NewRequest(http.MethodGet, "/api/v1/search?q=alpine&collections=public_faq", nil))
+	if anonRec.Code != http.StatusOK || anonRec.Header().Get("Cache-Control") != "public, max-age=15" {
+		t.Fatalf("anon cache=%q status=%d", anonRec.Header().Get("Cache-Control"), anonRec.Code)
+	}
+	for _, tc := range []struct {
+		method string
+		url    string
+		code   int
+	}{
+		{http.MethodPost, "/api/v1/search?q=alpine", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/api/v1/search?q=", http.StatusBadRequest},
+		{http.MethodGet, "/api/v1/search?q=ok&limit=999", http.StatusBadRequest},
+		{http.MethodGet, "/api/v1/search?q=ok&offset=-1", http.StatusBadRequest},
+	} {
+		w := httptest.NewRecorder()
+		app.handlePublicCollectionSearch(w, httptest.NewRequest(tc.method, tc.url, nil))
+		if w.Code != tc.code {
+			t.Fatalf("%s %s status=%d want %d", tc.method, tc.url, w.Code, tc.code)
+		}
+	}
+
+	// Multi-tenant enforcement fails closed without tenant scope.
+	app.requireTenantScope = true
+	noScopeRec := httptest.NewRecorder()
+	app.handlePublicCollectionSearch(noScopeRec, httptest.NewRequest(http.MethodGet, "/api/v1/search?q=alpine", nil))
+	if noScopeRec.Code != http.StatusForbidden {
+		t.Fatalf("missing tenant scope status=%d want 403", noScopeRec.Code)
+	}
+	tScope, _ := tenant.NewScope("t1", "t1")
+	scopedRec := httptest.NewRecorder()
+	app.handlePublicCollectionSearch(scopedRec, httptest.NewRequest(http.MethodGet, "/api/v1/search?q=alpine", nil).WithContext(tenant.WithScope(ctx, tScope)))
+	if scopedRec.Code != http.StatusOK || strings.Contains(scopedRec.Body.String(), "Alpine Care") {
+		t.Fatalf("tenant t1 should not see default scope docs: code=%d body=%s", scopedRec.Code, scopedRec.Body.String())
 	}
 }
