@@ -6,6 +6,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import PageSpinner from '$lib/components/ui/PageSpinner.svelte';
+  import StockAdjustPopover from './StockAdjustPopover.svelte';
   import { buildMatrix, type MatrixVariant } from '$lib/commerce/variantMatrix';
 
   interface Product {
@@ -60,7 +61,13 @@
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
   let cellStatus = $state<Record<string, 'idle' | 'saving' | 'saved' | 'error'>>({});
-  let cellError = $state<Record<string, string>>({});
+
+  interface SelectedVariantTarget {
+    variantId: string;
+    label: string;
+    sku?: string | null;
+  }
+  let selectedTarget = $state<SelectedVariantTarget | null>(null);
 
   const canWrite = $derived(auth.hasPermission('admin.commerce.write'));
 
@@ -207,45 +214,19 @@
     loadData(false);
   }
 
-  async function handleSaveStock(variantId: string, inputVal: string) {
-    if (!canWrite) return;
-    const current = stock[variantId]?.available ?? 0;
-    const parsed = parseInt(inputVal, 10);
-    if (Number.isNaN(parsed) || parsed < 0) {
-      return;
-    }
-    if (parsed === current) {
-      return;
-    }
-
-    const prev = current;
-    // Optimistic update
-    if (!stock[variantId]) {
-      stock[variantId] = { available: parsed, reserved: 0 };
-    } else {
-      stock[variantId].available = parsed;
-    }
-    cellStatus[variantId] = 'saving';
-    cellError[variantId] = '';
-
-    try {
-      await api.post('/api/v1/admin/commerce/stock', {
-        variant_id: variantId,
-        available: parsed,
-      });
+  function handleStockUpdated(
+    variantId: string,
+    next: { available: number; reserved: number },
+    markSaved: boolean
+  ) {
+    stock[variantId] = next;
+    if (markSaved) {
       cellStatus[variantId] = 'saved';
       setTimeout(() => {
         if (cellStatus[variantId] === 'saved') {
           cellStatus[variantId] = 'idle';
         }
       }, 2000);
-    } catch (err) {
-      // Revert on error
-      if (stock[variantId]) {
-        stock[variantId].available = prev;
-      }
-      cellStatus[variantId] = 'error';
-      cellError[variantId] = err instanceof ApiClientError ? err.message : t('stock.saveError');
     }
   }
 
@@ -344,26 +325,20 @@
                             {@const variantStock = stock[variant.id] ?? { available: 0, reserved: 0 }}
                             <div class="flex flex-col items-center gap-0.5">
                               <div class="relative flex items-center justify-center">
-                                <input
-                                  type="number"
-                                  min="0"
-                                  aria-label={`${product.name} ${color || ''} ${size || ''}`}
-                                  value={variantStock.available}
-                                  disabled={!canWrite}
-                                  class="h-8 w-16 rounded border px-1.5 py-1 text-center font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 {stockCellClass(variantStock.available)}"
-                                  onkeydown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      handleSaveStock(variant.id, (e.currentTarget as HTMLInputElement).value);
-                                      (e.currentTarget as HTMLInputElement).blur();
-                                    }
+                                <button
+                                  type="button"
+                                  aria-label={`${product.name} ${color || ''} ${size || ''}`.trim()}
+                                  class="h-8 min-w-16 rounded border px-2.5 py-1 text-center font-mono text-xs transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer {stockCellClass(variantStock.available)}"
+                                  onclick={() => {
+                                    selectedTarget = {
+                                      variantId: variant.id,
+                                      label: `${product.name}${color || size ? ` — ${[color, size].filter(Boolean).join(' / ')}` : ''}`,
+                                      sku: variant.sku,
+                                    };
                                   }}
-                                  onblur={(e) => {
-                                    handleSaveStock(variant.id, (e.currentTarget as HTMLInputElement).value);
-                                  }}
-                                  onchange={(e) => {
-                                    handleSaveStock(variant.id, (e.currentTarget as HTMLInputElement).value);
-                                  }}
-                                />
+                                >
+                                  {variantStock.available}
+                                </button>
                                 {#if cellStatus[variant.id] === 'saved'}
                                   <span class="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-white shadow-xs" title={t('stock.saved')}>
                                     <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
@@ -374,12 +349,7 @@
                               </div>
                               {#if variantStock.reserved > 0}
                                 <span class="text-[10px] text-muted-foreground whitespace-nowrap leading-tight">
-                                  {variantStock.reserved} rezerve
-                                </span>
-                              {/if}
-                              {#if cellStatus[variant.id] === 'error'}
-                                <span class="text-[10px] text-destructive leading-tight" role="alert">
-                                  {cellError[variant.id]}
+                                  {t('stock.reserved', { count: variantStock.reserved })}
                                 </span>
                               {/if}
                             </div>
@@ -432,5 +402,20 @@
         </Button>
       </div>
     </div>
+  {/if}
+
+  {#if selectedTarget}
+    {@const selStock = stock[selectedTarget.variantId] ?? { available: 0, reserved: 0 }}
+    <StockAdjustPopover
+      open={true}
+      variantId={selectedTarget.variantId}
+      variantLabel={selectedTarget.label}
+      sku={selectedTarget.sku}
+      available={selStock.available}
+      reserved={selStock.reserved}
+      {canWrite}
+      onclose={() => { selectedTarget = null; }}
+      onStockUpdated={handleStockUpdated}
+    />
   {/if}
 </section>

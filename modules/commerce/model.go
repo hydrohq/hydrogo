@@ -33,6 +33,7 @@ var (
 	ErrShippingActionUnsupported    = errors.New("the configured shipping provider does not support this action")
 	ErrOrderNotInvoiceable          = errors.New("only a paid, uninvoiced order with a positive total can be invoiced")
 	ErrInvoiceCustomerInvalid       = errors.New("invoice customer tax details are incomplete or invalid")
+	ErrInvalidStockAdjustment       = errors.New("invalid stock adjustment")
 )
 
 type InvoiceStatus string
@@ -81,6 +82,79 @@ type Stock struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+// StockMovementKind classifies an admin stock ledger entry.
+type StockMovementKind string
+
+const (
+	StockMovementRestock    StockMovementKind = "restock"
+	StockMovementReturn     StockMovementKind = "return"
+	StockMovementDamage     StockMovementKind = "damage"
+	StockMovementCorrection StockMovementKind = "correction"
+	StockMovementCount      StockMovementKind = "count"
+)
+
+// ValidAdjustmentKind reports whether kind is accepted on delta stock adjustments.
+func ValidAdjustmentKind(kind StockMovementKind) bool {
+	switch kind {
+	case StockMovementRestock, StockMovementReturn, StockMovementDamage, StockMovementCorrection:
+		return true
+	default:
+		return false
+	}
+}
+
+// StockMovement is one immutable admin adjustment (+N/-N delta) or CAS count entry.
+type StockMovement struct {
+	ID              string            `json:"id"`
+	VariantID       string            `json:"variant_id"`
+	Delta           int               `json:"delta"`
+	AvailableBefore int               `json:"available_before"`
+	AvailableAfter  int               `json:"available_after"`
+	Kind            StockMovementKind `json:"kind"`
+	Note            string            `json:"note,omitempty"`
+	ActorID         string            `json:"actor_id,omitempty"`
+	IdempotencyKey  string            `json:"idempotency_key,omitempty"`
+	CreatedAt       time.Time         `json:"created_at"`
+}
+
+// AdjustStockInput describes a relative (+N / -N) atomic stock mutation.
+type AdjustStockInput struct {
+	VariantID      string
+	Delta          int
+	Kind           StockMovementKind
+	Note           string
+	ActorID        string
+	IdempotencyKey string
+}
+
+// AdjustStockResult returns the post-adjustment stock state and ledger entry.
+type AdjustStockResult struct {
+	Stock     Stock         `json:"stock"`
+	Movement  StockMovement `json:"movement"`
+	Duplicate bool          `json:"duplicate,omitempty"`
+}
+
+// SetStockInput sets available stock with optional CAS (ExpectedAvailable).
+type SetStockInput struct {
+	VariantID         string
+	Available         int
+	ExpectedAvailable *int
+	Note              string
+	ActorID           string
+	IdempotencyKey    string
+}
+
+// StockConflictError is returned when CAS physical count detects a concurrent change.
+type StockConflictError struct {
+	Current Stock
+}
+
+func (e StockConflictError) Error() string {
+	return fmt.Sprintf("stock for variant %s changed concurrently (current available=%d, reserved=%d)", e.Current.VariantID, e.Current.Available, e.Current.Reserved)
+}
+
+func (e StockConflictError) Unwrap() error { return ErrVersionConflict }
 
 // ReservationDrift is one variant whose commerce_stock.reserved count does
 // not match what currently-pending orders actually account for -- see
