@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-  # Every change reaches `main` through a pull request, which runs CI.
+  # Every change reaches `main` through a pull request, which runs the fast PR tier.
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -16,7 +16,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.filter.outputs.docs_only }}
+      admin_changed: ${{ steps.filter.outputs.admin_changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "admin_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" || true)"
+          if [ -z "$changed" ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            echo "admin_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          docs_only=true
+          admin_changed=false
+          while IFS= read -r path; do
+            [ -z "$path" ] && continue
+            case "$path" in
+              docs/*|*.md|.github/ISSUE_TEMPLATE/*|LICENSE|CHANGELOG.md) ;;
+              *) docs_only=false ;;
+            esac
+            case "$path" in
+              admin/*|packages/client/*) admin_changed=true ;;
+            esac
+          done <<< "$changed"
+
+          echo "docs_only=${docs_only}" >> "$GITHUB_OUTPUT"
+          echo "admin_changed=${admin_changed}" >> "$GITHUB_OUTPUT"
+
   container:
+    needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -30,27 +77,32 @@ jobs:
       - name: Check git diff formatting
         run: git diff --check
       - name: Validate container hardening markers
+        if: needs.changes.outputs.docs_only != 'true'
         run: bash scripts/container-lint.sh
       - name: Scan tracked files for high-confidence credentials
         run: bash scripts/secret-lint.sh
       - name: Register emulation for the target architecture
-        if: matrix.arch != 'amd64'
+        if: needs.changes.outputs.docs_only != 'true' && matrix.arch != 'amd64'
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: ${{ matrix.arch }}
       - name: Build reproducible OCI image (no push)
+        if: needs.changes.outputs.docs_only != 'true'
         run: docker build --pull --platform linux/${{ matrix.arch }} --build-arg TARGETARCH=${{ matrix.arch }} --tag hydrogo:ci-${{ matrix.arch }} .
 
   first-run:
+    needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: needs.changes.outputs.docs_only != 'true'
         with:
           go-version: '1.27.5'
           check-latest: false
       - name: Install, scaffold and serve like a new user
+        if: needs.changes.outputs.docs_only != 'true'
         run: |
           set -euo pipefail
           go build -o "$RUNNER_TEMP/hydro" ./cmd/hydro
@@ -67,7 +119,31 @@ jobs:
           curl -fsS http://127.0.0.1:8080/admin/ >/dev/null
           kill $pid || true
 
+  admin:
+    needs: [changes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.admin_changed == 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.changes.outputs.admin_changed == 'true'
+        with:
+          node-version: '22.14.0'
+      - name: Run Admin Svelte check, Vitest unit suite, and production build
+        if: needs.changes.outputs.admin_changed == 'true'
+        run: |
+          set -euo pipefail
+          npm --prefix admin ci
+          npm --prefix admin run check
+          npm --prefix admin test
+          npm --prefix admin run build
+      - name: Skip Admin suite when no frontend files changed
+        if: needs.changes.outputs.admin_changed != 'true'
+        run: echo "Skipping Admin UI checks (admin/ and packages/client/ unchanged on PR)"
+
   go:
+    needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -110,12 +186,16 @@ jobs:
       - name: Verify workflow action pins
         run: go run ./tools/actionguard
       - name: Enforce staff mobile API compatibility baseline
+        if: needs.changes.outputs.docs_only != 'true'
         run: go run ./tools/openapidiff --baseline docs/api/baselines/mobile-v1.openapi.json --current docs/api/mobile-v1.openapi.json
       - name: Enforce consumer member mobile API compatibility baseline
+        if: needs.changes.outputs.docs_only != 'true'
         run: go run ./tools/openapidiff --baseline docs/api/baselines/member-mobile-v1.openapi.json --current docs/api/member-mobile-v1.openapi.json
       - name: Enforce public content API compatibility baseline
+        if: needs.changes.outputs.docs_only != 'true'
         run: go run ./tools/openapidiff --baseline docs/api/baselines/public-content-v1.openapi.json --current docs/api/public-content-v1.openapi.json
       - name: Install PostgreSQL client tools
+        if: needs.changes.outputs.docs_only != 'true'
         timeout-minutes: 4
         run: |
           if [ ! -x /usr/lib/postgresql/18/bin/pg_dump ] || [ ! -x /usr/lib/postgresql/18/bin/pg_restore ]; then
@@ -128,6 +208,7 @@ jobs:
           test -x /usr/lib/postgresql/18/bin/pg_dump
           test -x /usr/lib/postgresql/18/bin/pg_restore
       - name: Configure non-superuser PostgreSQL contract role
+        if: needs.changes.outputs.docs_only != 'true'
         env:
           PGPASSWORD: hydro-test-password
         run: |
@@ -135,41 +216,53 @@ jobs:
             -c "CREATE ROLE hydro_contract_test LOGIN PASSWORD 'hydro-contract-test-password' NOSUPERUSER CREATEDB NOCREATEROLE NOBYPASSRLS" \
             -c "GRANT CONNECT, CREATE ON DATABASE hydro_contract TO hydro_contract_test" \
             -c "GRANT USAGE, CREATE ON SCHEMA public TO hydro_contract_test"
-      - run: go mod verify
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: go mod verify
       - name: Scan dependencies for reachable vulnerabilities
+        if: github.event_name != 'pull_request' && needs.changes.outputs.docs_only != 'true'
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
-      - run: test -z "$(gofmt -l .)"
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: test -z "$(gofmt -l .)"
       - name: Run GoSec security scanner
+        if: needs.changes.outputs.docs_only != 'true'
         run: |
           mkdir -p .tmp
           go build -C tools/gosec -o ../../.tmp/gosec github.com/securego/gosec/v2/cmd/gosec
           .tmp/gosec -quiet -exclude-dir=.tmp ./...
-      - run: go vet ./...
-      - run: go test ./... -count=1 -p 1 -timeout=5m
-      - name: Run Go extensibility and workflow race checks and external example tests
-        run: |
-          go test -race -count=1 . ./hydrotest/... ./internal/search/... ./internal/realtime/... ./internal/jobs/sqlstore ./internal/workflows/... ./modules/members/... ./internal/collections/... ./modules/commerce/...
-          go test -C examples/custom-backend -race -count=1 ./...
-      - name: Run PostgreSQL adapter contract matrix
-        run: go test ./tests/contract -run '^TestPostgres' -count=1 -p 1 -timeout=5m
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: go vet ./...
+      - name: Run parallel SQLite/in-memory Go unit suite
+        if: needs.changes.outputs.docs_only != 'true'
+        run: env -u HYDRO_TEST_POSTGRES_URL -u HYDRO_TEST_REDIS_URL go test ./... -count=1 -timeout=5m
+      - name: Run external custom-backend example tests
+        if: needs.changes.outputs.docs_only != 'true'
+        run: go test -C examples/custom-backend -race -count=1 ./...
+      - name: Run PostgreSQL RLS and Redis contract matrix
+        if: needs.changes.outputs.docs_only != 'true'
+        run: go test -p 1 -count=1 -timeout=5m ./tests/contract ./internal/database ./internal/collections/sqlstore ./internal/search ./internal/realtime ./internal/tenant
       - name: Risk-weighted coverage floors
-        run: bash scripts/risk-coverage.sh
-      - name: Run shuffled test suite
+        if: needs.changes.outputs.docs_only != 'true'
+        run: env -u HYDRO_TEST_POSTGRES_URL -u HYDRO_TEST_REDIS_URL bash scripts/risk-coverage.sh
+      - name: Run shuffled test suite (main push)
+        if: github.event_name != 'pull_request' && needs.changes.outputs.docs_only != 'true'
         run: go test ./... -shuffle=on -count=1 -p 1 -timeout=5m
-      - name: Measure shuffled test stability
+      - name: Measure shuffled test stability (main push)
+        if: github.event_name != 'pull_request' && needs.changes.outputs.docs_only != 'true'
         env:
           HYDRO_TEST_STABILITY_RUNS: '3'
           HYDRO_TEST_STABILITY_REPORT: .tmp/test-stability.json
         run: bash scripts/measure-test-stability.sh
       - name: Upload test stability evidence
-        if: always()
+        if: always() && github.event_name != 'pull_request' && needs.changes.outputs.docs_only != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hydrogo-test-stability
           path: .tmp/test-stability.json
           if-no-files-found: warn
-      - run: go build -ldflags "-X main.buildCommit=${GITHUB_SHA} -X main.buildTime=ci" ./cmd/hydro
-      - name: Verify reproducible hydro build
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: go build -ldflags "-X main.buildCommit=${GITHUB_SHA} -X main.buildTime=ci" ./cmd/hydro
+      - name: Verify reproducible hydro build (main push)
+        if: github.event_name != 'pull_request' && needs.changes.outputs.docs_only != 'true'
         timeout-minutes: 3
         run: |
           set -euo pipefail
@@ -178,14 +271,22 @@ jobs:
           go build -trimpath -buildvcs=false -ldflags "-X main.buildCommit=${GITHUB_SHA} -X main.buildTime=ci -buildid=" -o .tmp/repro/hydro-b ./cmd/hydro
           test "$(sha256sum .tmp/repro/hydro-a | cut -d' ' -f1)" = "$(sha256sum .tmp/repro/hydro-b | cut -d' ' -f1)"
       - name: Enforce code shape (no HTML in Go strings, file size ratchet)
+        if: needs.changes.outputs.docs_only != 'true'
         run: go run ./tools/codeguard
       - name: Enforce internal module boundaries
+        if: needs.changes.outputs.docs_only != 'true'
         run: go run ./tools/moduleguard -root modules -allow modules/api -dependencies modules/dependencies.json -optional modules/payments,modules/shipping,modules/invoicing
       - name: Enforce migration metadata consistency
+        if: needs.changes.outputs.docs_only != 'true'
         run: go run ./tools/migrationguard -root migrations
+      - name: Verify code map is current
+        if: needs.changes.outputs.docs_only != 'true'
+        run: go run ./tools/codegraph -check
       - name: Run Linux binary health/readiness smoke
+        if: needs.changes.outputs.docs_only != 'true'
         run: bash ./scripts/smoke-local.sh
-      - name: Run bounded fuzz smoke suite
+      - name: Run bounded fuzz smoke suite (main push)
+        if: github.event_name != 'pull_request' && needs.changes.outputs.docs_only != 'true'
         run: |
           go test ./extension/v1 -run '^$' -fuzz '^FuzzSafeThemePath$' -fuzztime=2s
           go test ./extension/v1 -run '^$' -fuzz '^FuzzThemeManifestValidate$' -fuzztime=2s
@@ -200,6 +301,7 @@ jobs:
           go test ./internal/webhooks -run '^$' -fuzz '^FuzzValidateWebhookURL$' -fuzztime=2s
           go test ./internal/webhooks -run '^$' -fuzz '^FuzzWebhookSignature$' -fuzztime=2s
       - name: Prove Go internal boundary
+        if: needs.changes.outputs.docs_only != 'true'
         working-directory: tests/fixtures/internal-import-denied
         run: |
           if go build ./... 2> build.err; then
@@ -209,29 +311,38 @@ jobs:
           grep -q "use of internal package .* not allowed" build.err
 
   windows-go:
+    needs: [changes]
     runs-on: windows-latest
-    # Two full test passes (plain and shuffled) take about 9 minutes each on a Windows runner.
     timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: needs.changes.outputs.docs_only != 'true'
         timeout-minutes: 3
         with:
           go-version: '1.27.5'
           check-latest: false
       - name: Verify format, vet, tests and build
+        if: needs.changes.outputs.docs_only != 'true'
         shell: pwsh
         run: |
-          # Only the last native command sets a PowerShell step's exit code, so each
-          # one is checked here: a failing test must not be hidden by the final build.
           git diff --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $formatted = gofmt -l .
           if ($formatted) { Write-Error "gofmt required: $formatted" }
           go mod verify
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test ./... -count=1 -timeout=5m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build -ldflags "-X main.buildCommit=$env:GITHUB_SHA -X main.buildTime=ci" ./cmd/hydro
+      - name: Full security, shuffle, reproducibility and build-tag checks (main push)
+        if: github.event_name != 'pull_request' && needs.changes.outputs.docs_only != 'true'
+        shell: pwsh
+        run: |
           go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force .tmp | Out-Null
@@ -239,17 +350,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .tmp/gosec.exe -quiet -exclude-dir=.tmp ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go vet ./...
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go test ./... -count=1 -p 1 -timeout=5m
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test ./... -shuffle=on -count=1 -p 1 -timeout=5m
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go build -ldflags "-X main.buildCommit=$env:GITHUB_SHA -X main.buildTime=ci" ./cmd/hydro
-      - name: Verify reproducible hydro build
-        timeout-minutes: 3
-        shell: pwsh
-        run: |
           New-Item -ItemType Directory -Force .tmp/repro | Out-Null
           $ldflags = "-X main.buildCommit=$env:GITHUB_SHA -X main.buildTime=ci -buildid="
           go build -trimpath -buildvcs=false -ldflags $ldflags -o .tmp/repro/hydro-a.exe ./cmd/hydro
@@ -257,9 +359,6 @@ jobs:
           $a = (Get-FileHash .tmp/repro/hydro-a.exe -Algorithm SHA256).Hash
           $b = (Get-FileHash .tmp/repro/hydro-b.exe -Algorithm SHA256).Hash
           if ($a -ne $b) { Write-Error "reproducible build digests differ: $a / $b" }
-      - name: Verify build-tag footprints
-        shell: pwsh
-        run: |
           go test -tags hydro_compact ./internal/database ./internal/tenant ./internal/config -count=1
           go test -tags hydro_compact ./cmd/hydro ./internal/database ./internal/tenant ./internal/config -count=1
           go test -tags hydro_no_otlp ./cmd/hydro ./internal/observability -count=1
@@ -268,8 +367,7 @@ jobs:
           go test -tags hydro_compact,hydro_no_otlp,hydro_no_s3 ./cmd/hydro ./internal/config ./internal/database ./internal/tenant ./internal/observability ./internal/media -count=1
           Remove-Item Env:HYDRO_REDIS_URL -ErrorAction SilentlyContinue
           go test -tags hydro_no_redis ./cmd/hydro ./internal/config ./internal/cache ./internal/security ./internal/security/bffsession ./internal/server -count=1
-          $testExit = $LASTEXITCODE
-          if ($testExit -ne 0) { exit $testExit }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -tags hydro_compact,hydro_no_otlp,hydro_no_s3,hydro_no_redis ./cmd/hydro ./internal/config ./internal/database ./internal/tenant ./internal/observability ./internal/media ./internal/cache ./internal/security ./internal/security/bffsession ./internal/server -count=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check ADR index drift
@@ -277,6 +375,7 @@ jobs:
         run: ./scripts/adr-drift-check.ps1
 
   browser-e2e:
+    needs: [changes]
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -284,14 +383,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: needs.changes.outputs.docs_only != 'true'
         timeout-minutes: 3
         with:
           go-version: '1.27.5'
           check-latest: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.changes.outputs.docs_only != 'true'
         with:
           node-version: '22.14.0'
       - name: Install isolated browser-test dependencies
+        if: needs.changes.outputs.docs_only != 'true'
         shell: pwsh
         run: |
           Push-Location e2e
@@ -302,12 +404,13 @@ jobs:
           Push-Location packages/client
           try { npm ci } finally { Pop-Location }
       - name: Run generated browser journeys against an isolated SQLite server
+        if: needs.changes.outputs.docs_only != 'true'
         shell: pwsh
         env:
           HYDRO_E2E_ADMIN_PASSWORD: ci-only-e2e-quartz-7-ember-31
         run: powershell -ExecutionPolicy Bypass -File .\scripts\run-e2e.ps1
       - name: Upload browser failure artifacts
-        if: always()
+        if: always() && needs.changes.outputs.docs_only != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hydrogo-browser-artifacts
@@ -318,6 +421,7 @@ jobs:
           if-no-files-found: ignore
 
   race:
+    needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -341,11 +445,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: needs.changes.outputs.docs_only != 'true'
         timeout-minutes: 3
         with:
           go-version: '1.27.5'
           check-latest: false
       - name: Install PostgreSQL client tools
+        if: needs.changes.outputs.docs_only != 'true'
         timeout-minutes: 4
         run: |
           if [ ! -x /usr/lib/postgresql/18/bin/pg_dump ] || [ ! -x /usr/lib/postgresql/18/bin/pg_restore ]; then
@@ -358,6 +464,7 @@ jobs:
           test -x /usr/lib/postgresql/18/bin/pg_dump
           test -x /usr/lib/postgresql/18/bin/pg_restore
       - name: Configure non-superuser PostgreSQL contract role
+        if: needs.changes.outputs.docs_only != 'true'
         env:
           PGPASSWORD: hydro-test-password
         run: |
@@ -365,7 +472,20 @@ jobs:
             -c "CREATE ROLE hydro_contract_test LOGIN PASSWORD 'hydro-contract-test-password' NOSUPERUSER CREATEDB NOCREATEROLE NOBYPASSRLS" \
             -c "GRANT CONNECT, CREATE ON DATABASE hydro_contract TO hydro_contract_test" \
             -c "GRANT USAGE, CREATE ON SCHEMA public TO hydro_contract_test"
-      - name: Run race-sensitive contract tests
+      - name: Run parallel SQLite/in-memory race sweep (PR gate)
+        if: github.event_name == 'pull_request' && needs.changes.outputs.docs_only != 'true'
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          env -u HYDRO_TEST_POSTGRES_URL go test -race -count=1 -timeout=5m . ./hydrotest/... ./internal/... ./modules/... ./cmd/hydro
+          go test -C examples/custom-backend -race -count=1 ./...
+      - name: Run PostgreSQL RLS race contracts (PR gate)
+        if: github.event_name == 'pull_request' && needs.changes.outputs.docs_only != 'true'
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race -p 1 -count=1 -timeout=5m ./tests/contract -run '^TestPostgres'
+      - name: Run full sequential race suite against Postgres (main push)
+        if: github.event_name != 'pull_request' && needs.changes.outputs.docs_only != 'true'
         env:
           CGO_ENABLED: '1'
         run: go test -race -p 1 -count=1 -timeout=5m ./internal/... ./modules/... ./cmd/hydro ./tests/contract
