@@ -46,6 +46,7 @@ type RecordHooks struct {
 	AfterCreate  func(ctx context.Context, record Record)
 	BeforeUpdate func(ctx context.Context, collectionID, id string, data map[string]any, stored *Record) error
 	AfterUpdate  func(ctx context.Context, record Record)
+	AfterSaveTx  func(ctx context.Context, record Record) error
 	BeforeDelete func(ctx context.Context, collectionID, id string, stored *Record) error
 	AfterDelete  func(ctx context.Context, collectionID, id string, stored *Record)
 }
@@ -224,12 +225,33 @@ func (s Service) saveRecord(ctx context.Context, collectionID, id string, data m
 	var (
 		saved Record
 	)
-	if len(schema.RollupParents) == 0 {
-		saved, err = s.saveChecked(ctx, schema, id, payload, expectedVersion)
-	} else {
-		saved, err = s.withRollups(ctx, schema, id, func(tx Service) (Record, error) {
-			return tx.saveChecked(ctx, schema, id, payload, expectedVersion)
+	saveInTx := func(tx Service) (Record, error) {
+		txCtx := ctx
+		if binder, ok := tx.Repository.(TxContextBinder); ok {
+			txCtx = binder.BindTxContext(ctx)
+		}
+		rec, saveErr := tx.saveChecked(txCtx, schema, id, payload, expectedVersion)
+		if saveErr != nil {
+			return Record{}, saveErr
+		}
+		if tx.Hooks != nil && tx.Hooks.AfterSaveTx != nil {
+			if hookErr := tx.Hooks.AfterSaveTx(txCtx, rec); hookErr != nil {
+				return Record{}, hookErr
+			}
+		}
+		return rec, nil
+	}
+	switch {
+	case len(schema.RollupParents) > 0:
+		saved, err = s.withRollups(ctx, schema, id, saveInTx)
+	case s.Hooks != nil && s.Hooks.AfterSaveTx != nil:
+		err = s.InTransaction(ctx, func(tx Service) error {
+			var txErr error
+			saved, txErr = saveInTx(tx)
+			return txErr
 		})
+	default:
+		saved, err = s.saveChecked(ctx, schema, id, payload, expectedVersion)
 	}
 	if err != nil {
 		return Record{}, err

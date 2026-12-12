@@ -82,6 +82,10 @@ func (a AdminAPI) Routes() []router.Route {
 		{"PUT " + record + "/locale/{locale}", AdminAPI.saveLocale},
 		{"GET " + record + "/print", AdminAPI.printRecord},
 		{"GET " + record + "/print/{template}", AdminAPI.printRecord},
+		{"GET " + record + "/attachments", AdminAPI.ListAttachments},
+		{"POST " + record + "/attachments", AdminAPI.UploadAttachment},
+		{"GET " + record + "/attachments/{att_id}", AdminAPI.DownloadAttachment},
+		{"DELETE " + record + "/attachments/{att_id}", AdminAPI.DeleteAttachment},
 	}
 	routes := make([]router.Route, 0, len(handlers)+5)
 	routes = append(routes, router.Route{Pattern: "POST " + BatchPath, Access: router.Protected, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

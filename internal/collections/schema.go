@@ -70,6 +70,7 @@ const (
 	Select       FieldKind = "select"
 	MultiSelect  FieldKind = "multi_select"
 	Media        FieldKind = "media"
+	Attachment   FieldKind = "attachment"
 	Relation     FieldKind = "relation"
 	RelationMany FieldKind = "relation_many"
 )
@@ -146,7 +147,7 @@ func (s Schema) Validate() error {
 		}
 		seen[field.ID] = struct{}{}
 		switch field.Kind {
-		case Text, RichText, Number, Boolean, DateTime, Select, MultiSelect, Media:
+		case Text, RichText, Number, Boolean, DateTime, Select, MultiSelect, Media, Attachment:
 			if field.Relation != "" || field.OnDelete != "" {
 				return ErrInvalidSchema
 			}
@@ -253,7 +254,7 @@ func (s Schema) ValidateRecord(data map[string]any) (map[string]any, error) {
 
 func validateValue(field Field, value any) error {
 	switch field.Kind {
-	case Text, RichText, Media, Relation:
+	case Text, RichText, Media, Attachment, Relation:
 		text, ok := value.(string)
 		if !ok || len(text) > MaxFieldTextBytes {
 			return ErrInvalidRecord

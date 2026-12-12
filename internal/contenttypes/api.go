@@ -53,6 +53,10 @@ type AdminAPI struct {
 	// PDFConverter optionally converts rendered print HTML via an external
 	// sidecar. Nil (default) keeps PDF sidecar disabled.
 	PDFConverter printdoc.PDFConverter
+	// Attachments stores private record-scoped file metadata.
+	Attachments AttachmentStore
+	// AttachmentBlobs stores private attachment bytes (never exposed in media gallery).
+	AttachmentBlobs AttachmentBlobStore
 }
 
 func (a AdminAPI) types() []Definition {

@@ -24,6 +24,7 @@ type RecordEvent struct {
 	Data       map[string]any
 	Stored     map[string]any
 	Version    int
+	Tx         TxExecutor
 }
 
 // OrderEvent carries summary details when an order transitions to paid.
@@ -103,6 +104,29 @@ func (a *App) OnAfterRecordUpdate(collection string, fn func(context.Context, *R
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.afterRecordUpdate = append(a.afterRecordUpdate, recordAfterHook{collection: target, fn: fn})
+}
+
+// OnAfterRecordSaveTx registers a synchronous hook that runs inside the same
+// SQL transaction as the collection record save. Returning a non-nil error rolls
+// back both the collection write and any SQL writes performed on event.Tx.
+func (a *App) OnAfterRecordSaveTx(collection string, fn func(context.Context, *RecordEvent) error) {
+	if a == nil || fn == nil {
+		return
+	}
+	target := normalizeCollectionTarget(collection)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.afterRecordSaveTx = append(a.afterRecordSaveTx, recordBeforeHook{collection: target, fn: fn})
+}
+
+// RunAfterRecordSaveTx runs matching transactional save hooks in order.
+func (a *App) RunAfterRecordSaveTx(ctx context.Context, event *RecordEvent) error {
+	if event != nil && event.Tx == nil {
+		if tx, ok := TxFromContext(ctx); ok {
+			event.Tx = tx
+		}
+	}
+	return a.runBeforeRecordHooks(ctx, &a.afterRecordSaveTx, event)
 }
 
 // OnBeforeRecordDelete registers a synchronous hook invoked before deleting a

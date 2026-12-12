@@ -53,6 +53,7 @@ export type FieldKind =
   | 'datetime'
   | 'select'
   | 'media'
+  | 'attachment'
   | 'relation';
 
 export interface SelectOption {

@@ -251,9 +251,10 @@ type Field struct {
 	// still sees it. Use it for what a visitor may submit but must never read
 	// back, such as a reviewer's e-mail. Not allowed on unique, searchable or
 	// filterable fields, which would let a caller probe the hidden value.
-	Private bool     `json:"private,omitempty" yaml:"private,omitempty"`
-	Min     *float64 `json:"min,omitempty" yaml:"min,omitempty"`
-	Max     *float64 `json:"max,omitempty" yaml:"max,omitempty"`
+	Private    bool     `json:"private,omitempty" yaml:"private,omitempty"`
+	Visibility string   `json:"visibility,omitempty" yaml:"visibility,omitempty"`
+	Min        *float64 `json:"min,omitempty" yaml:"min,omitempty"`
+	Max        *float64 `json:"max,omitempty" yaml:"max,omitempty"`
 	// Decimals fixes the decimal places of a number field (money: 2);
 	// values with more places are rejected, never rounded.
 	Decimals *int `json:"decimals,omitempty" yaml:"decimals,omitempty"`
@@ -397,6 +398,17 @@ func (d Definition) Validate() error {
 		}
 		if field.Widget != "" && (field.Kind != "text" || !oneOf(field.Widget, "media", "relation", "textarea")) {
 			return fmt.Errorf("%w: widget %q is only supported as media, relation or textarea on a text field (field %q)", ErrInvalidDefinition, field.Widget, field.ID)
+		}
+		if field.Kind == "attachment" {
+			vis := strings.ToLower(strings.TrimSpace(field.Visibility))
+			if vis != "" && vis != "private" {
+				return fmt.Errorf("%w: attachment field %q only supports visibility: private", ErrInvalidDefinition, field.ID)
+			}
+			if field.Unique || field.Searchable || field.Filterable || field.Localized {
+				return fmt.Errorf("%w: attachment field %q cannot be unique, searchable, filterable or localized", ErrInvalidDefinition, field.ID)
+			}
+		} else if strings.TrimSpace(field.Visibility) != "" {
+			return fmt.Errorf("%w: visibility is only supported on attachment fields (field %q)", ErrInvalidDefinition, field.ID)
 		}
 		if field.Private && (field.Unique || field.Searchable || field.Filterable) {
 			return fmt.Errorf("%w: private field %q cannot be unique, searchable or filterable", ErrInvalidDefinition, field.ID)
@@ -567,6 +579,8 @@ func storageKind(field Field) (collections.FieldKind, error) {
 		return collections.Select, nil
 	case "media":
 		return collections.Media, nil
+	case "attachment":
+		return collections.Attachment, nil
 	case "relation":
 		if field.Many {
 			return collections.RelationMany, nil
@@ -653,6 +667,8 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 			admin.Kind = adminstudio.FieldSelect
 		case "media":
 			admin.Kind = adminstudio.FieldMedia
+		case "attachment":
+			admin.Kind = adminstudio.FieldAttachment
 		case "relation":
 			admin.Kind = adminstudio.FieldRelation
 			cardinality := "one"

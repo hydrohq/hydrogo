@@ -224,6 +224,16 @@ func (a *serveApp) collectionRecordHooks() *collections.RecordHooks {
 			})
 			a.syncCollectionSearchUpsert(ctx, rec)
 		},
+		AfterSaveTx: func(ctx context.Context, rec collections.Record) error {
+			tx, _ := hydrogo.TxFromContext(ctx)
+			return app.RunAfterRecordSaveTx(ctx, &hydrogo.RecordEvent{
+				Collection: rec.CollectionID,
+				ID:         rec.ID,
+				Data:       rec.Data,
+				Version:    rec.Version,
+				Tx:         tx,
+			})
+		},
 		BeforeDelete: func(ctx context.Context, collectionID, id string, stored *collections.Record) error {
 			var storedData map[string]any
 			var storedVersion int
