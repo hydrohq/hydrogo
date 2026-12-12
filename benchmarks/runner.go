@@ -54,8 +54,8 @@ func ValidateBackendConfig(cfg BackendConfig) error {
 	if cfg.WriteConcurrency <= 0 {
 		return fmt.Errorf("write-concurrency must be greater than zero, got %d", cfg.WriteConcurrency)
 	}
-	if cfg.SeedCount < 0 {
-		return fmt.Errorf("seed must be zero or greater, got %d", cfg.SeedCount)
+	if cfg.SeedCount <= 0 {
+		return fmt.Errorf("seed must be greater than zero, got %d", cfg.SeedCount)
 	}
 	return nil
 }

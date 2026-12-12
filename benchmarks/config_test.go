@@ -34,6 +34,7 @@ func TestValidateBackendConfigRejectsNonPositiveFlags(t *testing.T) {
 		{"negative read concurrency", func(c *BackendConfig) { c.ReadConcurrency = -5 }, "read-concurrency"},
 		{"zero write concurrency", func(c *BackendConfig) { c.WriteConcurrency = 0 }, "write-concurrency"},
 		{"negative write concurrency", func(c *BackendConfig) { c.WriteConcurrency = -1 }, "write-concurrency"},
+		{"zero seed", func(c *BackendConfig) { c.SeedCount = 0 }, "seed"},
 		{"negative seed", func(c *BackendConfig) { c.SeedCount = -1 }, "seed"},
 		{"missing dialect", func(c *BackendConfig) { c.Dialect = "" }, "dialect"},
 	}
