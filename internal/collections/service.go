@@ -375,6 +375,46 @@ func (s Service) prepareUniqueAndCheckRelations(ctx context.Context, schema Sche
 	return unique, nil
 }
 
+// DryRunCreate validates a create payload against the collection schema, rules,
+// and relation targets without writing any record or advancing sequences.
+func (s Service) DryRunCreate(ctx context.Context, collectionID string, data map[string]any) (map[string]any, error) {
+	if s.Repository == nil {
+		return nil, ErrCollectionNotFound
+	}
+	schema, err := s.Repository.GetSchema(ctx, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	clean, err := schema.PrepareDryRun(data)
+	if err != nil {
+		return nil, err
+	}
+	for _, field := range schema.Fields {
+		value, present := clean[field.ID]
+		if !present || (field.Kind != Relation && field.Kind != RelationMany) {
+			continue
+		}
+		var relationIDs []string
+		if field.Kind == RelationMany {
+			for _, item := range value.([]any) {
+				relationIDs = append(relationIDs, item.(string))
+			}
+		} else {
+			relationIDs = []string{value.(string)}
+		}
+		for _, relatedID := range relationIDs {
+			exists, err := s.Repository.RecordExists(ctx, field.Relation, relatedID)
+			if err != nil {
+				return nil, err
+			}
+			if !exists {
+				return nil, fieldError(field.ID)
+			}
+		}
+	}
+	return clean, nil
+}
+
 // Transition moves a record to another state of the type's state machine. It
 // fails with ErrTransitionNotAllowed when the machine has no such step from
 // the current state or the step's condition does not hold, and with

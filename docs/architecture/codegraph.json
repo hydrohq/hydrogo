@@ -585,9 +585,9 @@
       "id": "internal/contenttypes",
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
-      "files": 24,
+      "files": 27,
       "fan_in": 7,
-      "fan_out": 11,
+      "fan_out": 13,
       "imports": [
         "internal/adminstudio",
         "internal/api",
@@ -597,9 +597,11 @@
         "internal/database",
         "internal/printdoc",
         "internal/realtime",
+        "internal/richtext",
         "internal/router",
         "internal/security",
-        "internal/tenant"
+        "internal/tenant",
+        "internal/xlsx"
       ],
       "imported_by": [
         "cmd/hydro",
@@ -1272,12 +1274,13 @@
       "layer": "internal",
       "doc": "Package richtext holds the server-side helpers for stored rich text: the HTML sanitizer applied on save and a plain-text projection of the Quill Delta format...",
       "files": 1,
-      "fan_in": 4,
+      "fan_in": 5,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
         "cmd/hydro",
         "internal/collections",
+        "internal/contenttypes",
         "modules/news",
         "modules/news/transport"
       ]
@@ -1736,11 +1739,12 @@
       "id": "internal/xlsx",
       "layer": "internal",
       "doc": "Package xlsx writes bounded UTF-8 spreadsheets without external runtimes.",
-      "files": 1,
-      "fan_in": 2,
+      "files": 2,
+      "fan_in": 3,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
+        "internal/contenttypes",
         "modules/members/transport",
         "modules/site/transport"
       ]

@@ -252,6 +252,27 @@ func (s Schema) ValidateRecord(data map[string]any) (map[string]any, error) {
 	return clean, nil
 }
 
+// ValidateFieldValue validates a single field value against field's schema rules.
+func ValidateFieldValue(field Field, value any) error {
+	return validateValue(field, value)
+}
+
+// PrepareDryRun validates a create payload, applies computed fields, initializes
+// state-machine fields, and checks schema assert rules without persisting.
+func (s Schema) PrepareDryRun(data map[string]any) (map[string]any, error) {
+	clean, err := s.ValidateRecord(data)
+	if err != nil {
+		return nil, err
+	}
+	if s.States != nil {
+		clean[s.States.Field] = s.States.Initial
+	}
+	if err := s.checkAsserts(clean); err != nil {
+		return nil, err
+	}
+	return clean, nil
+}
+
 func validateValue(field Field, value any) error {
 	switch field.Kind {
 	case Text, RichText, Media, Attachment, Relation:

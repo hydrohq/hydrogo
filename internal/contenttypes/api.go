@@ -60,6 +60,8 @@ type AdminAPI struct {
 	Attachments AttachmentStore
 	// AttachmentBlobs stores private attachment bytes (never exposed in media gallery).
 	AttachmentBlobs AttachmentBlobStore
+	// ImportStore tracks dry-run tokens and Idempotency-Key leases for imports.
+	ImportStore *ImportIdempotencyStore
 }
 
 func (a AdminAPI) types() []Definition {
