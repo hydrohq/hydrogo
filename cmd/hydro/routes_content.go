@@ -10,6 +10,7 @@ import (
 
 	apidocs "github.com/hydrohq/hydrogo/docs/api"
 	"github.com/hydrohq/hydrogo/internal/analytics"
+	"github.com/hydrohq/hydrogo/internal/audit"
 	auditstore "github.com/hydrohq/hydrogo/internal/audit/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/collections"
@@ -62,7 +63,11 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 		store: contenttypes.AttachmentStore{DB: db, Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope},
 		blobs: a.mediaService.BlobStore,
 	}
-	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), printEngine, pdfConverter, attDeps)
+	var detailAudit audit.DetailRecorder
+	if dr, ok := a.auditRecorder.(audit.DetailRecorder); ok {
+		detailAudit = dr
+	}
+	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), printEngine, pdfConverter, detailAudit, attDeps)
 	if err != nil {
 		return nil, err
 	}

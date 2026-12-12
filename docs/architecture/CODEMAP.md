@@ -57,8 +57,8 @@ Changing one of these touches the most code.
 | `internal/router` | 9 | 2 |
 | `internal/pathguard` | 8 | 0 |
 | `internal/realtime` | 8 | 2 |
-| `internal/contenttypes` | 7 | 10 |
-| `internal/audit` | 6 | 5 |
+| `internal/audit` | 7 | 5 |
+| `internal/contenttypes` | 7 | 11 |
 | `internal/collections` | 6 | 2 |
 | `internal/observability` | 6 | 2 |
 
@@ -73,8 +73,8 @@ Usually composition code: the place to look when wiring changes.
 | `modules/site/transport` | 18 | 1 |
 | `modules/news` | 13 | 3 |
 | `modules/news/transport` | 12 | 1 |
+| `internal/contenttypes` | 11 | 7 |
 | `internal/auth` | 10 | 21 |
-| `internal/contenttypes` | 10 | 7 |
 | `internal/server` | 10 | 1 |
 | `modules/members/transport` | 10 | 1 |
 | `internal/mcp` | 9 | 1 |
@@ -108,7 +108,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/analytics`: (no package comment) (in 3, out 6)
 - `internal/analytics/sqlstore`: Package sqlstore provides the optional, aggregate-only analytics store. (in 1, out 4)
 - `internal/api`: (no package comment) (in 14, out 1)
-- `internal/audit`: (no package comment) (in 6, out 5)
+- `internal/audit`: (no package comment) (in 7, out 5)
 - `internal/audit/sqlstore`: (no package comment) (in 3, out 4)
 - `internal/auth`: (no package comment) (in 21, out 10)
 - `internal/auth/sqlstore`: (no package comment) (in 3, out 3)
@@ -121,7 +121,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
 - `internal/config`: (no package comment) (in 2, out 5)
 - `internal/content`: (no package comment) (in 1, out 0)
-- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 7, out 10)
+- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 7, out 11)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)

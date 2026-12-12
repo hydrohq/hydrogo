@@ -337,7 +337,7 @@
       "id": "internal/audit",
       "layer": "internal",
       "files": 3,
-      "fan_in": 6,
+      "fan_in": 7,
       "fan_out": 5,
       "imports": [
         "internal/audit/sqlstore",
@@ -348,6 +348,7 @@
       ],
       "imported_by": [
         "cmd/hydro",
+        "internal/contenttypes",
         "internal/mcp",
         "internal/trash",
         "modules/news",
@@ -519,7 +520,7 @@
       "id": "internal/collections",
       "layer": "internal",
       "doc": "Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables.",
-      "files": 15,
+      "files": 16,
       "fan_in": 6,
       "fan_out": 2,
       "imports": [
@@ -584,12 +585,13 @@
       "id": "internal/contenttypes",
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
-      "files": 23,
+      "files": 24,
       "fan_in": 7,
-      "fan_out": 10,
+      "fan_out": 11,
       "imports": [
         "internal/adminstudio",
         "internal/api",
+        "internal/audit",
         "internal/auth",
         "internal/collections",
         "internal/database",
