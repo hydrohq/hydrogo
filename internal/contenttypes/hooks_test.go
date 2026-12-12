@@ -70,7 +70,7 @@ func TestHooksGateChanges(t *testing.T) {
 	// Allowed: the step goes through and the event names from and to.
 	answer = func(string) (int, error) { return http.StatusOK, nil }
 	seen = nil
-	if r, _ := call(t, admin, http.MethodPost, base+"/"+id+"/state", `{"to":"posted"}`); r.Code != http.StatusOK {
+	if r, _ := call(t, admin, http.MethodPost, base+"/"+id+"/state", `{"to":"posted","version":1}`); r.Code != http.StatusOK {
 		t.Fatalf("allowed step: %d %s", r.Code, r.Body)
 	}
 	if len(seen) != 1 || seen[0].From != "draft" || seen[0].To != "posted" || seen[0].ID != id {
