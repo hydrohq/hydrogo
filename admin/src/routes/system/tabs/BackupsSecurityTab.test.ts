@@ -53,7 +53,7 @@ describe('BackupsSecurityTab', () => {
   it('sends X-CSRF-Token and credentials: include when downloading backup archive', async () => {
     getCsrfToken.mockReturnValue('csrf-initial-token');
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(new Blob(['archive']), {
+      new Response('archive', {
         status: 200,
         headers: {
           'Content-Disposition': 'attachment; filename="acme-backup.tar.gz"',
@@ -107,7 +107,7 @@ describe('BackupsSecurityTab', () => {
         }),
       )
       .mockResolvedValueOnce(
-        new Response(new Blob(['archive']), {
+        new Response('archive', {
           status: 200,
           headers: {
             'Content-Disposition': 'attachment; filename="acme-backup.tar.gz"',
