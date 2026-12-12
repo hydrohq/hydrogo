@@ -116,7 +116,13 @@ func (e *fieldWriteForbiddenError) Unwrap() error {
 
 // checkWritePermissions rejects writes that attempt to set or modify any
 // write_permission-protected field the caller lacks permission for.
-func (a AdminAPI) checkWritePermissions(r *http.Request, definition Definition, id string, payload map[string]any) error {
+//
+// When it accepts an update that carries protected fields it also returns the
+// version the comparison was made against. Callers must write with that
+// expectedVersion so a concurrent change cannot slip between the check and the
+// write: the guarded update then fails with ErrVersionConflict instead of
+// silently overwriting a newer, authorized value.
+func (a AdminAPI) checkWritePermissions(r *http.Request, definition Definition, id string, payload map[string]any) (int, bool, error) {
 	var restricted []Field
 	for _, field := range definition.Fields {
 		if a.fieldWritable(r, field) {
@@ -127,34 +133,34 @@ func (a AdminAPI) checkWritePermissions(r *http.Request, definition Definition, 
 		}
 	}
 	if len(restricted) == 0 {
-		return nil
+		return 0, false, nil
 	}
 	if id == "" {
-		return &fieldWriteForbiddenError{fieldID: restricted[0].ID}
+		return 0, true, &fieldWriteForbiddenError{fieldID: restricted[0].ID}
 	}
 	for _, field := range restricted {
 		if !a.fieldReadable(r, field) {
-			return &fieldWriteForbiddenError{fieldID: field.ID}
+			return 0, true, &fieldWriteForbiddenError{fieldID: field.ID}
 		}
 	}
 	record, err := a.Service.GetRecord(r.Context(), definition.ID, id)
 	if err != nil {
-		return err
+		return 0, true, err
 	}
 	for _, field := range restricted {
 		newVal := payload[field.ID]
 		storedVal, hadStored := record.Data[field.ID]
 		if !hadStored {
 			if newVal != nil {
-				return &fieldWriteForbiddenError{fieldID: field.ID}
+				return 0, true, &fieldWriteForbiddenError{fieldID: field.ID}
 			}
 			continue
 		}
 		if !fieldValuesEqual(newVal, storedVal) {
-			return &fieldWriteForbiddenError{fieldID: field.ID}
+			return 0, true, &fieldWriteForbiddenError{fieldID: field.ID}
 		}
 	}
-	return nil
+	return record.Version, true, nil
 }
 
 func fieldValuesEqual(a, b any) bool {

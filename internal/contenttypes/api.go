@@ -76,8 +76,18 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 		if err := a.scopePayload(r, definition, id, payload); err != nil {
 			return nil, err
 		}
-		if err := a.checkWritePermissions(r, definition, id, payload); err != nil {
+		guardedVersion, guarded, err := a.checkWritePermissions(r, definition, id, payload)
+		if err != nil {
 			return nil, err
+		}
+		if guarded && id != "" {
+			// Bind the write to the version the permission check read. A
+			// concurrent update since then turns into a 409 instead of silently
+			// replacing an authorized value with the old protected one.
+			if expectedVersion > 0 && expectedVersion != guardedVersion {
+				return nil, &saveError{err: collections.ErrVersionConflict, data: toStorage(schema, payload)}
+			}
+			expectedVersion = guardedVersion
 		}
 		if err := a.keepHidden(r, definition, id, payload); err != nil {
 			return nil, err

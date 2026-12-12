@@ -108,8 +108,12 @@ func (a AdminAPI) RestoreRevision(r *http.Request, collection adminstudio.Collec
 		return err
 	}
 	if definition, ok := definitionByID(a.types(), collection.ID); ok {
-		if err := a.checkWritePermissions(r, definition, id, data); err != nil {
+		guardedVersion, guarded, err := a.checkWritePermissions(r, definition, id, data)
+		if err != nil {
 			return err
+		}
+		if guarded && int64(guardedVersion) != expectedVersion {
+			return collections.ErrVersionConflict
 		}
 		if err := a.keepHidden(r, definition, id, data); err != nil {
 			return err

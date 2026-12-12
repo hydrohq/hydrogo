@@ -1,10 +1,14 @@
 package contenttypes
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/hydrohq/hydrogo/internal/collections"
 )
 
 const fieldPermsYAML = `id: orders
@@ -332,5 +336,69 @@ func TestConditionalAndFieldPermissionValidation(t *testing.T) {
 	}
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid definition failed: %v", err)
+	}
+}
+
+// racingRepository simulates a concurrent authorized write landing right after
+// the permission check read the record, before the guarded save runs.
+type racingRepository struct {
+	collections.Repository
+	raced atomic.Bool
+}
+
+func (r *racingRepository) GetRecord(ctx context.Context, collectionID, id string) (collections.Record, error) {
+	record, err := r.Repository.GetRecord(ctx, collectionID, id)
+	if err != nil {
+		return record, err
+	}
+	if r.raced.CompareAndSwap(false, true) {
+		data := make(map[string]any, len(record.Data)+1)
+		for k, v := range record.Data {
+			data[k] = v
+		}
+		data["title"] = "Concurrent edit"
+		if _, err := r.Repository.SaveRecord(ctx, collectionID, id, data, nil, record.Version); err != nil {
+			return collections.Record{}, err
+		}
+	}
+	return record, nil
+}
+
+func TestGuardedWriteReturnsConflictInsteadOfOverwritingConcurrentChange(t *testing.T) {
+	service, types := newServiceFor(t, fieldPermsYAML)
+	racing := &racingRepository{Repository: service.Repository}
+	service.Repository = racing
+
+	base := AdminAPIPath + "/orders"
+	full := adminMux(AdminAPI{Service: service, Types: types, Authorize: allowAll, Can: func(*http.Request, string) bool { return true }})
+	readOnlyDiscount := adminMux(AdminAPI{
+		Service:   service,
+		Types:     types,
+		Authorize: allowAll,
+		Can: func(_ *http.Request, p string) bool {
+			return p == "orders.cost.read"
+		},
+	})
+
+	res, body := call(t, full, http.MethodPost, base, `{"title":"Order 1","kind":"custom","discount":10}`)
+	if res.Code != http.StatusCreated {
+		t.Fatalf("seed create: %d %s", res.Code, res.Body)
+	}
+	id := data(t, body)["id"].(string)
+
+	// The caller may keep the protected discount unchanged, but the record
+	// changes underneath between the permission read and the write. The save
+	// must surface a conflict rather than write the old discount/title back.
+	res, _ = call(t, readOnlyDiscount, http.MethodPut, base+"/"+id, `{"title":"Stale copy","kind":"custom","discount":10}`)
+	if res.Code != http.StatusConflict {
+		t.Fatalf("guarded write during concurrent change = %d, want 409 (%s)", res.Code, res.Body)
+	}
+
+	stored, err := service.GetRecord(context.Background(), "orders", id)
+	if err != nil {
+		t.Fatalf("get stored: %v", err)
+	}
+	if stored.Data["title"] != "Concurrent edit" || stored.Data["discount"] != 10.0 {
+		t.Fatalf("concurrent change was overwritten: %v", stored.Data)
 	}
 }
