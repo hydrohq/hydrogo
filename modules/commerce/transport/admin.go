@@ -17,8 +17,25 @@ import (
 const maxListOffset = 10000
 
 type setStockRequest struct {
-	VariantID string `json:"variant_id"`
-	Available int    `json:"available"`
+	VariantID         string `json:"variant_id"`
+	Available         int    `json:"available"`
+	ExpectedAvailable *int   `json:"expected_available,omitempty"`
+	Note              string `json:"note,omitempty"`
+	IdempotencyKey    string `json:"idempotency_key,omitempty"`
+}
+
+func (h Handler) adminActorID(r *http.Request) string {
+	if h.AdminActorID != nil {
+		return strings.TrimSpace(h.AdminActorID(r))
+	}
+	return ""
+}
+
+func stockIdempotencyKey(r *http.Request, bodyKey string) string {
+	if key := strings.TrimSpace(bodyKey); key != "" {
+		return key
+	}
+	return strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 }
 
 func (h Handler) setStock(w http.ResponseWriter, r *http.Request) {
@@ -30,12 +47,102 @@ func (h Handler) setStock(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, http.StatusUnprocessableEntity, "variant_id and a non-negative available are required", nil)
 		return
 	}
-	stock, err := h.Service.SetStock(r.Context(), input.VariantID, input.Available)
+	if input.ExpectedAvailable != nil && *input.ExpectedAvailable < 0 {
+		api.WriteError(w, r, http.StatusUnprocessableEntity, "expected_available cannot be negative", nil)
+		return
+	}
+	stock, _, _, err := h.Service.SetStockChecked(r.Context(), commerce.SetStockInput{
+		VariantID:         input.VariantID,
+		Available:         input.Available,
+		ExpectedAvailable: input.ExpectedAvailable,
+		Note:              input.Note,
+		ActorID:           h.adminActorID(r),
+		IdempotencyKey:    stockIdempotencyKey(r, input.IdempotencyKey),
+	})
 	if err != nil {
+		var conflict commerce.StockConflictError
+		if errors.As(err, &conflict) {
+			api.WriteError(w, r, http.StatusConflict, "stock changed while you were editing; review the current count and retry", map[string]string{
+				"code":              "stock_conflict",
+				"variant_id":        conflict.Current.VariantID,
+				"current_available": strconv.Itoa(conflict.Current.Available),
+				"current_reserved":  strconv.Itoa(conflict.Current.Reserved),
+			})
+			return
+		}
 		writeServiceError(w, r, err)
 		return
 	}
 	api.WriteData(w, http.StatusOK, stock, nil)
+}
+
+type adjustStockRequest struct {
+	VariantID      string `json:"variant_id"`
+	Delta          int    `json:"delta"`
+	Kind           string `json:"kind"`
+	Note           string `json:"note,omitempty"`
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
+}
+
+func (h Handler) adjustStock(w http.ResponseWriter, r *http.Request) {
+	var input adjustStockRequest
+	if !api.DecodeJSON(w, r, &input, api.DefaultMaxBodyBytes) {
+		return
+	}
+	kind := commerce.StockMovementKind(strings.TrimSpace(input.Kind))
+	if strings.TrimSpace(input.VariantID) == "" || input.Delta == 0 || !commerce.ValidAdjustmentKind(kind) {
+		api.WriteError(w, r, http.StatusUnprocessableEntity, "variant_id, non-zero delta, and valid kind (restock, return, damage, correction) are required", nil)
+		return
+	}
+	result, err := h.Service.AdjustStock(r.Context(), commerce.AdjustStockInput{
+		VariantID:      input.VariantID,
+		Delta:          input.Delta,
+		Kind:           kind,
+		Note:           input.Note,
+		ActorID:        h.adminActorID(r),
+		IdempotencyKey: stockIdempotencyKey(r, input.IdempotencyKey),
+	})
+	if err != nil {
+		if errors.Is(err, commerce.ErrOutOfStock) {
+			api.WriteError(w, r, http.StatusConflict, "stock adjustment would reduce available inventory below zero", nil)
+			return
+		}
+		writeServiceError(w, r, err)
+		return
+	}
+	api.WriteData(w, http.StatusOK, result, nil)
+}
+
+func (h Handler) listStockMovements(w http.ResponseWriter, r *http.Request) {
+	variantID := strings.TrimSpace(r.PathValue("variantID"))
+	if variantID == "" {
+		api.WriteError(w, r, http.StatusBadRequest, "variantID is required", nil)
+		return
+	}
+	limit := 20
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed <= 0 || parsed > 100 {
+			api.WriteError(w, r, http.StatusBadRequest, "limit must be between 1 and 100", nil)
+			return
+		}
+		limit = parsed
+	}
+	offset := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("offset")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 || parsed > maxListOffset {
+			api.WriteError(w, r, http.StatusBadRequest, "offset must be between 0 and 10000", nil)
+			return
+		}
+		offset = parsed
+	}
+	movements, err := h.Service.ListStockMovements(r.Context(), variantID, limit, offset)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	api.WriteData(w, http.StatusOK, movements, nil)
 }
 
 type variantStockView struct {
