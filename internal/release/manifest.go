@@ -296,33 +296,40 @@ func RetainAssets(sourceRoot string, manifest Manifest, destinationRoot string) 
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		temporary, err := os.CreateTemp(filepath.Dir(destination), ".hydro-retain-*")
-		if err != nil {
+		if err := retainSingleAsset(source, destination, artifact); err != nil {
 			return err
 		}
-		temporaryPath := temporary.Name()
-		ok := false
-		defer func() {
-			if !ok {
-				_ = os.Remove(temporaryPath)
-			}
-		}()
-		if err := copyVerifiedArtifact(source, temporary, artifact); err != nil {
-			_ = temporary.Close()
-			return fmt.Errorf("asset %s: %w", artifact.Path, err)
-		}
-		if err := temporary.Chmod(0o640); err != nil {
-			_ = temporary.Close()
-			return err
-		}
-		if err := temporary.Close(); err != nil {
-			return err
-		}
-		if err := os.Rename(temporaryPath, destination); err != nil {
-			return err
-		}
-		ok = true
 	}
+	return nil
+}
+
+func retainSingleAsset(source, destination string, artifact Artifact) error {
+	temporary, err := os.CreateTemp(filepath.Dir(destination), ".hydro-retain-*")
+	if err != nil {
+		return err
+	}
+	temporaryPath := temporary.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.Remove(temporaryPath)
+		}
+	}()
+	if err := copyVerifiedArtifact(source, temporary, artifact); err != nil {
+		_ = temporary.Close()
+		return fmt.Errorf("asset %s: %w", artifact.Path, err)
+	}
+	if err := temporary.Chmod(0o640); err != nil {
+		_ = temporary.Close()
+		return err
+	}
+	if err := temporary.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(temporaryPath, destination); err != nil {
+		return err
+	}
+	ok = true
 	return nil
 }
 

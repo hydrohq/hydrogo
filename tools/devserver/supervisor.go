@@ -234,12 +234,14 @@ func (s *supervisor) startChild(binary string) error {
 		}(child)
 
 		// Give it 150ms to ensure it didn't fail immediately on socket bind
+		startupTimer := time.NewTimer(150 * time.Millisecond)
 		select {
 		case err := <-done:
-			lastErr = fmt.Errorf("child exited prematurely: %v", err)
+			startupTimer.Stop()
+			lastErr = fmt.Errorf("child exited prematurely: %w", err)
 			time.Sleep(200 * time.Millisecond)
 			continue
-		case <-time.After(150 * time.Millisecond):
+		case <-startupTimer.C:
 			// Child is running and didn't crash on startup
 			return nil
 		}
