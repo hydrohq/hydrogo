@@ -53,8 +53,11 @@ func (a AdminAPI) CanTransition(_ *http.Request, collection adminstudio.Collecti
 // Transition sets a record's status, failing with a version conflict when
 // the record changed since expectedVersion.
 func (a AdminAPI) Transition(r *http.Request, collection adminstudio.Collection, record map[string]any, target adminstudio.PublicationState, expectedVersion int64) error {
-	if !a.CanTransition(r, collection, record, target) || expectedVersion < 1 {
+	if !a.CanTransition(r, collection, record, target) {
 		return errTransition
+	}
+	if expectedVersion < 1 {
+		return collections.ErrVersionConflict
 	}
 	r = a.withActor(r)
 	id, _ := record["id"].(string)

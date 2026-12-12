@@ -53,7 +53,7 @@ func TestStatesAndRulesThroughTheAdminAPI(t *testing.T) {
 	if approved.Code != http.StatusOK || data(t, body)["status"] != "approved" {
 		t.Fatalf("approve: %d %s", approved.Code, approved.Body)
 	}
-	if response, body := call(t, admin, http.MethodPost, record+"/state", `{"to":"posted"}`); response.Code != http.StatusOK || data(t, body)["status"] != "posted" {
+	if response, body := call(t, admin, http.MethodPost, record+"/state", `{"to":"posted","version":2}`); response.Code != http.StatusOK || data(t, body)["status"] != "posted" {
 		t.Fatalf("post: %d %s", response.Code, response.Body)
 	}
 	if response, body := call(t, admin, http.MethodPut, record, `{"quantity":5,"price":1}`); response.Code != http.StatusUnprocessableEntity || body["message"] != "Posted orders are locked" {
@@ -62,7 +62,7 @@ func TestStatesAndRulesThroughTheAdminAPI(t *testing.T) {
 	if response, _ := call(t, admin, http.MethodDelete, record, ""); response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("delete posted: %d %s", response.Code, response.Body)
 	}
-	if response, body := call(t, admin, http.MethodPost, record+"/state", `{"to":"void"}`); response.Code != http.StatusOK || data(t, body)["status"] != "void" {
+	if response, body := call(t, admin, http.MethodPost, record+"/state", `{"to":"void","version":3}`); response.Code != http.StatusOK || data(t, body)["status"] != "void" {
 		t.Fatalf("void: %d %s", response.Code, response.Body)
 	}
 
