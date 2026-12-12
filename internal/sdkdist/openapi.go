@@ -179,7 +179,37 @@ func GenerateOpenAPISDKFromBytes(data []byte, out string, language SDKLanguage) 
 	if language == SDKAll || language == SDKDart {
 		files["dart/pubspec.yaml"] = []byte("name: hydro_sdk_client\nversion: " + sdkPackageVersion(doc.Info.Version) + "\nenvironment:\n  sdk: '>=3.2.0 <4.0.0'\n\n# Uses dart:io and the Dart standard library; no package dependencies.\n")
 	}
-	files["README.md"] = []byte("# HydroGo generated SDKs\n\nClients generated from an OpenAPI 3.1 JSON document. TypeScript uses the Fetch API; Dart includes a standard-library `dart:io` transport for Flutter native and Dart server applications. Both allow a custom transport.\n\n- TypeScript: `typescript/client.ts`\n- Dart: `dart/lib/hydro_client.dart`\n- Source contract: supplied with `--openapi`\n\nGenerated files are deterministic for a given contract and generator version.\n")
+	files["README.md"] = []byte(`# HydroGo generated SDKs
+
+Zero-dependency clients generated from an OpenAPI 3.1 JSON document and active YAML content-type schemas.
+
+- TypeScript: ` + "`typescript/client.ts`" + ` (standard ` + "`fetch`" + ` + ` + "`ReadableStream`" + ` SSE, ` + "`HydroAPIError`" + ` with ` + "`request_id`" + ` & ` + "`fields`" + `, ` + "`idempotencyKey`" + ` / ` + "`Idempotency-Key`" + `, ` + "`client.content.<type>`" + `, ` + "`client.search`" + `, ` + "`client.realtime.subscribe`" + `)
+- Dart: ` + "`dart/lib/hydro_client.dart`" + ` (` + "`dart:io`" + ` transport for Flutter native & Dart server apps)
+- Distribution: local CLI (` + "`hydro sdk generate`" + `) or GitHub Release tarball (` + "`@hydrohq/client`" + ` is not published to npm)
+
+Generated files are deterministic for a given contract and generator version.
+
+## TypeScript Quickstart
+
+` + "```ts" + `
+import { createHydroClient, HydroAPIError } from "./typescript/client.js";
+
+const client = createHydroClient("https://cms.example.com", process.env.HYDRO_TOKEN);
+
+// Typed collection access from active YAML schemas
+const list = await client.content.product.list({ locale: "en", limit: 20 });
+
+// Mutating requests with Idempotency-Key
+const created = await client.content.product.create(
+  { title: "Bottle", price: 29 },
+  { idempotencyKey: crypto.randomUUID() },
+);
+
+// Cross-collection search & realtime SSE
+const hits = await client.search({ q: "bottle", collections: ["product"] });
+const stop = client.content.product.subscribe((ev) => console.log(ev.action, ev.record));
+` + "```" + `
+`)
 	if err := os.MkdirAll(out, 0o750); err != nil {
 		return nil, err
 	}

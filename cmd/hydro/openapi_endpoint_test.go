@@ -55,11 +55,20 @@ fields:
 	}
 
 	tsStr := string(tsContent)
-	if !strings.Contains(tsStr, "ProductRecord") {
-		t.Fatalf("expected client.ts to contain ProductRecord type, got:\n%s", tsStr)
-	}
-	if !strings.Contains(tsStr, "listProduct") {
-		t.Fatalf("expected client.ts to contain listProduct method, got:\n%s", tsStr)
+	for _, want := range []string{
+		"ProductRecord",
+		"listProduct",
+		"HydroAPIError",
+		"request_id",
+		"Idempotency-Key",
+		`"product": ProductRecord`,
+		"readonly content:",
+		"search(query: HydroSearchQuery",
+		"readonly realtime:",
+	} {
+		if !strings.Contains(tsStr, want) {
+			t.Fatalf("expected client.ts to contain %q, got:\n%s", want, tsStr)
+		}
 	}
 }
 

@@ -11,18 +11,292 @@ import (
 func renderTypeScript(doc openAPIDocument, operations []sdkOperation) ([]byte, error) {
 	const source = `// Generated from OpenAPI {{.Version}}. Do not edit.
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
-export interface HydroTransport { request<T>(path: string, init?: RequestInit): Promise<T>; }
+
+export interface HydroAPIErrorBody {
+  code: string;
+  message: string;
+  fields?: Record<string, string>;
+  request_id: string;
+}
+
+export class HydroAPIError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly request_id: string;
+  readonly fields: Record<string, string>;
+
+  constructor(status: number, body?: Partial<HydroAPIErrorBody>, fallbackRequestId = "") {
+    super(body?.message || "Hydro API request failed: " + status);
+    this.name = "HydroAPIError";
+    this.status = status;
+    this.code = body?.code || "api_error";
+    this.request_id = body?.request_id || fallbackRequestId;
+    this.fields = body?.fields ? { ...body.fields } : {};
+  }
+}
+
+export interface HydroRequestOptions {
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+  token?: string;
+}
+
+export interface HydroMutationOptions extends HydroRequestOptions {
+  idempotencyKey?: string;
+}
+
+export interface HydroSubscribeOptions extends HydroRequestOptions {
+  lastEventId?: string;
+  onError?: (error: unknown) => void;
+}
+
+export interface HydroRequestInit extends RequestInit {
+  token?: string;
+  idempotencyKey?: string;
+}
+
+export interface HydroTransport {
+  request<T>(path: string, init?: HydroRequestInit): Promise<T>;
+  stream?(path: string, init?: HydroRequestInit): Promise<Response>;
+}
+
+function buildRequestInit(method: string, options?: HydroMutationOptions, body?: unknown): HydroRequestInit {
+  const init: HydroRequestInit = { method };
+  if (options?.signal !== undefined) init.signal = options.signal;
+  if (options?.token !== undefined) init.token = options.token;
+  if (options?.idempotencyKey !== undefined) init.idempotencyKey = options.idempotencyKey;
+  const headers: Record<string, string> = { ...(options?.headers ?? {}) };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  if (Object.keys(headers).length > 0) {
+    init.headers = headers;
+  }
+  return init;
+}
+
+async function parseErrorResponse(response: Response): Promise<HydroAPIError> {
+  const fallbackReqId = response.headers.get("x-request-id") ?? "";
+  const text = await response.text();
+  let errorBody: Partial<HydroAPIErrorBody> | undefined;
+  if (text && response.headers.get("content-type")?.includes("json")) {
+    try {
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      const src = (typeof parsed["error"] === "object" && parsed["error"] !== null ? parsed["error"] : parsed) as Record<string, unknown>;
+      errorBody = {
+        ...(typeof src["code"] === "string" ? { code: src["code"] } : {}),
+        ...(typeof src["message"] === "string" ? { message: src["message"] } : {}),
+        ...(typeof src["request_id"] === "string" ? { request_id: src["request_id"] } : {}),
+        ...(typeof src["fields"] === "object" && src["fields"] !== null ? { fields: src["fields"] as Record<string, string> } : {}),
+      };
+    } catch {
+      errorBody = { message: text };
+    }
+  } else if (text) {
+    errorBody = { message: text };
+  }
+  return new HydroAPIError(response.status, errorBody, fallbackReqId);
+}
+
 export class FetchTransport implements HydroTransport {
   constructor(private readonly baseUrl = "", private readonly token?: string) {}
-  async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const headers = new Headers(init.headers);
-    if (this.token) headers.set("Authorization", "Bearer " + this.token);
-    const response = await fetch(this.baseUrl + path, { ...init, headers });
-    if (!response.ok) throw new Error("Hydro API request failed: " + response.status);
+
+  private async execute(path: string, init: HydroRequestInit = {}): Promise<Response> {
+    const { token, idempotencyKey, ...fetchInit } = init;
+    const headers = new Headers(fetchInit.headers);
+    const authToken = token ?? this.token;
+    if (authToken) headers.set("Authorization", "Bearer " + authToken);
+    if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
+    const response = await fetch(this.baseUrl + path, { ...fetchInit, headers });
+    if (!response.ok) throw await parseErrorResponse(response);
+    return response;
+  }
+
+  async request<T>(path: string, init: HydroRequestInit = {}): Promise<T> {
+    const response = await this.execute(path, init);
     const text = await response.text();
     if (!text) return undefined as T;
     return (response.headers.get("content-type")?.includes("json") ? JSON.parse(text) : text) as T;
   }
+
+  async stream(path: string, init: HydroRequestInit = {}): Promise<Response> {
+    return this.execute(path, init);
+  }
+}
+
+export type HydroFilterOp = "ne" | "gt" | "gte" | "lt" | "lte" | "in" | "null";
+export type HydroFilterValue = string | number | boolean | Partial<Record<HydroFilterOp, string | number | boolean>>;
+
+export interface HydroContentQuery {
+  limit?: number;
+  offset?: number;
+  after?: string;
+  sort?: string;
+  search?: string;
+  locale?: string;
+  expand?: string[];
+  filter?: Record<string, HydroFilterValue>;
+  [key: string]: string | number | boolean | string[] | Record<string, HydroFilterValue> | undefined;
+}
+
+export interface HydroContentGetQuery {
+  locale?: string;
+  expand?: string[];
+}
+
+export interface HydroListMetadata {
+  limit: number;
+  offset?: number;
+  total?: number;
+  has_more: boolean;
+  locale?: string;
+  next_cursor?: string;
+}
+
+export interface HydroListResponse<T> {
+  data: T[];
+  metadata: HydroListMetadata;
+}
+
+export interface HydroContentEvent<T = JsonValue> {
+  action: "create" | "update" | "delete";
+  type: string;
+  record: T;
+}
+
+export interface HydroSearchQuery {
+  q: string;
+  collections?: string[];
+  locale?: string;
+  limit?: number;
+  offset?: number;
+  includeDrafts?: boolean;
+}
+
+export interface HydroSearchHit {
+  collection_id: string;
+  record_id: string;
+  locale?: string;
+  status: string;
+  score: number;
+  title: string;
+  snippet?: string;
+  updated_at: string;
+}
+
+export interface HydroSearchResponse {
+  data: HydroSearchHit[];
+  metadata: { total: number; limit: number; offset: number };
+}
+
+export interface HydroRealtimeEvent<T = JsonValue> {
+  id: string;
+  topic: string;
+  time: string;
+  data?: T;
+}
+
+export interface HydroCollectionClient<T> {
+  list(query?: HydroContentQuery, options?: HydroRequestOptions): Promise<HydroListResponse<T>>;
+  get(id: string, query?: string | HydroContentGetQuery, options?: HydroRequestOptions): Promise<{ data: T }>;
+  create(body: Partial<T>, options?: HydroMutationOptions): Promise<{ data: T }>;
+  update(id: string, body: Partial<T>, options?: HydroMutationOptions): Promise<{ data: T }>;
+  delete(id: string, options?: HydroMutationOptions): Promise<{ data: { id: string; deleted?: boolean } }>;
+  iterate(query?: HydroContentQuery, options?: HydroRequestOptions): AsyncIterableIterator<T>;
+  subscribe(onEvent: (event: HydroContentEvent<T>) => void, options?: HydroSubscribeOptions): () => void;
+}
+
+function buildContentQueryParams(query?: HydroContentQuery): URLSearchParams {
+  const params = new URLSearchParams();
+  if (!query) return params;
+  for (const [k, v] of Object.entries(query)) {
+    if (v === undefined) continue;
+    if (k === "expand" && Array.isArray(v)) {
+      if (v.length > 0) params.set("expand", v.join(","));
+      continue;
+    }
+    if (k === "filter" && typeof v === "object" && v !== null && !Array.isArray(v)) {
+      for (const [field, fval] of Object.entries(v)) {
+        if (fval === undefined) continue;
+        if (typeof fval === "object" && fval !== null) {
+          for (const [op, opVal] of Object.entries(fval)) {
+            if (opVal !== undefined) params.set("filter[" + field + "][" + op + "]", String(opVal));
+          }
+        } else {
+          params.set("filter[" + field + "]", String(fval));
+        }
+      }
+      continue;
+    }
+    params.set(k, String(v));
+  }
+  return params;
+}
+
+function subscribeSSE<T>(
+  transport: HydroTransport,
+  path: string,
+  onEvent: (event: T) => void,
+  options?: HydroSubscribeOptions,
+): () => void {
+  const controller = new AbortController();
+  if (options?.signal) {
+    if (options.signal.aborted) {
+      controller.abort(options.signal.reason);
+    } else {
+      options.signal.addEventListener("abort", () => controller.abort(options.signal?.reason), { once: true });
+    }
+  }
+  const headers: Record<string, string> = {
+    Accept: "text/event-stream",
+    ...(options?.headers ?? {}),
+  };
+  if (options?.lastEventId) headers["Last-Event-ID"] = options.lastEventId;
+  const init: HydroRequestInit = { method: "GET", headers, signal: controller.signal };
+  if (options?.token !== undefined) init.token = options.token;
+
+  void (async () => {
+    try {
+      const response = transport.stream ? await transport.stream(path, init) : await fetch(path, init);
+      if (!response.ok) throw await parseErrorResponse(response);
+      const reader = response.body?.getReader();
+      if (!reader) return;
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let dataLines: string[] = [];
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newlineIdx: number;
+        while ((newlineIdx = buffer.indexOf("\n")) !== -1) {
+          const rawLine = buffer.slice(0, newlineIdx);
+          buffer = buffer.slice(newlineIdx + 1);
+          const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+          if (line === "") {
+            if (dataLines.length > 0) {
+              const payload = dataLines.join("\n");
+              dataLines = [];
+              try {
+                onEvent(JSON.parse(payload) as T);
+              } catch {
+                // Ignore non-JSON heartbeat/comment frames
+              }
+            }
+          } else if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).trimStart());
+          }
+        }
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        options?.onError?.(err);
+      }
+    }
+  })();
+
+  return () => controller.abort();
 }
 {{range .Schemas}}
 export type {{.Name}} = {{.Body}};
@@ -31,28 +305,88 @@ export interface HydroCollections {
 {{range .Collections}}  {{.TSName}}: {{.RecordType}};
 {{end}}}
 export class HydroClient {
-  constructor(private readonly transport: HydroTransport) {}
-  collection<K extends keyof HydroCollections>(name: K) {
-    const base = "/api/v1/content/" + encodeURIComponent(String(name));
-    return {
-      list: (query?: Record<string, string | number | boolean | undefined>): Promise<{ data: HydroCollections[K][]; metadata: { limit: number; has_more: boolean; next_cursor?: string } }> => {
-        const params = new URLSearchParams();
-        if (query) {
-          for (const [k, v] of Object.entries(query)) {
-            if (v !== undefined) params.set(k, String(v));
-          }
-        }
-        return this.transport.request(base + (params.size ? "?" + params.toString() : ""));
+  readonly content: { [K in keyof HydroCollections]: HydroCollectionClient<HydroCollections[K]> };
+  readonly realtime: {
+    subscribe: (
+      channels: string | string[],
+      onEvent: (event: HydroRealtimeEvent) => void,
+      options?: HydroSubscribeOptions,
+    ) => () => void;
+  };
+
+  constructor(private readonly transport: HydroTransport) {
+    this.content = {
+{{range .Collections}}      {{.TSName}}: this.collection({{.TSName}}),
+{{end}}    };
+    this.realtime = {
+      subscribe: (
+        channels: string | string[],
+        onEvent: (event: HydroRealtimeEvent) => void,
+        options?: HydroSubscribeOptions,
+      ): (() => void) => {
+        const channelList = Array.isArray(channels) ? channels.join(",") : channels;
+        const params = new URLSearchParams({ channels: channelList });
+        return subscribeSSE<HydroRealtimeEvent>(
+          this.transport,
+          "/api/v1/realtime/events?" + params.toString(),
+          onEvent,
+          options,
+        );
       },
-      get: (id: string, locale?: string): Promise<{ data: HydroCollections[K] }> =>
-        this.transport.request(base + "/" + encodeURIComponent(id) + (locale ? "?locale=" + encodeURIComponent(locale) : "")),
-      create: (body: Partial<HydroCollections[K]>): Promise<{ data: HydroCollections[K] }> =>
-        this.transport.request(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-      update: (id: string, body: Partial<HydroCollections[K]>): Promise<{ data: HydroCollections[K] }> =>
-        this.transport.request(base + "/" + encodeURIComponent(id), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-      delete: (id: string): Promise<{ data: { id: string } }> =>
-        this.transport.request(base + "/" + encodeURIComponent(id), { method: "DELETE" }),
     };
+  }
+
+  collection<K extends keyof HydroCollections>(name: K): HydroCollectionClient<HydroCollections[K]> {
+    const base = "/api/v1/content/" + encodeURIComponent(String(name));
+    const list = (query?: HydroContentQuery, options?: HydroRequestOptions): Promise<HydroListResponse<HydroCollections[K]>> => {
+      const params = buildContentQueryParams(query);
+      return this.transport.request(base + (params.size ? "?" + params.toString() : ""), buildRequestInit("GET", options));
+    };
+    return {
+      list,
+      get: (id: string, query?: string | HydroContentGetQuery, options?: HydroRequestOptions): Promise<{ data: HydroCollections[K] }> => {
+        const params = new URLSearchParams();
+        if (typeof query === "string") {
+          if (query) params.set("locale", query);
+        } else if (query) {
+          if (query.locale !== undefined) params.set("locale", query.locale);
+          if (query.expand && query.expand.length > 0) params.set("expand", query.expand.join(","));
+        }
+        return this.transport.request(base + "/" + encodeURIComponent(id) + (params.size ? "?" + params.toString() : ""), buildRequestInit("GET", options));
+      },
+      create: (body: Partial<HydroCollections[K]>, options?: HydroMutationOptions): Promise<{ data: HydroCollections[K] }> =>
+        this.transport.request(base, buildRequestInit("POST", options, body)),
+      update: (id: string, body: Partial<HydroCollections[K]>, options?: HydroMutationOptions): Promise<{ data: HydroCollections[K] }> =>
+        this.transport.request(base + "/" + encodeURIComponent(id), buildRequestInit("PUT", options, body)),
+      delete: (id: string, options?: HydroMutationOptions): Promise<{ data: { id: string; deleted?: boolean } }> =>
+        this.transport.request(base + "/" + encodeURIComponent(id), buildRequestInit("DELETE", options)),
+      iterate: async function* (query: HydroContentQuery = {}, options?: HydroRequestOptions): AsyncIterableIterator<HydroCollections[K]> {
+        let after = query.after;
+        while (true) {
+          const page = await list(after !== undefined ? { ...query, after } : query, options);
+          for (const item of page.data) {
+            yield item;
+          }
+          if (!page.metadata.has_more || !page.metadata.next_cursor) {
+            break;
+          }
+          after = page.metadata.next_cursor;
+        }
+      },
+      subscribe: (onEvent: (event: HydroContentEvent<HydroCollections[K]>) => void, options?: HydroSubscribeOptions): (() => void) =>
+        subscribeSSE<HydroContentEvent<HydroCollections[K]>>(this.transport, base + "/subscribe", onEvent, options),
+    };
+  }
+
+  search(query: HydroSearchQuery, options?: HydroRequestOptions): Promise<HydroSearchResponse> {
+    const params = new URLSearchParams();
+    params.set("q", query.q);
+    if (query.collections && query.collections.length > 0) params.set("collections", query.collections.join(","));
+    if (query.locale !== undefined) params.set("locale", query.locale);
+    if (query.limit !== undefined) params.set("limit", String(query.limit));
+    if (query.offset !== undefined) params.set("offset", String(query.offset));
+    if (query.includeDrafts !== undefined) params.set("include_drafts", String(query.includeDrafts));
+    return this.transport.request<HydroSearchResponse>("/api/v1/search?" + params.toString(), buildRequestInit("GET", options));
   }
 {{range .Operations}}
   {{.Name}}({{.TSArgs}}): Promise<{{.TSReturnType}}> {
@@ -60,11 +394,13 @@ export class HydroClient {
 {{range .QueryParameters}}    if ({{.Name}} !== undefined) params.set({{.TSWireName}}, String({{.Name}}));
 {{end}}    const base = {{.TSPath}};
     const path = base + (params.size ? "?" + params.toString() : "");
-    const init: RequestInit = { method: "{{.Method}}" };
-{{if .HasBody}}    if (body !== undefined) { init.headers = { "Content-Type": "application/json" }; init.body = JSON.stringify(body); }
-{{end}}    return this.transport.request<{{.TSReturnType}}>(path, init);
+    return this.transport.request<{{.TSReturnType}}>(path, buildRequestInit("{{.Method}}", options{{if .HasBody}}, body{{end}}));
   }
 {{end}}
+}
+
+export function createHydroClient(baseUrl = "", token?: string): HydroClient {
+  return new HydroClient(new FetchTransport(baseUrl, token));
 }
 `
 	model := buildSDKTemplateData(doc, operations)
@@ -154,6 +490,7 @@ type sdkOperationData struct {
 	Parameters, QueryParameters                                          []sdkParameterData
 	HasBody                                                              bool
 	NoContent                                                            bool
+	IsMutation                                                           bool
 }
 type sdkParameterData struct {
 	Name, WireName, In       string
@@ -197,7 +534,8 @@ func buildSDKTemplateData(doc openAPIDocument, operations []sdkOperation) sdkTem
 		})
 	}
 	for _, operation := range operations {
-		item := sdkOperationData{Name: operation.Name, Method: operation.Method, TSReturnType: schemaTypeScript(operation.ReturnSchema), DartReturnType: schemaDart(operation.ReturnSchema), DartDecode: schemaDartDecode(operation.ReturnSchema), NoContent: operation.NoContent}
+		isMutation := operation.Method == "POST" || operation.Method == "PUT" || operation.Method == "PATCH" || operation.Method == "DELETE"
+		item := sdkOperationData{Name: operation.Name, Method: operation.Method, TSReturnType: schemaTypeScript(operation.ReturnSchema), DartReturnType: schemaDart(operation.ReturnSchema), DartDecode: schemaDartDecode(operation.ReturnSchema), NoContent: operation.NoContent, IsMutation: isMutation}
 		if operation.NoContent {
 			item.TSReturnType = "void"
 			item.DartReturnType = "void"
@@ -273,6 +611,11 @@ func buildSDKTemplateData(doc openAPIDocument, operations []sdkOperation) sdkTem
 				item.DartArgs += "required "
 			}
 			item.DartArgs += item.DartBodyType + " body"
+		}
+		if item.IsMutation {
+			optionalTSArgs = append(optionalTSArgs, "options?: HydroMutationOptions")
+		} else {
+			optionalTSArgs = append(optionalTSArgs, "options?: HydroRequestOptions")
 		}
 		item.TSArgs = strings.Join(append(requiredTSArgs, optionalTSArgs...), ", ")
 		data.Operations = append(data.Operations, item)

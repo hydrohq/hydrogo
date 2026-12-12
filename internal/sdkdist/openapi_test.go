@@ -28,7 +28,7 @@ func TestGenerateOpenAPISDKCreatesBothClientsDeterministically(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"export type Item", `"id": string`, `"active"?: boolean`, `"nickname"?: string | null`, "export interface HydroCollections", "collection<K extends keyof HydroCollections>(name: K)", "getItem(item_id: string, locale?: number): Promise<Item>", "createItem(item_id: string, body: Item): Promise<Item>", "encodeURIComponent(item_id)", `params.set("locale", String(locale))`, "JSON.stringify(body)"} {
+	for _, want := range []string{"export type Item", `"id": string`, `"active"?: boolean`, `"nickname"?: string | null`, "export interface HydroCollections", "collection<K extends keyof HydroCollections>(name: K)", "getItem(item_id: string, locale?: number, options?: HydroRequestOptions): Promise<Item>", "createItem(item_id: string, body: Item, options?: HydroMutationOptions): Promise<Item>", "encodeURIComponent(item_id)", `params.set("locale", String(locale))`, "JSON.stringify(body)"} {
 		if !strings.Contains(string(ts), want) {
 			t.Errorf("TypeScript missing %q:\n%s", want, ts)
 		}
@@ -92,7 +92,7 @@ func TestRepositoryPublicOpenAPIContractGeneratesTypedResponses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"listPublishedNews(locale: string, limit?: number): Promise<NewsItem[]>", "getPublishedPageBySlug(locale: string, slug: string): Promise<Page>", `"payload": { [key: string]: JsonValue }`} {
+	for _, want := range []string{"listPublishedNews(locale: string, limit?: number, options?: HydroRequestOptions): Promise<NewsItem[]>", "getPublishedPageBySlug(locale: string, slug: string, options?: HydroRequestOptions): Promise<Page>", `"payload": { [key: string]: JsonValue }`} {
 		if !strings.Contains(string(ts), want) {
 			t.Errorf("generated public SDK missing %q:\n%s", want, ts)
 		}
@@ -198,7 +198,7 @@ func TestSDKRequiredBodyPrecedesOptionalTypeScriptParameters(t *testing.T) {
 		Parameters: []sdkParameter{{Name: "id", WireName: "id", In: "path", Required: true}, {Name: "locale", WireName: "locale", In: "query"}},
 	}}
 	data := buildSDKTemplateData(openAPIDocument{}, operations)
-	if got, want := data.Operations[0].TSArgs, "id: string, body: Item, locale?: string"; got != want {
+	if got, want := data.Operations[0].TSArgs, "id: string, body: Item, locale?: string, options?: HydroMutationOptions"; got != want {
 		t.Fatalf("TypeScript args = %q, want %q", got, want)
 	}
 }
