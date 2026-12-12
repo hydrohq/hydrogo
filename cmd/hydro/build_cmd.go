@@ -22,20 +22,35 @@ type buildPluginSpec struct {
 	LocalDir   string
 }
 
+type buildCoreSource struct {
+	Dir     string
+	Version string // resolved semver like "v0.12.0" when fetched from module cache; empty for local checkout
+}
+
+type customBuildOptions struct {
+	GoBin    string
+	Core     buildCoreSource
+	Output   string
+	Specs    []buildPluginSpec
+	TargetOS string
+	Arch     string
+}
+
 var validImportPath = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
 var validModuleVer = regexp.MustCompile(`^[A-Za-z0-9.+_-]+$`)
+var validTargetIdent = regexp.MustCompile(`^[a-z0-9]+$`)
 
 func buildCommand(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var withSpecs repeatedFlag
-	defaultOut := "hydro"
-	if runtime.GOOS == "windows" {
-		defaultOut = "hydro.exe"
-	}
-	outputPath := fs.String("output", defaultOut, "output binary path")
-	coreDirFlag := fs.String("core-dir", "", "path to a HydroGo core checkout (defaults to current directory)")
+	outputFlag := fs.String("output", "", "output binary path (defaults to hydro.build.yaml output or hydro)")
+	manifestFlag := fs.String("manifest", "", "path to hydro.build.yaml (auto-detected in current directory if present)")
+	coreVerFlag := fs.String("core", "", "HydroGo module version (e.g. v0.12.0 or latest) when building outside a core checkout")
+	coreDirFlag := fs.String("core-dir", "", "path to a local HydroGo core checkout")
 	goBinFlag := fs.String("go-bin", "", "path to go binary or bin directory (defaults to HYDRO_GO_BIN or PATH)")
+	goosFlag := fs.String("goos", "", "optional target GOOS for cross-compilation (e.g. linux)")
+	goarchFlag := fs.String("goarch", "", "optional target GOARCH for cross-compilation (e.g. amd64)")
 	fs.Var(&withSpecs, "with", "Go plugin module import path (with optional @version) or local module directory")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -48,37 +63,89 @@ func buildCommand(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	coreDir, err := resolveBuildCoreDir(*coreDirFlag, cwd)
+	manifestPath, manifest, hasManifest, err := resolveBuildManifest(*manifestFlag, cwd)
 	if err != nil {
 		return err
 	}
+	manifestDir := cwd
+	if hasManifest {
+		manifestDir = filepath.Dir(manifestPath)
+	}
+
 	goBin, err := resolveGoBinary(*goBinFlag)
 	if err != nil {
 		return err
 	}
-	absOut := *outputPath
-	if strings.TrimSpace(absOut) == "" {
-		return errors.New("--output path cannot be empty")
+
+	coreVer := strings.TrimSpace(*coreVerFlag)
+	if coreVer == "" && hasManifest {
+		coreVer = strings.TrimSpace(manifest.Core)
 	}
-	if !filepath.IsAbs(absOut) {
-		absOut = filepath.Join(cwd, absOut)
+	coreSrc, err := resolveBuildCoreSource(goBin, *coreDirFlag, coreVer, cwd, stderr)
+	if err != nil {
+		return err
 	}
 
-	specs := make([]buildPluginSpec, 0, len(withSpecs))
-	seen := make(map[string]struct{}, len(withSpecs))
-	for _, raw := range withSpecs {
-		spec, err := parseBuildPluginSpec(raw, cwd)
-		if err != nil {
-			return err
+	rawOut := strings.TrimSpace(*outputFlag)
+	outBaseDir := cwd
+	if rawOut == "" && hasManifest && strings.TrimSpace(manifest.Output) != "" {
+		rawOut = strings.TrimSpace(manifest.Output)
+		outBaseDir = manifestDir
+	}
+	if rawOut == "" {
+		rawOut = defaultHydroBinaryName()
+	}
+	absOut := rawOut
+	if !filepath.IsAbs(absOut) {
+		absOut = filepath.Join(outBaseDir, absOut)
+	}
+
+	specs := make([]buildPluginSpec, 0, len(manifest.Plugins)+len(withSpecs))
+	seen := make(map[string]struct{}, len(manifest.Plugins)+len(withSpecs))
+	appendSpec := func(raw, baseDir string) error {
+		spec, specErr := parseBuildPluginSpec(raw, baseDir)
+		if specErr != nil {
+			return specErr
 		}
 		if _, dup := seen[spec.ImportPath]; dup {
-			continue
+			return nil
 		}
 		seen[spec.ImportPath] = struct{}{}
 		specs = append(specs, spec)
+		return nil
+	}
+	for _, entry := range manifest.Plugins {
+		if err := appendSpec(entry, manifestDir); err != nil {
+			return err
+		}
+	}
+	for _, raw := range withSpecs {
+		if err := appendSpec(raw, cwd); err != nil {
+			return err
+		}
 	}
 
-	if err := runCustomBinaryBuild(goBin, coreDir, absOut, specs, stderr); err != nil {
+	targetOS := strings.ToLower(strings.TrimSpace(*goosFlag))
+	targetArch := strings.ToLower(strings.TrimSpace(*goarchFlag))
+	if targetOS != "" && !validTargetIdent.MatchString(targetOS) {
+		return fmt.Errorf("invalid --goos %q", *goosFlag)
+	}
+	if targetArch != "" && !validTargetIdent.MatchString(targetArch) {
+		return fmt.Errorf("invalid --goarch %q", *goarchFlag)
+	}
+
+	if err := os.MkdirAll(filepath.Dir(absOut), 0o750); err != nil {
+		return fmt.Errorf("create output directory: %w", err)
+	}
+
+	if err := runCustomBinaryBuild(customBuildOptions{
+		GoBin:    goBin,
+		Core:     coreSrc,
+		Output:   absOut,
+		Specs:    specs,
+		TargetOS: targetOS,
+		Arch:     targetArch,
+	}, stderr); err != nil {
 		return err
 	}
 	if stdout != nil {
@@ -87,22 +154,60 @@ func buildCommand(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func resolveBuildCoreDir(flagVal, cwd string) (string, error) {
-	candidate := strings.TrimSpace(flagVal)
-	if candidate == "" {
-		candidate = cwd
-	} else if !filepath.IsAbs(candidate) {
-		candidate = filepath.Join(cwd, candidate)
+func defaultHydroBinaryName() string {
+	if runtime.GOOS == "windows" {
+		return "hydro.exe"
 	}
-	abs, err := filepath.Abs(candidate)
+	return "hydro"
+}
+
+func resolveBuildCoreSource(goBin, coreDirFlag, coreVer, cwd string, stderr io.Writer) (buildCoreSource, error) {
+	if strings.TrimSpace(coreDirFlag) != "" {
+		dir, err := validateCoreCheckoutDir(coreDirFlag, cwd)
+		if err != nil {
+			return buildCoreSource{}, err
+		}
+		return buildCoreSource{Dir: dir}, nil
+	}
+
+	trimmedVer := strings.TrimSpace(coreVer)
+	if trimmedVer == "" {
+		if dir, err := validateCoreCheckoutDir(cwd, cwd); err == nil {
+			return buildCoreSource{Dir: dir}, nil
+		}
+		trimmedVer = defaultCoreModuleVersion()
+	}
+
+	return downloadCoreModule(goBin, normalizeCoreModuleVersion(trimmedVer), stderr)
+}
+
+func defaultCoreModuleVersion() string {
+	v := strings.TrimSpace(version)
+	if v == "" || v == "dev" || strings.EqualFold(v, "unknown") {
+		return "latest"
+	}
+	return normalizeCoreModuleVersion(v)
+}
+
+func normalizeCoreModuleVersion(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "latest" || strings.HasPrefix(trimmed, "v") {
+		return trimmed
+	}
+	return "v" + trimmed
+}
+
+func validateCoreCheckoutDir(candidate, cwd string) (string, error) {
+	resolved := strings.TrimSpace(candidate)
+	if !filepath.IsAbs(resolved) {
+		resolved = filepath.Join(cwd, resolved)
+	}
+	abs, err := filepath.Abs(resolved)
 	if err != nil {
 		return "", err
 	}
 	modBytes, err := os.ReadFile(filepath.Join(abs, "go.mod")) // #nosec G304 -- user-selected core checkout directory
 	if err != nil {
-		if flagVal == "" {
-			return "", errors.New("--core-dir PATH is required when not running inside a HydroGo checkout")
-		}
 		return "", fmt.Errorf("read core go.mod: %w", err)
 	}
 	modPath := parseGoModModulePath(string(modBytes))
@@ -110,6 +215,42 @@ func resolveBuildCoreDir(flagVal, cwd string) (string, error) {
 		return "", fmt.Errorf("%s is not a HydroGo checkout (found module %q)", abs, modPath)
 	}
 	return abs, nil
+}
+
+func downloadCoreModule(goBin, coreVer string, stderr io.Writer) (buildCoreSource, error) {
+	if coreVer == "" || !validModuleVer.MatchString(coreVer) {
+		return buildCoreSource{}, fmt.Errorf("invalid --core version %q", coreVer)
+	}
+	dlDir, err := os.MkdirTemp("", "hydro-core-dl-*")
+	if err != nil {
+		return buildCoreSource{}, err
+	}
+	defer os.RemoveAll(dlDir)
+
+	if err := os.WriteFile(filepath.Join(dlDir, "go.mod"), []byte("module hydro.build/dl\n\ngo 1.27.0\n"), 0o600); err != nil { // #nosec G703 -- private temp directory created by os.MkdirTemp
+		return buildCoreSource{}, err
+	}
+
+	target := "github.com/hydrohq/hydrogo@" + coreVer
+	outBytes, err := runGoToolOutput(goBin, dlDir, nil, stderr, "mod", "download", "-json", target)
+	if err != nil {
+		return buildCoreSource{}, fmt.Errorf("download HydroGo core %s: %w", coreVer, err)
+	}
+	var dl struct {
+		Dir     string `json:"Dir"`
+		Version string `json:"Version"`
+		Error   string `json:"Error"`
+	}
+	if err := json.Unmarshal(outBytes, &dl); err != nil {
+		return buildCoreSource{}, fmt.Errorf("parse go mod download output: %w", err)
+	}
+	if dl.Error != "" {
+		return buildCoreSource{}, fmt.Errorf("download HydroGo core %s: %s", coreVer, dl.Error)
+	}
+	if strings.TrimSpace(dl.Dir) == "" {
+		return buildCoreSource{}, fmt.Errorf("download HydroGo core %s returned empty directory", coreVer)
+	}
+	return buildCoreSource{Dir: dl.Dir, Version: dl.Version}, nil
 }
 
 func parseBuildPluginSpec(raw, cwd string) (buildPluginSpec, error) {
@@ -141,18 +282,18 @@ func parseBuildPluginSpec(raw, cwd string) (buildPluginSpec, error) {
 		}, nil
 	}
 
-	importPath, version, hasAt := strings.Cut(trimmed, "@")
+	importPath, modVer, hasAt := strings.Cut(trimmed, "@")
 	if !strings.Contains(importPath, "/") || strings.Contains(importPath, "..") || !validImportPath.MatchString(importPath) {
 		return buildPluginSpec{}, fmt.Errorf("invalid Go module import path %q", importPath)
 	}
 	if hasAt {
-		if version == "" || !validModuleVer.MatchString(version) {
-			return buildPluginSpec{}, fmt.Errorf("invalid module version %q in %q", version, raw)
+		if modVer == "" || !validModuleVer.MatchString(modVer) {
+			return buildPluginSpec{}, fmt.Errorf("invalid module version %q in %q", modVer, raw)
 		}
 	}
 	return buildPluginSpec{
 		ImportPath: importPath,
-		Version:    version,
+		Version:    modVer,
 	}, nil
 }
 
@@ -263,9 +404,45 @@ func validateGoCandidate(candidate, exeName string, stat func(string) (os.FileIn
 	return cleaned, nil
 }
 
-func runCustomBinaryBuild(goBin, coreDir, outputPath string, specs []buildPluginSpec, stderr io.Writer) error {
-	if len(specs) == 0 {
-		return runGoTool(goBin, coreDir, stderr, "build", "-o", outputPath, "./cmd/hydro")
+func buildTargetEnv(targetOS, targetArch string) []string {
+	if targetOS == "" && targetArch == "" {
+		return nil
+	}
+	env := os.Environ()
+	if targetOS != "" {
+		env = append(env, "GOOS="+targetOS)
+	}
+	if targetArch != "" {
+		env = append(env, "GOARCH="+targetArch)
+	}
+	if (targetOS != "" && targetOS != runtime.GOOS) || (targetArch != "" && targetArch != runtime.GOARCH) {
+		env = append(env, "CGO_ENABLED=0")
+	}
+	return env
+}
+
+func buildLDFlags(coreVer string, pluginImports []string) string {
+	var flags []string
+	if ver := strings.TrimPrefix(strings.TrimSpace(coreVer), "v"); ver != "" {
+		flags = append(flags, "-X", "main.version="+ver)
+	}
+	if len(pluginImports) > 0 {
+		sorted := append([]string(nil), pluginImports...)
+		sort.Strings(sorted)
+		flags = append(flags, "-X", "main.edition=custom", "-X", "main.builtPlugins="+strings.Join(sorted, ","))
+	}
+	return strings.Join(flags, " ")
+}
+
+func runCustomBinaryBuild(opts customBuildOptions, stderr io.Writer) error {
+	targetEnv := buildTargetEnv(opts.TargetOS, opts.Arch)
+	if len(opts.Specs) == 0 {
+		args := []string{"build"}
+		if ld := buildLDFlags(opts.Core.Version, nil); ld != "" {
+			args = append(args, "-ldflags", ld)
+		}
+		args = append(args, "-o", opts.Output, "./cmd/hydro")
+		return runGoTool(opts.GoBin, opts.Core.Dir, targetEnv, stderr, args...)
 	}
 
 	tmpDir, err := os.MkdirTemp("", "hydro-build-*")
@@ -276,24 +453,24 @@ func runCustomBinaryBuild(goBin, coreDir, outputPath string, specs []buildPlugin
 
 	tmpMod := filepath.Join(tmpDir, "go.mod")
 	tmpSum := filepath.Join(tmpDir, "go.sum")
-	modBytes, err := os.ReadFile(filepath.Join(coreDir, "go.mod")) // #nosec G304 -- verified core go.mod
+	modBytes, err := os.ReadFile(filepath.Join(opts.Core.Dir, "go.mod")) // #nosec G304 -- verified core go.mod
 	if err != nil {
 		return err
 	}
 	if err := os.WriteFile(tmpMod, modBytes, 0o600); err != nil { // #nosec G703 -- private temp build directory created by os.MkdirTemp
 		return err
 	}
-	if sumBytes, err := os.ReadFile(filepath.Join(coreDir, "go.sum")); err == nil { // #nosec G304 -- verified core go.sum
+	if sumBytes, err := os.ReadFile(filepath.Join(opts.Core.Dir, "go.sum")); err == nil { // #nosec G304 -- verified core go.sum
 		if err := os.WriteFile(tmpSum, sumBytes, 0o600); err != nil { // #nosec G703 -- private temp build directory created by os.MkdirTemp
 			return err
 		}
 	}
 
-	imports := make([]string, 0, len(specs))
-	for _, spec := range specs {
+	imports := make([]string, 0, len(opts.Specs))
+	for _, spec := range opts.Specs {
 		imports = append(imports, spec.ImportPath)
 		if spec.LocalDir != "" {
-			if err := runGoTool(goBin, coreDir, stderr, "mod", "edit", "-modfile="+tmpMod,
+			if err := runGoTool(opts.GoBin, opts.Core.Dir, nil, stderr, "mod", "edit", "-modfile="+tmpMod,
 				"-require="+spec.ImportPath+"@"+spec.Version,
 				"-replace="+spec.ImportPath+"="+spec.LocalDir); err != nil {
 				return err
@@ -303,7 +480,7 @@ func runCustomBinaryBuild(goBin, coreDir, outputPath string, specs []buildPlugin
 			if spec.Version != "" {
 				target += "@" + spec.Version
 			}
-			if err := runGoTool(goBin, coreDir, stderr, "get", "-modfile="+tmpMod, target); err != nil {
+			if err := runGoTool(opts.GoBin, opts.Core.Dir, nil, stderr, "get", "-modfile="+tmpMod, target); err != nil {
 				return err
 			}
 		}
@@ -317,7 +494,7 @@ func runCustomBinaryBuild(goBin, coreDir, outputPath string, specs []buildPlugin
 		Replace map[string]string `json:"Replace"`
 	}{
 		Replace: map[string]string{
-			filepath.Join(coreDir, "cmd", "hydro", "zz_hydro_plugins_gen.go"): genPath,
+			filepath.Join(opts.Core.Dir, "cmd", "hydro", "zz_hydro_plugins_gen.go"): genPath,
 		},
 	}
 	overlayBytes, err := json.Marshal(overlay)
@@ -329,20 +506,37 @@ func runCustomBinaryBuild(goBin, coreDir, outputPath string, specs []buildPlugin
 		return err
 	}
 
-	return runGoTool(goBin, coreDir, stderr, "build", "-mod=mod", "-modfile="+tmpMod, "-overlay="+overlayPath, "-o", outputPath, "./cmd/hydro")
+	buildArgs := []string{"build", "-mod=mod", "-modfile=" + tmpMod, "-overlay=" + overlayPath}
+	if ld := buildLDFlags(opts.Core.Version, imports); ld != "" {
+		buildArgs = append(buildArgs, "-ldflags", ld)
+	}
+	buildArgs = append(buildArgs, "-o", opts.Output, "./cmd/hydro")
+	return runGoTool(opts.GoBin, opts.Core.Dir, targetEnv, stderr, buildArgs...)
 }
 
-func runGoTool(goBin, dir string, stderr io.Writer, args ...string) error {
+func runGoTool(goBin, dir string, env []string, stderr io.Writer, args ...string) error {
+	_, err := runGoToolOutput(goBin, dir, env, stderr, args...)
+	return err
+}
+
+func runGoToolOutput(goBin, dir string, env []string, stderr io.Writer, args ...string) ([]byte, error) {
 	cmd := exec.Command(goBin, args...) // #nosec G204 G702 -- invokes validated go toolchain executable with structured args, no shell
 	cmd.Dir = dir
-	var combined bytes.Buffer
-	cmd.Stdout = &combined
-	cmd.Stderr = &combined
-	if err := cmd.Run(); err != nil {
-		if stderr != nil && combined.Len() > 0 {
-			_, _ = stderr.Write(combined.Bytes())
-		}
-		return fmt.Errorf("go %s: %w", args[0], err)
+	if len(env) > 0 {
+		cmd.Env = env
 	}
-	return nil
+	var stdoutBuf, stderrBuf bytes.Buffer
+	cmd.Stdout = &stdoutBuf
+	cmd.Stderr = &stderrBuf
+	if err := cmd.Run(); err != nil {
+		if stderr != nil {
+			if stderrBuf.Len() > 0 {
+				_, _ = stderr.Write(stderrBuf.Bytes())
+			} else if stdoutBuf.Len() > 0 {
+				_, _ = stderr.Write(stdoutBuf.Bytes())
+			}
+		}
+		return nil, fmt.Errorf("go %s: %w", args[0], err)
+	}
+	return stdoutBuf.Bytes(), nil
 }

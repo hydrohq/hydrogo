@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,12 +98,77 @@ func init() {
 		t.Fatalf("buildCommand failed: %v\nstderr:\n%s", err, stderr.String())
 	}
 
-	out, err := exec.Command(outBin, "version").CombinedOutput()
-	if err != nil {
-		t.Fatalf("custom binary version failed: %v\n%s", err, string(out))
+	var info struct {
+		Version string   `json:"version"`
+		Edition string   `json:"edition"`
+		Plugins []string `json:"plugins"`
 	}
-	if strings.TrimSpace(string(out)) == "" {
-		t.Fatal("expected non-empty version output from custom binary")
+	verOut, err := exec.Command(outBin, "version", "--json").CombinedOutput()
+	if err != nil {
+		t.Fatalf("custom binary version --json failed: %v\n%s", err, string(verOut))
+	}
+	if err := json.Unmarshal(verOut, &info); err != nil {
+		t.Fatalf("parse custom version --json: %v\n%s", err, string(verOut))
+	}
+	if info.Version == "" || info.Edition != "custom" || len(info.Plugins) != 1 || info.Plugins[0] != "example.com/testplugin" {
+		t.Fatalf("unexpected custom binary version info: %+v", info)
+	}
+}
+
+func TestBuildCommandManifestLoadingAndOverrides(t *testing.T) {
+	projectDir := t.TempDir()
+	coreDir, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pluginDir := filepath.Join(projectDir, "plugins", "myhook")
+	if err := os.MkdirAll(pluginDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginDir, "go.mod"), []byte("module example.com/myhook\n\ngo 1.27.0\n\nrequire github.com/hydrohq/hydrogo v0.0.0\nreplace github.com/hydrohq/hydrogo => "+coreDir+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginDir, "plugin.go"), []byte("package myhook\nimport \"github.com/hydrohq/hydrogo\"\nfunc init() { hydrogo.Register(func(*hydrogo.App) {}) }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	outRel := "./bin/custom-hydro"
+	if runtime.GOOS == "windows" {
+		outRel += ".exe"
+	}
+	manifestPath := filepath.Join(projectDir, buildManifestFileName)
+	manifestBody := "output: " + outRel + "\nplugins:\n  - ./plugins/myhook\n"
+	if err := os.WriteFile(manifestPath, []byte(manifestBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if err := buildCommand([]string{"--manifest=" + manifestPath, "--core-dir=" + coreDir}, &stdout, &stderr); err != nil {
+		t.Fatalf("buildCommand with manifest failed: %v\nstderr:\n%s", err, stderr.String())
+	}
+
+	expectedBin := filepath.Join(projectDir, filepath.FromSlash(outRel))
+	if _, err := os.Stat(expectedBin); err != nil {
+		t.Fatalf("expected built binary at %s: %v", expectedBin, err)
+	}
+	out, err := exec.Command(expectedBin, "version", "--json").CombinedOutput()
+	if err != nil {
+		t.Fatalf("version --json failed: %v\n%s", err, string(out))
+	}
+	var info versionInfo
+	if err := json.Unmarshal(out, &info); err != nil {
+		t.Fatalf("unmarshal versionInfo: %v", err)
+	}
+	if info.Edition != "custom" || len(info.Plugins) != 1 || info.Plugins[0] != "example.com/myhook" {
+		t.Fatalf("unexpected manifest versionInfo: %+v", info)
+	}
+
+	// Reject invalid --core and --goos values cleanly.
+	if err := buildCommand([]string{"--core=v1.0.0;rm"}, &stdout, &stderr); err == nil {
+		t.Fatal("expected error for invalid --core version")
+	}
+	if err := buildCommand([]string{"--goos=bad-os"}, &stdout, &stderr); err == nil {
+		t.Fatal("expected error for invalid --goos")
 	}
 }
 

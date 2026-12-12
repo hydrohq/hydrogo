@@ -16,8 +16,10 @@ Usage:
   Run and develop
   hydro serve [--cgi | --fastcgi --fastcgi-address 127.0.0.1:9001] [--dev] [runtime flags]
   hydro run [--address ADDR] [--app-address ADDR] [--database-dsn DSN] [--redis-url URL] [--dependencies auto|none|required] [--poll DUR]
-  hydro dev [--service NAME=COMMAND ...] [serve options]  (in a project: server + side services in one terminal; in a checkout: alias for hydro run)
-  hydro build [--with MODULE_OR_DIR ...] [--output PATH] [--core-dir PATH] [--go-bin PATH]
+  hydro dev [--service NAME=COMMAND ...] [--no-build] [serve options]  (in a project: auto-builds hydro.build.yaml + server + side services; in a checkout: alias for hydro run)
+  hydro plugin new NAME [--dir PATH] [--module PATH] [--core VERSION]
+  hydro plugin list
+  hydro build [--manifest hydro.build.yaml] [--with MODULE_OR_DIR ...] [--core VERSION] [--goos OS] [--goarch ARCH] [--output PATH] [--core-dir PATH] [--go-bin PATH]
   hydro mcp [--config PATH] [--content-types-dir DIR] [runtime flags]
   hydro mcp config [--config PATH]
   hydro version [--json]
