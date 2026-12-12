@@ -186,6 +186,8 @@ type serveApp struct {
 	workflowDefs     []workflows.Definition
 	workflowStore    workflowstore.Store
 	workflowEngine   *workflows.Engine
+	// actionIdempotency remembers declarative action results across requests.
+	actionIdempotency contenttypes.ActionIdempotency
 }
 
 // onClose registers a cleanup step; close runs them last-in, first-out, like

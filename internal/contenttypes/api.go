@@ -47,6 +47,11 @@ type AdminAPI struct {
 	// Activity supplies audit events for the record timeline; nil leaves it
 	// revision-only.
 	Activity ActivityReader
+	// ActionRunner executes declarative actions; nil refuses every execution.
+	ActionRunner ActionRunner
+	// Idempotency stores action results for Idempotency-Key retries; nil
+	// refuses a request that sends the header.
+	Idempotency ActionIdempotency
 
 	// hooksDone is set on the copy that runs a batch, whose hooks were
 	// consulted before the transaction began.
@@ -296,6 +301,22 @@ func serviceFailure(err error, schema collections.Schema) (int, string, map[stri
 		return http.StatusUnprocessableEntity, text, map[string]string{"_rule": text}
 	case errors.Is(err, collections.ErrTransitionForbidden):
 		return http.StatusForbidden, "forbidden", nil
+	case errors.Is(err, collections.ErrTransitionInputInvalid):
+		_, text, _ := strings.Cut(err.Error(), ": ")
+		return http.StatusUnprocessableEntity, "invalid transition input: " + text, map[string]string{"_inputs": text}
+	case errors.Is(err, collections.ErrActionInputInvalid):
+		_, text, _ := strings.Cut(err.Error(), ": ")
+		return http.StatusUnprocessableEntity, "invalid action input: " + text, map[string]string{"_inputs": text}
+	case errors.Is(err, collections.ErrActionForbidden):
+		return http.StatusForbidden, "forbidden", nil
+	case errors.Is(err, collections.ErrActionNotFound):
+		return http.StatusNotFound, "not found", nil
+	case errors.Is(err, ErrActionIdempotencyMismatch):
+		return http.StatusConflict, "idempotency key was already used for another request", nil
+	case errors.Is(err, ErrActionIdempotencyUnavailable):
+		return http.StatusNotImplemented, "idempotency is not available", nil
+	case errors.Is(err, errActionBody), errors.Is(err, errActionSelection):
+		return http.StatusBadRequest, err.Error(), nil
 	case errors.Is(err, collections.ErrTransitionNotAllowed):
 		_, text, _ := strings.Cut(err.Error(), ": ")
 		return http.StatusUnprocessableEntity, "transition not allowed: " + text, map[string]string{"_state": text}

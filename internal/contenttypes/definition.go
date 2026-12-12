@@ -93,6 +93,32 @@
 //
 // The public API also accepts ?sort=field or ?sort=-field on any field and
 // on created_at and updated_at.
+//
+// Actions (type level, next to fields) are parameterized buttons the server
+// executes. A link entry (label + href) stays a plain admin button; an entry
+// with an id and a scope is declarative:
+//
+//	actions:
+//	  - {label: "Open on site", href: "/blog/{slug}"}
+//	  - id: approve
+//	    label: Approve
+//	    scope: record                 # record or bulk
+//	    permission: order.approve     # empty keeps the type's write permission
+//	    when: "status == 'draft'"     # the record must match
+//	    workflow: order_approved      # or handler: orders.approve
+//	    inputs:
+//	      - {id: comment, label: Comment, kind: text, required: true, max_length: 500}
+//
+// Inputs are validated before anything runs (required, type, select options,
+// number bounds, text length, unknown keys refused). POST
+// /api/v1/admin/content/{type}/{id}/actions/{action} {"inputs": {...},
+// "version": n} runs a record action; POST
+// /api/v1/admin/content-bulk-actions/{type}/{action} {"ids": [...],
+// "inputs": {...}, "version": n | "versions": {id: n}} runs a bulk action.
+// The version is an optimistic check (409 when the record moved on) and an
+// Idempotency-Key header makes a retry replay the first result instead of
+// running twice. State transitions accept the same "inputs" object, validated
+// against the step's declared inputs.
 package contenttypes
 
 import (
@@ -102,7 +128,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 
@@ -147,6 +172,13 @@ func PermissionNames(definitions []Definition) []string {
 				names = append(names, name)
 			}
 		}
+		for _, action := range d.Actions {
+			if action.Permission == "" || seen[action.Permission] {
+				continue
+			}
+			seen[action.Permission] = true
+			names = append(names, action.Permission)
+		}
 	}
 	return names
 }
@@ -185,10 +217,10 @@ type Definition struct {
 	// PeriodLock refuses changes to records dated in a closed period.
 	PeriodLock *PeriodLock `json:"period_lock,omitempty" yaml:"period_lock,omitempty"`
 	// Hooks consult side services before changes (see Hook).
-	Hooks     []Hook               `json:"hooks,omitempty" yaml:"hooks,omitempty"`
-	Realtime  bool                 `json:"realtime,omitempty" yaml:"realtime,omitempty"`
-	Singleton bool                 `json:"singleton,omitempty" yaml:"singleton,omitempty"`
-	Actions   []adminstudio.Action `json:"actions,omitempty" yaml:"actions,omitempty"`
+	Hooks     []Hook   `json:"hooks,omitempty" yaml:"hooks,omitempty"`
+	Realtime  bool     `json:"realtime,omitempty" yaml:"realtime,omitempty"`
+	Singleton bool     `json:"singleton,omitempty" yaml:"singleton,omitempty"`
+	Actions   []Action `json:"actions,omitempty" yaml:"actions,omitempty"`
 	// RelatedLists declares backlink tabs: child records whose relation
 	// points at this record (see RelatedList).
 	RelatedLists []RelatedList             `json:"related_lists,omitempty" yaml:"related_lists,omitempty"`
@@ -457,6 +489,9 @@ func (d Definition) Validate() error {
 	if err := d.validateRelatedLists(); err != nil {
 		return err
 	}
+	if err := d.validateActions(); err != nil {
+		return err
+	}
 	if d.Localized() && !d.Revisions {
 		return fmt.Errorf("%w: a type with localized fields needs revisions: true", ErrInvalidDefinition)
 	}
@@ -534,7 +569,7 @@ func (d Definition) validateConditionalFields(schema collections.Schema) error {
 
 // Schema returns the storage schema.
 func (d Definition) Schema() (collections.Schema, error) {
-	schema := collections.Schema{ID: d.ID, Label: d.Label, Description: d.Description, Revisions: d.Revisions, RequireVersion: d.RequireVersion, Rules: d.Rules, States: d.States}
+	schema := collections.Schema{ID: d.ID, Label: d.Label, Description: d.Description, Revisions: d.Revisions, RequireVersion: d.RequireVersion, Rules: d.Rules, States: d.States, Actions: d.declarativeActions()}
 	for _, field := range d.Fields {
 		kind, err := storageKind(field)
 		if err != nil {
@@ -613,7 +648,7 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		ID: d.ID, Label: d.Label, Labels: d.Labels, Description: d.Description, Group: d.Group, Icon: d.Icon,
 		TitleField: d.TitleField, Versioned: true, Revisions: d.Revisions, Localization: d.Localized(),
 		Source: adminstudio.SourceContentType, APIPath: AdminAPIPath + "/" + d.ID,
-		Actions: append([]adminstudio.Action(nil), d.Actions...),
+		Actions: d.linkActions(),
 	}
 	if d.Singleton {
 		collection.Type = "global"
@@ -718,77 +753,4 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		}
 	}
 	return collection
-}
-
-// Schemas and AdminCollections convert a set of definitions.
-func Schemas(definitions []Definition) ([]collections.Schema, error) {
-	result := make([]collections.Schema, 0, len(definitions))
-	for _, definition := range definitions {
-		schema, err := definition.Schema()
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, schema)
-	}
-	return result, linkRollups(result)
-}
-
-// linkRollups checks every rollup against the types it totals and tells those
-// types which parents depend on them.
-func linkRollups(schemas []collections.Schema) error {
-	byID := make(map[string]int, len(schemas))
-	for index, schema := range schemas {
-		byID[schema.ID] = index
-	}
-	for _, parent := range schemas {
-		for _, field := range parent.Fields {
-			if field.Rollup == nil {
-				continue
-			}
-			index, ok := byID[field.Rollup.From]
-			if !ok {
-				return fmt.Errorf("%w: %s.%s totals unknown type %q", ErrInvalidDefinition, parent.ID, field.ID, field.Rollup.From)
-			}
-			child := schemas[index]
-			via, found := schemaField(child, field.Rollup.Via)
-			if !found || via.Kind != collections.Relation || via.Relation != parent.ID {
-				return fmt.Errorf("%w: %s.%s needs %s.%s to be a relation to %s", ErrInvalidDefinition, parent.ID, field.ID, child.ID, field.Rollup.Via, parent.ID)
-			}
-			if field.Rollup.Sum != "" {
-				if sum, found := schemaField(child, field.Rollup.Sum); !found || sum.Kind != collections.Number {
-					return fmt.Errorf("%w: %s.%s sums %s.%s, which is not a number field", ErrInvalidDefinition, parent.ID, field.ID, child.ID, field.Rollup.Sum)
-				}
-			}
-			if !slices.Contains(schemas[index].RollupParents, parent.ID) {
-				schemas[index].RollupParents = append(schemas[index].RollupParents, parent.ID)
-			}
-		}
-	}
-	return nil
-}
-
-func schemaField(schema collections.Schema, id string) (collections.Field, bool) {
-	for _, field := range schema.Fields {
-		if field.ID == id {
-			return field, true
-		}
-	}
-	return collections.Field{}, false
-}
-
-// AdminCollections converts the definitions for the admin. With localize
-// false (the site has one locale) localized fields are plain fields.
-func AdminCollections(definitions []Definition, localize bool) []adminstudio.Collection {
-	result := make([]adminstudio.Collection, 0, len(definitions))
-	for _, definition := range definitions {
-		collection := definition.AdminCollection()
-		if !localize {
-			collection.Localization = false
-			for index := range collection.Fields {
-				collection.Fields[index].Localized = false
-			}
-		}
-		result = append(result, collection)
-	}
-	return result
 }
