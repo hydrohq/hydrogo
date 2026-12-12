@@ -25,6 +25,9 @@ var (
 	ErrAmendNotAllowed = errors.New("amend not allowed")
 	// ErrAlreadyAmended is returned when a record has already been amended.
 	ErrAlreadyAmended = errors.New("record has already been amended")
+	// ErrTransitionInputInvalid is returned when a step's declared inputs do
+	// not match the request.
+	ErrTransitionInputInvalid = errors.New("invalid transition input")
 )
 
 const (
@@ -91,9 +94,18 @@ type Transition struct {
 	When       string `json:"when,omitempty"`
 	Permission string `json:"permission,omitempty"`
 	Message    string `json:"message,omitempty"`
+	// Inputs are parameters the step needs (an approval comment, a
+	// cancellation reason). The server validates them before the state moves.
+	Inputs []ActionInput `json:"inputs,omitempty"`
 }
 
 var permissionName = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,63}$`)
+
+// ValidateInputs checks a state step's declared inputs the same way an action
+// checks its parameters. A step without inputs accepts only an empty object.
+func (t Transition) ValidateInputs(values map[string]any) (map[string]any, error) {
+	return Action{Inputs: t.Inputs}.ValidateInputs(values)
+}
 
 func (s Schema) fieldIDs() map[string]bool {
 	ids := make(map[string]bool, len(s.Fields))
@@ -165,6 +177,9 @@ func (s Schema) validateRulesAndStates() error {
 			return ErrInvalidSchema
 		}
 		if t.When != "" && s.condition(t.When) != nil {
+			return ErrInvalidSchema
+		}
+		if err := validateActionInputs(t.Inputs); err != nil {
 			return ErrInvalidSchema
 		}
 	}

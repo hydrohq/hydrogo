@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hydrohq/hydrogo/internal/adminstudio"
 	"github.com/hydrohq/hydrogo/internal/collections"
 	collectionstore "github.com/hydrohq/hydrogo/internal/collections/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/config"
@@ -42,7 +41,7 @@ func TestCommerceMerchantFeedProvider(t *testing.T) {
 		},
 		{
 			ID: "products", Label: "Products", Public: true, Drafts: true,
-			Actions: []adminstudio.Action{{Label: "Open", Href: "/urun/{slug}"}},
+			Actions: []contenttypes.Action{{Label: "Open", Href: "/urun/{slug}"}},
 			Fields: []contenttypes.Field{
 				{ID: "name", Label: "Name", Kind: "text", Required: true},
 				{ID: "slug", Label: "Slug", Kind: "text", Required: true},

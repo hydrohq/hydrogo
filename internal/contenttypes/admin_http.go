@@ -22,13 +22,15 @@ const AdminAPIPath = "/api/v1/admin/content"
 // Routes lists the admin content API. Every route is protected; reads need
 // Authorize(r, false) and mutations Authorize(r, true).
 //
+//	POST   /api/v1/admin/content-bulk-actions/{type}/{action} {ids, inputs, version|versions} bulk action
 //	GET    /api/v1/admin/content/{type}?limit&offset&sort&search&filter[f]=&status=&locale=&expand=
 //	POST   /api/v1/admin/content/{type}                     -> 201 record
 //	GET    /api/v1/admin/content/{type}/{id}?locale=
 //	PUT    /api/v1/admin/content/{type}/{id}   {version, fields...}
 //	DELETE /api/v1/admin/content/{type}/{id}                -> 204
 //	POST   .../{id}/workflow                   {target, version}
-//	POST   .../{id}/state                      {to, version} (types with states)
+//	POST   .../{id}/state                      {to, version, inputs} (types with states)
+//	POST   .../{id}/actions/{action}           {inputs, version} declarative action
 //	GET    .../{id}/revisions?limit=
 //	GET    .../{id}/revisions/{version}
 //	POST   .../{id}/revisions/{version}/restore {version}
@@ -75,6 +77,7 @@ func (a AdminAPI) Routes() []router.Route {
 		{"POST " + base + "/_import", AdminAPI.importCSV},
 		{"POST " + base + "/_import/commit", AdminAPI.commitImport},
 		{"POST " + base, AdminAPI.create},
+		{"POST " + BulkActionPath + "/{type}/{action}", AdminAPI.actions},
 		{"GET " + record, AdminAPI.get},
 		{"PUT " + record, AdminAPI.update},
 		{"DELETE " + record, AdminAPI.delete},
@@ -84,6 +87,7 @@ func (a AdminAPI) Routes() []router.Route {
 		{"GET " + record + "/related", AdminAPI.related},
 		{"GET " + record + "/related/{list}", AdminAPI.relatedRecords},
 		{"GET " + record + "/activity", AdminAPI.activity},
+		{"POST " + record + "/actions/{action}", AdminAPI.action},
 		{"GET " + record + "/revisions", AdminAPI.revisions},
 		{"GET " + record + "/revisions/{version}", AdminAPI.revision},
 		{"POST " + record + "/revisions/{version}/restore", AdminAPI.restore},
@@ -665,8 +669,9 @@ func (a AdminAPI) state(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		To      string `json:"to"`
-		Version int    `json:"version"`
+		To      string         `json:"to"`
+		Version int            `json:"version"`
+		Inputs  map[string]any `json:"inputs"`
 	}
 	if !api.DecodeJSON(w, r, &input, api.DefaultMaxBodyBytes) {
 		return
@@ -690,7 +695,7 @@ func (a AdminAPI) state(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := a.Service.Transition(r.Context(), definition.ID, id, input.To, input.Version, can); err != nil {
+	if _, err := a.Service.TransitionWithInputs(r.Context(), definition.ID, id, input.To, input.Version, input.Inputs, can); err != nil {
 		writeServiceError(w, r, err, schema)
 		return
 	}

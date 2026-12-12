@@ -422,6 +422,13 @@ func (s Service) DryRunCreate(ctx context.Context, collectionID string, data map
 // A readonly rule does not block a transition, so a locked record can still be
 // moved on (for example voided); the asserts apply to the record as it will be.
 func (s Service) Transition(ctx context.Context, collectionID, id, to string, expectedVersion int, can func(permission string) bool) (Record, error) {
+	return s.TransitionWithInputs(ctx, collectionID, id, to, expectedVersion, nil, can)
+}
+
+// TransitionWithInputs is Transition with the step's declared inputs. Inputs
+// are validated against the step's schema before anything is written; a step
+// with required inputs refuses a call that omits them (ErrActionInputInvalid).
+func (s Service) TransitionWithInputs(ctx context.Context, collectionID, id, to string, expectedVersion int, inputs map[string]any, can func(permission string) bool) (Record, error) {
 	if s.Repository == nil {
 		return Record{}, ErrCollectionNotFound
 	}
@@ -452,6 +459,9 @@ func (s Service) Transition(ctx context.Context, collectionID, id, to string, ex
 	}
 	if step.Permission != "" && (can == nil || !can(step.Permission)) {
 		return Record{}, ErrTransitionForbidden
+	}
+	if _, err := step.ValidateInputs(inputs); err != nil {
+		return Record{}, fmt.Errorf("%w: %s", ErrTransitionInputInvalid, err)
 	}
 	if step.When != "" {
 		ok, err := holds(step.When, stored.Data)
