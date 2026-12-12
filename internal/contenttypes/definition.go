@@ -131,7 +131,7 @@ func PermissionNames(definitions []Definition) []string {
 			declared = append(declared, d.Access.All)
 		}
 		for _, field := range d.Fields {
-			declared = append(declared, field.Permission)
+			declared = append(declared, field.Permission, field.ReadPermission, field.WritePermission)
 		}
 		if d.States != nil {
 			for _, step := range d.States.Transitions {
@@ -229,6 +229,21 @@ type Field struct {
 	// filtered, sorted, grouped or summed. Not allowed on required, unique,
 	// searchable or localized fields.
 	Permission string `json:"permission,omitempty" yaml:"permission,omitempty"`
+	// ReadPermission restricts reading the field to callers holding the named
+	// permission (fail-closed if no checker is configured).
+	ReadPermission string `json:"read_permission,omitempty" yaml:"read_permission,omitempty"`
+	// WritePermission restricts setting or modifying the field to callers
+	// holding the named permission (rejected with 403 Forbidden otherwise).
+	WritePermission string `json:"write_permission,omitempty" yaml:"write_permission,omitempty"`
+	// ConditionalField and ConditionalValue declare when the field is shown
+	// in the admin UI based on another field's value.
+	ConditionalField string `json:"conditional_field,omitempty" yaml:"conditional_field,omitempty"`
+	ConditionalValue any    `json:"conditional_value,omitempty" yaml:"conditional_value,omitempty"`
+	// ReadOnly marks the field read-only in admin metadata.
+	ReadOnly bool `json:"read_only,omitempty" yaml:"read_only,omitempty"`
+	// ReadOnlyWhen declares an expression (same syntax as rules) under which
+	// the field is read-only in the admin UI.
+	ReadOnlyWhen string `json:"read_only_when,omitempty" yaml:"read_only_when,omitempty"`
 	// Private keeps the value out of the public API entirely (reads, list
 	// results, the response to a public create) and out of its sort. The admin
 	// still sees it. Use it for what a visitor may submit but must never read
@@ -347,16 +362,33 @@ func (d Definition) Validate() error {
 		if field.Sequence != nil && (field.Kind != "text" || field.Required || field.Localized) {
 			return fmt.Errorf("%w: sequence field %q must be a plain text field (not required or localized)", ErrInvalidDefinition, field.ID)
 		}
-		if field.Permission != "" {
-			if !permissionName.MatchString(field.Permission) || strings.HasPrefix(field.Permission, "admin.") {
-				return fmt.Errorf("%w: field %q permission %q must look like crm.margin.read", ErrInvalidDefinition, field.ID, field.Permission)
+		for _, perm := range []struct {
+			key  string
+			val  string
+			read bool
+		}{
+			{"permission", field.Permission, true},
+			{"read_permission", field.ReadPermission, true},
+			{"write_permission", field.WritePermission, false},
+		} {
+			if perm.val == "" {
+				continue
+			}
+			if !permissionName.MatchString(perm.val) || strings.HasPrefix(perm.val, "admin.") {
+				return fmt.Errorf("%w: field %q %s %q must look like crm.margin.read", ErrInvalidDefinition, field.ID, perm.key, perm.val)
 			}
 			if d.Public {
 				return fmt.Errorf("%w: a public type cannot have field permissions (field %q); the public API has no users", ErrInvalidDefinition, field.ID)
 			}
-			if field.Required || field.Unique || field.Searchable || field.Localized || field.Sequence != nil {
+			if field.Required || field.Unique || field.Localized || field.Sequence != nil || (perm.read && field.Searchable) {
 				return fmt.Errorf("%w: field %q has a permission, so it cannot be required, unique, searchable, localized or a sequence", ErrInvalidDefinition, field.ID)
 			}
+		}
+		if field.ConditionalValue != nil && strings.TrimSpace(field.ConditionalField) == "" {
+			return fmt.Errorf("%w: field %q conditional_value requires conditional_field", ErrInvalidDefinition, field.ID)
+		}
+		if field.ConditionalValue != nil && !isScalarConditionalValue(field.ConditionalValue) {
+			return fmt.Errorf("%w: field %q conditional_value must be a scalar value", ErrInvalidDefinition, field.ID)
 		}
 		if d.OwnerField != "" && (!d.Drafts || (field.ID == d.OwnerField && field.Kind != "text")) {
 			return fmt.Errorf("%w: owner_field needs a drafts type and a text field (%q)", ErrInvalidDefinition, d.OwnerField)
@@ -406,6 +438,9 @@ func (d Definition) Validate() error {
 	if err := schema.Validate(); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidDefinition, err)
 	}
+	if err := d.validateConditionalFields(schema); err != nil {
+		return err
+	}
 	if d.AccessRules != nil {
 		if err := d.validateAccessRules(schema); err != nil {
 			return err
@@ -413,6 +448,57 @@ func (d Definition) Validate() error {
 	}
 	if _, err := adminstudio.NewRegistry([]adminstudio.Collection{d.AdminCollection()}); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidDefinition, err)
+	}
+	return nil
+}
+
+func isScalarConditionalValue(v any) bool {
+	switch v.(type) {
+	case string, bool, int, int64, uint64, float64:
+		return true
+	default:
+		return false
+	}
+}
+
+func (d Definition) validateConditionalFields(schema collections.Schema) error {
+	fieldIDs := make(map[string]bool, len(schema.Fields))
+	for _, field := range schema.Fields {
+		fieldIDs[field.ID] = true
+	}
+	condMap := make(map[string]string)
+	for _, field := range d.Fields {
+		if field.ConditionalField != "" {
+			if field.ConditionalField == field.ID {
+				return fmt.Errorf("%w: field %q conditional_field cannot reference itself", ErrInvalidDefinition, field.ID)
+			}
+			if !fieldIDs[field.ConditionalField] {
+				return fmt.Errorf("%w: field %q conditional_field %q does not exist", ErrInvalidDefinition, field.ID, field.ConditionalField)
+			}
+			condMap[field.ID] = field.ConditionalField
+		}
+		if field.ReadOnlyWhen != "" {
+			expr, err := collections.ParseExpr(field.ReadOnlyWhen)
+			if err != nil {
+				return fmt.Errorf("%w: field %q read_only_when: %v", ErrInvalidDefinition, field.ID, err)
+			}
+			for _, name := range expr.Fields() {
+				if !fieldIDs[name] {
+					return fmt.Errorf("%w: field %q read_only_when references unknown field %q", ErrInvalidDefinition, field.ID, name)
+				}
+			}
+		}
+	}
+	for id := range condMap {
+		seen := map[string]bool{id: true}
+		curr := condMap[id]
+		for curr != "" {
+			if seen[curr] {
+				return fmt.Errorf("%w: field %q conditional_field forms a cycle", ErrInvalidDefinition, id)
+			}
+			seen[curr] = true
+			curr = condMap[curr]
+		}
 	}
 	return nil
 }
@@ -512,10 +598,24 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		collection.StateMachine = machine
 	}
 	for _, field := range d.Fields {
+		readPerm := field.ReadPermission
+		if readPerm == "" {
+			readPerm = field.Permission
+		}
+		writePerm := field.WritePermission
+		if writePerm == "" {
+			writePerm = field.Permission
+		}
 		admin := adminstudio.Field{
 			ID: field.ID, Label: field.Label, Labels: field.Labels, Required: field.Required, VisibleInList: field.List,
 			Searchable: field.Searchable, Filterable: field.Filterable, Private: field.Private, Options: append([]string(nil), field.Options...),
-			Localized: field.Localized, ReadOnly: field.Sequence != nil || field.Computed != "" || field.Rollup != nil || (d.States != nil && d.States.Field == field.ID),
+			Localized:        field.Localized,
+			ReadOnly:         field.ReadOnly || field.Sequence != nil || field.Computed != "" || field.Rollup != nil || (d.States != nil && d.States.Field == field.ID),
+			ReadOnlyWhen:     field.ReadOnlyWhen,
+			ReadPermission:   readPerm,
+			WritePermission:  writePerm,
+			ConditionalField: field.ConditionalField,
+			ConditionalValue: field.ConditionalValue,
 		}
 		switch field.Kind {
 		case "text":

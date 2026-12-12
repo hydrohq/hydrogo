@@ -191,7 +191,7 @@ func (p PublicAPI) present(typeID, locale string, record collections.Record) map
 			continue
 		}
 		for _, field := range definition.Fields {
-			if field.Private {
+			if field.Private || field.Permission != "" || field.ReadPermission != "" {
 				delete(result, field.ID)
 				continue
 			}

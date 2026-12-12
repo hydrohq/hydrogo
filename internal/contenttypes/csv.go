@@ -223,7 +223,7 @@ func (a AdminAPI) readImport(r *http.Request, w http.ResponseWriter, definition 
 		name = strings.TrimSpace(strings.TrimPrefix(name, "\ufeff"))
 		field, found := fieldByID(definition, name)
 		switch {
-		case !found || field.Computed != "" || field.Sequence != nil || (definition.States != nil && definition.States.Field == field.ID) || !a.fieldReadable(r, field):
+		case !found || field.Computed != "" || field.Sequence != nil || (definition.States != nil && definition.States.Field == field.ID) || !a.fieldReadable(r, field) || !a.fieldWritable(r, field):
 			return nil, nil, fmt.Errorf("column %q is not a field that can be imported", name)
 		case seen[name]:
 			return nil, nil, fmt.Errorf("column %q appears twice", name)

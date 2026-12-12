@@ -76,6 +76,9 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 		if err := a.scopePayload(r, definition, id, payload); err != nil {
 			return nil, err
 		}
+		if err := a.checkWritePermissions(r, definition, id, payload); err != nil {
+			return nil, err
+		}
 		if err := a.keepHidden(r, definition, id, payload); err != nil {
 			return nil, err
 		}
@@ -236,6 +239,12 @@ func serviceFailure(err error, schema collections.Schema) (int, string, map[stri
 		errors.Is(err, errNoRevisions), errors.Is(err, errLocale):
 		return http.StatusNotFound, "not found", nil
 	case errors.Is(err, errBatchForbidden):
+		return http.StatusForbidden, "forbidden", nil
+	case errors.Is(err, errFieldWriteForbidden):
+		var forbidden *fieldWriteForbiddenError
+		if errors.As(err, &forbidden) && forbidden.fieldID != "" {
+			return http.StatusForbidden, "forbidden", map[string]string{forbidden.fieldID: "forbidden"}
+		}
 		return http.StatusForbidden, "forbidden", nil
 	case errors.Is(err, collections.ErrRuleViolated):
 		_, text, _ := strings.Cut(err.Error(), ": ")

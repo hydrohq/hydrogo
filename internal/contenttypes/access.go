@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"reflect"
 
 	"github.com/hydrohq/hydrogo/internal/collections"
 )
@@ -79,9 +80,107 @@ func (a AdminAPI) visibleTo(r *http.Request) func(Definition, collections.Record
 	}
 }
 
-// fieldReadable reports whether the caller may see a field.
+// fieldReadable reports whether the caller may see a field. Fail-closed when Can is nil.
 func (a AdminAPI) fieldReadable(r *http.Request, field Field) bool {
-	return field.Permission == "" || (a.Can != nil && a.Can(r, field.Permission))
+	if field.Permission != "" && (a.Can == nil || !a.Can(r, field.Permission)) {
+		return false
+	}
+	if field.ReadPermission != "" && (a.Can == nil || !a.Can(r, field.ReadPermission)) {
+		return false
+	}
+	return true
+}
+
+// fieldWritable reports whether the caller may set or modify a field guarded by
+// WritePermission. Fail-closed when Can is nil.
+func (a AdminAPI) fieldWritable(r *http.Request, field Field) bool {
+	if field.WritePermission == "" {
+		return true
+	}
+	return a.Can != nil && a.Can(r, field.WritePermission)
+}
+
+var errFieldWriteForbidden = errors.New("forbidden to modify field")
+
+type fieldWriteForbiddenError struct {
+	fieldID string
+}
+
+func (e *fieldWriteForbiddenError) Error() string {
+	return "forbidden to modify field: " + e.fieldID
+}
+
+func (e *fieldWriteForbiddenError) Unwrap() error {
+	return errFieldWriteForbidden
+}
+
+// checkWritePermissions rejects writes that attempt to set or modify any
+// write_permission-protected field the caller lacks permission for.
+func (a AdminAPI) checkWritePermissions(r *http.Request, definition Definition, id string, payload map[string]any) error {
+	var restricted []Field
+	for _, field := range definition.Fields {
+		if a.fieldWritable(r, field) {
+			continue
+		}
+		if _, present := payload[field.ID]; present {
+			restricted = append(restricted, field)
+		}
+	}
+	if len(restricted) == 0 {
+		return nil
+	}
+	if id == "" {
+		return &fieldWriteForbiddenError{fieldID: restricted[0].ID}
+	}
+	for _, field := range restricted {
+		if !a.fieldReadable(r, field) {
+			return &fieldWriteForbiddenError{fieldID: field.ID}
+		}
+	}
+	record, err := a.Service.GetRecord(r.Context(), definition.ID, id)
+	if err != nil {
+		return err
+	}
+	for _, field := range restricted {
+		newVal := payload[field.ID]
+		storedVal, hadStored := record.Data[field.ID]
+		if !hadStored {
+			if newVal != nil {
+				return &fieldWriteForbiddenError{fieldID: field.ID}
+			}
+			continue
+		}
+		if !fieldValuesEqual(newVal, storedVal) {
+			return &fieldWriteForbiddenError{fieldID: field.ID}
+		}
+	}
+	return nil
+}
+
+func fieldValuesEqual(a, b any) bool {
+	if fa, ok := asFloat64(a); ok {
+		if fb, ok := asFloat64(b); ok {
+			return fa == fb
+		}
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+func asFloat64(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case float32:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case int32:
+		return float64(n), true
+	default:
+		return 0, false
+	}
 }
 
 // hiddenFields lists the fields of definition the caller may not see.
