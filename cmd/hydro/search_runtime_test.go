@@ -219,7 +219,7 @@ fields:
 		t.Fatal(err)
 	}
 	cfgPath := filepath.Join(tmp, "config.yaml")
-	cfgYAML := "http:\n  address: 127.0.0.1:8080\ndatabase:\n  dialect: sqlite\n  dsn: \"" + dbPath + "\"\ncontent_types_dir: \"" + ctDir + "\"\n"
+	cfgYAML := "http:\n  address: 127.0.0.1:8080\ndatabase:\n  dialect: sqlite\n  dsn: \"" + filepath.ToSlash(dbPath) + "\"\ncontent_types_dir: \"" + filepath.ToSlash(ctDir) + "\"\n"
 	if err := os.WriteFile(cfgPath, []byte(cfgYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,7 @@ import (
 func TestSearchConfigValidationAndEnv(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.yaml")
-	if err := os.WriteFile(cfgPath, []byte("http:\n  address: 127.0.0.1:8080\ndatabase:\n  dialect: sqlite\n  dsn: \""+filepath.Join(dir, "test.sqlite")+"\"\nsearch:\n  driver: sql\n"), 0o600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte("http:\n  address: 127.0.0.1:8080\ndatabase:\n  dialect: sqlite\n  dsn: \""+filepath.ToSlash(filepath.Join(dir, "test.sqlite"))+"\"\nsearch:\n  driver: sql\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	env := map[string]string{
