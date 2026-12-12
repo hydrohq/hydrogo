@@ -33,6 +33,14 @@ func (p PublicAPI) Create(w http.ResponseWriter, r *http.Request) {
 	if payload == nil {
 		payload = make(map[string]any)
 	}
+	for _, field := range definition.Fields {
+		if field.WritePermission != "" {
+			if _, present := payload[field.ID]; present {
+				api.WriteError(w, r, http.StatusForbidden, "forbidden", map[string]string{field.ID: "forbidden"})
+				return
+			}
+		}
+	}
 
 	allowed, err := EvaluateRule(rule, principal, payload, false)
 	if err != nil || !allowed {
@@ -115,6 +123,14 @@ func (p PublicAPI) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	if payload == nil {
 		payload = make(map[string]any)
+	}
+	for _, field := range definition.Fields {
+		if field.WritePermission != "" {
+			if _, present := payload[field.ID]; present {
+				api.WriteError(w, r, http.StatusForbidden, "forbidden", map[string]string{field.ID: "forbidden"})
+				return
+			}
+		}
 	}
 
 	// Check update rule on resulting proposed state
