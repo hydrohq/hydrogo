@@ -73,6 +73,7 @@ func (a AdminAPI) Routes() []router.Route {
 		{"DELETE " + record, AdminAPI.delete},
 		{"POST " + record + "/workflow", AdminAPI.workflow},
 		{"POST " + record + "/state", AdminAPI.state},
+		{"POST " + record + "/amend", AdminAPI.amend},
 		{"GET " + record + "/revisions", AdminAPI.revisions},
 		{"GET " + record + "/revisions/{version}", AdminAPI.revision},
 		{"POST " + record + "/revisions/{version}/restore", AdminAPI.restore},

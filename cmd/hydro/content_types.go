@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/adminstudio"
+	"github.com/hydrohq/hydrogo/internal/audit"
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
@@ -39,7 +40,7 @@ func contentTypeRoutes(ctx context.Context, dir string, service collections.Serv
 			return provider()
 		}
 	}
-	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil, nil, nil)
+	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil, nil, nil, nil)
 }
 
 type attachmentDeps struct {
@@ -47,7 +48,7 @@ type attachmentDeps struct {
 	blobs contenttypes.AttachmentBlobStore
 }
 
-func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte, printEngine *printdoc.Engine, pdfConverter printdoc.PDFConverter, attOpts ...attachmentDeps) ([]contenttypes.Definition, []router.Route, error) {
+func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte, printEngine *printdoc.Engine, pdfConverter printdoc.PDFConverter, detailAudit audit.DetailRecorder, attOpts ...attachmentDeps) ([]contenttypes.Definition, []router.Route, error) {
 	types, err := contenttypes.LoadDir(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("content types: %w", err)
@@ -106,6 +107,7 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 		Actor:           contentTypeActor,
 		Subject:         contentTypeActor,
 		Hook:            hook,
+		Audit:           detailAudit,
 		Authorize:       contentTypeAccess,
 		Can:             contentTypeCan,
 		Print:           printEngine,

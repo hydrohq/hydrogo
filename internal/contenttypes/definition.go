@@ -137,6 +137,9 @@ func PermissionNames(definitions []Definition) []string {
 			for _, step := range d.States.Transitions {
 				declared = append(declared, step.Permission)
 			}
+			if d.States.Amend != nil {
+				declared = append(declared, d.States.Amend.Permission)
+			}
 		}
 		for _, name := range declared {
 			if name != "" && !seen[name] {
@@ -613,6 +616,13 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		}
 		collection.StateMachine = machine
 	}
+	var amendedFromField string
+	if d.States != nil && d.States.Amend != nil {
+		amendedFromField = d.States.Amend.AmendedFromField
+		if amendedFromField == "" {
+			amendedFromField = "amended_from"
+		}
+	}
 	for _, field := range d.Fields {
 		readPerm := field.ReadPermission
 		if readPerm == "" {
@@ -626,7 +636,7 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 			ID: field.ID, Label: field.Label, Labels: field.Labels, Required: field.Required, VisibleInList: field.List,
 			Searchable: field.Searchable, Filterable: field.Filterable, Private: field.Private, Options: append([]string(nil), field.Options...),
 			Localized:        field.Localized,
-			ReadOnly:         field.ReadOnly || field.Sequence != nil || field.Computed != "" || field.Rollup != nil || (d.States != nil && d.States.Field == field.ID),
+			ReadOnly:         field.ReadOnly || field.Sequence != nil || field.Computed != "" || field.Rollup != nil || (d.States != nil && d.States.Field == field.ID) || (amendedFromField != "" && field.ID == amendedFromField),
 			ReadOnlyWhen:     field.ReadOnlyWhen,
 			ReadPermission:   readPerm,
 			WritePermission:  writePerm,
