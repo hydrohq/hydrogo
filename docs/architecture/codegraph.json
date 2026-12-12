@@ -5,7 +5,7 @@
       "id": ".",
       "layer": "root",
       "doc": "Package hydrogo exposes the public Go extensibility SDK for HydroGo.",
-      "files": 6,
+      "files": 7,
       "fan_in": 2,
       "fan_out": 2,
       "imports": [
@@ -20,7 +20,7 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 91,
+      "files": 92,
       "fan_in": 0,
       "fan_out": 88,
       "imports": [
@@ -542,7 +542,7 @@
     {
       "id": "internal/config",
       "layer": "internal",
-      "files": 7,
+      "files": 8,
       "fan_in": 2,
       "fan_out": 5,
       "imports": [

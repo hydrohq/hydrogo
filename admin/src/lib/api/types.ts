@@ -160,11 +160,98 @@ export interface AdminSchemaLocales {
   admin_default?: string;
 }
 
+export interface AdminThemeConfig {
+  preset?: 'default' | 'soft-app' | 'minimal-rail' | string;
+  sidebar_bg?: string;
+  page_bg?: string;
+  card_bg?: string;
+  radius?: string;
+  font_family?: string;
+  force_light?: boolean;
+  custom_css_url?: string;
+}
+
+export interface AdminAppSidebarItem {
+  id: string;
+  label: string;
+  path: string;
+  icon?: string;
+  badge_key?: string;
+  order?: number;
+}
+
+export interface AdminAppSidebarGroup {
+  id: string;
+  label: string;
+  collapsible?: boolean;
+  items: AdminAppSidebarItem[];
+}
+
+export interface AdminRemoteRoute {
+  path: string;
+  title?: string;
+  entry: string;
+}
+
+export interface AdminRemoteWidget {
+  id: string;
+  slot: 'sidebar-bottom' | 'header-right' | string;
+  entry: string;
+  order?: number;
+}
+
+export interface AdminRemoteExtension {
+  id: string;
+  name: string;
+  routes?: AdminRemoteRoute[];
+  widgets?: AdminRemoteWidget[];
+}
+
+export interface AdminAppShell {
+  app_mode: boolean;
+  default_route?: string;
+  hide_quick_create?: boolean;
+  show_system: boolean;
+  sidebar_groups?: AdminAppSidebarGroup[];
+  show_collections?: string[];
+  extensions?: AdminRemoteExtension[];
+  has_sidebar_data?: boolean;
+}
+
+export interface AdminBadge {
+  count: number;
+  text?: string;
+  tone?: 'neutral' | 'info' | 'warning' | 'danger' | 'success' | string;
+}
+
+export interface AdminQueueItem {
+  id: string;
+  label: string;
+  count?: number;
+  value_text?: string;
+  progress?: number;
+  href?: string;
+  tone?: 'neutral' | 'info' | 'warning' | 'danger' | 'success' | string;
+}
+
+export interface AdminQueueGroup {
+  id: string;
+  title: string;
+  slot?: 'sidebar-bottom' | 'header-right' | string;
+  items: AdminQueueItem[];
+}
+
+export interface AdminSidebarDataResponse {
+  badges?: Record<string, AdminBadge>;
+  queues?: AdminQueueGroup[];
+}
+
 export interface AdminBranding {
   name: string;
   logo_url: string;
   color: string;
   favicon_url?: string;
+  theme?: AdminThemeConfig;
 }
 
 export interface AdminSchema {
@@ -175,6 +262,7 @@ export interface AdminSchema {
   locales: AdminSchemaLocales;
   permissions: string[];
   branding?: AdminBranding;
+  app_shell?: AdminAppShell;
   platform?: boolean;
   site_url?: string;
   external_storefront?: boolean;

@@ -59,6 +59,38 @@ admin_support:
   whatsapp_url: ""
   sla_badge: ""
   guide_url: ""
+# Optional: customize Admin UI theme preset, surface colors, typography, light-lock,
+# and an optional local stylesheet served from /admin/custom.css.
+# admin_theme:
+#   preset: "soft-app"           # default | soft-app | minimal-rail
+#   sidebar_bg: "#f3f5f8"
+#   page_bg: "#f9fafb"
+#   card_bg: "#ffffff"
+#   radius: "16px"
+#   font_family: "Inter, system-ui, sans-serif"
+#   force_light: true
+#   custom_css: "theme/admin.css"
+# Optional: turn the admin workspace into a focused vertical / ERP app shell
+# by hiding stock CMS menus and configuring role-scoped navigation & landing routes.
+# admin_app:
+#   app_mode: true
+#   default_route: "/schedule"
+#   hide_quick_create: true
+#   show_system: false
+#   sidebar_config:
+#     show_collections: ["records"]
+#     groups:
+#       - id: operations
+#         label: "Operations"
+#         items:
+#           - id: schedule
+#             label: "Schedule"
+#             path: "/schedule"
+#             icon: "calendar"
+#             badge_key: "pending_tasks"
+#   roles:
+#     admin:
+#       show_system: true
 seo:
   fonts_dir: "public/fonts"
 # Optional Redis/Valkey endpoint. Leave empty for Compact/local mode.

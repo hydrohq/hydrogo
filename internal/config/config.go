@@ -23,6 +23,8 @@ type Config struct {
 	WorkflowsDir    string           `yaml:"workflows_dir"`
 	AdminExtensions AdminExtensions  `yaml:"admin_extensions"`
 	AdminSupport    AdminSupport     `yaml:"admin_support"`
+	AdminTheme      AdminTheme       `yaml:"admin_theme"`
+	AdminApp        AdminApp         `yaml:"admin_app"`
 	Tenancy         Tenancy          `yaml:"tenancy"`
 	I18N            I18N             `yaml:"i18n"`
 	Security        Security         `yaml:"security"`

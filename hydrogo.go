@@ -47,12 +47,16 @@ type App struct {
 
 	afterOrderPaid []func(context.Context, *OrderEvent)
 
-	routes          []RouteSpec
-	routePatterns   map[string]struct{}
-	crons           []CronJob
-	cronNames       map[string]struct{}
-	workflowActions map[string]WorkflowStepFunc
-	plugins         map[string]struct{}
+	routes               []RouteSpec
+	routePatterns        map[string]struct{}
+	crons                []CronJob
+	cronNames            map[string]struct{}
+	workflowActions      map[string]WorkflowStepFunc
+	adminExtensions      []AdminExtension
+	adminExtIDs          map[string]struct{}
+	sidebarProviders     []NamedAdminSidebarProvider
+	sidebarProviderNames map[string]struct{}
+	plugins              map[string]struct{}
 }
 
 var defaultApp = New()
@@ -61,10 +65,12 @@ var defaultApp = New()
 // should use New instead of DefaultApp to keep registrations isolated.
 func New() *App {
 	return &App{
-		routePatterns:   make(map[string]struct{}),
-		cronNames:       make(map[string]struct{}),
-		workflowActions: make(map[string]WorkflowStepFunc),
-		plugins:         make(map[string]struct{}),
+		routePatterns:        make(map[string]struct{}),
+		cronNames:            make(map[string]struct{}),
+		workflowActions:      make(map[string]WorkflowStepFunc),
+		adminExtIDs:          make(map[string]struct{}),
+		sidebarProviderNames: make(map[string]struct{}),
+		plugins:              make(map[string]struct{}),
 	}
 }
 

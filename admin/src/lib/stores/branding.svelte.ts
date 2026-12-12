@@ -1,5 +1,5 @@
 import { api } from '$lib/api/client';
-import type { AdminBranding, ApiResponse } from '$lib/api/types';
+import type { AdminBranding, AdminThemeConfig, ApiResponse } from '$lib/api/types';
 
 function readServerBrandingMeta(): { branding: AdminBranding | null; locale: string | null } {
   if (typeof document === 'undefined') {
@@ -11,17 +11,31 @@ function readServerBrandingMeta(): { branding: AdminBranding | null; locale: str
   const logo_url = get('hydro-brand-logo');
   const color = get('hydro-brand-color');
   const favicon_url = get('hydro-brand-favicon');
+  const preset = get('hydro-theme-preset');
+  const forceLight = get('hydro-theme-force-light') === 'true';
   const locale = get('hydro-default-locale') || null;
-  if (!name && !logo_url && !color && !favicon_url) {
+  const customCssEl = document.querySelector<HTMLLinkElement>('link[data-hydro-custom-css="true"]');
+  const customCssUrl = customCssEl?.getAttribute('href')?.trim() || '';
+
+  const theme: AdminThemeConfig | undefined =
+    preset || forceLight || customCssUrl
+      ? {
+          ...(preset ? { preset } : {}),
+          ...(forceLight ? { force_light: true } : {}),
+          ...(customCssUrl ? { custom_css_url: customCssUrl } : {}),
+        }
+      : undefined;
+
+  if (!name && !logo_url && !color && !favicon_url && !theme) {
     return { branding: null, locale };
   }
   return {
-    branding: { name, logo_url, color, favicon_url },
+    branding: { name, logo_url, color, favicon_url, theme },
     locale,
   };
 }
 
-/** The project's admin name, logo and accent colour. Seeded from SSR meta tags and refreshed via API. */
+/** The project's admin name, logo, accent colour, and theme. Seeded from SSR meta tags and refreshed via API. */
 class BrandingState {
   branding = $state<AdminBranding | null>(null);
   defaultLocale = $state<string | null>(null);
@@ -46,6 +60,7 @@ class BrandingState {
           logo_url: res.data.logo_url,
           color: res.data.color,
           favicon_url: res.data.favicon_url || '',
+          theme: res.data.theme,
         };
         this.defaultLocale = res.data.default_locale || null;
         this.oauthProviders = Array.isArray(res.data.oauth_providers) ? res.data.oauth_providers : [];
@@ -57,7 +72,10 @@ class BrandingState {
 
   /** Called after Site settings are saved so the panel updates without a reload. */
   set(branding: AdminBranding) {
-    this.branding = branding;
+    this.branding = {
+      ...branding,
+      theme: branding.theme ?? this.branding?.theme,
+    };
   }
 }
 

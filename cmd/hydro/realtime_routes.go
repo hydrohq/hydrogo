@@ -105,7 +105,7 @@ func (a *serveApp) resolveRealtimePrincipal(r *http.Request) realtime.ChannelPri
 		return realtime.ChannelPrincipal{
 			Authenticated: true,
 			IsAdmin:       user.Role == auth.RoleAdmin,
-			IsStaff:       user.Role == auth.RoleAdmin || user.Role == auth.RoleEditor || user.Role == auth.RoleViewer,
+			IsStaff:       true,
 			UserID:        user.ID,
 			Role:          string(user.Role),
 		}

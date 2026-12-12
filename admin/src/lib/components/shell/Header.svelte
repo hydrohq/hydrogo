@@ -4,9 +4,12 @@
   import { schema } from '$lib/stores/schema.svelte';
   import { sidebar } from '$lib/stores/sidebar.svelte';
   import { theme } from '$lib/stores/theme.svelte';
+  import { auth } from '$lib/stores/auth.svelte';
+  import { matchExtensionPath, matchExtensionRoute } from '$lib/extensions/registry';
   import SearchCommandModal from '$lib/components/shell/SearchCommandModal.svelte';
   import NotificationPopover from '$lib/components/shell/NotificationPopover.svelte';
   import CopilotDrawer from '$lib/components/shell/CopilotDrawer.svelte';
+  import SidebarWidgets from '$lib/components/shell/SidebarWidgets.svelte';
 
   const path = $derived(router.path);
   let showSearchModal = $state(false);
@@ -47,6 +50,20 @@
     if (path.startsWith('/system')) return t('nav.telemetry');
     if (path.startsWith('/content-types')) return t('ct.title');
     if (path.startsWith('/console') || path.startsWith('/orchestrator')) return t('nav.console');
+
+    const localExt = matchExtensionRoute(path, auth.user?.role, (perm) => auth.hasPermission(perm));
+    if (localExt?.route.title) return localExt.route.title;
+
+    for (const ext of schema.appShell?.extensions || []) {
+      for (const r of ext.routes || []) {
+        if (r.title && matchExtensionPath(r.path, path) !== null) return r.title;
+      }
+    }
+    for (const grp of schema.appShell?.sidebar_groups || []) {
+      for (const item of grp.items || []) {
+        if (matchExtensionPath(item.path, path) !== null) return item.label;
+      }
+    }
     return t('nav.documents');
   });
 
@@ -155,10 +172,14 @@
       </button>
       {/if}
 
+      <!-- Header Extension / Queue Widgets -->
+      <SidebarWidgets slot="header-right" />
+
       <!-- Notifications Popover -->
       <NotificationPopover />
 
       <!-- Theme Toggle Button -->
+      {#if !theme.forcedLight}
       <button
         type="button"
         onclick={() => theme.toggle()}
@@ -184,6 +205,7 @@
           </svg>
         {/if}
       </button>
+      {/if}
     </div>
   </div>
 </header>

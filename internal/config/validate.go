@@ -50,6 +50,12 @@ func (c Config) Validate() error {
 	if err := validateExtensions(c); err != nil {
 		return err
 	}
+	if err := validateAdminTheme(c.AdminTheme); err != nil {
+		return err
+	}
+	if err := validateAdminApp(c.AdminApp); err != nil {
+		return err
+	}
 	if err := validateSearchConfig(c.Search); err != nil {
 		return err
 	}

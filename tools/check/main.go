@@ -38,7 +38,7 @@ func main() {
 	steps := []step{
 		{name: "build", args: []string{"go", "build", "./..."}},
 		{name: "vet", args: []string{"go", "vet", "./..."}},
-		{name: "gofmt", args: []string{"gofmt", "-l", "hydrogo.go", "errors.go", "hooks.go", "routes.go", "cron.go", "runtime.go", "hydrogo_test.go", "cmd", "internal", "modules", "extension", "tools", "tests", "migrations"}, check: func(output string) error {
+		{name: "gofmt", args: []string{"gofmt", "-l", "hydrogo.go", "errors.go", "hooks.go", "routes.go", "cron.go", "runtime.go", "admin_ui.go", "hydrogo_test.go", "admin_ui_test.go", "cmd", "internal", "modules", "extension", "tools", "tests", "migrations"}, check: func(output string) error {
 			if strings.TrimSpace(output) != "" {
 				return fmt.Errorf("run gofmt -w on:\n%s", output)
 			}

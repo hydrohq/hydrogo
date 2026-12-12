@@ -28,6 +28,9 @@ type HeadMeta struct {
 	Color         string
 	FaviconURL    string
 	DefaultLocale string
+	ThemePreset   string
+	ForceLight    bool
+	CustomCSSURL  string
 }
 
 // Routes returns router routes for serving the embedded Svelte Admin SPA with default metadata.
@@ -123,6 +126,19 @@ func RenderIndexHTML(base []byte, meta HeadMeta) []byte {
 		doc = strings.Replace(doc, `lang="en"`, `lang="`+stdhtml.EscapeString(loc)+`"`, 1)
 	}
 
+	var rootAttrs strings.Builder
+	if preset := sanitizeSimpleToken(meta.ThemePreset); preset != "" && preset != "default" {
+		rootAttrs.WriteString(`data-admin-theme="`)
+		rootAttrs.WriteString(stdhtml.EscapeString(preset))
+		rootAttrs.WriteString(`" `)
+	}
+	if meta.ForceLight {
+		rootAttrs.WriteString(`data-admin-force-light="true" `)
+	}
+	if rootAttrs.Len() > 0 {
+		doc = strings.Replace(doc, `lang="`, rootAttrs.String()+`lang="`, 1)
+	}
+
 	if title := strings.TrimSpace(meta.Title); title != "" {
 		doc = strings.Replace(doc, "<title>HydroGo Admin</title>", "<title>"+stdhtml.EscapeString(title)+"</title>", 1)
 	}
@@ -150,6 +166,17 @@ func RenderIndexHTML(base []byte, meta HeadMeta) []byte {
 	writeMeta("hydro-brand-color", meta.Color)
 	writeMeta("hydro-brand-favicon", meta.FaviconURL)
 	writeMeta("hydro-default-locale", meta.DefaultLocale)
+	if preset := sanitizeSimpleToken(meta.ThemePreset); preset != "" && preset != "default" {
+		writeMeta("hydro-theme-preset", preset)
+	}
+	if meta.ForceLight {
+		writeMeta("hydro-theme-force-light", "true")
+	}
+	if cssURL := strings.TrimSpace(meta.CustomCSSURL); strings.HasPrefix(cssURL, "/admin/") && !strings.ContainsAny(cssURL, "\r\n\"<>") {
+		extra.WriteString(`    <link rel="stylesheet" data-hydro-custom-css="true" href="`)
+		extra.WriteString(stdhtml.EscapeString(cssURL))
+		extra.WriteString("\" />\n")
+	}
 
 	if extra.Len() > 0 {
 		if idx := strings.Index(doc, "</"+"head>"); idx >= 0 {
