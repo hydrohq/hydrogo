@@ -50,10 +50,12 @@ func clearPublicCaches(page pageCache, newsItems newsCache, html *server.PublicH
 }
 
 var (
-	// version, edition, builtPlugins, sdkVersion, and default update coordinates are overridden at release/build time via -ldflags.
+	// version, edition, customBuild, builtPlugins, builtGoVersion, sdkVersion, and default update coordinates are overridden at release/build time via -ldflags.
 	version                  = "0.14.1"
 	edition                  = "core"
+	customBuild              = ""
 	builtPlugins             = ""
+	builtGoVersion           = ""
 	sdkVersion               = "1.0.0"
 	buildCommit              = "unknown"
 	buildTime                = "unknown"
@@ -61,10 +63,18 @@ var (
 	defaultUpdatePublicKey   = "5Bs/m0R+qLXj5vOBW4kB1g17Wls0gySO1xPh/27xP0Q="
 )
 
+func isCustomBuild() bool {
+	return strings.EqualFold(strings.TrimSpace(customBuild), "true") ||
+		strings.EqualFold(strings.TrimSpace(edition), "custom") ||
+		len(parseBuiltPluginsList(builtPlugins)) > 0
+}
+
 type versionInfo struct {
 	Version         string   `json:"version"`
 	Edition         string   `json:"edition,omitempty"`
+	CustomBuild     bool     `json:"custom_build,omitempty"`
 	Plugins         []string `json:"plugins,omitempty"`
+	BuiltGoVersion  string   `json:"built_go_version,omitempty"`
 	Commit          string   `json:"commit"`
 	BuildTime       string   `json:"build_time"`
 	GoVersion       string   `json:"go_version"`
@@ -253,7 +263,9 @@ func currentVersionInfo() (versionInfo, error) {
 	return versionInfo{
 		Version:         version,
 		Edition:         edition,
+		CustomBuild:     isCustomBuild(),
 		Plugins:         parseBuiltPluginsList(builtPlugins),
+		BuiltGoVersion:  builtGoVersion,
 		Commit:          buildCommit,
 		BuildTime:       buildTime,
 		GoVersion:       runtime.Version(),

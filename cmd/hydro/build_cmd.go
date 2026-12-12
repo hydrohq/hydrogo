@@ -421,10 +421,13 @@ func buildTargetEnv(targetOS, targetArch string) []string {
 	return env
 }
 
-func buildLDFlags(coreVer string, pluginImports []string) string {
-	var flags []string
+func buildLDFlags(coreVer, goVer string, pluginImports []string) string {
+	flags := []string{"-X", "main.customBuild=true"}
 	if ver := strings.TrimPrefix(strings.TrimSpace(coreVer), "v"); ver != "" {
 		flags = append(flags, "-X", "main.version="+ver)
+	}
+	if gv := strings.TrimSpace(goVer); gv != "" {
+		flags = append(flags, "-X", "main.builtGoVersion="+gv)
 	}
 	if len(pluginImports) > 0 {
 		sorted := append([]string(nil), pluginImports...)
@@ -434,11 +437,22 @@ func buildLDFlags(coreVer string, pluginImports []string) string {
 	return strings.Join(flags, " ")
 }
 
+func resolveGoToolchainVersion(goBin string) string {
+	out, err := runGoToolOutput(goBin, "", nil, io.Discard, "env", "GOVERSION")
+	if err == nil {
+		if gv := strings.TrimSpace(string(out)); gv != "" {
+			return gv
+		}
+	}
+	return runtime.Version()
+}
+
 func runCustomBinaryBuild(opts customBuildOptions, stderr io.Writer) error {
 	targetEnv := buildTargetEnv(opts.TargetOS, opts.Arch)
+	goVer := resolveGoToolchainVersion(opts.GoBin)
 	if len(opts.Specs) == 0 {
 		args := []string{"build"}
-		if ld := buildLDFlags(opts.Core.Version, nil); ld != "" {
+		if ld := buildLDFlags(opts.Core.Version, goVer, nil); ld != "" {
 			args = append(args, "-ldflags", ld)
 		}
 		args = append(args, "-o", opts.Output, "./cmd/hydro")
@@ -507,7 +521,7 @@ func runCustomBinaryBuild(opts customBuildOptions, stderr io.Writer) error {
 	}
 
 	buildArgs := []string{"build", "-mod=mod", "-modfile=" + tmpMod, "-overlay=" + overlayPath}
-	if ld := buildLDFlags(opts.Core.Version, imports); ld != "" {
+	if ld := buildLDFlags(opts.Core.Version, goVer, imports); ld != "" {
 		buildArgs = append(buildArgs, "-ldflags", ld)
 	}
 	buildArgs = append(buildArgs, "-o", opts.Output, "./cmd/hydro")

@@ -37,9 +37,14 @@ var releasePlatforms = []platformSpec{
 type config struct {
 	version           string
 	tag               string
+	track             string
 	edition           string
 	sdkVersion        string
 	minUpgradeFrom    string
+	minGoVersion      string
+	upgradeSteps      string
+	breakingChanges   string
+	requiresBackup    bool
 	noAutoUpdate      bool
 	requiresMigration bool
 	notesFile         string
@@ -62,9 +67,14 @@ func run(args []string, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	fs.StringVar(&cfg.version, "version", "", "Release version without leading v (e.g. 0.5.0)")
 	fs.StringVar(&cfg.tag, "tag", "", "Release tag (e.g. v0.5.0)")
+	fs.StringVar(&cfg.track, "track", "", "Release track (stable, beta, or alpha; inferred from version if empty)")
 	fs.StringVar(&cfg.edition, "edition", "core", "HydroGo edition name")
 	fs.StringVar(&cfg.sdkVersion, "sdk-version", "1.0.0", "Minimum compatible SDK version")
 	fs.StringVar(&cfg.minUpgradeFrom, "min-upgrade-from", "", "Minimum installed version eligible to upgrade directly to this release")
+	fs.StringVar(&cfg.minGoVersion, "min-go-version", "", "Minimum Go toolchain version required to build from source (e.g. 1.27.5)")
+	fs.StringVar(&cfg.upgradeSteps, "upgrade-steps", "", "Comma- or newline-separated operator upgrade steps")
+	fs.StringVar(&cfg.breakingChanges, "breaking-changes", "", "Comma- or newline-separated breaking changes")
+	fs.BoolVar(&cfg.requiresBackup, "requires-backup", false, "Require an automated pre-migration backup before applying this release")
 	fs.BoolVar(&cfg.noAutoUpdate, "no-auto-update", false, "Disallow unattended auto-update for this release (manual upgrade only)")
 	fs.BoolVar(&cfg.requiresMigration, "requires-migration", false, "Mark release as requiring database schema migration")
 	fs.StringVar(&cfg.notesFile, "notes-file", "", "Optional path to changelog markdown notes")
@@ -177,12 +187,25 @@ func buildSignedManifest(cfg config) error {
 		f := false
 		autoUpdateFlag = &f
 	}
+	track := updater.SemverReleaseTrack(cfg.version)
+	if strings.TrimSpace(cfg.track) != "" {
+		parsed, ok := updater.NormalizeReleaseTrack(cfg.track)
+		if !ok {
+			return fmt.Errorf("invalid --track %q (must be stable, beta, or alpha)", cfg.track)
+		}
+		track = parsed
+	}
 	manifest := updater.UpdateManifest{
 		FormatVersion:     1,
 		Version:           cfg.version,
+		Track:             track,
 		Edition:           cfg.edition,
 		MinSDKVersion:     cfg.sdkVersion,
 		MinUpgradeFrom:    strings.TrimSpace(cfg.minUpgradeFrom),
+		MinGoVersion:      strings.TrimSpace(cfg.minGoVersion),
+		UpgradeSteps:      splitManifestList(cfg.upgradeSteps),
+		BreakingChanges:   splitManifestList(cfg.breakingChanges),
+		RequiresBackup:    cfg.requiresBackup,
 		AutoUpdate:        autoUpdateFlag,
 		RequiresMigration: cfg.requiresMigration,
 		PublishedAt:       time.Now().UTC().Format(time.RFC3339),
@@ -217,6 +240,16 @@ func buildSignedManifest(cfg config) error {
 		return fmt.Errorf("write %s: %w", cfg.outPath, err)
 	}
 	return nil
+}
+
+func splitManifestList(raw string) []string {
+	var out []string
+	for _, part := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' }) {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 func fileSHA256AndSize(path string) (string, int64, error) {

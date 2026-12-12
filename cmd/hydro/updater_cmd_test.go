@@ -421,3 +421,31 @@ func TestBuildUpdateMigrateCommand(t *testing.T) {
 		}
 	})
 }
+
+func TestApplySignedUpdateConfigPreflightAndReleaseTrackPolicy(t *testing.T) {
+	badCfgPath := filepath.Join(t.TempDir(), "broken.yaml")
+	if err := os.WriteFile(badCfgPath, []byte("http:\n  port: [invalid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := &serveApp{
+		opts: serveOptions{
+			runtime: runtimeFlags{configPath: &badCfgPath},
+		},
+	}
+	if err := app.validateUpgradeConfigPreflight(); err == nil || !strings.Contains(err.Error(), "config preflight failed") {
+		t.Fatalf("expected config preflight error, got %v", err)
+	}
+
+	dataDir := t.TempDir()
+	app2 := &serveApp{}
+	app2.cfg.Media.Dir = filepath.Join(dataDir, "media")
+	rec := httptest.NewRecorder()
+	app2.adminSystemUpdatesPolicySetHandler(rec, adminAPIRequest(http.MethodPost, "/api/v1/admin/system/updates/policy", `{"channel":"patch","release_track":"beta","window_start_hour":2,"window_end_hour":4}`, &auth.User{ID: "a1", Role: auth.RoleAdmin, Active: true}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("policy set status=%d (%s)", rec.Code, rec.Body.String())
+	}
+	loaded := updater.LoadPolicy(dataDir)
+	if loaded.ReleaseTrack != updater.ReleaseTrackBeta || loaded.Channel != updater.AutoUpdatePatch {
+		t.Fatalf("unexpected saved policy: %+v", loaded)
+	}
+}

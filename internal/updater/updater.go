@@ -26,9 +26,10 @@ import (
 )
 
 const (
-	DefaultManifestURL = "https://github.com/hydrohq/hydrogo/releases/latest/download/hydro-update.json"
-	maxManifestBytes   = 1 << 20   // 1 MiB
-	maxBinaryBytes     = 256 << 20 // 256 MiB
+	DefaultManifestURL    = "https://github.com/hydrohq/hydrogo/releases/latest/download/hydro-update.json"
+	DefaultReleasesAPIURL = "https://api.github.com/repos/hydrohq/hydrogo/releases?per_page=15"
+	maxManifestBytes      = 1 << 20   // 1 MiB
+	maxBinaryBytes        = 256 << 20 // 256 MiB
 )
 
 var (
@@ -40,6 +41,9 @@ var (
 	ErrSDKIncompatible       = errors.New("update manifest sdk version range is incompatible")
 	ErrUpgradePathBlocked    = errors.New("installed version is too old for direct upgrade")
 	ErrNoRollbackAvailable   = errors.New("no previous binary (.prev) found for rollback")
+	ErrCustomBuildLocked     = errors.New("self-update is locked for custom-built binaries; rebuild with hydro build")
+	ErrGoVersionTooOld       = errors.New("installed Go toolchain is older than min_go_version")
+	ErrPrereleaseBlocked     = errors.New("prerelease build is excluded by active release track")
 )
 
 type RuntimeMode string
@@ -86,10 +90,15 @@ type Asset struct {
 type UpdateManifest struct {
 	FormatVersion     int              `json:"format_version"`
 	Version           string           `json:"version"`
+	Track             ReleaseTrack     `json:"track,omitempty"`
 	Edition           string           `json:"edition"`
 	MinSDKVersion     string           `json:"min_sdk_version,omitempty"`
 	MaxSDKVersion     string           `json:"max_sdk_version,omitempty"`
 	MinUpgradeFrom    string           `json:"min_upgrade_from,omitempty"`
+	MinGoVersion      string           `json:"min_go_version,omitempty"`
+	UpgradeSteps      []string         `json:"upgrade_steps,omitempty"`
+	BreakingChanges   []string         `json:"breaking_changes,omitempty"`
+	RequiresBackup    bool             `json:"requires_backup,omitempty"`
 	AutoUpdate        *bool            `json:"auto_update,omitempty"`
 	RequiresMigration bool             `json:"requires_migration,omitempty"`
 	PublishedAt       string           `json:"published_at,omitempty"`
@@ -107,30 +116,46 @@ type CheckOptions struct {
 	CurrentVersion   string
 	Edition          string
 	SDKVersion       string
+	GoVersion        string
+	Track            ReleaseTrack
+	CustomBuild      bool
+	BuiltPlugins     []string
+	BuiltGoVersion   string
 	Runtime          RuntimeMode
 	ManifestURL      string
+	ReleasesAPIURL   string
 	TrustedPublicKey ed25519.PublicKey
 	AuthToken        string
 	SiteHost         string
 }
 
 type UpdateStatus struct {
-	CurrentVersion    string      `json:"current_version"`
-	LatestVersion     string      `json:"latest_version"`
-	UpdateAvailable   bool        `json:"update_available"`
-	Edition           string      `json:"edition"`
-	RuntimeMode       RuntimeMode `json:"runtime_mode"`
-	CanSelfUpdate     bool        `json:"can_self_update"`
-	AutoUpdateAllowed bool        `json:"auto_update_allowed"`
-	ChangeType        string      `json:"change_type,omitempty"`
-	MinUpgradeFrom    string      `json:"min_upgrade_from,omitempty"`
-	RequiresMigration bool        `json:"requires_migration,omitempty"`
-	Reason            string      `json:"reason,omitempty"`
-	Notes             string      `json:"notes,omitempty"`
-	DownloadURL       string      `json:"download_url,omitempty"`
-	SHA256            string      `json:"sha256,omitempty"`
-	SizeBytes         int64       `json:"size_bytes,omitempty"`
-	CheckedAt         string      `json:"checked_at"`
+	CurrentVersion    string       `json:"current_version"`
+	LatestVersion     string       `json:"latest_version"`
+	UpdateAvailable   bool         `json:"update_available"`
+	ReleaseTrack      ReleaseTrack `json:"release_track"`
+	ManifestTrack     ReleaseTrack `json:"manifest_track,omitempty"`
+	Edition           string       `json:"edition"`
+	CustomBuild       bool         `json:"custom_build,omitempty"`
+	BuiltPlugins      []string     `json:"built_plugins,omitempty"`
+	BuiltGoVersion    string       `json:"built_go_version,omitempty"`
+	RebuildCommand    string       `json:"rebuild_command,omitempty"`
+	RuntimeMode       RuntimeMode  `json:"runtime_mode"`
+	CanSelfUpdate     bool         `json:"can_self_update"`
+	AutoUpdateAllowed bool         `json:"auto_update_allowed"`
+	ChangeType        string       `json:"change_type,omitempty"`
+	MinUpgradeFrom    string       `json:"min_upgrade_from,omitempty"`
+	MinGoVersion      string       `json:"min_go_version,omitempty"`
+	UpgradeSteps      []string     `json:"upgrade_steps,omitempty"`
+	BreakingChanges   []string     `json:"breaking_changes,omitempty"`
+	RequiresBackup    bool         `json:"requires_backup,omitempty"`
+	RequiresMigration bool         `json:"requires_migration,omitempty"`
+	Reason            string       `json:"reason,omitempty"`
+	Notes             string       `json:"notes,omitempty"`
+	DownloadURL       string       `json:"download_url,omitempty"`
+	SHA256            string       `json:"sha256,omitempty"`
+	SizeBytes         int64        `json:"size_bytes,omitempty"`
+	CheckedAt         string       `json:"checked_at"`
 }
 
 type ApplyOptions struct {
@@ -186,9 +211,23 @@ func Check(ctx context.Context, client *http.Client, opts CheckOptions) (UpdateS
 	if manifestURL == "" {
 		manifestURL = DefaultManifestURL
 	}
+	track, ok := NormalizeReleaseTrack(string(opts.Track))
+	if !ok {
+		track = ReleaseTrackStable
+	}
+	if track != ReleaseTrackStable && manifestURL == DefaultManifestURL {
+		if resolvedURL := resolveTrackManifestURL(ctx, client, opts, track); resolvedURL != "" {
+			manifestURL = resolvedURL
+		}
+	}
 	edition := strings.TrimSpace(opts.Edition)
 	if edition == "" {
 		edition = "core"
+	}
+	isCustom := opts.CustomBuild || strings.EqualFold(edition, "custom") || len(opts.BuiltPlugins) > 0
+	goVer := strings.TrimSpace(opts.GoVersion)
+	if goVer == "" {
+		goVer = runtime.Version()
 	}
 	rt := opts.Runtime
 	if rt == "" {
@@ -235,18 +274,32 @@ func Check(ctx context.Context, client *http.Client, opts CheckOptions) (UpdateS
 
 	platformKey := runtime.GOOS + "/" + runtime.GOARCH
 	asset, hasAsset := manifest.Assets[platformKey]
-	updateAvail := CompareSemver(opts.CurrentVersion, manifest.Version) < 0
+	manifestTrack, ok := NormalizeReleaseTrack(string(manifest.Track))
+	if !ok {
+		manifestTrack = SemverReleaseTrack(manifest.Version)
+	}
+	trackAllowed := TrackAllows(track, manifestTrack)
+	updateAvail := trackAllowed && CompareSemver(opts.CurrentVersion, manifest.Version) < 0
 	changeType := SemverChangeType(opts.CurrentVersion, manifest.Version)
 
 	status := UpdateStatus{
 		CurrentVersion:    opts.CurrentVersion,
 		LatestVersion:     manifest.Version,
 		UpdateAvailable:   updateAvail,
+		ReleaseTrack:      track,
+		ManifestTrack:     manifestTrack,
 		Edition:           edition,
+		CustomBuild:       isCustom,
+		BuiltPlugins:      append([]string(nil), opts.BuiltPlugins...),
+		BuiltGoVersion:    strings.TrimSpace(opts.BuiltGoVersion),
 		RuntimeMode:       rt,
 		CanSelfUpdate:     true,
 		ChangeType:        changeType,
 		MinUpgradeFrom:    strings.TrimSpace(manifest.MinUpgradeFrom),
+		MinGoVersion:      strings.TrimSpace(manifest.MinGoVersion),
+		UpgradeSteps:      append([]string(nil), manifest.UpgradeSteps...),
+		BreakingChanges:   append([]string(nil), manifest.BreakingChanges...),
+		RequiresBackup:    manifest.RequiresBackup,
 		RequiresMigration: manifest.RequiresMigration,
 		Notes:             manifest.Notes,
 		DownloadURL:       asset.URL,
@@ -254,18 +307,26 @@ func Check(ctx context.Context, client *http.Client, opts CheckOptions) (UpdateS
 		SizeBytes:         asset.Size,
 		CheckedAt:         time.Now().UTC().Format(time.RFC3339),
 	}
+	if isCustom {
+		status.RebuildCommand = BuildCustomRebuildCommand(manifest.Version, opts.BuiltPlugins)
+	}
 
 	switch {
+	case !trackAllowed:
+		status.CanSelfUpdate = false
+		status.Reason = fmt.Sprintf("Release %s (%s track) is excluded by active release track (%s).", manifest.Version, manifestTrack, track)
 	case rt == RuntimeDocker:
 		status.CanSelfUpdate = false
 		status.Reason = "In-place updates are disabled inside containers; pull the new container image instead."
+	case isCustom:
+		status.CanSelfUpdate = false
+		status.Reason = fmt.Sprintf("Custom binary (custom_build=true) with compiled Go plugins; stock binary overwrite is locked. Update hydro.build.yaml and rebuild with: %s", status.RebuildCommand)
 	case manifest.Edition != edition:
 		status.CanSelfUpdate = false
-		if edition == "custom" {
-			status.Reason = fmt.Sprintf("Custom binary (edition=custom) with compiled Go plugins; update core to %s in hydro.build.yaml and rebuild with 'hydro build' so your plugins stay intact.", manifest.Version)
-		} else {
-			status.Reason = fmt.Sprintf("Edition mismatch (%s vs %s); custom editions require their own manifest.", edition, manifest.Edition)
-		}
+		status.Reason = fmt.Sprintf("Edition mismatch (%s vs %s); custom editions require their own manifest.", edition, manifest.Edition)
+	case strings.TrimSpace(manifest.MinGoVersion) != "" && compareGoVersion(goVer, manifest.MinGoVersion) < 0:
+		status.CanSelfUpdate = false
+		status.Reason = fmt.Sprintf("Installed Go toolchain (%s) is older than required min_go_version (%s).", goVer, manifest.MinGoVersion)
 	case strings.TrimSpace(manifest.MinUpgradeFrom) != "" && CompareSemver(opts.CurrentVersion, manifest.MinUpgradeFrom) < 0:
 		status.CanSelfUpdate = false
 		status.Reason = fmt.Sprintf("Installed version (%s) is older than min_upgrade_from (%s); upgrade to an intermediate release first.", opts.CurrentVersion, manifest.MinUpgradeFrom)
@@ -292,6 +353,9 @@ func Apply(ctx context.Context, client *http.Client, opts ApplyOptions) (ApplyRe
 	if client == nil {
 		client = &http.Client{Timeout: 5 * time.Minute}
 	}
+	if opts.CustomBuild || strings.EqualFold(strings.TrimSpace(opts.Edition), "custom") || len(opts.BuiltPlugins) > 0 {
+		return ApplyResult{}, fmt.Errorf("%w: rebuild with %s", ErrCustomBuildLocked, BuildCustomRebuildCommand("", opts.BuiltPlugins))
+	}
 	status, err := Check(ctx, client, opts.CheckOptions)
 	if err != nil {
 		return ApplyResult{}, err
@@ -300,6 +364,15 @@ func Apply(ctx context.Context, client *http.Client, opts ApplyOptions) (ApplyRe
 		return ApplyResult{}, fmt.Errorf("%w: %s", ErrSelfUpdateUnsupported, status.Reason)
 	}
 	if !status.CanSelfUpdate {
+		if status.CustomBuild {
+			return ApplyResult{}, fmt.Errorf("%w: %s", ErrCustomBuildLocked, status.Reason)
+		}
+		if strings.Contains(status.Reason, "excluded by active release track") {
+			return ApplyResult{}, fmt.Errorf("%w: %s", ErrPrereleaseBlocked, status.Reason)
+		}
+		if strings.Contains(status.Reason, "min_go_version") {
+			return ApplyResult{}, fmt.Errorf("%w: %s", ErrGoVersionTooOld, status.Reason)
+		}
 		if strings.Contains(status.Reason, "Edition mismatch") {
 			return ApplyResult{}, fmt.Errorf("%w: %s", ErrEditionMismatch, status.Reason)
 		}
@@ -471,10 +544,105 @@ func copyFileAtomic(src, dst string, mode os.FileMode) error {
 	return os.Rename(tmpPath, dst)
 }
 
-// CompareSemver compares two vX.Y.Z strings, returning -1, 0, or 1.
+// BuildCustomRebuildCommand formats the exact CLI command to rebuild a custom binary with its plugins intact.
+func BuildCustomRebuildCommand(targetVersion string, plugins []string) string {
+	ver := strings.TrimSpace(strings.TrimPrefix(targetVersion, "v"))
+	var parts []string
+	parts = append(parts, "hydro build")
+	if ver != "" {
+		parts = append(parts, "--core", "v"+ver)
+	} else {
+		parts = append(parts, "--core", "latest")
+	}
+	for _, p := range plugins {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			parts = append(parts, "--with", trimmed)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func resolveTrackManifestURL(ctx context.Context, client *http.Client, opts CheckOptions, track ReleaseTrack) string {
+	apiURL := strings.TrimSpace(opts.ReleasesAPIURL)
+	if apiURL == "" {
+		apiURL = DefaultReleasesAPIURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	if tok := strings.TrimSpace(opts.AuthToken); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	resp, err := client.Do(req) // #nosec G107 -- configured releases API endpoint
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
+	if err != nil || len(body) > maxManifestBytes {
+		return ""
+	}
+	var releases []struct {
+		TagName    string `json:"tag_name"`
+		Draft      bool   `json:"draft"`
+		Prerelease bool   `json:"prerelease"`
+		Assets     []struct {
+			Name               string `json:"name"`
+			BrowserDownloadURL string `json:"browser_download_url"`
+		} `json:"assets"`
+	}
+	if json.Unmarshal(body, &releases) != nil {
+		return ""
+	}
+	bestVer := ""
+	bestURL := ""
+	for _, rel := range releases {
+		if rel.Draft {
+			continue
+		}
+		relTrack := SemverReleaseTrack(rel.TagName)
+		if !TrackAllows(track, relTrack) {
+			continue
+		}
+		manifestAssetURL := ""
+		for _, a := range rel.Assets {
+			if a.Name == "hydro-update.json" && strings.TrimSpace(a.BrowserDownloadURL) != "" {
+				manifestAssetURL = a.BrowserDownloadURL
+				break
+			}
+		}
+		if manifestAssetURL == "" {
+			continue
+		}
+		if bestVer == "" || CompareSemver(bestVer, rel.TagName) < 0 {
+			bestVer = rel.TagName
+			bestURL = manifestAssetURL
+		}
+	}
+	return bestURL
+}
+
+func compareGoVersion(current, required string) int {
+	norm := func(s string) string {
+		s = strings.TrimSpace(strings.ToLower(s))
+		s = strings.TrimPrefix(s, "go")
+		if idx := strings.IndexAny(s, " \t"); idx >= 0 {
+			s = s[:idx]
+		}
+		return s
+	}
+	return CompareSemver(norm(current), norm(required))
+}
+
+// CompareSemver compares two SemVer strings (including prerelease tags), returning -1, 0, or 1.
 func CompareSemver(a, b string) int {
-	pa := parseSemver(a)
-	pb := parseSemver(b)
+	pa, preA := parseSemverWithPre(a)
+	pb, preB := parseSemverWithPre(b)
 	for i := 0; i < 3; i++ {
 		if pa[i] < pb[i] {
 			return -1
@@ -483,12 +651,67 @@ func CompareSemver(a, b string) int {
 			return 1
 		}
 	}
+	if preA == "" && preB == "" {
+		return 0
+	}
+	if preA == "" {
+		return 1
+	}
+	if preB == "" {
+		return -1
+	}
+	partsA := strings.Split(preA, ".")
+	partsB := strings.Split(preB, ".")
+	n := len(partsA)
+	if len(partsB) < n {
+		n = len(partsB)
+	}
+	for i := 0; i < n; i++ {
+		numA, errA := strconv.Atoi(partsA[i])
+		numB, errB := strconv.Atoi(partsB[i])
+		switch {
+		case errA == nil && errB == nil:
+			if numA < numB {
+				return -1
+			}
+			if numA > numB {
+				return 1
+			}
+		case errA == nil && errB != nil:
+			return -1
+		case errA != nil && errB == nil:
+			return 1
+		default:
+			if partsA[i] < partsB[i] {
+				return -1
+			}
+			if partsA[i] > partsB[i] {
+				return 1
+			}
+		}
+	}
+	if len(partsA) < len(partsB) {
+		return -1
+	}
+	if len(partsA) > len(partsB) {
+		return 1
+	}
 	return 0
 }
 
 func parseSemver(v string) [3]int {
+	nums, _ := parseSemverWithPre(v)
+	return nums
+}
+
+func parseSemverWithPre(v string) ([3]int, string) {
 	v = strings.TrimSpace(strings.TrimPrefix(v, "v"))
-	if idx := strings.IndexAny(v, "-+"); idx >= 0 {
+	if idx := strings.IndexByte(v, '+'); idx >= 0 {
+		v = v[:idx]
+	}
+	pre := ""
+	if idx := strings.IndexByte(v, '-'); idx >= 0 {
+		pre = strings.ToLower(v[idx+1:])
 		v = v[:idx]
 	}
 	parts := strings.Split(v, ".")
@@ -499,5 +722,5 @@ func parseSemver(v string) [3]int {
 			out[i] = n
 		}
 	}
-	return out
+	return out, pre
 }
