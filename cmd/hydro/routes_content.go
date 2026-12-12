@@ -67,7 +67,7 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 	if dr, ok := a.auditRecorder.(audit.DetailRecorder); ok {
 		detailAudit = dr
 	}
-	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), printEngine, pdfConverter, detailAudit, attDeps)
+	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), printEngine, pdfConverter, detailAudit, attDeps, a.contentTimeline())
 	if err != nil {
 		return nil, err
 	}

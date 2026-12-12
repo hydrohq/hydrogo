@@ -44,6 +44,9 @@ type AdminAPI struct {
 	Hook HookCaller
 	// Audit optionally records detailed audit events for amend workflows.
 	Audit audit.DetailRecorder
+	// Activity supplies audit events for the record timeline; nil leaves it
+	// revision-only.
+	Activity ActivityReader
 
 	// hooksDone is set on the copy that runs a batch, whose hooks were
 	// consulted before the transaction began.
