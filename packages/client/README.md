@@ -30,8 +30,19 @@ const unsubscribe = hydro.collection("messages").subscribe((event) => {
   console.log(`Live event ${event.action} on ${event.type}:`, event.record);
 }, memberToken);
 
+// Declarative full-text search across public & authorized collections (v0.14.0+)
+const hits = await hydro.search({ q: "titanium bottle", collections: ["products"], limit: 10 });
+
+// Auth-aware channel subscriptions over SSE or WebSocket with automatic reconnect (v0.14.1+)
+const stopRealtime = hydro.realtime.subscribe(
+  ["public:alerts", "member:mem_1"],
+  (event) => console.log(event.topic, event.data),
+  { transport: "ws", token: memberToken },
+);
+
 // Cleanup when unmounting
 unsubscribe();
+stopRealtime();
 ```
 
 Errors are `HydroGoError` with `status`, `code`, `message` and `requestId` (quote the request id when reporting a problem). Requests time out after 15 s (`timeoutMs`, max 120 s), response bodies are size-capped, and member methods never send browser cookies.

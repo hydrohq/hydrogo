@@ -2259,5 +2259,10 @@
   "aiAccess.col.target": "Target",
   "aiAccess.errorLoad": "Failed to load AI Access details.",
   "aiAccess.errorRevoke": "Failed to revoke token.",
-  "aiAccess.requestId": "Request ID: {id}"
+  "aiAccess.requestId": "Request ID: {id}",
+  "notif.live": "Live",
+  "notif.orderPaidTitle": "Bestelling betaald: {order}",
+  "notif.orderPaidBody": "Betaling bevestigd ({amount}).",
+  "notif.workflowFailedTitle": "Workflow mislukt: {workflow}",
+  "notif.workflowFailedBody": "Stap {step} mislukt: {error}"
 }

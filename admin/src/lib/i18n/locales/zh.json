@@ -2259,5 +2259,10 @@
   "aiAccess.col.target": "Target",
   "aiAccess.errorLoad": "Failed to load AI Access details.",
   "aiAccess.errorRevoke": "Failed to revoke token.",
-  "aiAccess.requestId": "Request ID: {id}"
+  "aiAccess.requestId": "Request ID: {id}",
+  "notif.live": "实时",
+  "notif.orderPaidTitle": "订单已支付: {order}",
+  "notif.orderPaidBody": "付款已确认（{amount}）。",
+  "notif.workflowFailedTitle": "工作流失败: {workflow}",
+  "notif.workflowFailedBody": "步骤 {step} 失败: {error}"
 }

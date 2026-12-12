@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-12
+
+- **TypeScript Client SDK (`@hydrohq/client@0.14.1`):** Added `client.search(query)` for `/api/v1/search` (`q`, `collections`, `locale`, `limit`, `offset`, `includeDrafts`, bearer token support) and `client.realtime.subscribe(channels, cb, { transport: "sse" | "ws" })` for `/api/v1/realtime/events` (SSE + `Last-Event-ID`) and `/api/v1/realtime/ws` (WebSocket + `last_event_id`) with automatic exponential-backoff reconnects.
+- **Admin Studio Live Notifications & Workflow Failure Stream:** Workflow engine terminal failures now publish structured `workflow.failed` events to `staff:workflows`, while Admin Studio's notification bell subscribes to `staff:commerce` (`order.paid`) and `staff:workflows` over SSE with a live indicator badge and clickable real-time toasts.
+
 ## [0.14.0] - 2026-12-12
 
 - **Declarative Full-Text & Pluggable Collection Search (#41):** Added `search_weight` (1–10) validation on `searchable` content-type fields (`internal/contenttypes`), a zero-breakage three-dialect index migration (`202612120001_collection_search` with SQLite FTS5 + triggers, PostgreSQL `tsvector` + GIN + forced fail-closed RLS, and MySQL `FULLTEXT`), pluggable `search.IndexDriver` (`SQLIndexDriver` default + stdlib `MeilisearchDriver` via `search.driver` / `HYDRO_SEARCH_*`), automatic index sync on record create/update/delete, public `GET /api/v1/search` enforcing `access_rules` and hiding drafts unless authorized, and `hydro search reindex [--collection ID]`. Upgrades seamlessly from `0.7.x` and later releases with additive expand-only SQL.

@@ -2259,5 +2259,10 @@
   "aiAccess.col.target": "Target",
   "aiAccess.errorLoad": "Failed to load AI Access details.",
   "aiAccess.errorRevoke": "Failed to revoke token.",
-  "aiAccess.requestId": "Request ID: {id}"
+  "aiAccess.requestId": "Request ID: {id}",
+  "notif.live": "실시간",
+  "notif.orderPaidTitle": "주문 결제 완료: {order}",
+  "notif.orderPaidBody": "결제가 확인되었습니다({amount}).",
+  "notif.workflowFailedTitle": "워크플로우 실패: {workflow}",
+  "notif.workflowFailedBody": "단계 {step} 실패: {error}"
 }

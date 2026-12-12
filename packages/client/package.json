@@ -1,6 +1,6 @@
 {
   "name": "@hydrohq/client",
-  "version": "0.1.0",
+  "version": "0.14.1",
   "description": "Typed fetch client for the HydroGo headless CMS REST API (pages, news, content types, members).",
   "homepage": "https://hydrogo.dev",
   "keywords": ["hydrogo", "cms", "headless", "baas", "sdk", "typescript", "realtime"],

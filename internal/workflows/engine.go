@@ -28,6 +28,7 @@ type Engine struct {
 	Now         func() time.Time
 	WorkerID    string
 	Lease       time.Duration
+	OnRunFailed func(ctx context.Context, run Run, stepID, errMsg string)
 }
 
 func (e Engine) now() time.Time {
@@ -136,6 +137,9 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 	if !found {
 		doneAt := e.now()
 		_ = e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusFailed, run.CurrentStepIndex, run.CurrentStepID, run.StateJSON, doneAt, run.Attempts, "workflow definition not found", &doneAt)
+		if e.OnRunFailed != nil {
+			e.OnRunFailed(ctx, run, run.CurrentStepID, "workflow definition not found")
+		}
 		return true, nil
 	}
 
@@ -213,7 +217,11 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 				return true, e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusWaiting, idx, step.ID, marshalJSONMap(stepsState), nextAt, attempt, errMsg, nil)
 			}
 			doneAt := e.now()
-			return true, e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusFailed, idx, step.ID, marshalJSONMap(stepsState), doneAt, attempt, errMsg, &doneAt)
+			err := e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusFailed, idx, step.ID, marshalJSONMap(stepsState), doneAt, attempt, errMsg, &doneAt)
+			if err == nil && e.OnRunFailed != nil {
+				e.OnRunFailed(ctx, run, step.ID, errMsg)
+			}
+			return true, err
 		}
 
 		if out == nil {

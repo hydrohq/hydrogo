@@ -522,6 +522,129 @@ for await (const rec of articles.iterate({ limit: 2 })) {
 assert.deepEqual(iteratedIds, ["a1", "a2", "a3"]);
 console.log("PASS: fluent collection & iterate contract");
 
+// --- v0.14.1: Declarative search + Auth-aware realtime (SSE + WebSocket) ---
+let seenSearchUrl = "";
+let seenSearchAuth = "";
+const searchClient = createHydroGoClient({
+  origin: "https://hydrogo.example",
+  fetch: async (url, init) => {
+    seenSearchUrl = String(url);
+    seenSearchAuth = new Headers(init?.headers).get("authorization") ?? "";
+    return new Response(JSON.stringify({
+      data: [
+        {
+          collection_id: "products",
+          record_id: "prod_1",
+          locale: "en",
+          status: "published",
+          score: 1.8,
+          title: "Titanium Flask",
+          snippet: "Ultralight bottle",
+          updated_at: "2026-12-12T10:00:00Z",
+        },
+      ],
+      meta: { total: 1, limit: 10, offset: 0 },
+    }));
+  },
+});
+
+await assert.rejects(() => searchClient.search({ q: "   " }), RangeError);
+await assert.rejects(() => searchClient.search({ q: "ok", limit: 101 }), RangeError);
+const searchRes = await searchClient.search({
+  q: "titanium",
+  collections: ["products", "articles"],
+  locale: "en",
+  limit: 10,
+  offset: 0,
+  token: "member_tok_1",
+});
+assert.equal(seenSearchUrl, "https://hydrogo.example/api/v1/search?q=titanium&collections=products%2Carticles&locale=en&limit=10&offset=0");
+assert.equal(seenSearchAuth, "Bearer member_tok_1");
+assert.equal(searchRes.metadata.total, 1);
+assert.equal(searchRes.data[0].record_id, "prod_1");
+
+// Realtime SSE subscription + Last-Event-ID reconnect replay
+let sseCalls = 0;
+let reconnectLastId = "";
+const receivedSSE = [];
+const encoder = new TextEncoder();
+const sseRealtimeClient = createHydroGoClient({
+  origin: "https://hydrogo.example",
+  fetch: async (_url, init) => {
+    sseCalls++;
+    const hdrs = new Headers(init?.headers);
+    if (sseCalls === 2) {
+      reconnectLastId = hdrs.get("last-event-id") ?? "";
+      const body = new ReadableStream({
+        start(ctrl) {
+          ctrl.enqueue(encoder.encode('id: ev_2\ndata: {"id":"ev_2","topic":"public:alerts","time":"2026-12-12T10:00:01Z","data":{"n":2}}\n\n'));
+        },
+      });
+      return new Response(body, { status: 200 });
+    }
+    const body = new ReadableStream({
+      start(ctrl) {
+        ctrl.enqueue(encoder.encode('id: ev_1\ndata: {"id":"ev_1","topic":"public:alerts","time":"2026-12-12T10:00:00Z","data":{"n":1}}\n\n'));
+        ctrl.close();
+      },
+    });
+    return new Response(body, { status: 200 });
+  },
+});
+
+const stopSSE = sseRealtimeClient.realtime.subscribe(
+  ["public:alerts", "staff:commerce"],
+  (ev) => receivedSSE.push(ev),
+  { token: "tok_sse", minBackoffMs: 10, maxBackoffMs: 20 },
+);
+await new Promise((r) => setTimeout(r, 80));
+stopSSE();
+assert.equal(reconnectLastId, "ev_1");
+assert.deepEqual(receivedSSE.map((e) => e.id), ["ev_1", "ev_2"]);
+
+// Realtime WebSocket subscription + wss conversion + last_event_id replay
+const wsSockets = [];
+class MockWebSocket {
+  constructor(url) {
+    this.url = url;
+    this.closed = false;
+    wsSockets.push(this);
+    queueMicrotask(() => {
+      this.onopen?.({});
+      this.onmessage?.({ data: JSON.stringify({ id: "wsev_1", topic: "member:m1", time: "2026-12-12T10:00:02Z", data: { paid: true } }) });
+    });
+  }
+  close() {
+    this.closed = true;
+  }
+}
+
+const receivedWS = [];
+const wsStates = [];
+const stopWS = searchClient.realtime.subscribe(
+  ["member:m1"],
+  (ev) => receivedWS.push(ev),
+  {
+    transport: "ws",
+    WebSocketImpl: MockWebSocket,
+    onStateChange: (s) => wsStates.push(s),
+    minBackoffMs: 5,
+    maxBackoffMs: 10,
+  },
+);
+await new Promise((r) => setTimeout(r, 20));
+assert.equal(wsSockets[0].url, "wss://hydrogo.example/api/v1/realtime/ws?channels=member%3Am1");
+assert.equal(receivedWS.length, 1);
+assert.equal(receivedWS[0].id, "wsev_1");
+
+// Simulate unexpected disconnect -> reconnect carries last_event_id=wsev_1
+wsSockets[0].onclose?.({});
+await new Promise((r) => setTimeout(r, 50));
+assert.equal(wsSockets[1].url, "wss://hydrogo.example/api/v1/realtime/ws?channels=member%3Am1&last_event_id=wsev_1");
+stopWS();
+assert.equal(wsSockets[1].closed, true);
+assert.ok(wsStates.includes("connected"));
+console.log("PASS: v0.14.1 search and realtime (SSE + WebSocket) SDK contract");
 
 
 
