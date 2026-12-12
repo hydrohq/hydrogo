@@ -201,7 +201,7 @@ jobs:
           check-latest: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22.14.0'
+          node-version: '22'
       - name: Run full Admin Svelte check, Vitest and build
         shell: pwsh
         run: |

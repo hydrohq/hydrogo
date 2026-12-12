@@ -35,6 +35,7 @@ var expectedRLSTables = []string{
 	"member_sessions",
 	"member_mobile_device_sessions",
 	"commerce_stock",
+	"commerce_stock_movements",
 	"commerce_shopping_carts",
 	"commerce_shopping_cart_items",
 	"commerce_customer_orders",
@@ -239,11 +240,16 @@ func TestPostgresTenantRLSContract(t *testing.T) {
 			return fmt.Errorf("insert alpha media_asset: %w", err)
 		}
 
-		// Insert Commerce Stock
+		// Insert Commerce Stock & Movement
 		_, err = tx.ExecContext(ctxAlpha, `INSERT INTO commerce_stock (id, variant_id, available, reserved, tenant_id, created_at, updated_at)
 			VALUES ('stock-alpha', 'variant-alpha', 10, 0, 'tenant-alpha', NOW(), NOW())`)
 		if err != nil {
 			return fmt.Errorf("insert alpha commerce_stock: %w", err)
+		}
+		_, err = tx.ExecContext(ctxAlpha, `INSERT INTO commerce_stock_movements (id, tenant_id, variant_id, delta, available_before, available_after, kind, note, actor_id, idempotency_key, created_at)
+			VALUES ('smv-alpha', 'tenant-alpha', 'variant-alpha', 10, 0, 10, 'restock', 'initial', 'user-alpha', 'idem-alpha-1', NOW())`)
+		if err != nil {
+			return fmt.Errorf("insert alpha commerce_stock_movements: %w", err)
 		}
 
 		// Insert Audit Event
@@ -292,14 +298,18 @@ func TestPostgresTenantRLSContract(t *testing.T) {
 		if err := qe.QueryRowContext(ctxAlpha, `SELECT count(*) FROM commerce_stock WHERE id = 'stock-alpha'`).Scan(&productCount); err != nil {
 			return err
 		}
+		var movementCount int
+		if err := qe.QueryRowContext(ctxAlpha, `SELECT count(*) FROM commerce_stock_movements WHERE id = 'smv-alpha'`).Scan(&movementCount); err != nil {
+			return err
+		}
 		if err := qe.QueryRowContext(ctxAlpha, `SELECT count(*) FROM audit_events WHERE id = 'audit-alpha'`).Scan(&auditCount); err != nil {
 			return err
 		}
 		if err := qe.QueryRowContext(ctxAlpha, `SELECT count(*) FROM hydro_collection_records WHERE id = 'rec-alpha'`).Scan(&colRecordCount); err != nil {
 			return err
 		}
-		if pageCount != 1 || settingsCount != 1 || memberCount != 1 || userCount != 1 || mediaCount != 1 || productCount != 1 || auditCount != 1 || colRecordCount != 1 {
-			return fmt.Errorf("expected tenant-alpha counts all 1, got (%d,%d,%d,%d,%d,%d,%d,%d)", pageCount, settingsCount, memberCount, userCount, mediaCount, productCount, auditCount, colRecordCount)
+		if pageCount != 1 || settingsCount != 1 || memberCount != 1 || userCount != 1 || mediaCount != 1 || productCount != 1 || movementCount != 1 || auditCount != 1 || colRecordCount != 1 {
+			return fmt.Errorf("expected tenant-alpha counts all 1, got (%d,%d,%d,%d,%d,%d,%d,%d,%d)", pageCount, settingsCount, memberCount, userCount, mediaCount, productCount, movementCount, auditCount, colRecordCount)
 		}
 		return nil
 	})
@@ -329,14 +339,18 @@ func TestPostgresTenantRLSContract(t *testing.T) {
 		if err := qe.QueryRowContext(ctxBeta, `SELECT count(*) FROM commerce_stock WHERE id = 'stock-alpha'`).Scan(&productCount); err != nil {
 			return err
 		}
+		var movementCount int
+		if err := qe.QueryRowContext(ctxBeta, `SELECT count(*) FROM commerce_stock_movements WHERE id = 'smv-alpha'`).Scan(&movementCount); err != nil {
+			return err
+		}
 		if err := qe.QueryRowContext(ctxBeta, `SELECT count(*) FROM audit_events WHERE id = 'audit-alpha'`).Scan(&auditCount); err != nil {
 			return err
 		}
 		if err := qe.QueryRowContext(ctxBeta, `SELECT count(*) FROM hydro_collection_records WHERE id = 'rec-alpha'`).Scan(&colRecordCount); err != nil {
 			return err
 		}
-		if pageCount != 0 || settingsCount != 0 || memberCount != 0 || userCount != 0 || mediaCount != 0 || productCount != 0 || auditCount != 0 || colRecordCount != 0 {
-			return fmt.Errorf("security breach: tenant-beta saw tenant-alpha rows! counts: (%d,%d,%d,%d,%d,%d,%d,%d)", pageCount, settingsCount, memberCount, userCount, mediaCount, productCount, auditCount, colRecordCount)
+		if pageCount != 0 || settingsCount != 0 || memberCount != 0 || userCount != 0 || mediaCount != 0 || productCount != 0 || movementCount != 0 || auditCount != 0 || colRecordCount != 0 {
+			return fmt.Errorf("security breach: tenant-beta saw tenant-alpha rows! counts: (%d,%d,%d,%d,%d,%d,%d,%d,%d)", pageCount, settingsCount, memberCount, userCount, mediaCount, productCount, movementCount, auditCount, colRecordCount)
 		}
 		return nil
 	})
