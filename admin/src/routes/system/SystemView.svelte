@@ -169,7 +169,12 @@
     }
   }
 
-  async function saveAutoUpdatePolicy(channel: 'off' | 'patch' | 'minor', startHour: number, endHour: number) {
+  async function saveAutoUpdatePolicy(
+    channel: 'off' | 'patch' | 'minor',
+    releaseTrack: 'stable' | 'beta' | 'alpha',
+    startHour: number,
+    endHour: number,
+  ) {
     if (savingPolicy) return;
     savingPolicy = true;
     policyError = null;
@@ -177,6 +182,7 @@
     try {
       const res = await api.post<ApiResponse<AutoUpdatePolicy>>('/api/v1/admin/system/updates/policy', {
         channel,
+        release_track: releaseTrack,
         window_start_hour: startHour,
         window_end_hour: endHour,
       });
@@ -184,6 +190,7 @@
         autoUpdatePolicy = res.data;
       }
       policyMessage = t('system.autoUpdate.saved');
+      void checkUpdatesNow();
     } catch (e: any) {
       policyError = e?.message || t('system.updateFailed');
     } finally {

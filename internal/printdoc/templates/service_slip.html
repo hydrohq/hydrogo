@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="{{if .Locale}}{{.Locale}}{{else}}en{{end}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Service Slip — {{.RecordID}}</title>
+  <style>
+    {{if eq .Profile "80mm"}}@page { size: 80mm auto; margin: 4mm; }{{else if eq .Profile "A4"}}@page { size: A4 portrait; margin: 14mm; }{{else}}@page { size: A5 portrait; margin: 10mm; }{{end}}
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #f4f5f7; color: #111827; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; line-height: 1.4; }
+    .sheet { margin: 14px auto; background: #ffffff; border: 1px solid #e5e7eb; padding: 18px; max-width: 148mm; }
+    body[data-profile="A4"] .sheet { max-width: 210mm; padding: 24px; font-size: 13px; }
+    body[data-profile="80mm"] .sheet { max-width: 80mm; padding: 8px 10px; font-size: 11px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111827; padding-bottom: 10px; margin-bottom: 12px; }
+    .title { font-size: 16px; font-weight: 700; margin: 0; }
+    .meta { text-align: right; font-size: 11px; color: #4b5563; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; word-break: break-word; }
+    th { width: 35%; background: #f9fafb; font-weight: 600; color: #374151; }
+    .sign { margin-top: 24px; display: flex; justify-content: space-between; gap: 20px; }
+    .sign-box { flex: 1; border-top: 1px solid #9ca3af; padding-top: 4px; font-size: 11px; color: #4b5563; }
+    @media print {
+      html, body { background: #ffffff; }
+      .sheet { margin: 0; border: 0; padding: 0; max-width: none; width: 100%; }
+    }
+  </style>
+</head>
+<body data-profile="{{.Profile}}">
+  <main class="sheet">
+    <header class="header">
+      <div>
+        <h1 class="title">SERVICE SLIP</h1>
+        <div>{{.Title}} · #{{.RecordID}}</div>
+      </div>
+      <div class="meta">
+        {{if .Tenant}}<div>{{.Tenant}}</div>{{end}}
+        {{if .PrintedAt}}<div>{{.PrintedAt}}</div>{{end}}
+      </div>
+    </header>
+    <table>
+      <tbody>
+        {{range .Fields}}
+        <tr>
+          <th>{{.Label}}</th>
+          <td>{{.Value}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    <div class="sign">
+      <div class="sign-box">Technician Signature</div>
+      <div class="sign-box">Customer Signature</div>
+    </div>
+  </main>
+</body>
+</html>

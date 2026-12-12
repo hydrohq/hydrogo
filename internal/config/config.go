@@ -26,6 +26,7 @@ type Config struct {
 	SiteSettings map[string]string `yaml:"site_settings,omitempty"`
 	// SiteSettingsEnv holds pins from HYDRO_SITE_SETTINGS, decoded by Load.
 	SiteSettingsEnv map[string]string `yaml:"-"`
+	Print           PrintConfig       `yaml:"print"`
 	AdminExtensions AdminExtensions   `yaml:"admin_extensions"`
 	AdminSupport    AdminSupport      `yaml:"admin_support"`
 	AdminTheme      AdminTheme        `yaml:"admin_theme"`
@@ -393,6 +394,21 @@ type Search struct {
 	URL    string `yaml:"url"`
 	APIKey string `yaml:"api_key"`
 	Index  string `yaml:"index"`
+}
+
+// PrintConfig configures server-side html/template print rendering and the
+// optional external PDF sidecar. PDFSidecar is disabled by default.
+type PrintConfig struct {
+	TemplatesDir string           `yaml:"templates_dir"`
+	PDFSidecar   PDFSidecarConfig `yaml:"pdf_sidecar"`
+}
+
+// PDFSidecarConfig configures an optional external PDF rendering sidecar.
+type PDFSidecarConfig struct {
+	Enabled        bool   `yaml:"enabled"`
+	Endpoint       string `yaml:"endpoint"`
+	TimeoutSeconds int    `yaml:"timeout_seconds"`
+	AuthToken      string `yaml:"auth_token"`
 }
 
 type Overrides struct {

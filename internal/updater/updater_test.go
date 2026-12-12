@@ -424,3 +424,174 @@ func TestCheckAndApplyBearerTokenSameOriginOnly(t *testing.T) {
 		t.Fatalf("cross-origin download leaked headers auth=%q site=%q", externalSawAuth, externalSawSite)
 	}
 }
+
+func TestCompareSemverAndReleaseTrackFiltering(t *testing.T) {
+	if CompareSemver("0.15.0-alpha.1", "0.15.0-alpha.2") >= 0 {
+		t.Fatal("expected 0.15.0-alpha.1 < 0.15.0-alpha.2")
+	}
+	if CompareSemver("0.15.0-alpha.2", "0.15.0-beta.1") >= 0 {
+		t.Fatal("expected 0.15.0-alpha.2 < 0.15.0-beta.1")
+	}
+	if CompareSemver("0.15.0-beta.1", "0.15.0") >= 0 {
+		t.Fatal("expected 0.15.0-beta.1 < 0.15.0")
+	}
+	if SemverReleaseTrack("v0.15.0-alpha.1") != ReleaseTrackAlpha {
+		t.Fatal("expected alpha track")
+	}
+	if SemverReleaseTrack("v0.15.0-beta.2") != ReleaseTrackBeta {
+		t.Fatal("expected beta track")
+	}
+	if SemverReleaseTrack("v0.15.0") != ReleaseTrackStable {
+		t.Fatal("expected stable track")
+	}
+	if TrackAllows(ReleaseTrackStable, ReleaseTrackAlpha) || TrackAllows(ReleaseTrackStable, ReleaseTrackBeta) {
+		t.Fatal("stable track must exclude prereleases")
+	}
+	if !TrackAllows(ReleaseTrackBeta, ReleaseTrackBeta) || TrackAllows(ReleaseTrackBeta, ReleaseTrackAlpha) {
+		t.Fatal("beta track must allow beta/stable and reject alpha")
+	}
+	if !TrackAllows(ReleaseTrackAlpha, ReleaseTrackAlpha) || !TrackAllows(ReleaseTrackAlpha, ReleaseTrackStable) {
+		t.Fatal("alpha track must allow alpha/beta/stable")
+	}
+}
+
+func TestCheckReleaseTrackAndCustomBuildLockAndMinGoVersion(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	platformKey := runtime.GOOS + "/" + runtime.GOARCH
+	signManifest := func(m UpdateManifest) []byte {
+		raw, _ := json.Marshal(m)
+		sig := ed25519.Sign(priv, raw)
+		out, _ := json.Marshal(SignedUpdateManifest{
+			Manifest:  raw,
+			PublicKey: base64.StdEncoding.EncodeToString(pub),
+			Signature: base64.StdEncoding.EncodeToString(sig),
+		})
+		return out
+	}
+
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/releases":
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{
+					"tag_name":   "v0.15.0-alpha.1",
+					"prerelease": true,
+					"assets": []map[string]any{
+						{"name": "hydro-update.json", "browser_download_url": srv.URL + "/alpha.json"},
+					},
+				},
+				{
+					"tag_name":   "v0.14.2",
+					"prerelease": false,
+					"assets": []map[string]any{
+						{"name": "hydro-update.json", "browser_download_url": srv.URL + "/stable.json"},
+					},
+				},
+			})
+		case "/alpha.json":
+			_, _ = w.Write(signManifest(UpdateManifest{
+				FormatVersion:   1,
+				Version:         "0.15.0-alpha.1",
+				Track:           ReleaseTrackAlpha,
+				Edition:         "core",
+				MinGoVersion:    "1.27.0",
+				UpgradeSteps:    []string{"Run hydro backup before upgrade"},
+				BreakingChanges: []string{"Stock edits require delta endpoint"},
+				RequiresBackup:  true,
+				Assets: map[string]Asset{
+					platformKey: {URL: srv.URL + "/bin", SHA256: strings.Repeat("b", 64), Size: 4},
+				},
+			}))
+		case "/stable.json":
+			_, _ = w.Write(signManifest(UpdateManifest{
+				FormatVersion: 1,
+				Version:       "0.14.2",
+				Track:         ReleaseTrackStable,
+				Edition:       "core",
+				MinGoVersion:  "1.99.0",
+				Assets: map[string]Asset{
+					platformKey: {URL: srv.URL + "/bin", SHA256: strings.Repeat("b", 64), Size: 4},
+				},
+			}))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	// 1. Stable track strictly rejects an alpha manifest.
+	stableOnAlpha, err := Check(context.Background(), srv.Client(), CheckOptions{
+		CurrentVersion:   "0.14.1",
+		Edition:          "core",
+		Track:            ReleaseTrackStable,
+		Runtime:          RuntimeStandalone,
+		ManifestURL:      srv.URL + "/alpha.json",
+		TrustedPublicKey: pub,
+	})
+	if err != nil {
+		t.Fatalf("Check stableOnAlpha failed: %v", err)
+	}
+	if stableOnAlpha.UpdateAvailable || stableOnAlpha.CanSelfUpdate {
+		t.Fatalf("expected stable track to reject alpha manifest, got %+v", stableOnAlpha)
+	}
+
+	// 2. Alpha track resolves prerelease via DefaultManifestURL + ReleasesAPIURL and surfaces UpgradeSteps.
+	alphaStatus, err := Check(context.Background(), srv.Client(), CheckOptions{
+		CurrentVersion:   "0.14.1",
+		Edition:          "core",
+		Track:            ReleaseTrackAlpha,
+		GoVersion:        "go1.27.5",
+		Runtime:          RuntimeStandalone,
+		ManifestURL:      DefaultManifestURL,
+		ReleasesAPIURL:   srv.URL + "/releases",
+		TrustedPublicKey: pub,
+	})
+	if err != nil {
+		t.Fatalf("Check alphaStatus failed: %v", err)
+	}
+	if !alphaStatus.UpdateAvailable || alphaStatus.LatestVersion != "0.15.0-alpha.1" || !alphaStatus.CanSelfUpdate || !alphaStatus.RequiresBackup {
+		t.Fatalf("unexpected alpha status: %+v", alphaStatus)
+	}
+	if len(alphaStatus.UpgradeSteps) != 1 || len(alphaStatus.BreakingChanges) != 1 {
+		t.Fatalf("expected UpgradeSteps and BreakingChanges on status, got %+v", alphaStatus)
+	}
+
+	// 3. CustomBuild == true locks Apply even if Edition matches manifest ("core").
+	_, err = Apply(context.Background(), srv.Client(), ApplyOptions{
+		CheckOptions: CheckOptions{
+			CurrentVersion:   "0.14.1",
+			Edition:          "core",
+			CustomBuild:      true,
+			BuiltPlugins:     []string{"example.com/plugin@v1.0.0"},
+			Track:            ReleaseTrackAlpha,
+			Runtime:          RuntimeStandalone,
+			ManifestURL:      srv.URL + "/alpha.json",
+			TrustedPublicKey: pub,
+		},
+		ExecutablePath: filepath.Join(t.TempDir(), "hydro"),
+	})
+	if !errors.Is(err, ErrCustomBuildLocked) {
+		t.Fatalf("custom build Apply err = %v, want ErrCustomBuildLocked", err)
+	}
+
+	// 4. MinGoVersion blocks Apply with ErrGoVersionTooOld.
+	_, err = Apply(context.Background(), srv.Client(), ApplyOptions{
+		CheckOptions: CheckOptions{
+			CurrentVersion:   "0.14.1",
+			Edition:          "core",
+			Track:            ReleaseTrackStable,
+			GoVersion:        "go1.27.5",
+			Runtime:          RuntimeStandalone,
+			ManifestURL:      srv.URL + "/stable.json",
+			TrustedPublicKey: pub,
+		},
+		ExecutablePath: filepath.Join(t.TempDir(), "hydro"),
+	})
+	if !errors.Is(err, ErrGoVersionTooOld) {
+		t.Fatalf("old Go Apply err = %v, want ErrGoVersionTooOld", err)
+	}
+}

@@ -7,12 +7,22 @@
     current_version: string;
     latest_version: string;
     update_available: boolean;
+    release_track?: 'stable' | 'beta' | 'alpha';
+    manifest_track?: 'stable' | 'beta' | 'alpha';
     edition: string;
+    custom_build?: boolean;
+    built_plugins?: string[];
+    built_go_version?: string;
+    rebuild_command?: string;
     runtime_mode: 'standalone' | 'cgi' | 'docker';
     can_self_update: boolean;
     auto_update_allowed?: boolean;
     change_type?: string;
     min_upgrade_from?: string;
+    min_go_version?: string;
+    upgrade_steps?: string[];
+    breaking_changes?: string[];
+    requires_backup?: boolean;
     requires_migration?: boolean;
     reason?: string;
     notes?: string;
@@ -21,9 +31,11 @@
 
   export interface AutoUpdatePolicy {
     channel: 'off' | 'patch' | 'minor';
+    release_track?: 'stable' | 'beta' | 'alpha';
     window_start_hour: number;
     window_end_hour: number;
     env_locked: boolean;
+    track_env_locked?: boolean;
     last_attempt_at?: string;
     last_attempt_version?: string;
     last_outcome?: string;
@@ -57,7 +69,7 @@
     telemetryError: string | null;
     onCheckUpdates: () => void;
     onApplyUpdate: () => void;
-    onSaveAutoUpdatePolicy: (channel: 'off' | 'patch' | 'minor', startHour: number, endHour: number) => void;
+    onSaveAutoUpdatePolicy: (channel: 'off' | 'patch' | 'minor', releaseTrack: 'stable' | 'beta' | 'alpha', startHour: number, endHour: number) => void;
     onSaveTelemetry: (enabled: boolean, deletePast?: boolean) => void;
   }
 
@@ -83,16 +95,27 @@
   }: Props = $props();
 
   let selectedChannel = $state<'off' | 'patch' | 'minor'>('off');
+  let selectedTrack = $state<'stable' | 'beta' | 'alpha'>('stable');
   let selectedStartHour = $state(3);
   let selectedEndHour = $state(5);
+  let copiedRebuild = $state(false);
 
   $effect(() => {
     if (autoUpdatePolicy) {
       selectedChannel = autoUpdatePolicy.channel || 'off';
+      selectedTrack = autoUpdatePolicy.release_track || 'stable';
       selectedStartHour = autoUpdatePolicy.window_start_hour ?? 3;
       selectedEndHour = autoUpdatePolicy.window_end_hour ?? 5;
     }
   });
+
+  function copyRebuildCommand(cmd: string) {
+    if (!cmd || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(cmd).then(() => {
+      copiedRebuild = true;
+      setTimeout(() => (copiedRebuild = false), 2000);
+    });
+  }
 
   const hours = Array.from({ length: 24 }, (_, i) => i);
   const runtimeUnsupported = $derived(
@@ -160,6 +183,74 @@
       <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{updates.reason}</div>
     {/if}
 
+    {#if updates?.custom_build}
+      <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-semibold text-amber-800 dark:text-amber-300">{t('system.updates.customBuildTitle')}</span>
+          {#if updates.built_go_version}
+            <Badge variant="outline" class="font-mono text-[10px]">{t('system.updates.builtGoVersion')}: {updates.built_go_version}</Badge>
+          {/if}
+        </div>
+        <p class="text-amber-700 dark:text-amber-300/90 leading-relaxed">{t('system.updates.customBuildBody')}</p>
+        {#if updates.built_plugins?.length}
+          <div class="space-y-1">
+            <div class="text-[11px] font-medium text-foreground">{t('system.updates.compiledPlugins')}</div>
+            <div class="flex flex-wrap gap-1.5">
+              {#each updates.built_plugins as plugin}
+                <Badge variant="secondary" class="font-mono text-[10px]">{plugin}</Badge>
+              {/each}
+            </div>
+          </div>
+        {/if}
+        {#if updates.rebuild_command}
+          <div class="space-y-1">
+            <div class="text-[11px] font-medium text-foreground">{t('system.updates.rebuildCommand')}</div>
+            <div class="flex items-center gap-2 rounded-md border border-border bg-background/80 px-2.5 py-1.5 font-mono text-[11px] text-foreground">
+              <code class="flex-1 overflow-x-auto whitespace-nowrap">{updates.rebuild_command}</code>
+              <button
+                type="button"
+                onclick={() => copyRebuildCommand(updates?.rebuild_command ?? '')}
+                class="shrink-0 rounded px-2 py-0.5 text-[10px] font-sans font-medium bg-muted hover:bg-muted/80 text-foreground cursor-pointer"
+              >
+                {copiedRebuild ? t('system.updates.copiedCommand') : t('system.updates.copyCommand')}
+              </button>
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/if}
+
+    {#if updates?.min_go_version || updates?.requires_backup || updates?.upgrade_steps?.length || updates?.breaking_changes?.length}
+      <div class="rounded-lg border border-border bg-muted/20 p-3.5 space-y-2 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-semibold text-foreground">{t('system.updates.upgradeChecklist')}</span>
+          {#if updates?.min_go_version}
+            <Badge variant="outline" class="font-mono text-[10px]">{t('system.updates.minGoVersion', { version: updates.min_go_version })}</Badge>
+          {/if}
+        </div>
+        {#if updates?.requires_backup}
+          <p class="text-[11px] text-muted-foreground">{t('system.updates.requiresBackup')}</p>
+        {/if}
+        {#if updates?.breaking_changes?.length}
+          <div class="space-y-1">
+            <div class="text-[11px] font-semibold text-destructive">{t('system.updates.breakingChanges')}</div>
+            <ul class="list-disc pl-4 space-y-0.5 text-destructive/90">
+              {#each updates.breaking_changes as item}
+                <li>{item}</li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+        {#if updates?.upgrade_steps?.length}
+          <ol class="list-decimal pl-4 space-y-0.5 text-muted-foreground">
+            {#each updates.upgrade_steps as step}
+              <li>{step}</li>
+            {/each}
+          </ol>
+        {/if}
+      </div>
+    {/if}
+
     <div class="space-y-2 pt-1">
       <div class="flex items-center justify-between">
         <h4 class="text-xs font-semibold text-foreground">
@@ -205,13 +296,34 @@
     {#if autoUpdatePolicy?.env_locked}
       <div class="text-xs text-muted-foreground">{t('system.autoUpdate.envLocked')}</div>
     {/if}
+    {#if autoUpdatePolicy?.track_env_locked}
+      <div class="text-xs text-muted-foreground">{t('system.autoUpdate.trackEnvLocked')}</div>
+    {/if}
+    {#if selectedTrack !== 'stable'}
+      <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+        {t('system.autoUpdate.trackWarning', { track: selectedTrack })}
+      </div>
+    {/if}
     {#if autoUpdatePolicy?.last_error}
       <div class="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive font-mono break-all">
         {autoUpdatePolicy.last_error}
       </div>
     {/if}
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+      <label class="space-y-1.5">
+        <span class="block text-[11px] font-medium text-foreground">{t('system.autoUpdate.track')}</span>
+        <select
+          bind:value={selectedTrack}
+          disabled={policyLocked || Boolean(autoUpdatePolicy?.track_env_locked) || savingPolicy}
+          class="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs text-foreground disabled:opacity-60"
+        >
+          <option value="stable">{t('system.autoUpdate.trackStable')}</option>
+          <option value="beta">{t('system.autoUpdate.trackBeta')}</option>
+          <option value="alpha">{t('system.autoUpdate.trackAlpha')}</option>
+        </select>
+      </label>
+
       <label class="space-y-1.5">
         <span class="block text-[11px] font-medium text-foreground">{t('system.autoUpdate.channel')}</span>
         <select
@@ -265,7 +377,7 @@
           size="sm"
           variant="outline"
           disabled={savingPolicy}
-          onclick={() => onSaveAutoUpdatePolicy(selectedChannel, selectedStartHour, selectedEndHour)}
+          onclick={() => onSaveAutoUpdatePolicy(selectedChannel, selectedTrack, selectedStartHour, selectedEndHour)}
         >
           {savingPolicy ? t('system.autoUpdate.saving') : t('system.autoUpdate.save')}
         </Button>

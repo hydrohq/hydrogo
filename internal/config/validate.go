@@ -62,6 +62,9 @@ func (c Config) Validate() error {
 	if err := validateSearchConfig(c.Search); err != nil {
 		return err
 	}
+	if err := validatePrintConfig(c.Print); err != nil {
+		return err
+	}
 	if (c.Notifications.Telegram.BotToken == "") != (c.Notifications.Telegram.ChatID == "") {
 		return errors.New("Telegram notifications require both a bot token and a chat id")
 	}
@@ -482,6 +485,27 @@ func (c Config) Validate() error {
 		if strings.TrimSpace(c.Analytics.HashKey) != "" && IsTestAnalyticsHashKey(c.Analytics.HashKey) {
 			return errors.New("analytics.hash_key contains a development/placeholder key under an HTTPS public origin")
 		}
+	}
+	return nil
+}
+
+func validatePrintConfig(p PrintConfig) error {
+	if strings.ContainsAny(p.TemplatesDir, "\x00\r\n") || len(p.TemplatesDir) > 4096 {
+		return errors.New("print.templates_dir is invalid")
+	}
+	if !p.PDFSidecar.Enabled {
+		return nil
+	}
+	endpoint := strings.TrimSpace(p.PDFSidecar.Endpoint)
+	if endpoint == "" || strings.ContainsAny(endpoint, "\x00\r\n") {
+		return errors.New("print.pdf_sidecar.endpoint is required when pdf_sidecar is enabled")
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return errors.New("print.pdf_sidecar.endpoint must be a valid http or https URL")
+	}
+	if p.PDFSidecar.TimeoutSeconds < 0 || p.PDFSidecar.TimeoutSeconds > 120 {
+		return errors.New("print.pdf_sidecar.timeout_seconds must be between 0 and 120")
 	}
 	return nil
 }

@@ -11,11 +11,16 @@ import (
 )
 
 type AutoUpdateChannel string
+type ReleaseTrack string
 
 const (
 	AutoUpdateOff   AutoUpdateChannel = "off"
 	AutoUpdatePatch AutoUpdateChannel = "patch"
 	AutoUpdateMinor AutoUpdateChannel = "minor"
+
+	ReleaseTrackStable ReleaseTrack = "stable"
+	ReleaseTrackBeta   ReleaseTrack = "beta"
+	ReleaseTrackAlpha  ReleaseTrack = "alpha"
 
 	defaultWindowStartHour = 3
 	defaultWindowEndHour   = 5
@@ -25,12 +30,14 @@ const (
 	pendingMarkerFileName = "pending_update.json"
 )
 
-// AutoUpdatePolicy controls optional unattended binary updates for standalone instances.
+// AutoUpdatePolicy controls optional unattended binary updates and release track selection for standalone instances.
 type AutoUpdatePolicy struct {
 	Channel            AutoUpdateChannel `json:"channel"`
+	ReleaseTrack       ReleaseTrack      `json:"release_track"`
 	WindowStartHour    int               `json:"window_start_hour"`
 	WindowEndHour      int               `json:"window_end_hour"`
 	EnvLocked          bool              `json:"env_locked"`
+	TrackEnvLocked     bool              `json:"track_env_locked,omitempty"`
 	LastAttemptAt      string            `json:"last_attempt_at,omitempty"`
 	LastAttemptVersion string            `json:"last_attempt_version,omitempty"`
 	LastOutcome        string            `json:"last_outcome,omitempty"`
@@ -84,9 +91,64 @@ func NormalizeAutoUpdateChannel(raw string) (AutoUpdateChannel, bool) {
 	}
 }
 
+// NormalizeReleaseTrack parses a release track string ("stable", "beta", "alpha").
+func NormalizeReleaseTrack(raw string) (ReleaseTrack, bool) {
+	switch ReleaseTrack(strings.ToLower(strings.TrimSpace(raw))) {
+	case ReleaseTrackStable:
+		return ReleaseTrackStable, true
+	case ReleaseTrackBeta:
+		return ReleaseTrackBeta, true
+	case ReleaseTrackAlpha:
+		return ReleaseTrackAlpha, true
+	default:
+		return "", false
+	}
+}
+
+// SemverReleaseTrack infers "alpha", "beta", or "stable" from a version string.
+func SemverReleaseTrack(ver string) ReleaseTrack {
+	v := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(ver, "v")))
+	_, pre, hasPre := strings.Cut(v, "-")
+	if !hasPre || pre == "" {
+		return ReleaseTrackStable
+	}
+	if idx := strings.IndexByte(pre, '+'); idx >= 0 {
+		pre = pre[:idx]
+	}
+	switch {
+	case strings.HasPrefix(pre, "alpha") || strings.Contains(pre, ".alpha"):
+		return ReleaseTrackAlpha
+	case strings.HasPrefix(pre, "beta") || strings.Contains(pre, ".beta"):
+		return ReleaseTrackBeta
+	default:
+		return ReleaseTrackAlpha
+	}
+}
+
+// TrackAllows reports whether an instance configured on activeTrack may receive candidateTrack builds.
+func TrackAllows(activeTrack, candidateTrack ReleaseTrack) bool {
+	active, ok := NormalizeReleaseTrack(string(activeTrack))
+	if !ok {
+		active = ReleaseTrackStable
+	}
+	candidate, ok := NormalizeReleaseTrack(string(candidateTrack))
+	if !ok {
+		candidate = ReleaseTrackStable
+	}
+	switch active {
+	case ReleaseTrackAlpha:
+		return true
+	case ReleaseTrackBeta:
+		return candidate == ReleaseTrackBeta || candidate == ReleaseTrackStable
+	default:
+		return candidate == ReleaseTrackStable
+	}
+}
+
 func defaultAutoUpdatePolicy() AutoUpdatePolicy {
 	return AutoUpdatePolicy{
 		Channel:         AutoUpdateOff,
+		ReleaseTrack:    ReleaseTrackStable,
 		WindowStartHour: defaultWindowStartHour,
 		WindowEndHour:   defaultWindowEndHour,
 	}
@@ -98,6 +160,11 @@ func sanitizePolicy(p AutoUpdatePolicy) AutoUpdatePolicy {
 		ch = AutoUpdateOff
 	}
 	p.Channel = ch
+	track, ok := NormalizeReleaseTrack(string(p.ReleaseTrack))
+	if !ok {
+		track = ReleaseTrackStable
+	}
+	p.ReleaseTrack = track
 	if p.WindowStartHour < 0 || p.WindowStartHour > 23 {
 		p.WindowStartHour = defaultWindowStartHour
 	}
@@ -107,7 +174,7 @@ func sanitizePolicy(p AutoUpdatePolicy) AutoUpdatePolicy {
 	return p
 }
 
-// LoadPolicy reads <dataDir>/auto_update_policy.json and applies HYDRO_AUTO_UPDATE env override if set.
+// LoadPolicy reads <dataDir>/auto_update_policy.json and applies HYDRO_AUTO_UPDATE / HYDRO_UPDATE_TRACK env overrides if set.
 func LoadPolicy(dataDir string) AutoUpdatePolicy {
 	p := defaultAutoUpdatePolicy()
 	if strings.TrimSpace(dataDir) != "" {
@@ -117,6 +184,7 @@ func LoadPolicy(dataDir string) AutoUpdatePolicy {
 			if json.Unmarshal(raw, &disk) == nil {
 				p = sanitizePolicy(disk)
 				p.EnvLocked = false
+				p.TrackEnvLocked = false
 			}
 		}
 	}
@@ -128,6 +196,14 @@ func LoadPolicy(dataDir string) AutoUpdatePolicy {
 		}
 		p.EnvLocked = true
 	}
+	if trackRaw := strings.TrimSpace(os.Getenv("HYDRO_UPDATE_TRACK")); trackRaw != "" {
+		if tr, ok := NormalizeReleaseTrack(trackRaw); ok {
+			p.ReleaseTrack = tr
+		} else {
+			p.ReleaseTrack = ReleaseTrackStable
+		}
+		p.TrackEnvLocked = true
+	}
 	return p
 }
 
@@ -138,6 +214,7 @@ func SavePolicy(dataDir string, p AutoUpdatePolicy) error {
 	}
 	p = sanitizePolicy(p)
 	p.EnvLocked = false
+	p.TrackEnvLocked = false
 	path := filepath.Join(filepath.Clean(dataDir), policyFileName)
 	return atomicWriteJSON(path, p)
 }

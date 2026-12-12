@@ -159,7 +159,7 @@ func TestBuildCommandManifestLoadingAndOverrides(t *testing.T) {
 	if err := json.Unmarshal(out, &info); err != nil {
 		t.Fatalf("unmarshal versionInfo: %v", err)
 	}
-	if info.Edition != "custom" || len(info.Plugins) != 1 || info.Plugins[0] != "example.com/myhook" {
+	if !info.CustomBuild || info.BuiltGoVersion == "" || info.Edition != "custom" || len(info.Plugins) != 1 || info.Plugins[0] != "example.com/myhook" {
 		t.Fatalf("unexpected manifest versionInfo: %+v", info)
 	}
 
