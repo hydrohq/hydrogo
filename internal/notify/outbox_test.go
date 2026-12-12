@@ -59,6 +59,7 @@ func TestOutboxWorkerRetriesWithExponentialBackoffOnTelegramFailure(t *testing.T
 		DB:                  db,
 		Store:               store,
 		Sender:              sender,
+		ConsentChecker:      notify.AllowAllConsentChecker{},
 		MaxDeliveryAttempts: 3,
 		InitialBackoff:      initialBackoff,
 		MaxBackoff:          10 * time.Second,
@@ -184,6 +185,7 @@ func TestOutboxWorkerSuccessfulDelivery(t *testing.T) {
 		DB:                  db,
 		Store:               store,
 		Sender:              sender,
+		ConsentChecker:      notify.AllowAllConsentChecker{},
 		MaxDeliveryAttempts: 3,
 	}
 

@@ -203,6 +203,7 @@ func (a AdminAPI) printRecord(w http.ResponseWriter, r *http.Request) {
 
 	writePrintHTMLHeaders(w, rendered)
 	w.WriteHeader(http.StatusOK)
+	// #nosec G705 -- rendered by html/template and served with script-src 'none' CSP
 	_, _ = w.Write(rendered)
 }
 

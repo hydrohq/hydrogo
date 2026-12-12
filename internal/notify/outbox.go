@@ -15,6 +15,10 @@ import (
 	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
+// ErrLeaseLost means the row was reclaimed by another worker (its attempts
+// token moved on) before this worker wrote back, so the write is ignored.
+var ErrLeaseLost = errors.New("notify: notification lease lost")
+
 type NotificationRecord struct {
 	ID            string     `json:"id"`
 	Channel       string     `json:"channel"`
@@ -29,6 +33,17 @@ type NotificationRecord struct {
 type OutboxStore struct {
 	Dialect            database.Dialect
 	RequireTenantScope bool
+	// ClaimLease is how long a claimed row stays invisible to other workers.
+	// It bounds re-delivery after a crashed worker; zero means one minute.
+	ClaimLease time.Duration
+}
+
+// claimLease returns the configured lease or the safe default.
+func (s OutboxStore) claimLease() time.Duration {
+	if s.ClaimLease <= 0 {
+		return time.Minute
+	}
+	return s.ClaimLease
 }
 
 func (s OutboxStore) p(n int) string {
@@ -78,6 +93,35 @@ func generateOutboxID() (string, error) {
 }
 
 func (s OutboxStore) enqueue(ctx context.Context, db database.Executor, channel string, msg Message) error {
+	payloadBytes, err := json.Marshal(msg)
+	if err != nil {
+		return fmt.Errorf("marshal notification payload: %w", err)
+	}
+	return s.enqueueRaw(ctx, db, channel, string(payloadBytes))
+}
+
+func (s OutboxStore) enqueueNotification(ctx context.Context, db database.Executor, req NotificationRequest) error {
+	ch, err := ParseChannel(string(req.Channel))
+	if err != nil {
+		return err
+	}
+	req.Channel = ch
+	// The tenant is taken from the trusted request scope, never from the
+	// caller-supplied payload, so a notification cannot be filed under another
+	// tenant's outbox.
+	if tid, err := s.tenantID(ctx); err != nil {
+		return err
+	} else if tid != "" {
+		req.TenantID = tid
+	}
+	payloadBytes, err := json.Marshal(req)
+	if err != nil {
+		return fmt.Errorf("marshal notification request: %w", err)
+	}
+	return s.enqueueRaw(ctx, db, string(ch), string(payloadBytes))
+}
+
+func (s OutboxStore) enqueueRaw(ctx context.Context, db database.Executor, channel, payload string) error {
 	if err := database.RequireExecutor(db); err != nil {
 		return err
 	}
@@ -89,20 +133,19 @@ func (s OutboxStore) enqueue(ctx context.Context, db database.Executor, channel 
 	if err != nil {
 		return fmt.Errorf("generate notification id: %w", err)
 	}
-	payloadBytes, err := json.Marshal(msg)
-	if err != nil {
-		return fmt.Errorf("marshal notification payload: %w", err)
-	}
 	now := time.Now().UTC()
 	query := `INSERT INTO notification_outbox (id, channel, payload, attempts, next_attempt_at, last_error, tenant_id) VALUES (` +
 		s.p(1) + `, ` + s.p(2) + `, ` + s.p(3) + `, 0, ` + s.p(4) + `, '', ` + s.p(5) + `)`
-	_, err = db.ExecContext(ctx, query, id, channel, string(payloadBytes), s.dbTime(now), tid)
+	_, err = db.ExecContext(ctx, query, id, channel, payload, s.dbTime(now), tid)
 	return err
 }
 
 func (s OutboxStore) claimDue(ctx context.Context, db database.QueryExecutor, now time.Time, maxAttempts, limit int) ([]NotificationRecord, error) {
 	if db == nil {
 		return nil, errors.New("database is required")
+	}
+	if err := s.deadLetterExpiredLeases(ctx, db, now, maxAttempts); err != nil {
+		return nil, err
 	}
 	var (
 		rows *sql.Rows
@@ -163,36 +206,121 @@ func (s OutboxStore) claimDue(ctx context.Context, db database.QueryExecutor, no
 		rec.TenantID = tenantID.String
 		records = append(records, rec)
 	}
-	return records, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+
+	// Claim every selected row with a conditional UPDATE before returning it.
+	// Workers that selected the same due row race here, and only the update
+	// that still sees next_attempt_at <= now moves it forward. That keeps one
+	// row owned by one worker; a crashed worker's lease expires and the row is
+	// retried after ClaimLease.
+	claimUntil := s.dbTime(now.Add(s.claimLease()))
+	claimQuery := `UPDATE notification_outbox SET attempts = attempts + 1, next_attempt_at = ` + s.p(1) + `
+		WHERE id = ` + s.p(2) + ` AND sent_at IS NULL AND next_attempt_at <= ` + s.p(3) + ` AND attempts < ` + s.p(4)
+	claimed := make([]NotificationRecord, 0, len(records))
+	for _, rec := range records {
+		res, execErr := db.ExecContext(ctx, claimQuery, claimUntil, rec.ID, s.dbTime(now), maxAttempts)
+		if execErr != nil {
+			return nil, execErr
+		}
+		affected, rowsErr := res.RowsAffected()
+		if rowsErr != nil {
+			return nil, rowsErr
+		}
+		if affected == 1 {
+			// attempts is both the attempt counter and this claim's ownership
+			// token: a later reclaim increments it and invalidates old writes.
+			rec.Attempts++
+			claimed = append(claimed, rec)
+		}
+	}
+	return claimed, nil
 }
 
-func (s OutboxStore) markSent(ctx context.Context, db database.Executor, id string, sentAt time.Time) error {
-	if err := database.RequireExecutor(db); err != nil {
-		return err
+// markSent clears the row only while attempt still owns it. A late worker whose
+// lease expired (another claim incremented attempts) loses the CAS and must not
+// rewrite the row.
+// deadLetterExpiredLeases recovers rows whose final allowed claim was taken by a
+// worker that then crashed. Their attempts count is already maxAttempts, so the
+// claim query below would never select them again; without this sweep they would
+// stay pending forever.
+func (s OutboxStore) deadLetterExpiredLeases(ctx context.Context, db database.Executor, now time.Time, maxAttempts int) error {
+	deadErr := "dead_letter: lease expired after final delivery attempt"
+	farFuture := now.Add(365 * 24 * time.Hour)
+	query := `UPDATE notification_outbox SET next_attempt_at = ` + s.p(1) + `, last_error = ` + s.p(2) + `
+		WHERE sent_at IS NULL AND next_attempt_at <= ` + s.p(3) + ` AND attempts >= ` + s.p(4)
+	args := []any{s.dbTime(farFuture), deadErr, s.dbTime(now), maxAttempts}
+	if s.RequireTenantScope {
+		tid, err := s.tenantID(ctx)
+		if err != nil {
+			return err
+		}
+		query += ` AND tenant_id = ` + s.p(5)
+		args = append(args, tid)
 	}
-	query := `UPDATE notification_outbox SET sent_at = ` + s.p(1) + ` WHERE id = ` + s.p(2)
-	_, err := db.ExecContext(ctx, query, s.dbTime(sentAt), id)
+	_, err := db.ExecContext(ctx, query, args...)
 	return err
 }
 
-func (s OutboxStore) recordRetry(ctx context.Context, db database.Executor, id string, attempts int, nextAttempt time.Time, lastErr string) error {
+func (s OutboxStore) markSent(ctx context.Context, db database.Executor, id string, attempt int, sentAt time.Time) error {
 	if err := database.RequireExecutor(db); err != nil {
 		return err
 	}
-	query := `UPDATE notification_outbox SET attempts = ` + s.p(1) + `, next_attempt_at = ` + s.p(2) + `, last_error = ` + s.p(3) + ` WHERE id = ` + s.p(4)
-	_, err := db.ExecContext(ctx, query, attempts, s.dbTime(nextAttempt), lastErr, id)
-	return err
+	query := `UPDATE notification_outbox SET sent_at = ` + s.p(1) + `
+		WHERE id = ` + s.p(2) + ` AND attempts = ` + s.p(3) + ` AND sent_at IS NULL`
+	return s.execOwned(ctx, db, query, s.dbTime(sentAt), id, attempt)
 }
 
-func (s OutboxStore) markDeadLetter(ctx context.Context, db database.Executor, id string, attempts int, lastErr string) error {
+func (s OutboxStore) recordRetry(ctx context.Context, db database.Executor, id string, attempt int, nextAttempt time.Time, lastErr string) error {
+	if err := database.RequireExecutor(db); err != nil {
+		return err
+	}
+	query := `UPDATE notification_outbox SET next_attempt_at = ` + s.p(1) + `, last_error = ` + s.p(2) + `
+		WHERE id = ` + s.p(3) + ` AND attempts = ` + s.p(4) + ` AND sent_at IS NULL`
+	return s.execOwned(ctx, db, query, s.dbTime(nextAttempt), lastErr, id, attempt)
+}
+
+func (s OutboxStore) markDeadLetter(ctx context.Context, db database.Executor, id string, attempt int, lastErr string) error {
 	if err := database.RequireExecutor(db); err != nil {
 		return err
 	}
 	deadErr := "dead_letter: " + lastErr
 	farFuture := time.Now().UTC().Add(365 * 24 * time.Hour)
-	query := `UPDATE notification_outbox SET attempts = ` + s.p(1) + `, next_attempt_at = ` + s.p(2) + `, last_error = ` + s.p(3) + ` WHERE id = ` + s.p(4)
-	_, err := db.ExecContext(ctx, query, attempts, s.dbTime(farFuture), deadErr, id)
-	return err
+	query := `UPDATE notification_outbox SET next_attempt_at = ` + s.p(1) + `, last_error = ` + s.p(2) + `
+		WHERE id = ` + s.p(3) + ` AND attempts = ` + s.p(4) + ` AND sent_at IS NULL`
+	return s.execOwned(ctx, db, query, s.dbTime(farFuture), deadErr, id, attempt)
+}
+
+// renewLease pushes the claim deadline forward while the attempt still owns the
+// row, so a slow provider call is not stolen by another worker.
+func (s OutboxStore) renewLease(ctx context.Context, db database.Executor, id string, attempt int, until time.Time) error {
+	if err := database.RequireExecutor(db); err != nil {
+		return err
+	}
+	query := `UPDATE notification_outbox SET next_attempt_at = ` + s.p(1) + `
+		WHERE id = ` + s.p(2) + ` AND attempts = ` + s.p(3) + ` AND sent_at IS NULL`
+	return s.execOwned(ctx, db, query, s.dbTime(until), id, attempt)
+}
+
+// execOwned runs an ownership-conditioned update and reports ErrLeaseLost when
+// the row no longer belongs to attempt.
+func (s OutboxStore) execOwned(ctx context.Context, db database.Executor, query string, args ...any) error {
+	res, err := db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrLeaseLost
+	}
+	return nil
 }
 
 // bound runs fn on db bound to the context tenant for PostgreSQL row-level
@@ -215,6 +343,12 @@ func (s OutboxStore) Enqueue(ctx context.Context, db database.Executor, channel 
 	return s.bound(ctx, db, func(exec database.Executor) error { return s.enqueue(ctx, exec, channel, msg) })
 }
 
+// EnqueueNotification validates and enqueues a channeled or templated
+// NotificationRequest into notification_outbox.
+func (s OutboxStore) EnqueueNotification(ctx context.Context, db database.Executor, req NotificationRequest) error {
+	return s.bound(ctx, db, func(exec database.Executor) error { return s.enqueueNotification(ctx, exec, req) })
+}
+
 func (s OutboxStore) ClaimDue(ctx context.Context, db database.QueryExecutor, now time.Time, maxAttempts, limit int) (records []NotificationRecord, err error) {
 	if db == nil {
 		return nil, errors.New("database is required")
@@ -234,8 +368,14 @@ func (s OutboxStore) ClaimDue(ctx context.Context, db database.QueryExecutor, no
 	return records, nil
 }
 
-func (s OutboxStore) MarkSent(ctx context.Context, db database.Executor, id string, sentAt time.Time) error {
-	return s.bound(ctx, db, func(exec database.Executor) error { return s.markSent(ctx, exec, id, sentAt) })
+// MarkSent records delivery only while attempt still owns the claimed row.
+func (s OutboxStore) MarkSent(ctx context.Context, db database.Executor, id string, attempt int, sentAt time.Time) error {
+	return s.bound(ctx, db, func(exec database.Executor) error { return s.markSent(ctx, exec, id, attempt, sentAt) })
+}
+
+// RenewLease extends this attempt's claim while a slow send is in flight.
+func (s OutboxStore) RenewLease(ctx context.Context, db database.Executor, id string, attempt int, until time.Time) error {
+	return s.bound(ctx, db, func(exec database.Executor) error { return s.renewLease(ctx, exec, id, attempt, until) })
 }
 
 func (s OutboxStore) RecordRetry(ctx context.Context, db database.Executor, id string, attempts int, nextAttempt time.Time, lastErr string) error {
@@ -273,6 +413,10 @@ type Worker struct {
 	DB                  database.QueryExecutor
 	Store               OutboxStore
 	Sender              Sender
+	Provider            NotificationProvider
+	ConsentChecker      ConsentChecker
+	Templates           TemplateResolver
+	DeliveryLogs        DeliveryLogger
 	MaxDeliveryAttempts int
 	InitialBackoff      time.Duration
 	MaxBackoff          time.Duration
@@ -312,6 +456,42 @@ func (w Worker) calculateBackoff(attempts int) time.Duration {
 	return backoff
 }
 
+// keepLease renews this attempt's claim while a send is in flight. Without it a
+// provider call slower than ClaimLease would let another worker reclaim and
+// redeliver the same notification. The returned function stops the heartbeat
+// and must run before MarkSent/RecordRetry.
+func (w Worker) keepLease(ctx context.Context, rec NotificationRecord) func() {
+	if rec.ID == "" || rec.Attempts <= 0 || w.DB == nil {
+		return func() {}
+	}
+	lease := w.Store.claimLease()
+	interval := lease / 3
+	if interval < 50*time.Millisecond {
+		interval = 50 * time.Millisecond
+	}
+	leaseCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-leaseCtx.Done():
+				return
+			case <-ticker.C:
+				if err := w.Store.RenewLease(leaseCtx, w.DB, rec.ID, rec.Attempts, time.Now().UTC().Add(lease)); err != nil {
+					return
+				}
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
 func (w Worker) RunOnce(ctx context.Context, now time.Time) (int, error) {
 	if len(w.TenantScopes) > 0 {
 		total := 0
@@ -334,27 +514,87 @@ func (w Worker) runScopedOnce(ctx context.Context, now time.Time) (int, error) {
 		return 0, err
 	}
 	processed := 0
+	var writeErrs []error
 	for _, rec := range records {
-		var msg Message
-		if err := json.Unmarshal([]byte(rec.Payload), &msg); err != nil {
-			if w.Logger != nil {
-				w.Logger.ErrorContext(ctx, "failed to unmarshal notification payload", "id", rec.ID, "error", err)
-			}
-			_ = w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts+1, "unmarshal error: "+err.Error())
+		if w.Provider != nil || w.ConsentChecker != nil {
+			writeErrs = append(writeErrs, w.processWithProvider(ctx, rec, now)...)
+			processed++
 			continue
 		}
-		sendErr := w.Sender.Send(ctx, msg)
-		if sendErr == nil {
-			if err := w.Store.MarkSent(ctx, w.DB, rec.ID, now); err != nil && w.Logger != nil {
-				w.Logger.WarnContext(ctx, "failed to mark notification sent", "id", rec.ID, "error", err)
+
+		// No provider configured: the legacy Sender path still has to pass an
+		// explicit consent check. Without a checker it fails closed instead of
+		// bypassing consent, because a Worker is otherwise a silent send route.
+		if w.ConsentChecker == nil {
+			if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts, ErrConsentCheckerRequired.Error()); err != nil {
+				writeErrs = append(writeErrs, err)
+			}
+			if w.Logger != nil {
+				w.Logger.WarnContext(ctx, "notification blocked: consent checker is not configured",
+					"id", rec.ID, "channel", rec.Channel)
+			}
+			processed++
+			continue
+		}
+		allowed, reason, consentErr := w.ConsentChecker.CheckConsent(ctx, ConsentCheckRequest{
+			TenantID: rec.TenantID,
+			Channel:  Channel(rec.Channel),
+		})
+		if consentErr != nil || !allowed {
+			msg := reason
+			if consentErr != nil {
+				msg = consentErr.Error()
+			}
+			if msg == "" {
+				msg = "consent denied"
+			}
+			if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts, msg); err != nil {
+				writeErrs = append(writeErrs, err)
+			}
+			if w.Logger != nil {
+				w.Logger.WarnContext(ctx, "notification blocked by consent", "id", rec.ID, "channel", rec.Channel, "reason", msg)
 			}
 			processed++
 			continue
 		}
 
-		attempts := rec.Attempts + 1
+		var msg Message
+		if err := json.Unmarshal([]byte(rec.Payload), &msg); err != nil {
+			if w.Logger != nil {
+				w.Logger.ErrorContext(ctx, "failed to unmarshal notification payload", "id", rec.ID, "error", err)
+			}
+			if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts, "unmarshal error: "+err.Error()); err != nil {
+				writeErrs = append(writeErrs, err)
+			}
+			continue
+		}
+		stopLease := w.keepLease(ctx, rec)
+		sendErr := w.Sender.Send(ctx, msg)
+		stopLease()
+		if sendErr == nil {
+			if err := w.Store.MarkSent(ctx, w.DB, rec.ID, rec.Attempts, now); err != nil {
+				if errors.Is(err, ErrLeaseLost) {
+					if w.Logger != nil {
+						w.Logger.WarnContext(ctx, "notification lease expired before it was marked sent", "id", rec.ID)
+					}
+					processed++
+					continue
+				}
+				writeErrs = append(writeErrs, err)
+				if w.Logger != nil {
+					w.Logger.ErrorContext(ctx, "notification was sent but marking it sent failed; retry is deduplicated by outbox id",
+						"id", rec.ID, "error", err)
+				}
+			}
+			processed++
+			continue
+		}
+
+		attempts := rec.Attempts
 		if attempts >= w.maxAttempts() {
-			_ = w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error())
+			if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error()); err != nil && !errors.Is(err, ErrLeaseLost) {
+				writeErrs = append(writeErrs, err)
+			}
 			if w.Logger != nil {
 				w.Logger.ErrorContext(ctx, "notification permanently failed, marked as dead-letter",
 					"id", rec.ID, "channel", rec.Channel, "attempts", attempts, "error", sendErr)
@@ -362,7 +602,9 @@ func (w Worker) runScopedOnce(ctx context.Context, now time.Time) (int, error) {
 		} else {
 			backoff := w.calculateBackoff(attempts)
 			nextAttempt := now.Add(backoff)
-			_ = w.Store.RecordRetry(ctx, w.DB, rec.ID, attempts, nextAttempt, sendErr.Error())
+			if err := w.Store.RecordRetry(ctx, w.DB, rec.ID, attempts, nextAttempt, sendErr.Error()); err != nil && !errors.Is(err, ErrLeaseLost) {
+				writeErrs = append(writeErrs, err)
+			}
 			if w.Logger != nil {
 				w.Logger.WarnContext(ctx, "notification delivery failed, scheduled retry",
 					"id", rec.ID, "attempt", attempts, "next_attempt_at", nextAttempt, "error", sendErr)
@@ -370,7 +612,118 @@ func (w Worker) runScopedOnce(ctx context.Context, now time.Time) (int, error) {
 		}
 		processed++
 	}
-	return processed, nil
+	return processed, errors.Join(writeErrs...)
+}
+
+type outboxPayloadEnvelope struct {
+	NotificationRequest
+	Title      string `json:"Title,omitempty"`
+	LegacyBody string `json:"Body,omitempty"`
+}
+
+func decodeOutboxRequest(rec NotificationRecord) (NotificationRequest, error) {
+	var env outboxPayloadEnvelope
+	if err := json.Unmarshal([]byte(rec.Payload), &env); err != nil {
+		return NotificationRequest{}, err
+	}
+	req := env.NotificationRequest
+	if req.ID == "" {
+		req.ID = rec.ID
+	}
+	if req.TenantID == "" {
+		req.TenantID = rec.TenantID
+	}
+	if req.Channel == "" {
+		req.Channel = Channel(rec.Channel)
+	}
+	if req.Subject == "" && env.Title != "" {
+		req.Subject = env.Title
+	}
+	if req.Body == "" && env.LegacyBody != "" {
+		req.Body = env.LegacyBody
+	}
+	return req, nil
+}
+
+func (w Worker) processWithProvider(ctx context.Context, rec NotificationRecord, now time.Time) []error {
+	var writeErrs []error
+	req, err := decodeOutboxRequest(rec)
+	if err != nil {
+		if w.Logger != nil {
+			w.Logger.ErrorContext(ctx, "failed to unmarshal notification payload", "id", rec.ID, "error", err)
+		}
+		if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts, "unmarshal error: "+err.Error()); err != nil && !errors.Is(err, ErrLeaseLost) {
+			writeErrs = append(writeErrs, err)
+		}
+		return writeErrs
+	}
+
+	provider := w.Provider
+	if provider == nil && w.Sender != nil {
+		provider = WrapSender("sender", req.Channel, w.Sender)
+	}
+
+	dispatcher := Dispatcher{
+		Provider:       provider,
+		ConsentChecker: w.ConsentChecker,
+		Templates:      w.Templates,
+		DeliveryLogs:   w.DeliveryLogs,
+	}
+
+	attempts := rec.Attempts
+	stopLease := w.keepLease(ctx, rec)
+	_, sendErr := dispatcher.dispatchWithAttempt(ctx, req, attempts)
+	stopLease()
+	if sendErr == nil {
+		if err := w.Store.MarkSent(ctx, w.DB, rec.ID, attempts, now); err != nil {
+			if errors.Is(err, ErrLeaseLost) {
+				if w.Logger != nil {
+					w.Logger.WarnContext(ctx, "notification lease expired before it was marked sent", "id", rec.ID)
+				}
+				return writeErrs
+			}
+			writeErrs = append(writeErrs, err)
+			if w.Logger != nil {
+				w.Logger.ErrorContext(ctx, "notification was sent but marking it sent failed; retry is deduplicated by outbox id",
+					"id", rec.ID, "error", err)
+			}
+		}
+		return writeErrs
+	}
+
+	// Explicit consent denial, missing checker, or invalid channel are non-retryable.
+	if errors.Is(sendErr, ErrConsentDenied) || errors.Is(sendErr, ErrConsentCheckerRequired) || errors.Is(sendErr, ErrInvalidChannel) {
+		if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error()); err != nil && !errors.Is(err, ErrLeaseLost) {
+			writeErrs = append(writeErrs, err)
+		}
+		if w.Logger != nil {
+			w.Logger.WarnContext(ctx, "notification blocked or invalid, marked as dead-letter",
+				"id", rec.ID, "channel", rec.Channel, "attempts", attempts, "error", sendErr)
+		}
+		return writeErrs
+	}
+
+	if attempts >= w.maxAttempts() {
+		if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error()); err != nil && !errors.Is(err, ErrLeaseLost) {
+			writeErrs = append(writeErrs, err)
+		}
+		if w.Logger != nil {
+			w.Logger.ErrorContext(ctx, "notification permanently failed, marked as dead-letter",
+				"id", rec.ID, "channel", rec.Channel, "attempts", attempts, "error", sendErr)
+		}
+		return writeErrs
+	}
+
+	backoff := w.calculateBackoff(attempts)
+	nextAttempt := now.Add(backoff)
+	if err := w.Store.RecordRetry(ctx, w.DB, rec.ID, attempts, nextAttempt, sendErr.Error()); err != nil && !errors.Is(err, ErrLeaseLost) {
+		writeErrs = append(writeErrs, err)
+	}
+	if w.Logger != nil {
+		w.Logger.WarnContext(ctx, "notification delivery failed, scheduled retry",
+			"id", rec.ID, "attempt", attempts, "next_attempt_at", nextAttempt, "error", sendErr)
+	}
+	return writeErrs
 }
 
 func (w Worker) Run(ctx context.Context, pollInterval time.Duration) error {
