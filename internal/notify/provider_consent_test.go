@@ -2,6 +2,7 @@ package notify_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/notify"
+	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
 type spyProvider struct {
@@ -476,4 +479,121 @@ func TestOutboxIntegrationWithProviderConsentTemplatesAndLogs(t *testing.T) {
 			t.Fatalf("unexpected delivery log sequence: %+v", entries)
 		}
 	})
+}
+
+func TestWorkerLegacySenderFailsClosedWithoutConsentChecker(t *testing.T) {
+	ctx := context.Background()
+	db, store := setupOutboxTestDB(t)
+
+	if err := store.Enqueue(ctx, db, "telegram", notify.Message{Title: "Alert", Body: "cpu high"}); err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	sender := &mockFailingSender{}
+	worker := notify.Worker{DB: db, Store: store, Sender: sender, MaxDeliveryAttempts: 3}
+
+	if _, err := worker.RunOnce(ctx, time.Now().UTC().Add(time.Second)); err != nil {
+		t.Fatalf("run once: %v", err)
+	}
+	if sender.callCount != 0 {
+		t.Fatalf("sender must not run without a consent checker, got %d calls", sender.callCount)
+	}
+	var sentAt *string
+	var lastErr string
+	if err := db.QueryRowContext(ctx, "SELECT sent_at, last_error FROM notification_outbox").Scan(&sentAt, &lastErr); err != nil {
+		t.Fatalf("query outbox: %v", err)
+	}
+	if sentAt != nil {
+		t.Fatalf("expected sent_at nil, got %v", *sentAt)
+	}
+	if !strings.Contains(lastErr, notify.ErrConsentCheckerRequired.Error()) {
+		t.Fatalf("expected fail-closed consent error, got %q", lastErr)
+	}
+}
+
+func TestWorkerLegacySenderWithConsentSendsOnce(t *testing.T) {
+	ctx := context.Background()
+	db, store := setupOutboxTestDB(t)
+
+	if err := store.Enqueue(ctx, db, "operational", notify.Message{Title: "Alert", Body: "cpu high"}); err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	sender := &mockFailingSender{}
+	worker := notify.Worker{
+		DB:             db,
+		Store:          store,
+		Sender:         sender,
+		ConsentChecker: notify.AllowAllConsentChecker{},
+	}
+	now := time.Now().UTC().Add(time.Second)
+	if _, err := worker.RunOnce(ctx, now); err != nil {
+		t.Fatalf("run once: %v", err)
+	}
+	if _, err := worker.RunOnce(ctx, now.Add(time.Second)); err != nil {
+		t.Fatalf("run once again: %v", err)
+	}
+	if sender.callCount != 1 {
+		t.Fatalf("expected exactly one send, got %d", sender.callCount)
+	}
+}
+
+func TestEnqueueNotificationPinsTenantFromTrustedScope(t *testing.T) {
+	ctx := tenant.WithScope(context.Background(), tenant.Scope{TenantID: "tenant_a", Slug: "tenant-a"})
+	db, _ := setupOutboxTestDB(t)
+	store := notify.OutboxStore{Dialect: database.SQLite, RequireTenantScope: true}
+
+	err := store.EnqueueNotification(ctx, db, notify.NotificationRequest{
+		Channel:   notify.ChannelEmail,
+		Recipient: "buyer@example.com",
+		Subject:   "Order",
+		Body:      "Confirmed",
+		TenantID:  "tenant_b",
+	})
+	if err != nil {
+		t.Fatalf("enqueue notification: %v", err)
+	}
+
+	var rowTenant string
+	var payload string
+	if err := db.QueryRowContext(ctx, "SELECT tenant_id, payload FROM notification_outbox").Scan(&rowTenant, &payload); err != nil {
+		t.Fatalf("query outbox: %v", err)
+	}
+	if rowTenant != "tenant_a" {
+		t.Fatalf("expected row tenant tenant_a, got %q", rowTenant)
+	}
+	var req notify.NotificationRequest
+	if err := json.Unmarshal([]byte(payload), &req); err != nil {
+		t.Fatalf("decode payload: %v", err)
+	}
+	if req.TenantID != "tenant_a" {
+		t.Fatalf("expected payload tenant pinned to tenant_a, got %q", req.TenantID)
+	}
+}
+
+func TestSenderProviderAcceptsOperatorChannelsThroughDispatcher(t *testing.T) {
+	sender := &mockFailingSender{}
+	dispatcher := notify.Dispatcher{
+		Provider: notify.SenderProvider{
+			ProviderName: "operational",
+			Channels:     []notify.Channel{"telegram", "operational"},
+			Sender:       sender,
+		},
+		ConsentChecker: notify.AllowAllConsentChecker{},
+	}
+	res, err := dispatcher.Dispatch(context.Background(), notify.NotificationRequest{
+		ID:       "nob_1",
+		Channel:  "telegram",
+		Subject:  "Alert",
+		Body:     "cpu high",
+		TenantID: "tenant_a",
+	})
+	if err != nil {
+		t.Fatalf("dispatch: %v", err)
+	}
+	if res.Status != notify.DeliveryStatusSent || sender.callCount != 1 {
+		t.Fatalf("expected one send, got status=%q calls=%d", res.Status, sender.callCount)
+	}
+
+	if _, err := dispatcher.Dispatch(context.Background(), notify.NotificationRequest{Channel: "pager", Body: "x"}); !errors.Is(err, notify.ErrInvalidChannel) {
+		t.Fatalf("expected unsupported channel to be rejected, got %v", err)
+	}
 }

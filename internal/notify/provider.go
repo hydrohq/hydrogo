@@ -249,6 +249,77 @@ func (r *ProviderRouter) SendNotification(ctx context.Context, req NotificationR
 	return provider.SendNotification(ctx, req)
 }
 
+// SenderProvider adapts a legacy plain-text Sender into a NotificationProvider
+// that accepts one or more operator-configured channel names (for example the
+// chat alert channels "telegram", "slack" or "discord"), which are not part of
+// the built-in Core channel set. An empty Channels slice accepts any channel.
+type SenderProvider struct {
+	ProviderName string
+	Channels     []Channel
+	Sender       Sender
+}
+
+func (p SenderProvider) Name() string {
+	if strings.TrimSpace(p.ProviderName) != "" {
+		return p.ProviderName
+	}
+	return "sender"
+}
+
+func (p SenderProvider) Supports(channel Channel) bool {
+	name := normalizeChannelName(channel)
+	if name == "" {
+		return false
+	}
+	if len(p.Channels) == 0 {
+		return true
+	}
+	for _, supported := range p.Channels {
+		if normalizeChannelName(supported) == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (p SenderProvider) SendNotification(ctx context.Context, req NotificationRequest) (DeliveryResult, error) {
+	if p.Sender == nil {
+		return DeliveryResult{
+			Provider: p.Name(),
+			Channel:  req.Channel,
+			Status:   DeliveryStatusFailed,
+			Error:    ErrProviderNotConfigured.Error(),
+		}, ErrProviderNotConfigured
+	}
+	if !p.Supports(req.Channel) {
+		err := fmt.Errorf("%w: %s", ErrUnsupportedChannel, req.Channel)
+		return DeliveryResult{
+			Provider: p.Name(),
+			Channel:  req.Channel,
+			Status:   DeliveryStatusFailed,
+			Error:    err.Error(),
+		}, err
+	}
+	if err := p.Sender.Send(ctx, Message{Title: req.Subject, Body: req.Body}); err != nil {
+		return DeliveryResult{
+			Provider: p.Name(),
+			Channel:  req.Channel,
+			Status:   DeliveryStatusFailed,
+			Error:    err.Error(),
+		}, err
+	}
+	return DeliveryResult{
+		Provider:    p.Name(),
+		Channel:     req.Channel,
+		Status:      DeliveryStatusSent,
+		DeliveredAt: time.Now().UTC(),
+	}, nil
+}
+
+func normalizeChannelName(channel Channel) string {
+	return strings.ToLower(strings.TrimSpace(string(channel)))
+}
+
 // senderProvider adapts a legacy plain-text Sender into a NotificationProvider
 // for a single channel.
 type senderProvider struct {

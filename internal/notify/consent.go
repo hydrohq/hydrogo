@@ -72,13 +72,20 @@ func (d Dispatcher) dispatchWithAttempt(ctx context.Context, req NotificationReq
 
 	ch, err := ParseChannel(string(req.Channel))
 	if err != nil {
-		res := DeliveryResult{
-			Channel: req.Channel,
-			Status:  DeliveryStatusFailed,
-			Error:   err.Error(),
+		// Operator-configured providers may use their own channel names (for
+		// example a chat alert channel). Accept one only when the configured
+		// provider explicitly claims it; otherwise fail as invalid.
+		custom := Channel(normalizeChannelName(req.Channel))
+		if custom == "" || d.Provider == nil || !d.Provider.Supports(custom) {
+			res := DeliveryResult{
+				Channel: req.Channel,
+				Status:  DeliveryStatusFailed,
+				Error:   err.Error(),
+			}
+			d.recordLog(ctx, req, res, "", attempt)
+			return res, err
 		}
-		d.recordLog(ctx, req, res, "", attempt)
-		return res, err
+		ch = custom
 	}
 	req.Channel = ch
 
@@ -158,6 +165,17 @@ func (d Dispatcher) dispatchWithAttempt(ctx context.Context, req NotificationReq
 		}
 		d.recordLog(ctx, req, res, reason, attempt)
 		return res, ErrProviderNotConfigured
+	}
+
+	// Providers that support idempotent delivery (or can log it) receive the
+	// outbox id, so a retry after a failed "mark sent" write cannot double-send.
+	if req.ID != "" {
+		if req.Metadata == nil {
+			req.Metadata = make(map[string]string, 1)
+		}
+		if _, ok := req.Metadata["idempotency_key"]; !ok {
+			req.Metadata["idempotency_key"] = req.ID
+		}
 	}
 
 	res, sendErr := d.Provider.SendNotification(ctx, req)

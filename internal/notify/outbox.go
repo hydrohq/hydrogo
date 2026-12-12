@@ -91,6 +91,14 @@ func (s OutboxStore) enqueueNotification(ctx context.Context, db database.Execut
 		return err
 	}
 	req.Channel = ch
+	// The tenant is taken from the trusted request scope, never from the
+	// caller-supplied payload, so a notification cannot be filed under another
+	// tenant's outbox.
+	if tid, err := s.tenantID(ctx); err != nil {
+		return err
+	} else if tid != "" {
+		req.TenantID = tid
+	}
 	payloadBytes, err := json.Marshal(req)
 	if err != nil {
 		return fmt.Errorf("marshal notification request: %w", err)
@@ -187,7 +195,9 @@ func (s OutboxStore) markSent(ctx context.Context, db database.Executor, id stri
 	if err := database.RequireExecutor(db); err != nil {
 		return err
 	}
-	query := `UPDATE notification_outbox SET sent_at = ` + s.p(1) + ` WHERE id = ` + s.p(2)
+	// Only the first successful mark wins: a duplicate claim (or a retry after
+	// an earlier mark committed) must not rewrite the delivery timestamp.
+	query := `UPDATE notification_outbox SET sent_at = ` + s.p(1) + ` WHERE id = ` + s.p(2) + ` AND sent_at IS NULL`
 	_, err := db.ExecContext(ctx, query, s.dbTime(sentAt), id)
 	return err
 }
@@ -196,7 +206,7 @@ func (s OutboxStore) recordRetry(ctx context.Context, db database.Executor, id s
 	if err := database.RequireExecutor(db); err != nil {
 		return err
 	}
-	query := `UPDATE notification_outbox SET attempts = ` + s.p(1) + `, next_attempt_at = ` + s.p(2) + `, last_error = ` + s.p(3) + ` WHERE id = ` + s.p(4)
+	query := `UPDATE notification_outbox SET attempts = ` + s.p(1) + `, next_attempt_at = ` + s.p(2) + `, last_error = ` + s.p(3) + ` WHERE id = ` + s.p(4) + ` AND sent_at IS NULL`
 	_, err := db.ExecContext(ctx, query, attempts, s.dbTime(nextAttempt), lastErr, id)
 	return err
 }
@@ -207,7 +217,7 @@ func (s OutboxStore) markDeadLetter(ctx context.Context, db database.Executor, i
 	}
 	deadErr := "dead_letter: " + lastErr
 	farFuture := time.Now().UTC().Add(365 * 24 * time.Hour)
-	query := `UPDATE notification_outbox SET attempts = ` + s.p(1) + `, next_attempt_at = ` + s.p(2) + `, last_error = ` + s.p(3) + ` WHERE id = ` + s.p(4)
+	query := `UPDATE notification_outbox SET attempts = ` + s.p(1) + `, next_attempt_at = ` + s.p(2) + `, last_error = ` + s.p(3) + ` WHERE id = ` + s.p(4) + ` AND sent_at IS NULL`
 	_, err := db.ExecContext(ctx, query, attempts, s.dbTime(farFuture), deadErr, id)
 	return err
 }
@@ -361,9 +371,46 @@ func (w Worker) runScopedOnce(ctx context.Context, now time.Time) (int, error) {
 		return 0, err
 	}
 	processed := 0
+	var writeErrs []error
 	for _, rec := range records {
 		if w.Provider != nil || w.ConsentChecker != nil {
-			w.processWithProvider(ctx, rec, now)
+			writeErrs = append(writeErrs, w.processWithProvider(ctx, rec, now)...)
+			processed++
+			continue
+		}
+
+		// No provider configured: the legacy Sender path still has to pass an
+		// explicit consent check. Without a checker it fails closed instead of
+		// bypassing consent, because a Worker is otherwise a silent send route.
+		if w.ConsentChecker == nil {
+			if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts+1, ErrConsentCheckerRequired.Error()); err != nil {
+				writeErrs = append(writeErrs, err)
+			}
+			if w.Logger != nil {
+				w.Logger.WarnContext(ctx, "notification blocked: consent checker is not configured",
+					"id", rec.ID, "channel", rec.Channel)
+			}
+			processed++
+			continue
+		}
+		allowed, reason, consentErr := w.ConsentChecker.CheckConsent(ctx, ConsentCheckRequest{
+			TenantID: rec.TenantID,
+			Channel:  Channel(rec.Channel),
+		})
+		if consentErr != nil || !allowed {
+			msg := reason
+			if consentErr != nil {
+				msg = consentErr.Error()
+			}
+			if msg == "" {
+				msg = "consent denied"
+			}
+			if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts+1, msg); err != nil {
+				writeErrs = append(writeErrs, err)
+			}
+			if w.Logger != nil {
+				w.Logger.WarnContext(ctx, "notification blocked by consent", "id", rec.ID, "channel", rec.Channel, "reason", msg)
+			}
 			processed++
 			continue
 		}
@@ -373,13 +420,19 @@ func (w Worker) runScopedOnce(ctx context.Context, now time.Time) (int, error) {
 			if w.Logger != nil {
 				w.Logger.ErrorContext(ctx, "failed to unmarshal notification payload", "id", rec.ID, "error", err)
 			}
-			_ = w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts+1, "unmarshal error: "+err.Error())
+			if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts+1, "unmarshal error: "+err.Error()); err != nil {
+				writeErrs = append(writeErrs, err)
+			}
 			continue
 		}
 		sendErr := w.Sender.Send(ctx, msg)
 		if sendErr == nil {
-			if err := w.Store.MarkSent(ctx, w.DB, rec.ID, now); err != nil && w.Logger != nil {
-				w.Logger.WarnContext(ctx, "failed to mark notification sent", "id", rec.ID, "error", err)
+			if err := w.Store.MarkSent(ctx, w.DB, rec.ID, now); err != nil {
+				writeErrs = append(writeErrs, err)
+				if w.Logger != nil {
+					w.Logger.ErrorContext(ctx, "notification was sent but marking it sent failed; retry is deduplicated by outbox id",
+						"id", rec.ID, "error", err)
+				}
 			}
 			processed++
 			continue
@@ -387,7 +440,9 @@ func (w Worker) runScopedOnce(ctx context.Context, now time.Time) (int, error) {
 
 		attempts := rec.Attempts + 1
 		if attempts >= w.maxAttempts() {
-			_ = w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error())
+			if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error()); err != nil {
+				writeErrs = append(writeErrs, err)
+			}
 			if w.Logger != nil {
 				w.Logger.ErrorContext(ctx, "notification permanently failed, marked as dead-letter",
 					"id", rec.ID, "channel", rec.Channel, "attempts", attempts, "error", sendErr)
@@ -395,7 +450,9 @@ func (w Worker) runScopedOnce(ctx context.Context, now time.Time) (int, error) {
 		} else {
 			backoff := w.calculateBackoff(attempts)
 			nextAttempt := now.Add(backoff)
-			_ = w.Store.RecordRetry(ctx, w.DB, rec.ID, attempts, nextAttempt, sendErr.Error())
+			if err := w.Store.RecordRetry(ctx, w.DB, rec.ID, attempts, nextAttempt, sendErr.Error()); err != nil {
+				writeErrs = append(writeErrs, err)
+			}
 			if w.Logger != nil {
 				w.Logger.WarnContext(ctx, "notification delivery failed, scheduled retry",
 					"id", rec.ID, "attempt", attempts, "next_attempt_at", nextAttempt, "error", sendErr)
@@ -403,7 +460,7 @@ func (w Worker) runScopedOnce(ctx context.Context, now time.Time) (int, error) {
 		}
 		processed++
 	}
-	return processed, nil
+	return processed, errors.Join(writeErrs...)
 }
 
 type outboxPayloadEnvelope struct {
@@ -436,14 +493,17 @@ func decodeOutboxRequest(rec NotificationRecord) (NotificationRequest, error) {
 	return req, nil
 }
 
-func (w Worker) processWithProvider(ctx context.Context, rec NotificationRecord, now time.Time) {
+func (w Worker) processWithProvider(ctx context.Context, rec NotificationRecord, now time.Time) []error {
+	var writeErrs []error
 	req, err := decodeOutboxRequest(rec)
 	if err != nil {
 		if w.Logger != nil {
 			w.Logger.ErrorContext(ctx, "failed to unmarshal notification payload", "id", rec.ID, "error", err)
 		}
-		_ = w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts+1, "unmarshal error: "+err.Error())
-		return
+		if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts+1, "unmarshal error: "+err.Error()); err != nil {
+			writeErrs = append(writeErrs, err)
+		}
+		return writeErrs
 	}
 
 	provider := w.Provider
@@ -461,38 +521,49 @@ func (w Worker) processWithProvider(ctx context.Context, rec NotificationRecord,
 	attempts := rec.Attempts + 1
 	_, sendErr := dispatcher.dispatchWithAttempt(ctx, req, attempts)
 	if sendErr == nil {
-		if err := w.Store.MarkSent(ctx, w.DB, rec.ID, now); err != nil && w.Logger != nil {
-			w.Logger.WarnContext(ctx, "failed to mark notification sent", "id", rec.ID, "error", err)
+		if err := w.Store.MarkSent(ctx, w.DB, rec.ID, now); err != nil {
+			writeErrs = append(writeErrs, err)
+			if w.Logger != nil {
+				w.Logger.ErrorContext(ctx, "notification was sent but marking it sent failed; retry is deduplicated by outbox id",
+					"id", rec.ID, "error", err)
+			}
 		}
-		return
+		return writeErrs
 	}
 
 	// Explicit consent denial, missing checker, or invalid channel are non-retryable.
 	if errors.Is(sendErr, ErrConsentDenied) || errors.Is(sendErr, ErrConsentCheckerRequired) || errors.Is(sendErr, ErrInvalidChannel) {
-		_ = w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error())
+		if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error()); err != nil {
+			writeErrs = append(writeErrs, err)
+		}
 		if w.Logger != nil {
 			w.Logger.WarnContext(ctx, "notification blocked or invalid, marked as dead-letter",
 				"id", rec.ID, "channel", rec.Channel, "attempts", attempts, "error", sendErr)
 		}
-		return
+		return writeErrs
 	}
 
 	if attempts >= w.maxAttempts() {
-		_ = w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error())
+		if err := w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error()); err != nil {
+			writeErrs = append(writeErrs, err)
+		}
 		if w.Logger != nil {
 			w.Logger.ErrorContext(ctx, "notification permanently failed, marked as dead-letter",
 				"id", rec.ID, "channel", rec.Channel, "attempts", attempts, "error", sendErr)
 		}
-		return
+		return writeErrs
 	}
 
 	backoff := w.calculateBackoff(attempts)
 	nextAttempt := now.Add(backoff)
-	_ = w.Store.RecordRetry(ctx, w.DB, rec.ID, attempts, nextAttempt, sendErr.Error())
+	if err := w.Store.RecordRetry(ctx, w.DB, rec.ID, attempts, nextAttempt, sendErr.Error()); err != nil {
+		writeErrs = append(writeErrs, err)
+	}
 	if w.Logger != nil {
 		w.Logger.WarnContext(ctx, "notification delivery failed, scheduled retry",
 			"id", rec.ID, "attempt", attempts, "next_attempt_at", nextAttempt, "error", sendErr)
 	}
+	return writeErrs
 }
 
 func (w Worker) Run(ctx context.Context, pollInterval time.Duration) error {
