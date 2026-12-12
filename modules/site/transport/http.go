@@ -32,18 +32,30 @@ type Route struct {
 	Handler http.Handler
 }
 
+// PinnedSetting is a site setting fixed above the database by config.yaml or
+// the environment. Source names the tier ("config.yaml" or "env") so the
+// Admin UI can explain the lock.
+type PinnedSetting struct {
+	Value  string `json:"value"`
+	Source string `json:"source"`
+}
+
 type Handler struct {
-	DB                  database.Executor
-	Store               site.Store
-	Service             *site.Service
-	Redirects           *site.RedirectRegistry
-	SitemapOrigin       string
-	SitemapProvider     func(context.Context) ([]site.SitemapEntry, error)
-	SitemapStream       site.SitemapStream
-	SitemapCategories   []string
-	InvalidateDiscovery func()
-	NavigationLocales   []string
-	RequireTenantScope  bool
+	DB            database.Executor
+	Store         site.Store
+	Service       *site.Service
+	Redirects     *site.RedirectRegistry
+	SitemapOrigin string
+	// ConfigPinnedSettings are values the operator fixed in config.yaml or the
+	// environment. They win over the database and cannot be edited through the
+	// settings API (see internal/config/precedence.go).
+	ConfigPinnedSettings map[string]PinnedSetting
+	SitemapProvider      func(context.Context) ([]site.SitemapEntry, error)
+	SitemapStream        site.SitemapStream
+	SitemapCategories    []string
+	InvalidateDiscovery  func()
+	NavigationLocales    []string
+	RequireTenantScope   bool
 
 	// Forms (only when the forms module is enabled).
 	FormsEnabled      bool

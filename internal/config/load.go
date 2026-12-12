@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -454,6 +455,13 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 	}
 	if err := applyExtensionEnv(&result, lookup); err != nil {
 		return Config{}, err
+	}
+	if value, ok := lookup("HYDRO_SITE_SETTINGS"); ok && strings.TrimSpace(value) != "" {
+		pins := map[string]string{}
+		if err := json.Unmarshal([]byte(value), &pins); err != nil {
+			return Config{}, fmt.Errorf("invalid HYDRO_SITE_SETTINGS: %w", errSiteSettingsNotObject)
+		}
+		result.SiteSettingsEnv = pins
 	}
 	dsnSources := 0
 	if result.Database.DSN != "" {

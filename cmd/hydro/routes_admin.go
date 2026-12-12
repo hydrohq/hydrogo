@@ -125,6 +125,9 @@ type adminSchema struct {
 	Platform           bool                     `json:"platform"`
 	SiteURL            string                   `json:"site_url"`
 	ExternalStorefront bool                     `json:"external_storefront"`
+	// ConfigLocks names settings fixed by config.yaml or the environment, so
+	// the Admin UI can render them read-only before loading the settings page.
+	ConfigLocks map[string]string `json:"config_locks,omitempty"`
 }
 
 // adminBranding is the name, logo, accent colour, favicon, and optional theme an administrator
@@ -292,6 +295,7 @@ func (a *serveApp) buildAdminSchemaForTypes(defs []contenttypes.Definition) admi
 		Platform:           a.isPlatformMode(),
 		SiteURL:            a.resolvedSiteURL(),
 		ExternalStorefront: a.cfg.Storefront.External.Enabled,
+		ConfigLocks:        configLockSources(a.cfg),
 	}
 	for _, definition := range defs {
 		schema.ContentTypes = append(schema.ContentTypes, adminSchemaContentType{

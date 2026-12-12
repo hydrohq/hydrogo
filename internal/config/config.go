@@ -21,29 +21,34 @@ type Config struct {
 	Media           Media            `yaml:"media"`
 	ContentTypesDir string           `yaml:"content_types_dir"`
 	WorkflowsDir    string           `yaml:"workflows_dir"`
-	AdminExtensions AdminExtensions  `yaml:"admin_extensions"`
-	AdminSupport    AdminSupport     `yaml:"admin_support"`
-	AdminTheme      AdminTheme       `yaml:"admin_theme"`
-	AdminApp        AdminApp         `yaml:"admin_app"`
-	Tenancy         Tenancy          `yaml:"tenancy"`
-	I18N            I18N             `yaml:"i18n"`
-	Security        Security         `yaml:"security"`
-	Mail            Mail             `yaml:"mail"`
-	Forms           Forms            `yaml:"forms"`
-	SEO             SEO              `yaml:"seo"`
-	Analytics       Analytics        `yaml:"analytics"`
-	GeoIP           GeoIP            `yaml:"geoip"`
-	Observability   Observability    `yaml:"observability"`
-	Redis           Redis            `yaml:"redis"`
-	License         License          `yaml:"license"`
-	Webhooks        []Webhook        `yaml:"webhooks"`
-	Hooks           []SyncHook       `yaml:"hooks"`
-	Backup          Backup           `yaml:"backup"`
-	Audit           Audit            `yaml:"audit"`
-	Limits          Limits           `yaml:"limits"`
-	Search          Search           `yaml:"search"`
-	Commerce        Commerce         `yaml:"commerce"`
-	Notifications   Notifications    `yaml:"notifications"`
+	// SiteSettings pins admin-managed site settings from config.yaml; they win
+	// over the database and the Admin UI cannot edit them (see precedence.go).
+	SiteSettings map[string]string `yaml:"site_settings,omitempty"`
+	// SiteSettingsEnv holds pins from HYDRO_SITE_SETTINGS, decoded by Load.
+	SiteSettingsEnv map[string]string `yaml:"-"`
+	AdminExtensions AdminExtensions   `yaml:"admin_extensions"`
+	AdminSupport    AdminSupport      `yaml:"admin_support"`
+	AdminTheme      AdminTheme        `yaml:"admin_theme"`
+	AdminApp        AdminApp          `yaml:"admin_app"`
+	Tenancy         Tenancy           `yaml:"tenancy"`
+	I18N            I18N              `yaml:"i18n"`
+	Security        Security          `yaml:"security"`
+	Mail            Mail              `yaml:"mail"`
+	Forms           Forms             `yaml:"forms"`
+	SEO             SEO               `yaml:"seo"`
+	Analytics       Analytics         `yaml:"analytics"`
+	GeoIP           GeoIP             `yaml:"geoip"`
+	Observability   Observability     `yaml:"observability"`
+	Redis           Redis             `yaml:"redis"`
+	License         License           `yaml:"license"`
+	Webhooks        []Webhook         `yaml:"webhooks"`
+	Hooks           []SyncHook        `yaml:"hooks"`
+	Backup          Backup            `yaml:"backup"`
+	Audit           Audit             `yaml:"audit"`
+	Limits          Limits            `yaml:"limits"`
+	Search          Search            `yaml:"search"`
+	Commerce        Commerce          `yaml:"commerce"`
+	Notifications   Notifications     `yaml:"notifications"`
 	// Extensions holds the decoded sections owned by optional add-on modules (see
 	// RegisterExtension). It is empty when no add-on module is built in.
 	Extensions map[string]any `yaml:"-"`

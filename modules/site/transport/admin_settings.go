@@ -155,6 +155,10 @@ type settingView struct {
 	Value     string     `json:"value"`
 	Public    bool       `json:"public"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	// LockedByConfig marks a value fixed by config.yaml or the environment;
+	// LockedBy names that tier so the UI can explain why the field is read-only.
+	LockedByConfig bool   `json:"locked_by_config,omitempty"`
+	LockedBy       string `json:"locked_by,omitempty"`
 }
 
 func (h Handler) adminSettings(w http.ResponseWriter, r *http.Request) {
@@ -178,6 +182,13 @@ func (h Handler) adminSettings(w http.ResponseWriter, r *http.Request) {
 	result := make([]settingView, 0, len(keys))
 	for _, key := range keys {
 		view := settingView{Key: key, Public: true}
+		if pin, pinned := h.ConfigPinnedSettings[key]; pinned {
+			view.Value = pin.Value
+			view.LockedByConfig = true
+			view.LockedBy = pin.Source
+			result = append(result, view)
+			continue
+		}
 		if setting, ok := byKey[key]; ok {
 			view.Value = setting.Value
 			if !setting.UpdatedAt.IsZero() {
@@ -198,6 +209,19 @@ func sortStrings(values []string) {
 	}
 }
 
+// lockedSettingKeys names the requested settings pinned by config.yaml or the
+// environment, with the tier that pinned them.
+func (h Handler) lockedSettingKeys(keys []string) []string {
+	var locked []string
+	for _, key := range keys {
+		key = strings.TrimSpace(key)
+		if pin, ok := h.ConfigPinnedSettings[key]; ok {
+			locked = append(locked, key+" ("+pin.Source+")")
+		}
+	}
+	return locked
+}
+
 func (h Handler) adminSaveSettings(w http.ResponseWriter, r *http.Request) {
 	if !h.requireSiteManage(w, r) {
 		return
@@ -213,6 +237,17 @@ func (h Handler) adminSaveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(payload.Settings) == 0 || len(payload.Settings) > len(plainSettingKeys) {
 		api.WriteError(w, r, http.StatusBadRequest, "settings list is empty or too long", nil)
+		return
+	}
+	requested := make([]string, 0, len(payload.Settings))
+	for _, entry := range payload.Settings {
+		requested = append(requested, entry.Key)
+	}
+	if locked := h.lockedSettingKeys(requested); len(locked) > 0 {
+		// Fail closed for the whole request: writing the other keys while the
+		// process ignores the pinned ones would leave the Admin UI out of sync.
+		sortStrings(locked)
+		api.WriteError(w, r, http.StatusConflict, "setting is locked by config: "+strings.Join(locked, ", ")+"; remove the override from config.yaml or HYDRO_SITE_SETTINGS to edit it", nil)
 		return
 	}
 	fields := map[string]string{}
