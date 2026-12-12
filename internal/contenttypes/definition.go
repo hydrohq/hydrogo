@@ -173,6 +173,8 @@ type Definition struct {
 	// Revisions keeps the last collections.MaxRevisionsPerRecord saved
 	// versions of each record; the admin can view and restore them.
 	Revisions bool `json:"revisions" yaml:"revisions,omitempty"`
+	// RequireVersion enforces explicit expectedVersion >= 1 on record updates.
+	RequireVersion bool `json:"require_version,omitempty" yaml:"require_version,omitempty"`
 	// Rules validate and lock records; States restricts how a select field
 	// changes (see the package documentation).
 	// Permissions names the permissions that guard this type in the admin API
@@ -419,7 +421,7 @@ func (d Definition) Validate() error {
 
 // Schema returns the storage schema.
 func (d Definition) Schema() (collections.Schema, error) {
-	schema := collections.Schema{ID: d.ID, Label: d.Label, Description: d.Description, Revisions: d.Revisions, Rules: d.Rules, States: d.States}
+	schema := collections.Schema{ID: d.ID, Label: d.Label, Description: d.Description, Revisions: d.Revisions, RequireVersion: d.RequireVersion, Rules: d.Rules, States: d.States}
 	for _, field := range d.Fields {
 		kind, err := storageKind(field)
 		if err != nil {
