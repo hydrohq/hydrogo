@@ -32,7 +32,7 @@
       "layer": "cmd",
       "files": 92,
       "fan_in": 0,
-      "fan_out": 88,
+      "fan_out": 89,
       "imports": [
         ".",
         "content-types",
@@ -79,6 +79,7 @@
         "internal/pathguard",
         "internal/portable",
         "internal/preview",
+        "internal/printdoc",
         "internal/push",
         "internal/push/sqlstore",
         "internal/realtime",
@@ -582,16 +583,18 @@
       "id": "internal/contenttypes",
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
-      "files": 20,
+      "files": 21,
       "fan_in": 7,
-      "fan_out": 7,
+      "fan_out": 9,
       "imports": [
         "internal/adminstudio",
         "internal/api",
         "internal/auth",
         "internal/collections",
+        "internal/printdoc",
         "internal/realtime",
         "internal/router",
+        "internal/security",
         "internal/tenant"
       ],
       "imported_by": [
@@ -1098,7 +1101,7 @@
       "layer": "internal",
       "doc": "Package pathguard contains filesystem path checks shared by destructive and release-sensitive workflows.",
       "files": 1,
-      "fan_in": 7,
+      "fan_in": 8,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
@@ -1106,6 +1109,7 @@
         "internal/backup",
         "internal/erasure",
         "internal/media",
+        "internal/printdoc",
         "internal/release",
         "internal/server",
         "internal/updater"
@@ -1136,6 +1140,21 @@
         "cmd/hydro",
         "modules/news/transport",
         "modules/pages/transport"
+      ]
+    },
+    {
+      "id": "internal/printdoc",
+      "layer": "internal",
+      "doc": "Package printdoc provides XSS-safe html/template document rendering with @media print CSS profiles (A4, A5, 80mm) and an optional external PDF sidecar contract.",
+      "files": 3,
+      "fan_in": 2,
+      "fan_out": 1,
+      "imports": [
+        "internal/pathguard"
+      ],
+      "imported_by": [
+        "cmd/hydro",
+        "internal/contenttypes"
       ]
     },
     {
@@ -1328,7 +1347,7 @@
       "id": "internal/security",
       "layer": "internal",
       "files": 23,
-      "fan_in": 17,
+      "fan_in": 18,
       "fan_out": 3,
       "imports": [
         "internal/guards",
@@ -1342,6 +1361,7 @@
         "internal/api",
         "internal/audit/sqlstore",
         "internal/auth",
+        "internal/contenttypes",
         "internal/observability",
         "internal/push",
         "internal/security/sqlstore",
