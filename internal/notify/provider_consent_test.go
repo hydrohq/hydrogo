@@ -668,3 +668,79 @@ func TestConcurrentWorkersDeliverDueRowOnce(t *testing.T) {
 		t.Fatalf("expected exactly one delivery across workers, got %d", sender.callCount)
 	}
 }
+
+func TestLateWorkerCannotMarkReclaimedNotification(t *testing.T) {
+	ctx := context.Background()
+	db, store := setupOutboxTestDB(t)
+	store.ClaimLease = time.Second
+	if err := store.Enqueue(ctx, db, "telegram", notify.Message{Title: "Alert", Body: "once"}); err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	now := time.Now().UTC().Add(time.Second)
+
+	first, err := store.ClaimDue(ctx, db, now, 5, 10)
+	if err != nil || len(first) != 1 {
+		t.Fatalf("first claim: %v %d", err, len(first))
+	}
+	// The first worker is slow; the lease expires and a second worker reclaims.
+	second, err := store.ClaimDue(ctx, db, now.Add(2*time.Second), 5, 10)
+	if err != nil || len(second) != 1 {
+		t.Fatalf("second claim: %v %d", err, len(second))
+	}
+	if first[0].ID != second[0].ID {
+		t.Fatalf("expected the same row to be reclaimed")
+	}
+	if first[0].Attempts != 1 || second[0].Attempts != 2 {
+		t.Fatalf("attempts token did not move on reclaim: first=%d second=%d", first[0].Attempts, second[0].Attempts)
+	}
+
+	// The stale worker's late writes must not touch the reclaimed row.
+	if err := store.MarkSent(ctx, db, first[0].ID, first[0].Attempts, now); !errors.Is(err, notify.ErrLeaseLost) {
+		t.Fatalf("stale MarkSent = %v, want ErrLeaseLost", err)
+	}
+	if err := store.RecordRetry(ctx, db, first[0].ID, first[0].Attempts, now.Add(time.Hour), "stale"); !errors.Is(err, notify.ErrLeaseLost) {
+		t.Fatalf("stale RecordRetry = %v, want ErrLeaseLost", err)
+	}
+	if err := store.MarkDeadLetter(ctx, db, first[0].ID, first[0].Attempts, "stale"); !errors.Is(err, notify.ErrLeaseLost) {
+		t.Fatalf("stale MarkDeadLetter = %v, want ErrLeaseLost", err)
+	}
+
+	var sentAt *string
+	var lastErr string
+	if err := db.QueryRowContext(ctx, "SELECT sent_at, last_error FROM notification_outbox").Scan(&sentAt, &lastErr); err != nil {
+		t.Fatalf("query outbox: %v", err)
+	}
+	if sentAt != nil || lastErr != "" {
+		t.Fatalf("stale worker changed the row: sent_at=%v last_error=%q", sentAt, lastErr)
+	}
+
+	// The current owner still completes normally.
+	if err := store.MarkSent(ctx, db, second[0].ID, second[0].Attempts, now.Add(2*time.Second)); err != nil {
+		t.Fatalf("owner MarkSent: %v", err)
+	}
+}
+
+func TestRenewLeaseKeepsOwnershipAndRejectsStaleToken(t *testing.T) {
+	ctx := context.Background()
+	db, store := setupOutboxTestDB(t)
+	store.ClaimLease = time.Minute
+	if err := store.Enqueue(ctx, db, "telegram", notify.Message{Title: "Alert", Body: "slow"}); err != nil {
+		t.Fatalf("enqueue: %v", err)
+	}
+	now := time.Now().UTC().Add(time.Second)
+	claimed, err := store.ClaimDue(ctx, db, now, 5, 10)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("claim: %v %d", err, len(claimed))
+	}
+	// Renew far past the original lease; the row must not be reclaimable then.
+	if err := store.RenewLease(ctx, db, claimed[0].ID, claimed[0].Attempts, now.Add(10*time.Minute)); err != nil {
+		t.Fatalf("renew: %v", err)
+	}
+	if again, err := store.ClaimDue(ctx, db, now.Add(2*time.Minute), 5, 10); err != nil || len(again) != 0 {
+		t.Fatalf("renewed lease was stolen: err=%v n=%d", err, len(again))
+	}
+	// A stale token cannot extend a claim it no longer owns.
+	if err := store.RenewLease(ctx, db, claimed[0].ID, claimed[0].Attempts+1, now.Add(20*time.Minute)); !errors.Is(err, notify.ErrLeaseLost) {
+		t.Fatalf("stale renew = %v, want ErrLeaseLost", err)
+	}
+}
