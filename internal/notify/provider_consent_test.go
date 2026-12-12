@@ -1,0 +1,479 @@
+package notify_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/hydrohq/hydrogo/internal/notify"
+)
+
+type spyProvider struct {
+	name      string
+	channels  map[notify.Channel]bool
+	calls     atomic.Int32
+	mu        sync.Mutex
+	requests  []notify.NotificationRequest
+	sendErr   error
+	messageID string
+}
+
+func newSpyProvider(name string, channels ...notify.Channel) *spyProvider {
+	chMap := make(map[notify.Channel]bool, len(channels))
+	for _, ch := range channels {
+		chMap[ch] = true
+	}
+	return &spyProvider{
+		name:     name,
+		channels: chMap,
+	}
+}
+
+func (p *spyProvider) Name() string { return p.name }
+
+func (p *spyProvider) Supports(ch notify.Channel) bool {
+	return p.channels[ch]
+}
+
+func (p *spyProvider) SendNotification(_ context.Context, req notify.NotificationRequest) (notify.DeliveryResult, error) {
+	p.calls.Add(1)
+	p.mu.Lock()
+	p.requests = append(p.requests, req)
+	p.mu.Unlock()
+
+	if p.sendErr != nil {
+		return notify.DeliveryResult{
+			Provider: p.name,
+			Channel:  req.Channel,
+			Status:   notify.DeliveryStatusFailed,
+			Error:    p.sendErr.Error(),
+		}, p.sendErr
+	}
+	msgID := p.messageID
+	if msgID == "" {
+		msgID = "msg_123"
+	}
+	return notify.DeliveryResult{
+		Provider:          p.name,
+		ProviderMessageID: msgID,
+		Channel:           req.Channel,
+		Status:            notify.DeliveryStatusSent,
+		DeliveredAt:       time.Now().UTC(),
+	}, nil
+}
+
+func (p *spyProvider) lastRequest() (notify.NotificationRequest, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.requests) == 0 {
+		return notify.NotificationRequest{}, false
+	}
+	return p.requests[len(p.requests)-1], true
+}
+
+func TestProviderRouterChannelDispatchAndRaceSafety(t *testing.T) {
+	ctx := context.Background()
+	router := notify.NewProviderRouter()
+
+	emailProv := newSpyProvider("smtp", notify.ChannelEmail)
+	msgProv := newSpyProvider("messaging", notify.ChannelSMS, notify.ChannelWhatsApp, notify.ChannelPush, notify.ChannelInApp, notify.ChannelWebhook, notify.ChannelBroadcast)
+
+	if err := router.Register(emailProv, notify.ChannelEmail); err != nil {
+		t.Fatalf("register email provider: %v", err)
+	}
+	if err := router.Register(msgProv, notify.ChannelSMS, notify.ChannelWhatsApp, notify.ChannelPush, notify.ChannelInApp, notify.ChannelWebhook, notify.ChannelBroadcast); err != nil {
+		t.Fatalf("register messaging provider: %v", err)
+	}
+
+	// Verify all supported channels dispatch cleanly in parallel under -race.
+	channels := notify.SupportedChannels()
+	var wg sync.WaitGroup
+	for _, ch := range channels {
+		ch := ch
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, err := router.SendNotification(ctx, notify.NotificationRequest{
+				Channel:   ch,
+				Recipient: "user@example.com",
+				Subject:   "Hello",
+				Body:      "World",
+			})
+			if err != nil {
+				t.Errorf("channel %s dispatch error: %v", ch, err)
+				return
+			}
+			if res.Status != notify.DeliveryStatusSent {
+				t.Errorf("channel %s expected sent status, got %q", ch, res.Status)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if emailProv.calls.Load() != 1 {
+		t.Fatalf("expected 1 email call, got %d", emailProv.calls.Load())
+	}
+	if msgProv.calls.Load() != 6 {
+		t.Fatalf("expected 6 messaging calls, got %d", msgProv.calls.Load())
+	}
+
+	// Unknown / invalid channel.
+	if _, err := router.SendNotification(ctx, notify.NotificationRequest{
+		Channel:   notify.Channel("carrier_pigeon"),
+		Recipient: "user@example.com",
+	}); !errors.Is(err, notify.ErrInvalidChannel) {
+		t.Fatalf("expected ErrInvalidChannel, got %v", err)
+	}
+
+	// Unregistered valid channel.
+	emptyRouter := notify.NewProviderRouter()
+	if _, err := emptyRouter.SendNotification(ctx, notify.NotificationRequest{
+		Channel:   notify.ChannelSMS,
+		Recipient: "+15550001",
+	}); !errors.Is(err, notify.ErrUnsupportedChannel) {
+		t.Fatalf("expected ErrUnsupportedChannel, got %v", err)
+	}
+
+	// Provider error propagation.
+	failingProv := newSpyProvider("failing", notify.ChannelEmail)
+	failingProv.sendErr = errors.New("upstream 503")
+	failRouter := notify.NewProviderRouter()
+	_ = failRouter.Register(failingProv, notify.ChannelEmail)
+	res, err := failRouter.SendNotification(ctx, notify.NotificationRequest{
+		Channel:   notify.ChannelEmail,
+		Recipient: "user@example.com",
+	})
+	if err == nil || !strings.Contains(err.Error(), "upstream 503") {
+		t.Fatalf("expected upstream 503 error, got %v", err)
+	}
+	if res.Status != notify.DeliveryStatusFailed {
+		t.Fatalf("expected failed status, got %q", res.Status)
+	}
+}
+
+func TestConsentCheckerFailClosedBehavior(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("nil ConsentChecker fails closed before provider is called", func(t *testing.T) {
+		prov := newSpyProvider("email", notify.ChannelEmail)
+		logs := &notify.MemoryDeliveryLogger{}
+		d := notify.Dispatcher{
+			Provider:       prov,
+			ConsentChecker: nil,
+			DeliveryLogs:   logs,
+		}
+		res, err := d.Dispatch(ctx, notify.NotificationRequest{
+			Channel:   notify.ChannelEmail,
+			Recipient: "a@example.com",
+		})
+		if !errors.Is(err, notify.ErrConsentCheckerRequired) {
+			t.Fatalf("expected ErrConsentCheckerRequired, got %v", err)
+		}
+		if prov.calls.Load() != 0 {
+			t.Fatalf("provider must not be called when ConsentChecker is nil, got %d calls", prov.calls.Load())
+		}
+		if res.Status != notify.DeliveryStatusBlockedConsent {
+			t.Fatalf("expected blocked_consent status, got %q", res.Status)
+		}
+		entries := logs.Entries()
+		if len(entries) != 1 || entries[0].Status != notify.DeliveryStatusBlockedConsent {
+			t.Fatalf("expected 1 blocked_consent delivery log, got %+v", entries)
+		}
+	})
+
+	t.Run("denied consent blocks dispatch before provider is called", func(t *testing.T) {
+		prov := newSpyProvider("sms", notify.ChannelSMS)
+		logs := &notify.MemoryDeliveryLogger{}
+		d := notify.Dispatcher{
+			Provider: prov,
+			ConsentChecker: notify.ConsentCheckFunc(func(_ context.Context, req notify.ConsentCheckRequest) (bool, string, error) {
+				if req.Channel != notify.ChannelSMS || req.Recipient != "+15551234" {
+					t.Errorf("unexpected consent request: %+v", req)
+				}
+				return false, "user_unsubscribed", nil
+			}),
+			DeliveryLogs: logs,
+		}
+		res, err := d.Dispatch(ctx, notify.NotificationRequest{
+			Channel:   notify.ChannelSMS,
+			Recipient: "+15551234",
+			Category:  "marketing",
+		})
+		if !errors.Is(err, notify.ErrConsentDenied) {
+			t.Fatalf("expected ErrConsentDenied, got %v", err)
+		}
+		if !strings.Contains(err.Error(), "user_unsubscribed") {
+			t.Fatalf("expected reason in error, got %v", err)
+		}
+		if prov.calls.Load() != 0 {
+			t.Fatalf("provider must not be called when consent is denied, got %d calls", prov.calls.Load())
+		}
+		if res.Status != notify.DeliveryStatusBlockedConsent {
+			t.Fatalf("expected blocked_consent status, got %q", res.Status)
+		}
+		entries := logs.Entries()
+		if len(entries) != 1 || entries[0].ConsentReason != "user_unsubscribed" {
+			t.Fatalf("expected consent reason in delivery log, got %+v", entries)
+		}
+	})
+
+	t.Run("consent checker error fails closed before provider is called", func(t *testing.T) {
+		prov := newSpyProvider("whatsapp", notify.ChannelWhatsApp)
+		logs := &notify.MemoryDeliveryLogger{}
+		d := notify.Dispatcher{
+			Provider: prov,
+			ConsentChecker: notify.ConsentCheckFunc(func(_ context.Context, _ notify.ConsentCheckRequest) (bool, string, error) {
+				return true, "", errors.New("consent store timeout")
+			}),
+			DeliveryLogs: logs,
+		}
+		res, err := d.Dispatch(ctx, notify.NotificationRequest{
+			Channel:   notify.ChannelWhatsApp,
+			Recipient: "+15551234",
+		})
+		if !errors.Is(err, notify.ErrConsentCheckFailed) {
+			t.Fatalf("expected ErrConsentCheckFailed, got %v", err)
+		}
+		if prov.calls.Load() != 0 {
+			t.Fatalf("provider must not be called when consent check errors, got %d calls", prov.calls.Load())
+		}
+		if res.Status != notify.DeliveryStatusBlockedConsent {
+			t.Fatalf("expected blocked_consent status, got %q", res.Status)
+		}
+	})
+
+	t.Run("DenyAllConsentChecker blocks dispatch", func(t *testing.T) {
+		prov := newSpyProvider("push", notify.ChannelPush)
+		d := notify.Dispatcher{
+			Provider:       prov,
+			ConsentChecker: notify.DenyAllConsentChecker{},
+		}
+		if _, err := d.Dispatch(ctx, notify.NotificationRequest{
+			Channel:   notify.ChannelPush,
+			Recipient: "device-1",
+		}); !errors.Is(err, notify.ErrConsentDenied) {
+			t.Fatalf("expected ErrConsentDenied, got %v", err)
+		}
+		if prov.calls.Load() != 0 {
+			t.Fatalf("provider must not be called, got %d", prov.calls.Load())
+		}
+	})
+}
+
+func TestDefaultNoopAndAllowAllContracts(t *testing.T) {
+	ctx := context.Background()
+	d := notify.Dispatcher{
+		Provider:       notify.NoopNotificationProvider{},
+		ConsentChecker: notify.AllowAllConsentChecker{},
+		DeliveryLogs:   notify.NoopDeliveryLogger{},
+	}
+
+	res, err := d.Dispatch(ctx, notify.NotificationRequest{
+		Channel:   notify.ChannelInApp,
+		Recipient: "user_42",
+		Subject:   "Welcome",
+		Body:      "Account ready",
+	})
+	if err != nil {
+		t.Fatalf("expected noop dispatch to succeed, got %v", err)
+	}
+	if res.Status != notify.DeliveryStatusNoop || res.Provider != "noop" {
+		t.Fatalf("unexpected noop result: %+v", res)
+	}
+}
+
+func TestOutboxIntegrationWithProviderConsentTemplatesAndLogs(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("templated outbox notification dispatches and logs delivery", func(t *testing.T) {
+		db, store := setupOutboxTestDB(t)
+		templates := notify.NewMemoryTemplateResolver()
+		templates.Put(notify.NotificationTemplate{
+			ID:       "tmpl_1",
+			Key:      "order_paid",
+			Channel:  notify.ChannelEmail,
+			Locale:   "en",
+			Subject:  "Order {{order_no}} confirmed",
+			Body:     "Hi {{name}}, total is {{total}}.",
+			Category: "transactional",
+			Active:   true,
+		})
+
+		prov := newSpyProvider("smtp", notify.ChannelEmail)
+		prov.messageID = "smtp-999"
+		logs := &notify.MemoryDeliveryLogger{}
+
+		err := store.EnqueueNotification(ctx, db, notify.NotificationRequest{
+			Channel:     notify.ChannelEmail,
+			Recipient:   "buyer@example.com",
+			TemplateKey: "order_paid",
+			Locale:      "en",
+			TemplateVars: map[string]any{
+				"order_no": "ORD-101",
+				"name":     "Alex",
+				"total":    "42.00",
+			},
+		})
+		if err != nil {
+			t.Fatalf("enqueue notification: %v", err)
+		}
+
+		worker := notify.Worker{
+			DB:                  db,
+			Store:               store,
+			Provider:            prov,
+			ConsentChecker:      notify.AllowAllConsentChecker{},
+			Templates:           templates,
+			DeliveryLogs:        logs,
+			MaxDeliveryAttempts: 3,
+		}
+
+		processed, err := worker.RunOnce(ctx, time.Now().UTC())
+		if err != nil {
+			t.Fatalf("run once: %v", err)
+		}
+		if processed != 1 {
+			t.Fatalf("expected 1 processed, got %d", processed)
+		}
+		if prov.calls.Load() != 1 {
+			t.Fatalf("expected 1 provider call, got %d", prov.calls.Load())
+		}
+		req, ok := prov.lastRequest()
+		if !ok {
+			t.Fatal("expected recorded provider request")
+		}
+		if req.Subject != "Order ORD-101 confirmed" || req.Body != "Hi Alex, total is 42.00." {
+			t.Fatalf("unexpected rendered template: subject=%q body=%q", req.Subject, req.Body)
+		}
+
+		var sentAt *string
+		if err := db.QueryRowContext(ctx, "SELECT sent_at FROM notification_outbox LIMIT 1").Scan(&sentAt); err != nil {
+			t.Fatalf("query sent_at: %v", err)
+		}
+		if sentAt == nil {
+			t.Fatal("expected sent_at to be set")
+		}
+
+		entries := logs.Entries()
+		if len(entries) != 1 {
+			t.Fatalf("expected 1 delivery log, got %d", len(entries))
+		}
+		if entries[0].Status != notify.DeliveryStatusSent || entries[0].ProviderMessageID != "smtp-999" || entries[0].TemplateKey != "order_paid" {
+			t.Fatalf("unexpected delivery log entry: %+v", entries[0])
+		}
+	})
+
+	t.Run("consent denied in outbox dead-letters immediately without calling provider", func(t *testing.T) {
+		db, store := setupOutboxTestDB(t)
+		prov := newSpyProvider("sms", notify.ChannelSMS)
+		logs := &notify.MemoryDeliveryLogger{}
+
+		if err := store.EnqueueNotification(ctx, db, notify.NotificationRequest{
+			Channel:   notify.ChannelSMS,
+			Recipient: "+15559999",
+			Subject:   "Promo",
+			Body:      "20% off",
+			Category:  "marketing",
+		}); err != nil {
+			t.Fatalf("enqueue notification: %v", err)
+		}
+
+		worker := notify.Worker{
+			DB:                  db,
+			Store:               store,
+			Provider:            prov,
+			ConsentChecker:      notify.DenyAllConsentChecker{},
+			DeliveryLogs:        logs,
+			MaxDeliveryAttempts: 3,
+		}
+
+		processed, err := worker.RunOnce(ctx, time.Now().UTC())
+		if err != nil {
+			t.Fatalf("run once: %v", err)
+		}
+		if processed != 1 {
+			t.Fatalf("expected 1 processed, got %d", processed)
+		}
+		if prov.calls.Load() != 0 {
+			t.Fatalf("provider must not be called when consent denied, got %d", prov.calls.Load())
+		}
+
+		var sentAt *string
+		var lastErr string
+		if err := db.QueryRowContext(ctx, "SELECT sent_at, last_error FROM notification_outbox LIMIT 1").Scan(&sentAt, &lastErr); err != nil {
+			t.Fatalf("query outbox: %v", err)
+		}
+		if sentAt != nil {
+			t.Fatalf("expected sent_at to remain nil, got %v", *sentAt)
+		}
+		if !strings.HasPrefix(lastErr, "dead_letter:") || !strings.Contains(lastErr, "consent denied") {
+			t.Fatalf("expected dead_letter consent error, got %q", lastErr)
+		}
+
+		entries := logs.Entries()
+		if len(entries) != 1 || entries[0].Status != notify.DeliveryStatusBlockedConsent {
+			t.Fatalf("expected blocked_consent log, got %+v", entries)
+		}
+	})
+
+	t.Run("consent checker error in outbox fails closed and retries", func(t *testing.T) {
+		db, store := setupOutboxTestDB(t)
+		prov := newSpyProvider("webhook", notify.ChannelWebhook)
+		logs := &notify.MemoryDeliveryLogger{}
+
+		if err := store.EnqueueNotification(ctx, db, notify.NotificationRequest{
+			Channel:   notify.ChannelWebhook,
+			Recipient: "https://hooks.example.test/events",
+			Body:      `{"event":"created"}`,
+		}); err != nil {
+			t.Fatalf("enqueue notification: %v", err)
+		}
+
+		var failCheck atomic.Bool
+		failCheck.Store(true)
+		worker := notify.Worker{
+			DB:       db,
+			Store:    store,
+			Provider: prov,
+			ConsentChecker: notify.ConsentCheckFunc(func(_ context.Context, _ notify.ConsentCheckRequest) (bool, string, error) {
+				if failCheck.Load() {
+					return true, "", fmt.Errorf("consent db unavailable")
+				}
+				return true, "ok", nil
+			}),
+			DeliveryLogs:        logs,
+			MaxDeliveryAttempts: 3,
+			InitialBackoff:      50 * time.Millisecond,
+		}
+
+		now := time.Now().UTC().Add(time.Second)
+		if _, err := worker.RunOnce(ctx, now); err != nil {
+			t.Fatalf("run once attempt 1: %v", err)
+		}
+		if prov.calls.Load() != 0 {
+			t.Fatalf("provider must not be called on consent check error, got %d", prov.calls.Load())
+		}
+
+		// Recover consent checker and run after backoff.
+		failCheck.Store(false)
+		if _, err := worker.RunOnce(ctx, now.Add(100*time.Millisecond)); err != nil {
+			t.Fatalf("run once attempt 2: %v", err)
+		}
+		if prov.calls.Load() != 1 {
+			t.Fatalf("expected 1 provider call after consent recovery, got %d", prov.calls.Load())
+		}
+
+		entries := logs.Entries()
+		if len(entries) != 2 {
+			t.Fatalf("expected 2 delivery logs (blocked + sent), got %d", len(entries))
+		}
+		if entries[0].Status != notify.DeliveryStatusBlockedConsent || entries[1].Status != notify.DeliveryStatusSent {
+			t.Fatalf("unexpected delivery log sequence: %+v", entries)
+		}
+	})
+}

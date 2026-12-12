@@ -998,7 +998,7 @@
       "id": "internal/notify",
       "layer": "internal",
       "doc": "Package notify sends short operational alerts (a new order, a reconciliation drift finding) to wherever an operator actually watches -- a chat app, not email...",
-      "files": 6,
+      "files": 9,
       "fan_in": 3,
       "fan_out": 2,
       "imports": [

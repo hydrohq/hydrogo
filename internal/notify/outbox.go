@@ -78,6 +78,27 @@ func generateOutboxID() (string, error) {
 }
 
 func (s OutboxStore) enqueue(ctx context.Context, db database.Executor, channel string, msg Message) error {
+	payloadBytes, err := json.Marshal(msg)
+	if err != nil {
+		return fmt.Errorf("marshal notification payload: %w", err)
+	}
+	return s.enqueueRaw(ctx, db, channel, string(payloadBytes))
+}
+
+func (s OutboxStore) enqueueNotification(ctx context.Context, db database.Executor, req NotificationRequest) error {
+	ch, err := ParseChannel(string(req.Channel))
+	if err != nil {
+		return err
+	}
+	req.Channel = ch
+	payloadBytes, err := json.Marshal(req)
+	if err != nil {
+		return fmt.Errorf("marshal notification request: %w", err)
+	}
+	return s.enqueueRaw(ctx, db, string(ch), string(payloadBytes))
+}
+
+func (s OutboxStore) enqueueRaw(ctx context.Context, db database.Executor, channel, payload string) error {
 	if err := database.RequireExecutor(db); err != nil {
 		return err
 	}
@@ -89,14 +110,10 @@ func (s OutboxStore) enqueue(ctx context.Context, db database.Executor, channel 
 	if err != nil {
 		return fmt.Errorf("generate notification id: %w", err)
 	}
-	payloadBytes, err := json.Marshal(msg)
-	if err != nil {
-		return fmt.Errorf("marshal notification payload: %w", err)
-	}
 	now := time.Now().UTC()
 	query := `INSERT INTO notification_outbox (id, channel, payload, attempts, next_attempt_at, last_error, tenant_id) VALUES (` +
 		s.p(1) + `, ` + s.p(2) + `, ` + s.p(3) + `, 0, ` + s.p(4) + `, '', ` + s.p(5) + `)`
-	_, err = db.ExecContext(ctx, query, id, channel, string(payloadBytes), s.dbTime(now), tid)
+	_, err = db.ExecContext(ctx, query, id, channel, payload, s.dbTime(now), tid)
 	return err
 }
 
@@ -215,6 +232,12 @@ func (s OutboxStore) Enqueue(ctx context.Context, db database.Executor, channel 
 	return s.bound(ctx, db, func(exec database.Executor) error { return s.enqueue(ctx, exec, channel, msg) })
 }
 
+// EnqueueNotification validates and enqueues a channeled or templated
+// NotificationRequest into notification_outbox.
+func (s OutboxStore) EnqueueNotification(ctx context.Context, db database.Executor, req NotificationRequest) error {
+	return s.bound(ctx, db, func(exec database.Executor) error { return s.enqueueNotification(ctx, exec, req) })
+}
+
 func (s OutboxStore) ClaimDue(ctx context.Context, db database.QueryExecutor, now time.Time, maxAttempts, limit int) (records []NotificationRecord, err error) {
 	if db == nil {
 		return nil, errors.New("database is required")
@@ -273,6 +296,10 @@ type Worker struct {
 	DB                  database.QueryExecutor
 	Store               OutboxStore
 	Sender              Sender
+	Provider            NotificationProvider
+	ConsentChecker      ConsentChecker
+	Templates           TemplateResolver
+	DeliveryLogs        DeliveryLogger
 	MaxDeliveryAttempts int
 	InitialBackoff      time.Duration
 	MaxBackoff          time.Duration
@@ -335,6 +362,12 @@ func (w Worker) runScopedOnce(ctx context.Context, now time.Time) (int, error) {
 	}
 	processed := 0
 	for _, rec := range records {
+		if w.Provider != nil || w.ConsentChecker != nil {
+			w.processWithProvider(ctx, rec, now)
+			processed++
+			continue
+		}
+
 		var msg Message
 		if err := json.Unmarshal([]byte(rec.Payload), &msg); err != nil {
 			if w.Logger != nil {
@@ -371,6 +404,95 @@ func (w Worker) runScopedOnce(ctx context.Context, now time.Time) (int, error) {
 		processed++
 	}
 	return processed, nil
+}
+
+type outboxPayloadEnvelope struct {
+	NotificationRequest
+	Title      string `json:"Title,omitempty"`
+	LegacyBody string `json:"Body,omitempty"`
+}
+
+func decodeOutboxRequest(rec NotificationRecord) (NotificationRequest, error) {
+	var env outboxPayloadEnvelope
+	if err := json.Unmarshal([]byte(rec.Payload), &env); err != nil {
+		return NotificationRequest{}, err
+	}
+	req := env.NotificationRequest
+	if req.ID == "" {
+		req.ID = rec.ID
+	}
+	if req.TenantID == "" {
+		req.TenantID = rec.TenantID
+	}
+	if req.Channel == "" {
+		req.Channel = Channel(rec.Channel)
+	}
+	if req.Subject == "" && env.Title != "" {
+		req.Subject = env.Title
+	}
+	if req.Body == "" && env.LegacyBody != "" {
+		req.Body = env.LegacyBody
+	}
+	return req, nil
+}
+
+func (w Worker) processWithProvider(ctx context.Context, rec NotificationRecord, now time.Time) {
+	req, err := decodeOutboxRequest(rec)
+	if err != nil {
+		if w.Logger != nil {
+			w.Logger.ErrorContext(ctx, "failed to unmarshal notification payload", "id", rec.ID, "error", err)
+		}
+		_ = w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, rec.Attempts+1, "unmarshal error: "+err.Error())
+		return
+	}
+
+	provider := w.Provider
+	if provider == nil && w.Sender != nil {
+		provider = WrapSender("sender", req.Channel, w.Sender)
+	}
+
+	dispatcher := Dispatcher{
+		Provider:       provider,
+		ConsentChecker: w.ConsentChecker,
+		Templates:      w.Templates,
+		DeliveryLogs:   w.DeliveryLogs,
+	}
+
+	attempts := rec.Attempts + 1
+	_, sendErr := dispatcher.dispatchWithAttempt(ctx, req, attempts)
+	if sendErr == nil {
+		if err := w.Store.MarkSent(ctx, w.DB, rec.ID, now); err != nil && w.Logger != nil {
+			w.Logger.WarnContext(ctx, "failed to mark notification sent", "id", rec.ID, "error", err)
+		}
+		return
+	}
+
+	// Explicit consent denial, missing checker, or invalid channel are non-retryable.
+	if errors.Is(sendErr, ErrConsentDenied) || errors.Is(sendErr, ErrConsentCheckerRequired) || errors.Is(sendErr, ErrInvalidChannel) {
+		_ = w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error())
+		if w.Logger != nil {
+			w.Logger.WarnContext(ctx, "notification blocked or invalid, marked as dead-letter",
+				"id", rec.ID, "channel", rec.Channel, "attempts", attempts, "error", sendErr)
+		}
+		return
+	}
+
+	if attempts >= w.maxAttempts() {
+		_ = w.Store.MarkDeadLetter(ctx, w.DB, rec.ID, attempts, sendErr.Error())
+		if w.Logger != nil {
+			w.Logger.ErrorContext(ctx, "notification permanently failed, marked as dead-letter",
+				"id", rec.ID, "channel", rec.Channel, "attempts", attempts, "error", sendErr)
+		}
+		return
+	}
+
+	backoff := w.calculateBackoff(attempts)
+	nextAttempt := now.Add(backoff)
+	_ = w.Store.RecordRetry(ctx, w.DB, rec.ID, attempts, nextAttempt, sendErr.Error())
+	if w.Logger != nil {
+		w.Logger.WarnContext(ctx, "notification delivery failed, scheduled retry",
+			"id", rec.ID, "attempt", attempts, "next_attempt_at", nextAttempt, "error", sendErr)
+	}
 }
 
 func (w Worker) Run(ctx context.Context, pollInterval time.Duration) error {
