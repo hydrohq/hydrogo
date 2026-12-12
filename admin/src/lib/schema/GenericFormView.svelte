@@ -17,6 +17,8 @@
   import JsonFieldEditor from '$lib/components/editor/JsonFieldEditor.svelte';
   import MediaPickerModal from '$lib/components/media/MediaPickerModal.svelte';
   import RelationField from './RelationField.svelte';
+  import AttachmentField from './AttachmentField.svelte';
+  import FormActionsCard from './FormActionsCard.svelte';
   import SelectOptionsModal from './SelectOptionsModal.svelte';
   import ContentRevisionsModal from './ContentRevisionsModal.svelte';
   import { isManyRelation, isRelation, relationTarget, relationValueField } from './relations';
@@ -196,7 +198,7 @@
 
       for (const f of collection.fields ?? []) {
         const key = getFieldKey(f);
-        if (f.read_only) {
+        if (f.read_only || f.kind === 'attachment') {
           delete payload[key];
           continue;
         }
@@ -480,6 +482,16 @@
       />
     {:else if isJsonField(field, key, formData[key])}
       <JsonFieldEditor label={field.label || key} bind:value={formData[key]} required={field.required} />
+    {:else if field.kind === 'attachment'}
+      <AttachmentField
+        endpoint={endpoint}
+        recordId={recordId}
+        fieldId={key}
+        label={field.label || key}
+        required={field.required}
+        readOnly={field.read_only}
+        error={err}
+      />
     {:else if field.kind === 'media' || field.widget === 'media'}
       <label for={`media-${key}`} class="text-xs font-medium text-foreground">
         {field.label || key}{#if field.required}<span class="text-destructive"> *</span>{/if}
@@ -766,38 +778,7 @@
             </div>
           {/if}
 
-          {#if resolvedActions.length > 0}
-            <div class="rounded-xl border border-border bg-card p-5 shadow-xs space-y-3">
-              <div class="text-xs font-semibold text-foreground">{t('schema.actions')}</div>
-              {#each resolvedActions as act (act.href)}
-                {#if act.isSvg}
-                  <div class="rounded-lg border border-border bg-background p-3 flex items-center justify-between gap-3">
-                    <img
-                      src={act.href}
-                      alt={act.label}
-                      class="size-16 rounded bg-white p-1 border border-border"
-                      onerror={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
-                    />
-                    <a
-                      href={act.href}
-                      download
-                      class="inline-flex items-center h-8 px-3 rounded-md border border-input bg-card hover:bg-accent text-xs font-medium text-foreground"
-                    >{t('schema.downloadSvg')}</a>
-                  </div>
-                {:else}
-                  <a
-                    href={act.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="w-full inline-flex items-center justify-between h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium text-foreground transition-colors"
-                  >
-                    <span>{act.label}</span>
-                    <span>↗</span>
-                  </a>
-                {/if}
-              {/each}
-            </div>
-          {/if}
+          <FormActionsCard actions={resolvedActions} />
 
           {#if sideFields.length > 0}
             <div class="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">

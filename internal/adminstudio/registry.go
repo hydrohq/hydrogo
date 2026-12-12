@@ -14,17 +14,18 @@ var ErrInvalidCollection = errors.New("invalid admin collection")
 type FieldKind string
 
 const (
-	FieldText     FieldKind = "text"
-	FieldNumber   FieldKind = "number"
-	FieldStatus   FieldKind = "status"
-	FieldRelation FieldKind = "relation"
-	FieldBoolean  FieldKind = "boolean"
-	FieldDate     FieldKind = "date"
-	FieldMedia    FieldKind = "media"
-	FieldRichText FieldKind = "richtext"
-	FieldSelect   FieldKind = "select"
-	FieldArray    FieldKind = "array"
-	FieldBlocks   FieldKind = "blocks"
+	FieldText       FieldKind = "text"
+	FieldNumber     FieldKind = "number"
+	FieldStatus     FieldKind = "status"
+	FieldRelation   FieldKind = "relation"
+	FieldBoolean    FieldKind = "boolean"
+	FieldDate       FieldKind = "date"
+	FieldMedia      FieldKind = "media"
+	FieldAttachment FieldKind = "attachment"
+	FieldRichText   FieldKind = "richtext"
+	FieldSelect     FieldKind = "select"
+	FieldArray      FieldKind = "array"
+	FieldBlocks     FieldKind = "blocks"
 )
 
 // FieldRegistry is the provider-neutral field vocabulary used by generated
@@ -32,7 +33,7 @@ const (
 type FieldRegistry struct{ kinds map[FieldKind]struct{} }
 
 func NewFieldRegistry() FieldRegistry {
-	kinds := []FieldKind{FieldText, FieldNumber, FieldStatus, FieldRelation, FieldBoolean, FieldDate, FieldMedia, FieldRichText, FieldSelect, FieldArray, FieldBlocks}
+	kinds := []FieldKind{FieldText, FieldNumber, FieldStatus, FieldRelation, FieldBoolean, FieldDate, FieldMedia, FieldAttachment, FieldRichText, FieldSelect, FieldArray, FieldBlocks}
 	set := make(map[FieldKind]struct{}, len(kinds))
 	for _, kind := range kinds {
 		set[kind] = struct{}{}
@@ -279,7 +280,7 @@ func validateCollection(collection Collection) error {
 
 func supportedWidget(widget string) bool {
 	switch widget {
-	case "text", "textarea", "number", "boolean", "date", "datetime", "datetime-local", "select", "media", "richtext", "block-editor", "relation", "array", "blocks", "currency", "checkbox", "hidden", "list":
+	case "text", "textarea", "number", "boolean", "date", "datetime", "datetime-local", "select", "media", "attachment", "richtext", "block-editor", "relation", "array", "blocks", "currency", "checkbox", "hidden", "list":
 		return true
 	default:
 		return false

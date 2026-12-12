@@ -34,7 +34,7 @@ flowchart LR
   modules -->|3| extension
   modules -->|100| internal
   other -->|1| root
-  root -->|2| internal
+  root -->|3| internal
   tests -->|6| internal
   tools -->|6| internal
   tools -->|1| other
@@ -46,7 +46,7 @@ Changing one of these touches the most code.
 
 | Package | Imported by | Imports |
 |---|---:|---:|
-| `internal/database` | 52 | 3 |
+| `internal/database` | 54 | 3 |
 | `internal/tenant` | 41 | 0 |
 | `internal/auth` | 21 | 10 |
 | `internal/security` | 18 | 3 |
@@ -57,7 +57,7 @@ Changing one of these touches the most code.
 | `internal/router` | 9 | 2 |
 | `internal/pathguard` | 8 | 0 |
 | `internal/realtime` | 8 | 2 |
-| `internal/contenttypes` | 7 | 9 |
+| `internal/contenttypes` | 7 | 10 |
 | `internal/audit` | 6 | 5 |
 | `internal/collections` | 6 | 2 |
 | `internal/observability` | 6 | 2 |
@@ -74,9 +74,9 @@ Usually composition code: the place to look when wiring changes.
 | `modules/news` | 13 | 3 |
 | `modules/news/transport` | 12 | 1 |
 | `internal/auth` | 10 | 21 |
+| `internal/contenttypes` | 10 | 7 |
 | `internal/server` | 10 | 1 |
 | `modules/members/transport` | 10 | 1 |
-| `internal/contenttypes` | 9 | 7 |
 | `internal/mcp` | 9 | 1 |
 
 ## Module dependencies
@@ -121,11 +121,11 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
 - `internal/config`: (no package comment) (in 2, out 5)
 - `internal/content`: (no package comment) (in 1, out 0)
-- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 7, out 9)
+- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 7, out 10)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
-- `internal/database`: (no package comment) (in 52, out 3)
+- `internal/database`: (no package comment) (in 54, out 3)
 - `internal/database/baselinegen`: Package baselinegen builds and verifies the schema baseline (ADR 0009). (in 2, out 1)
 - `internal/erasure`: Package erasure stores durable, replayable deletion intents outside the application DB. (in 1, out 2)
 - `internal/eventcatalog`: Package eventcatalog defines the stable event names that may cross the HydroGo Core boundary through the durable outbox and signed webhook layer. (in 4, out 0)
@@ -220,7 +220,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### root
 
-- `.`: Package hydrogo exposes the public Go extensibility SDK for HydroGo. (in 2, out 2)
+- `.`: Package hydrogo exposes the public Go extensibility SDK for HydroGo. (in 2, out 3)
 
 ### tests
 

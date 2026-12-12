@@ -11,6 +11,8 @@ import (
 	"context"
 	"strings"
 	"sync"
+
+	"github.com/hydrohq/hydrogo/internal/database"
 )
 
 // Plugin packages reusable hooks, routes, cron jobs, and workflow actions
@@ -42,6 +44,7 @@ type App struct {
 	afterRecordCreate  []recordAfterHook
 	beforeRecordUpdate []recordBeforeHook
 	afterRecordUpdate  []recordAfterHook
+	afterRecordSaveTx  []recordBeforeHook
 	beforeRecordDelete []recordBeforeHook
 	afterRecordDelete  []recordAfterHook
 
@@ -56,6 +59,8 @@ type App struct {
 	adminExtIDs          map[string]struct{}
 	sidebarProviders     []NamedAdminSidebarProvider
 	sidebarProviderNames map[string]struct{}
+	migrations           []database.RegisteredExtensionMigration
+	migrationNS          map[string]struct{}
 	plugins              map[string]struct{}
 }
 

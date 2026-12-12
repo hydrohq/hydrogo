@@ -58,7 +58,11 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 		}
 		pdfConverter = sidecar
 	}
-	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), printEngine, pdfConverter)
+	attDeps := attachmentDeps{
+		store: contenttypes.AttachmentStore{DB: db, Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope},
+		blobs: a.mediaService.BlobStore,
+	}
+	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), printEngine, pdfConverter, attDeps)
 	if err != nil {
 		return nil, err
 	}

@@ -101,6 +101,9 @@ func (a *serveApp) openDatabase() error {
 		if err := database.ApplyMigrationsForModules(ctx, db, cfg.Database.Dialect, migrations.FS, a.modules); err != nil {
 			return fmt.Errorf("auto-migration failed: %w", err)
 		}
+		if err := database.ApplyExtensionMigrations(ctx, db, cfg.Database.Dialect, a.extensionApp().RegisteredMigrations()); err != nil {
+			return fmt.Errorf("extension auto-migration failed: %w", err)
+		}
 	}
 	if !autoMigrate {
 		// Without this, an unmigrated database fails on whichever table is read first

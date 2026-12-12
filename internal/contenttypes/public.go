@@ -51,6 +51,8 @@ type PublicAPI struct {
 	Locales          Locales
 	Hub              *realtime.Hub
 	ResolvePrincipal func(r *http.Request) Principal
+	Attachments      AttachmentStore
+	AttachmentBlobs  AttachmentBlobStore
 	FlightGroup      *singleflight.Group
 }
 
@@ -191,7 +193,7 @@ func (p PublicAPI) present(typeID, locale string, record collections.Record) map
 			continue
 		}
 		for _, field := range definition.Fields {
-			if field.Private || field.Permission != "" || field.ReadPermission != "" {
+			if field.Private || field.Kind == "attachment" || field.Permission != "" || field.ReadPermission != "" {
 				delete(result, field.ID)
 				continue
 			}

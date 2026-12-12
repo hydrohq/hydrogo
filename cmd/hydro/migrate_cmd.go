@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/hydrohq/hydrogo"
 	backupstore "github.com/hydrohq/hydrogo/internal/backup"
 	"github.com/hydrohq/hydrogo/internal/capacity"
 	"github.com/hydrohq/hydrogo/internal/database"
@@ -85,7 +86,10 @@ func runMigrate(args []string, skipSnapshot bool, stderr io.Writer) error {
 			_, _ = fmt.Fprintf(stderr, "migration-snapshot-created path=%s\n", snapshot)
 		}
 	}
-	return database.ApplyMigrationsForModules(ctx, db, cfg.Database.Dialect, migrations.FS, enabledModuleSet(cfg.Modules))
+	if err := database.ApplyMigrationsForModules(ctx, db, cfg.Database.Dialect, migrations.FS, enabledModuleSet(cfg.Modules)); err != nil {
+		return err
+	}
+	return database.ApplyExtensionMigrations(ctx, db, cfg.Database.Dialect, hydrogo.DefaultApp().RegisteredMigrations())
 }
 
 func sqliteDatabasePath(dsn string) (string, error) {

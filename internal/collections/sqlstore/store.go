@@ -67,8 +67,17 @@ func (s Store) p(n int) string {
 	return "?"
 }
 func (s Store) within(ctx context.Context, fn func(Store) error) error {
+	if tx, ok := database.TxFromContext(ctx); ok {
+		next := s
+		next.DB = tx
+		return fn(next)
+	}
 	if db, ok := s.DB.(*sql.DB); ok {
-		err := database.NewTenantTransactor(db, s.Dialect, s.RequireTenantScope).Within(ctx, func(tx database.Executor) error { next := s; next.DB = tx; return fn(next) })
+		err := database.NewTenantTransactor(db, s.Dialect, s.RequireTenantScope).Within(ctx, func(tx database.Executor) error {
+			next := s
+			next.DB = tx
+			return fn(next)
+		})
 		if isRetryable(err) {
 			// The database rolled this transaction back to resolve a lock
 			// cycle: nothing was saved, and retrying the request will work.

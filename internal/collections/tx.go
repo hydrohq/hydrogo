@@ -15,6 +15,12 @@ type Transactional interface {
 	InTransaction(ctx context.Context, fn func(Repository) error) error
 }
 
+// TxContextBinder lets transactional repositories attach the active SQL
+// transaction to ctx for cross-store extension hooks.
+type TxContextBinder interface {
+	BindTxContext(context.Context) context.Context
+}
+
 // InTransaction runs fn with a Service bound to one transaction. When fn
 // returns an error everything it saved is rolled back.
 func (s Service) InTransaction(ctx context.Context, fn func(Service) error) error {
@@ -22,7 +28,13 @@ func (s Service) InTransaction(ctx context.Context, fn func(Service) error) erro
 	if !ok {
 		return ErrNoTransactions
 	}
+	var txHooks *RecordHooks
+	if s.Hooks != nil && s.Hooks.AfterSaveTx != nil {
+		// Post-commit hooks (AfterCreate/AfterUpdate/AfterDelete) must not run
+		// inside an open outer transaction; only AfterSaveTx shares the tx.
+		txHooks = &RecordHooks{AfterSaveTx: s.Hooks.AfterSaveTx}
+	}
 	return transactional.InTransaction(ctx, func(repository Repository) error {
-		return fn(Service{Repository: repository})
+		return fn(Service{Repository: repository, Hooks: txHooks})
 	})
 }

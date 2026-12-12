@@ -94,6 +94,17 @@ export const en = {
   'schema.relationNoMatch': 'No matching records found.',
   'schema.deleteItem': 'Delete',
   'schema.err.deleteItem': 'Failed to delete item',
+  'schema.attachment.privateBadge': 'Private',
+  'schema.attachment.saveFirst': 'Save this record first to upload private attachments.',
+  'schema.attachment.empty': 'No attachments uploaded yet.',
+  'schema.attachment.loading': 'Loading attachments...',
+  'schema.attachment.upload': 'Upload file',
+  'schema.attachment.uploading': 'Uploading...',
+  'schema.attachment.download': 'Download',
+  'schema.attachment.delete': 'Delete',
+  'schema.attachment.errLoad': 'Failed to load attachments.',
+  'schema.attachment.errUpload': 'Failed to upload attachment.',
+  'schema.attachment.errDelete': 'Failed to delete attachment.',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -192,4 +203,15 @@ export const tr: Record<keyof typeof en, string> = {
   'schema.relationNoMatch': 'Eşleşen kayıt bulunamadı.',
   'schema.deleteItem': 'Sil',
   'schema.err.deleteItem': 'Kayıt silinemedi',
+  'schema.attachment.privateBadge': 'Gizli',
+  'schema.attachment.saveFirst': 'Gizli ek yüklemek için önce bu kaydı kaydedin.',
+  'schema.attachment.empty': 'Henüz yüklenmiş ek dosya yok.',
+  'schema.attachment.loading': 'Ek dosyalar yükleniyor...',
+  'schema.attachment.upload': 'Dosya yükle',
+  'schema.attachment.uploading': 'Yükleniyor...',
+  'schema.attachment.download': 'İndir',
+  'schema.attachment.delete': 'Sil',
+  'schema.attachment.errLoad': 'Ek dosyalar yüklenemedi.',
+  'schema.attachment.errUpload': 'Ek dosya yüklenemedi.',
+  'schema.attachment.errDelete': 'Ek dosya silinemedi.',
 };
