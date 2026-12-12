@@ -461,14 +461,6 @@ export class HydroClient {
 }>(path, buildRequestInit("POST", options, body));
   }
 
-  subscribeProduct(last_event_id?: string, options?: HydroRequestOptions): Promise<string> {
-    const params = new URLSearchParams();
-    if (last_event_id !== undefined) params.set("last_event_id", String(last_event_id));
-    const base = "/api/v1/content/product/subscribe";
-    const path = base + (params.size ? "?" + params.toString() : "");
-    return this.transport.request<string>(path, buildRequestInit("GET", options));
-  }
-
   deleteProduct(id: string, options?: HydroMutationOptions): Promise<void> {
     const params = new URLSearchParams();
     const base = "/api/v1/content/product/" + encodeURIComponent(id);
@@ -511,6 +503,14 @@ export class HydroClient {
     const base = "/api/v1/search";
     const path = base + (params.size ? "?" + params.toString() : "");
     return this.transport.request<SearchResponse>(path, buildRequestInit("GET", options));
+  }
+
+  subscribeProduct(onEvent: (event: HydroContentEvent) => void, options?: HydroSubscribeOptions): () => void {
+    const params = new URLSearchParams();
+    if (options?.lastEventId !== undefined) params.set("last_event_id", options.lastEventId);
+    const base = "/api/v1/content/product/subscribe";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return subscribeSSE<HydroContentEvent>(this.transport, this.baseUrl, this.token, path, onEvent, options);
   }
 
 }

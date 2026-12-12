@@ -88,6 +88,10 @@ type sdkOperation struct {
 	BodyRequired bool
 	ReturnSchema json.RawMessage
 	NoContent    bool
+	// SSE marks an operation that returns a Server-Sent Events stream. It is
+	// generated as a subscription, never as a buffered request() call.
+	SSE       bool
+	EventType string
 }
 
 type sdkParameter struct {

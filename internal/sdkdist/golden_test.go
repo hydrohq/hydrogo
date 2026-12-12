@@ -92,3 +92,41 @@ func TestTypeScriptClientGolden(t *testing.T) {
 		}
 	}
 }
+
+func TestSSEOperationsGenerateSubscriptionsNotBufferedRequests(t *testing.T) {
+	defs := []contenttypes.Definition{{
+		ID:       "product",
+		Label:    "Products",
+		Public:   true,
+		Realtime: true,
+		Fields:   []contenttypes.Field{{ID: "title", Kind: "text"}},
+	}}
+	spec, err := openapi.BuildDocument(nil, defs)
+	if err != nil {
+		t.Fatalf("BuildDocument: %v", err)
+	}
+	out := t.TempDir()
+	if _, err := sdkdist.GenerateOpenAPISDKFromBytes(spec, out, sdkdist.SDKTypeScript); err != nil {
+		t.Fatalf("GenerateOpenAPISDKFromBytes: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(out, "typescript", "client.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := string(got)
+	if !strings.Contains(client, "subscribeProduct(onEvent: (event: HydroContentEvent) => void") {
+		t.Fatalf("expected a typed SSE subscription for subscribeProduct")
+	}
+	start := strings.Index(client, "subscribeProduct(")
+	end := strings.Index(client[start:], "\n  }")
+	if start < 0 || end < 0 {
+		t.Fatalf("subscribeProduct method not found")
+	}
+	method := client[start : start+end]
+	if strings.Contains(method, "transport.request") || strings.Contains(method, "Promise<") {
+		t.Fatalf("SSE operation must not be generated as a buffered request(): %s", method)
+	}
+	if !strings.Contains(client, "subscribeSSE<HydroContentEvent>(this.transport, this.baseUrl, this.token, path, onEvent, options)") {
+		t.Fatalf("expected SSE subscription to use the stream helper")
+	}
+}

@@ -397,7 +397,7 @@ export class HydroClient {
     if (query.includeDrafts !== undefined) params.set("include_drafts", String(query.includeDrafts));
     return this.transport.request<HydroSearchResponse>("/api/v1/search?" + params.toString(), buildRequestInit("GET", options));
   }
-{{range .Operations}}
+{{range .Operations}}{{if not .SSE}}
   {{.Name}}({{.TSArgs}}): Promise<{{.TSReturnType}}> {
     const params = new URLSearchParams();
 {{range .QueryParameters}}    if ({{.Name}} !== undefined) params.set({{.TSWireName}}, String({{.Name}}));
@@ -405,7 +405,15 @@ export class HydroClient {
     const path = base + (params.size ? "?" + params.toString() : "");
     return this.transport.request<{{.TSReturnType}}>(path, buildRequestInit("{{.Method}}", options{{if .HasBody}}, body{{end}}));
   }
-{{end}}
+{{end}}{{end}}{{range .Operations}}{{if .SSE}}
+  {{.Name}}(onEvent: (event: {{.EventType}}) => void, options?: HydroSubscribeOptions): () => void {
+    const params = new URLSearchParams();
+    if (options?.lastEventId !== undefined) params.set("last_event_id", options.lastEventId);
+    const base = {{.TSPath}};
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return subscribeSSE<{{.EventType}}>(this.transport, this.baseUrl, this.token, path, onEvent, options);
+  }
+{{end}}{{end}}
 }
 
 export function createHydroClient(baseUrl = "", token?: string): HydroClient {
@@ -463,7 +471,7 @@ class {{.Name}} {
 class HydroClient {
   HydroClient(this.transport);
   final HydroTransport transport;
-{{range .Operations}}
+{{range .Operations}}{{if not .SSE}}
   Future<{{.DartReturnType}}> {{.Name}}({
     {{.DartArgs}}
   }) {
@@ -473,7 +481,7 @@ class HydroClient {
 {{end}}{{end}}    final suffix = query.isEmpty ? '' : '?' + Uri(queryParameters: query).query;
     return transport.request<{{.DartReturnType}}>({{.DartPath}} + suffix, method: '{{.Method}}'{{if .HasBody}}, body: body{{end}}, decode: {{.DartDecode}});
   }
-{{end}}
+{{end}}{{end}}
 }
 `
 	return executeTemplate("dart", source, buildSDKTemplateData(doc, operations))
@@ -500,6 +508,8 @@ type sdkOperationData struct {
 	HasBody                                                              bool
 	NoContent                                                            bool
 	IsMutation                                                           bool
+	SSE                                                                  bool
+	EventType                                                            string
 }
 type sdkParameterData struct {
 	Name, WireName, In       string
@@ -551,6 +561,8 @@ func buildSDKTemplateData(doc openAPIDocument, operations []sdkOperation) sdkTem
 			item.DartDecode = "(value) => null"
 		}
 		item.TSPath, item.DartPath = clientPath(operation.Path, operation.Parameters)
+		item.SSE = operation.SSE
+		item.EventType = operation.EventType
 		item.HasBody = len(operation.BodySchema) > 0
 		if item.HasBody {
 			item.BodyName = "body"
