@@ -5,7 +5,11 @@ set -euo pipefail
 # regressions in security and member paths.
 targets=(
   ".:70.0"
+  "hydrotest:75.0"
+  "internal/search:70.0"
+  "internal/realtime:70.0"
   "internal/workflows:70.0"
+  "internal/workflows/sqlstore:60.0"
   "internal/auth/sqlstore:4.0"
   "modules/members/transport:45.0"
 )

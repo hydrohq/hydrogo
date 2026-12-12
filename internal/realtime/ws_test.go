@@ -7,11 +7,13 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -171,5 +173,132 @@ func TestWebSocketHandshakeEventsPingAndCSWSHDefense(t *testing.T) {
 	op, _ = readServerWSFrame(t, br)
 	if op != wsOpClose {
 		t.Fatalf("expected close frame ack, got op=%d", op)
+	}
+}
+
+func TestWebSocketHandshakeRejectionsAndExtendedFrames(t *testing.T) {
+	hub := &Hub{}
+
+	// Nil hub -> 503
+	rec := httptest.NewRecorder()
+	ServeAuthorizedWebSocket(rec, httptest.NewRequest(http.MethodGet, "/", nil), nil, "", []string{"public:chat"}, nil)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("nil hub status = %d, want 503", rec.Code)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ServeAuthorizedWebSocket(w, r, hub, "", []string{"public:big"}, nil)
+	}))
+	defer srv.Close()
+
+	// Invalid handshake cases (missing upgrade, wrong version, missing key) -> 400
+	for name, setup := range map[string]func(*http.Request){
+		"missing upgrade": func(r *http.Request) { r.Header.Set("Connection", "keep-alive") },
+		"wrong version": func(r *http.Request) {
+			r.Header.Set("Connection", "Upgrade")
+			r.Header.Set("Upgrade", "websocket")
+			r.Header.Set("Sec-WebSocket-Version", "12")
+		},
+		"missing key": func(r *http.Request) {
+			r.Header.Set("Connection", "Upgrade")
+			r.Header.Set("Upgrade", "websocket")
+			r.Header.Set("Sec-WebSocket-Version", "13")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req, _ := http.NewRequest(http.MethodGet, srv.URL, nil)
+			setup(req)
+			resp, err := srv.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Fatalf("%s status = %d, want 400", name, resp.StatusCode)
+			}
+		})
+	}
+
+	// Same-host origin must be allowed even without explicit allowlist; extended >125-byte frame uses 16-bit header.
+	conn, br := dialTestWebSocket(t, srv.URL, "/", srv.URL)
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	largeMsg := strings.Repeat("h", 300)
+	if err := hub.Publish(context.Background(), Event{
+		ID:    "big_1",
+		Topic: "public:big",
+		Time:  time.Now().UTC(),
+		Data:  json.RawMessage(fmt.Sprintf(`{"text":%q}`, largeMsg)),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	op, payload := readServerWSFrame(t, br)
+	if op != wsOpText || !strings.Contains(string(payload), largeMsg) {
+		t.Fatalf("expected 300-byte payload intact, got op=%d len=%d", op, len(payload))
+	}
+
+	// Unmasked client frame violates RFC 6455 and terminates connection cleanly.
+	_, _ = conn.Write([]byte{0x81, 0x02, 'h', 'i'})
+	op, _ = readServerWSFrame(t, br)
+	if op != wsOpClose {
+		t.Fatalf("expected close after unmasked client frame, got op=%d", op)
+	}
+}
+
+func TestRealtimeConcurrentSubscribersNoLeaks(t *testing.T) {
+	hub := &Hub{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/sse", func(w http.ResponseWriter, r *http.Request) {
+		ServeAuthorizedSSE(w, r, hub, "", []string{"public:stream"})
+	})
+	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+		ServeAuthorizedWebSocket(w, r, hub, "", []string{"public:stream"}, nil)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	var wg sync.WaitGroup
+	// Spawn 4 SSE and 4 WS clients concurrently.
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+			defer cancel()
+			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/sse", nil)
+			resp, err := srv.Client().Do(req)
+			if err == nil {
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+			}
+		}()
+
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			conn, _ := dialTestWebSocket(t, srv.URL, "/ws", "")
+			_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+			time.Sleep(120 * time.Millisecond)
+			writeMaskedClientWSFrame(t, conn, wsOpClose, nil)
+		}()
+	}
+
+	// Concurrently publish 40 events while subscribers churn.
+	for i := 0; i < 40; i++ {
+		_ = hub.Publish(context.Background(), Event{
+			ID:    fmt.Sprintf("conc_%d", i),
+			Topic: "public:stream",
+			Time:  time.Now().UTC(),
+			Data:  json.RawMessage(`{"ok":true}`),
+		})
+		time.Sleep(2 * time.Millisecond)
+	}
+	wg.Wait()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for hub.SubscriberCount() != 0 && time.Now().Before(deadline) {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if got := hub.SubscriberCount(); got != 0 {
+		t.Fatalf("expected 0 remaining subscribers after disconnect, got %d", got)
 	}
 }

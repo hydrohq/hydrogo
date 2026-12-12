@@ -28,5 +28,30 @@ test.describe("HydroGo Admin SPA", () => {
     await expect(page.locator("aside")).toBeVisible();
     // "Dashboard" is both the sidebar entry and the page heading.
     await expect(page.locator("aside").getByText("Dashboard")).toBeVisible();
+
+    const pageErrors: string[] = [];
+    const serverErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+    page.on("response", (res) => {
+      if (res.status() >= 500) serverErrors.push(`${res.status()} ${res.url()}`);
+    });
+
+    // Verify notification bell popover opens cleanly on live admin server.
+    const notifBtn = page.getByRole("button", { name: "Notifications" });
+    if (await notifBtn.count()) {
+      await notifBtn.first().click();
+      await expect(page.getByText(/Notifications|No new notifications/i).first()).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
+
+    // Navigate via sidebar/SPA link to AI Access screen and ensure clean render.
+    const aiLink = page.locator("aside").locator('a[href="/admin/ai-access"]');
+    if (await aiLink.count()) {
+      await aiLink.click();
+      await expect(page.getByRole("main")).toBeVisible();
+    }
+
+    expect(pageErrors).toEqual([]);
+    expect(serverErrors).toEqual([]);
   });
 });

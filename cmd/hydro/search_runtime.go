@@ -29,8 +29,9 @@ func newCollectionSearchDriver(cfg config.Config, db database.QueryExecutor) sea
 		}
 	}
 	return search.SQLIndexDriver{
-		DB:      db,
-		Dialect: cfg.Database.Dialect,
+		DB:                 db,
+		Dialect:            cfg.Database.Dialect,
+		RequireTenantScope: cfg.Tenancy.Enabled,
 	}
 }
 

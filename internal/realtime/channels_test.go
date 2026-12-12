@@ -62,6 +62,55 @@ func TestParseChannelsParam(t *testing.T) {
 	if _, err := ParseChannelsParam("INVALID:UPPER"); err == nil {
 		t.Fatal("expected error for uppercase topic")
 	}
+	sixteen := make([]string, maxTopics)
+	for i := range sixteen {
+		sixteen[i] = "public:c" + string(rune('a'+i))
+	}
+	if got, err := ParseChannelsParam(strings.Join(sixteen, ",")); err != nil || len(got) != maxTopics {
+		t.Fatalf("expected 16 topics ok, got=%d err=%v", len(got), err)
+	}
+	seventeen := append(append([]string{}, sixteen...), "public:overflow")
+	if _, err := ParseChannelsParam(strings.Join(seventeen, ",")); err == nil {
+		t.Fatal("expected > 16 channels error")
+	}
+}
+
+func TestServeAuthorizedSSENilHubAndQueryLastEventID(t *testing.T) {
+	rec := httptest.NewRecorder()
+	ServeAuthorizedSSE(rec, httptest.NewRequest(http.MethodGet, "/?channels=public:feed", nil), nil, "", []string{"public:feed"})
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 for nil hub, got %d", rec.Code)
+	}
+
+	hub := &Hub{}
+	ctx := context.Background()
+	_ = hub.Publish(ctx, Event{ID: "q_1", Topic: "public:qfeed", Time: time.Now().UTC(), Data: json.RawMessage(`{"n":1}`)})
+	_ = hub.Publish(ctx, Event{ID: "q_2", Topic: "public:qfeed", Time: time.Now().UTC(), Data: json.RawMessage(`{"n":2}`)})
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ServeAuthorizedSSE(w, r, hub, "", []string{"public:qfeed"})
+	}))
+	defer srv.Close()
+
+	reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(reqCtx, http.MethodGet, srv.URL+"?last_event_id=q_1", nil)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	br := bufio.NewReader(resp.Body)
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			t.Fatalf("reading SSE query replay: %v", err)
+		}
+		if strings.Contains(line, `"id":"q_2"`) {
+			return
+		}
+	}
 }
 
 func TestServeAuthorizedSSELiveAndReplay(t *testing.T) {

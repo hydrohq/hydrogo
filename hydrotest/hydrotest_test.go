@@ -176,3 +176,80 @@ func TestHarnessRoutesHooksCronAndWorkflowActions(t *testing.T) {
 		t.Fatalf("out=%+v err=%v", out, err)
 	}
 }
+
+func TestHarnessEdgeCasesAndIsolation(t *testing.T) {
+	h := hydrotest.New(t)
+
+	// Missing record errors + deep-clone isolation.
+	if _, err := h.Records.Get(context.Background(), "notes", "missing"); !errors.Is(err, hydrotest.ErrRecordNotFound) {
+		t.Fatalf("expected ErrRecordNotFound on Get, got %v", err)
+	}
+	if _, err := h.Records.Update(context.Background(), "notes", "missing", map[string]any{"a": 1}); !errors.Is(err, hydrotest.ErrRecordNotFound) {
+		t.Fatalf("expected ErrRecordNotFound on Update, got %v", err)
+	}
+	if err := h.Records.Delete(context.Background(), "notes", "missing"); !errors.Is(err, hydrotest.ErrRecordNotFound) {
+		t.Fatalf("expected ErrRecordNotFound on Delete, got %v", err)
+	}
+
+	rec := h.Records.Seed("notes", "n1", map[string]any{"title": "Original"})
+	rec.Data["title"] = "MutatedOutside"
+	if got := h.Records.All("notes"); len(got) != 1 || got[0].Data["title"] != "Original" {
+		t.Fatalf("stored map mutated from caller copy: %+v", got)
+	}
+
+	// WorkflowSpy FailNext injects once then clears.
+	boom := errors.New("queue unavailable")
+	h.Workflows.FailNext(boom)
+	if _, err := h.Runtime.TriggerWorkflow(context.Background(), "flow_x", nil); !errors.Is(err, boom) {
+		t.Fatalf("expected injected boom, got %v", err)
+	}
+	if _, err := h.Runtime.TriggerWorkflow(context.Background(), "flow_x", map[string]any{"ok": true}); err != nil {
+		t.Fatalf("expected FailNext cleared, got %v", err)
+	}
+	if calls := h.Workflows.Triggered(); len(calls) != 1 || calls[0].WorkflowID != "flow_x" {
+		t.Fatalf("unexpected Triggered calls: %+v", calls)
+	}
+
+	// Public route, WithHeader, string body, and HTTP 400 error helper.
+	h.MustRegister(t, func(app *hydrogo.App) error {
+		return app.Route("POST /api/v1/custom/echo", hydrogo.PublicAccess(), func(w http.ResponseWriter, r *http.Request) {
+			hdr := r.Header.Get("X-Trace")
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				hydrogo.WriteError(w, r, http.StatusBadRequest, "bad json", nil)
+				return
+			}
+			hydrogo.WriteData(w, http.StatusOK, map[string]any{"trace": hdr, "body": body}, nil)
+		})
+	})
+
+	badRes := h.DoRoute(t, http.MethodPost, "/api/v1/custom/echo", "{invalid")
+	if badRes.Code != http.StatusBadRequest || !strings.Contains(badRes.Body.String(), "bad json") {
+		t.Fatalf("bad json status=%d body=%s", badRes.Code, badRes.Body.String())
+	}
+	okRes := h.DoRoute(t, http.MethodPost, "/api/v1/custom/echo", []byte(`{"ping":true}`), hydrotest.WithHeader("X-Trace", "tr-9"))
+	if okRes.Code != http.StatusOK || !strings.Contains(okRes.Body.String(), `"trace":"tr-9"`) {
+		t.Fatalf("okRes status=%d body=%s", okRes.Code, okRes.Body.String())
+	}
+
+	// Record update and delete hooks.
+	var deletedID string
+	h.MustRegister(t, func(app *hydrogo.App) error {
+		app.OnBeforeRecordUpdate("notes", func(_ context.Context, ev *hydrogo.RecordEvent) error {
+			ev.Data["reviewed"] = true
+			return nil
+		})
+		app.OnBeforeRecordDelete("notes", func(_ context.Context, ev *hydrogo.RecordEvent) error {
+			deletedID = ev.ID
+			return nil
+		})
+		return nil
+	})
+	updEv, err := h.TriggerBeforeRecordUpdate("notes", "n1", map[string]any{"title": "New"}, map[string]any{"title": "Original"})
+	if err != nil || updEv.Data["reviewed"] != true {
+		t.Fatalf("TriggerBeforeRecordUpdate ev=%+v err=%v", updEv, err)
+	}
+	if err := h.TriggerBeforeRecordDelete("notes", "n1", map[string]any{"title": "New"}); err != nil || deletedID != "n1" {
+		t.Fatalf("TriggerBeforeRecordDelete deletedID=%q err=%v", deletedID, err)
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/database"
+	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
 const (
@@ -242,8 +243,28 @@ func truncateUTF8(s string, maxBytes int) string {
 // SQLIndexDriver stores and queries collection search documents in SQLite (FTS5),
 // PostgreSQL (tsvector + GIN + RLS), or MySQL (FULLTEXT).
 type SQLIndexDriver struct {
-	DB      database.QueryExecutor
-	Dialect database.Dialect
+	DB                 database.QueryExecutor
+	Dialect            database.Dialect
+	RequireTenantScope bool
+}
+
+func (d SQLIndexDriver) withinQuery(ctx context.Context, tenantID string, fn func(database.QueryExecutor) error) error {
+	if err := database.RequireExecutor(d.DB); err != nil {
+		return err
+	}
+	scopedCtx := ctx
+	if scopedCtx == nil {
+		scopedCtx = context.Background()
+	}
+	if _, err := tenant.FromContext(scopedCtx); err != nil && strings.TrimSpace(tenantID) != "" {
+		if scope, sErr := tenant.NewScope(tenantID, tenantID); sErr == nil {
+			scopedCtx = tenant.WithScope(scopedCtx, scope)
+		}
+	}
+	if dbHandle, ok := d.DB.(database.DB); ok {
+		return database.NewTenantTransactor(dbHandle, d.Dialect, d.RequireTenantScope).WithinQuery(scopedCtx, fn)
+	}
+	return fn(d.DB)
 }
 
 func (d SQLIndexDriver) Upsert(ctx context.Context, docs ...IndexDocument) error {
@@ -308,7 +329,10 @@ func (d SQLIndexDriver) Upsert(ctx context.Context, docs ...IndexDocument) error
 			return fmt.Errorf("unsupported search SQL dialect %q", d.Dialect)
 		}
 
-		if _, err := d.DB.ExecContext(ctx, query, args...); err != nil {
+		if err := d.withinQuery(ctx, doc.TenantID, func(exec database.QueryExecutor) error {
+			_, execErr := exec.ExecContext(ctx, query, args...)
+			return execErr
+		}); err != nil {
 			return fmt.Errorf("upsert collection search doc %s/%s: %w", doc.CollectionID, doc.RecordID, err)
 		}
 	}
@@ -316,27 +340,25 @@ func (d SQLIndexDriver) Upsert(ctx context.Context, docs ...IndexDocument) error
 }
 
 func (d SQLIndexDriver) Delete(ctx context.Context, tenantID, collectionID, recordID string) error {
-	if err := database.RequireExecutor(d.DB); err != nil {
-		return err
-	}
 	query := fmt.Sprintf(
 		`DELETE FROM collection_search_documents WHERE tenant_id = %s AND collection_id = %s AND record_id = %s`,
 		sqlPlaceholder(d.Dialect, 1), sqlPlaceholder(d.Dialect, 2), sqlPlaceholder(d.Dialect, 3),
 	)
-	_, err := d.DB.ExecContext(ctx, query, tenantID, collectionID, recordID)
-	return err
+	return d.withinQuery(ctx, tenantID, func(exec database.QueryExecutor) error {
+		_, err := exec.ExecContext(ctx, query, tenantID, collectionID, recordID)
+		return err
+	})
 }
 
 func (d SQLIndexDriver) ResetCollection(ctx context.Context, tenantID, collectionID string) error {
-	if err := database.RequireExecutor(d.DB); err != nil {
-		return err
-	}
 	query := fmt.Sprintf(
 		`DELETE FROM collection_search_documents WHERE tenant_id = %s AND collection_id = %s`,
 		sqlPlaceholder(d.Dialect, 1), sqlPlaceholder(d.Dialect, 2),
 	)
-	_, err := d.DB.ExecContext(ctx, query, tenantID, collectionID)
-	return err
+	return d.withinQuery(ctx, tenantID, func(exec database.QueryExecutor) error {
+		_, err := exec.ExecContext(ctx, query, tenantID, collectionID)
+		return err
+	})
 }
 
 func (d SQLIndexDriver) Search(ctx context.Context, q CollectionQuery) (CollectionResponse, error) {
@@ -366,19 +388,25 @@ func (d SQLIndexDriver) Search(ctx context.Context, q CollectionQuery) (Collecti
 	}
 	locale := canonical.Locale(q.Locale)
 
-	switch d.Dialect {
-	case database.SQLite:
-		return d.searchSQLite(ctx, q, text, locale, limit, offset)
-	case database.Postgres:
-		return d.searchPostgres(ctx, q, text, locale, limit, offset)
-	case database.MySQL:
-		return d.searchMySQL(ctx, q, text, locale, limit, offset)
-	default:
-		return CollectionResponse{}, fmt.Errorf("unsupported search SQL dialect %q", d.Dialect)
-	}
+	var resp CollectionResponse
+	err := d.withinQuery(ctx, q.TenantID, func(exec database.QueryExecutor) error {
+		var searchErr error
+		switch d.Dialect {
+		case database.SQLite:
+			resp, searchErr = d.searchSQLite(ctx, exec, q, text, locale, limit, offset)
+		case database.Postgres:
+			resp, searchErr = d.searchPostgres(ctx, exec, q, text, locale, limit, offset)
+		case database.MySQL:
+			resp, searchErr = d.searchMySQL(ctx, exec, q, text, locale, limit, offset)
+		default:
+			searchErr = fmt.Errorf("unsupported search SQL dialect %q", d.Dialect)
+		}
+		return searchErr
+	})
+	return resp, err
 }
 
-func (d SQLIndexDriver) searchSQLite(ctx context.Context, q CollectionQuery, text, locale string, limit, offset int) (CollectionResponse, error) {
+func (d SQLIndexDriver) searchSQLite(ctx context.Context, exec database.QueryExecutor, q CollectionQuery, text, locale string, limit, offset int) (CollectionResponse, error) {
 	ftsExpr := sqliteFTSQuery(text)
 	if ftsExpr == "" {
 		return CollectionResponse{Items: []CollectionHit{}, Total: 0}, nil
@@ -407,7 +435,7 @@ func (d SQLIndexDriver) searchSQLite(ctx context.Context, q CollectionQuery, tex
 
 	countQuery := `SELECT COUNT(*) FROM collection_search_documents d JOIN collection_search_fts ON collection_search_fts.rowid = d.rowid WHERE ` + whereClause
 	var total int
-	if err := d.DB.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+	if err := exec.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return CollectionResponse{}, err
 	}
 	if total == 0 {
@@ -422,7 +450,7 @@ func (d SQLIndexDriver) searchSQLite(ctx context.Context, q CollectionQuery, tex
 		ORDER BY rank_score DESC, d.updated_at DESC, d.record_id ASC
 		LIMIT ? OFFSET ?`
 	listArgs := append(append([]any{}, args...), limit, offset)
-	rows, err := d.DB.QueryContext(ctx, listQuery, listArgs...)
+	rows, err := exec.QueryContext(ctx, listQuery, listArgs...)
 	if err != nil {
 		return CollectionResponse{}, err
 	}
@@ -448,7 +476,7 @@ func (d SQLIndexDriver) searchSQLite(ctx context.Context, q CollectionQuery, tex
 	return CollectionResponse{Items: hits, Total: total}, nil
 }
 
-func (d SQLIndexDriver) searchPostgres(ctx context.Context, q CollectionQuery, text, locale string, limit, offset int) (CollectionResponse, error) {
+func (d SQLIndexDriver) searchPostgres(ctx context.Context, exec database.QueryExecutor, q CollectionQuery, text, locale string, limit, offset int) (CollectionResponse, error) {
 	pos := 1
 	pText := fmt.Sprintf("$%d", pos)
 	pos++
@@ -480,7 +508,7 @@ func (d SQLIndexDriver) searchPostgres(ctx context.Context, q CollectionQuery, t
 
 	countQuery := `SELECT COUNT(*) FROM collection_search_documents WHERE ` + whereClause
 	var total int
-	if err := d.DB.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+	if err := exec.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return CollectionResponse{}, err
 	}
 	if total == 0 {
@@ -497,7 +525,7 @@ func (d SQLIndexDriver) searchPostgres(ctx context.Context, q CollectionQuery, t
 		ORDER BY rank_score DESC, updated_at DESC, record_id ASC
 		LIMIT %s OFFSET %s`, pText, whereClause, pLimit, pOffset)
 	listArgs := append(append([]any{}, args...), limit, offset)
-	rows, err := d.DB.QueryContext(ctx, listQuery, listArgs...)
+	rows, err := exec.QueryContext(ctx, listQuery, listArgs...)
 	if err != nil {
 		return CollectionResponse{}, err
 	}
@@ -506,7 +534,7 @@ func (d SQLIndexDriver) searchPostgres(ctx context.Context, q CollectionQuery, t
 	return scanTypedCollectionHits(rows, tokenize(text), total)
 }
 
-func (d SQLIndexDriver) searchMySQL(ctx context.Context, q CollectionQuery, text, locale string, limit, offset int) (CollectionResponse, error) {
+func (d SQLIndexDriver) searchMySQL(ctx context.Context, exec database.QueryExecutor, q CollectionQuery, text, locale string, limit, offset int) (CollectionResponse, error) {
 	args := []any{q.TenantID}
 	colPlaceholders := make([]string, 0, len(q.CollectionIDs))
 	for _, cid := range q.CollectionIDs {
@@ -530,7 +558,7 @@ func (d SQLIndexDriver) searchMySQL(ctx context.Context, q CollectionQuery, text
 
 	countQuery := `SELECT COUNT(*) FROM collection_search_documents WHERE ` + whereClause
 	var total int
-	if err := d.DB.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+	if err := exec.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return CollectionResponse{}, err
 	}
 	if total == 0 {
@@ -547,7 +575,7 @@ func (d SQLIndexDriver) searchMySQL(ctx context.Context, q CollectionQuery, text
 	listArgs = append(listArgs, text)
 	listArgs = append(listArgs, args...)
 	listArgs = append(listArgs, limit, offset)
-	rows, err := d.DB.QueryContext(ctx, listQuery, listArgs...)
+	rows, err := exec.QueryContext(ctx, listQuery, listArgs...)
 	if err != nil {
 		return CollectionResponse{}, err
 	}
