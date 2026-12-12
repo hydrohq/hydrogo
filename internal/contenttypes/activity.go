@@ -43,7 +43,10 @@ type ActivityReader interface {
 
 const (
 	maxActivityLimit = 50
-	maxActivityFetch = 100
+	// maxActivityFetch bounds how much of the timeline a single page may read.
+	// The merged list is built in memory, so deeper offsets are refused rather
+	// than silently returning an empty page that claims more history.
+	maxActivityFetch = 400
 )
 
 // activity answers a record's unified timeline.
@@ -88,34 +91,43 @@ func activityPage(r *http.Request) (int, int, bool) {
 		}
 		offset = value
 	}
+	// The page is cut out of an in-memory merge of at most maxActivityFetch
+	// entries. An offset past that window could never be filled, so reject it
+	// instead of answering an empty page with has_more set.
+	if offset > maxActivityFetch-limit {
+		return 0, 0, false
+	}
 	return limit, offset, true
 }
 
 // recordActivity merges revisions and audit events into one newest-first page.
+// Changes to fields the caller may not read are dropped here, for audit and
+// revision entries alike, so no field-level read permission leaks through the
+// timeline.
 func (a AdminAPI) recordActivity(r *http.Request, definition Definition, id string, limit, offset int) ([]ActivityEntry, bool, error) {
 	fetch := offset + limit
 	if fetch > maxActivityFetch {
 		fetch = maxActivityFetch
 	}
 	var merged []ActivityEntry
-	truncated := false
 	if definition.Revisions {
 		revisions, err := a.Service.ListRevisions(r.Context(), definition.ID, id, collections.MaxRevisionsPerRecord)
 		if err != nil {
 			return nil, false, err
 		}
 		merged = append(merged, revisionActivity(definition, revisions)...)
-		truncated = len(revisions) == collections.MaxRevisionsPerRecord
 	}
+	auditMore := false
 	if a.Activity != nil {
 		events, total, err := a.Activity.ListRecordActivity(r.Context(), definition.ID+"/"+id, fetch, 0)
 		if err != nil {
 			return nil, false, err
 		}
 		merged = append(merged, events...)
-		if total > len(events) {
-			truncated = true
-		}
+		auditMore = total > len(events)
+	}
+	for index := range merged {
+		merged[index].Changes = a.readableChanges(r, definition, merged[index].Changes)
 	}
 	sort.SliceStable(merged, func(i, j int) bool {
 		if merged[i].At.Equal(merged[j].At) {
@@ -124,16 +136,43 @@ func (a AdminAPI) recordActivity(r *http.Request, definition Definition, id stri
 		return merged[i].At.After(merged[j].At)
 	})
 	if offset >= len(merged) {
-		return []ActivityEntry{}, truncated, nil
+		// Every source is exhausted: this is the last page, not a truncated one.
+		return []ActivityEntry{}, false, nil
 	}
 	end := offset + limit
-	hasMore := truncated
-	if end >= len(merged) {
-		end = len(merged)
-	} else {
+	hasMore := auditMore
+	if end < len(merged) {
+		end = offset + limit
 		hasMore = true
+	} else {
+		end = len(merged)
+	}
+	// A page that reaches the fetch window cannot be continued.
+	if end >= maxActivityFetch {
+		hasMore = false
 	}
 	return merged[offset:end], hasMore, nil
+}
+
+// readableChanges keeps only changes to fields this caller may read. Unknown
+// fields are dropped too: the timeline must not become a side channel for
+// values a direct record read would hide.
+func (a AdminAPI) readableChanges(r *http.Request, definition Definition, changes []ActivityChange) []ActivityChange {
+	if len(changes) == 0 {
+		return nil
+	}
+	visible := make([]ActivityChange, 0, len(changes))
+	for _, change := range changes {
+		field, found := fieldByID(definition, change.Field)
+		if !found || !a.fieldReadable(r, field) {
+			continue
+		}
+		if change.Label == "" {
+			change.Label = field.Label
+		}
+		visible = append(visible, change)
+	}
+	return visible
 }
 
 // revisionActivity turns stored revisions into timeline entries with readable

@@ -3,6 +3,7 @@ package contenttypes
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -185,8 +186,18 @@ type stubActivity struct {
 	total   int
 }
 
-func (s stubActivity) ListRecordActivity(context.Context, string, int, int) ([]ActivityEntry, int, error) {
-	return s.entries, s.total, nil
+func (s stubActivity) ListRecordActivity(_ context.Context, _ string, limit, offset int) ([]ActivityEntry, int, error) {
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > len(s.entries) {
+		offset = len(s.entries)
+	}
+	end := offset + limit
+	if limit < 1 || end > len(s.entries) {
+		end = len(s.entries)
+	}
+	return s.entries[offset:end], s.total, nil
 }
 
 func TestRecordActivityTimeline(t *testing.T) {
@@ -236,6 +247,129 @@ func TestRecordActivityTimeline(t *testing.T) {
 	}
 	if bad, _ := call(t, admin, http.MethodGet, base+"/"+id+"/activity?limit=500", ""); bad.Code != http.StatusBadRequest {
 		t.Fatalf("bad limit: %d", bad.Code)
+	}
+}
+
+func TestActivityTimelineHidesUnreadableFields(t *testing.T) {
+	const tickets = `id: tickets
+label: Tickets
+revisions: true
+fields:
+  - {id: title, label: Title, kind: text}
+  - {id: secret, label: Secret, kind: text, read_permission: tickets.secret.read}
+`
+	service, types := newServiceFor(t, tickets)
+	base := AdminAPIPath + "/tickets"
+	full := adminMux(AdminAPI{
+		Service: service, Types: types, Authorize: allowAll,
+		Can: func(*http.Request, string) bool { return true },
+	})
+	audit := stubActivity{
+		entries: []ActivityEntry{{
+			Kind: "audit", ID: "a1", Action: "content.update", At: time.Now().UTC().Add(-time.Minute),
+			Changes: []ActivityChange{
+				{Field: "secret", From: "old", To: "leaked"},
+				{Field: "ghost", From: "x", To: "y"},
+				{Field: "title", From: "A", To: "B"},
+			},
+		}},
+		total: 1,
+	}
+	limited := adminMux(AdminAPI{
+		Service: service, Types: types, Authorize: allowAll, Activity: audit,
+		Can: func(*http.Request, string) bool { return false },
+	})
+
+	created, body := call(t, full, http.MethodPost, base, `{"title":"A","secret":"old"}`)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", created.Code, created.Body)
+	}
+	id := data(t, body)["id"].(string)
+	if updated, _ := call(t, full, http.MethodPut, base+"/"+id, `{"title":"B","secret":"new","version":1}`); updated.Code != http.StatusOK {
+		t.Fatalf("update: %d %s", updated.Code, updated.Body)
+	}
+
+	response, body := call(t, limited, http.MethodGet, base+"/"+id+"/activity?limit=10", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("activity: %d %s", response.Code, response.Body)
+	}
+	seenAuditTitle, seenRevisionTitle := false, false
+	for _, raw := range body["data"].([]any) {
+		entry := raw.(map[string]any)
+		changes, _ := entry["changes"].([]any)
+		for _, rawChange := range changes {
+			change := rawChange.(map[string]any)
+			field, _ := change["field"].(string)
+			if field != "title" {
+				t.Fatalf("unreadable field leaked through %s entry: %v", entry["kind"], change)
+			}
+			if entry["kind"] == "audit" {
+				seenAuditTitle = true
+				if change["label"] != "Title" {
+					t.Fatalf("audit change label = %v, want Title", change["label"])
+				}
+			} else {
+				seenRevisionTitle = true
+			}
+		}
+	}
+	if !seenAuditTitle || !seenRevisionTitle {
+		t.Fatalf("expected readable title changes on both paths: audit=%v revision=%v",
+			seenAuditTitle, seenRevisionTitle)
+	}
+}
+
+func TestActivityPaginationRefusesOffsetsPastTheFetchWindow(t *testing.T) {
+	entries := make([]ActivityEntry, 150)
+	now := time.Now().UTC()
+	for i := range entries {
+		entries[i] = ActivityEntry{
+			Kind: "audit", ID: fmt.Sprintf("a%03d", i), Action: "content.update",
+			At: now.Add(-time.Duration(i) * time.Second),
+		}
+	}
+	service, types := newServiceFor(t, `id: customers
+label: Customers
+revisions: true
+fields: [{id: name, label: Name, kind: text}]
+`)
+	admin := adminMux(AdminAPI{
+		Service: service, Types: types, Authorize: allowAll,
+		Activity: stubActivity{entries: entries, total: len(entries)},
+		Can:      func(*http.Request, string) bool { return true },
+	})
+	_, body := call(t, admin, http.MethodPost, AdminAPIPath+"/customers", `{"name":"Ada"}`)
+	id := data(t, body)["id"].(string)
+	base := AdminAPIPath + "/customers/" + id + "/activity"
+
+	// Deep pages inside the window must still return rows, not an empty page
+	// that claims more history.
+	deep, deepBody := call(t, admin, http.MethodGet, base+"?limit=20&offset=120", "")
+	if deep.Code != http.StatusOK {
+		t.Fatalf("deep page: %d %s", deep.Code, deep.Body)
+	}
+	if rows := deepBody["data"].([]any); len(rows) != 20 {
+		t.Fatalf("deep page rows = %d, want 20", len(rows))
+	}
+	if deepBody["metadata"].(map[string]any)["has_more"] != true {
+		t.Fatalf("deep page should report more: %v", deepBody["metadata"])
+	}
+
+	// The final real page ends the timeline.
+	last, lastBody := call(t, admin, http.MethodGet, base+"?limit=20&offset=140", "")
+	if last.Code != http.StatusOK {
+		t.Fatalf("last page: %d %s", last.Code, last.Body)
+	}
+	if rows := lastBody["data"].([]any); len(rows) != 11 {
+		t.Fatalf("last page rows = %d, want 11", len(rows))
+	}
+	if lastBody["metadata"].(map[string]any)["has_more"] != false {
+		t.Fatalf("last page should end the timeline: %v", lastBody["metadata"])
+	}
+
+	// Offsets past the fetch window are refused instead of looping forever.
+	if bad, _ := call(t, admin, http.MethodGet, base+"?limit=20&offset=381", ""); bad.Code != http.StatusBadRequest {
+		t.Fatalf("offset past fetch window = %d, want 400", bad.Code)
 	}
 }
 
