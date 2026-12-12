@@ -298,6 +298,16 @@ func (s Service) saveChecked(ctx context.Context, schema Schema, id string, data
 				clean[machine.Field] = value
 			}
 		}
+		if machine.Amend != nil {
+			// amended_from is server-managed by Amend; clients cannot forge it.
+			af := machine.Amend.amendedFromField()
+			delete(clean, af)
+			if stored != nil {
+				if value, ok := stored.Data[af]; ok {
+					clean[af] = value
+				}
+			}
+		}
 	}
 	return s.persist(ctx, schema, id, clean, stored, expectedVersion)
 }
@@ -321,6 +331,17 @@ func (s Service) persist(ctx context.Context, schema Schema, id string, clean ma
 	if err := schema.checkAsserts(clean); err != nil {
 		return Record{}, err
 	}
+	unique, err := s.prepareUniqueAndCheckRelations(ctx, schema, clean)
+	if err != nil {
+		return Record{}, err
+	}
+	if len(sequences) > 0 && id == "" {
+		return s.createNumbered(ctx, collectionID, clean, unique, sequences)
+	}
+	return s.Repository.SaveRecord(ctx, collectionID, id, clean, unique, expectedVersion)
+}
+
+func (s Service) prepareUniqueAndCheckRelations(ctx context.Context, schema Schema, clean map[string]any) ([]Field, error) {
 	unique := make([]Field, 0)
 	for _, field := range schema.Fields {
 		value, present := clean[field.ID]
@@ -344,17 +365,54 @@ func (s Service) persist(ctx context.Context, schema Schema, id string, clean ma
 		for _, relatedID := range relationIDs {
 			exists, err := s.Repository.RecordExists(ctx, field.Relation, relatedID)
 			if err != nil {
-				return Record{}, err
+				return nil, err
 			}
 			if !exists {
-				return Record{}, fieldError(field.ID)
+				return nil, fieldError(field.ID)
 			}
 		}
 	}
-	if len(sequences) > 0 && id == "" {
-		return s.createNumbered(ctx, collectionID, clean, unique, sequences)
+	return unique, nil
+}
+
+// DryRunCreate validates a create payload against the collection schema, rules,
+// and relation targets without writing any record or advancing sequences.
+func (s Service) DryRunCreate(ctx context.Context, collectionID string, data map[string]any) (map[string]any, error) {
+	if s.Repository == nil {
+		return nil, ErrCollectionNotFound
 	}
-	return s.Repository.SaveRecord(ctx, collectionID, id, clean, unique, expectedVersion)
+	schema, err := s.Repository.GetSchema(ctx, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	clean, err := schema.PrepareDryRun(data)
+	if err != nil {
+		return nil, err
+	}
+	for _, field := range schema.Fields {
+		value, present := clean[field.ID]
+		if !present || (field.Kind != Relation && field.Kind != RelationMany) {
+			continue
+		}
+		var relationIDs []string
+		if field.Kind == RelationMany {
+			for _, item := range value.([]any) {
+				relationIDs = append(relationIDs, item.(string))
+			}
+		} else {
+			relationIDs = []string{value.(string)}
+		}
+		for _, relatedID := range relationIDs {
+			exists, err := s.Repository.RecordExists(ctx, field.Relation, relatedID)
+			if err != nil {
+				return nil, err
+			}
+			if !exists {
+				return nil, fieldError(field.ID)
+			}
+		}
+	}
+	return clean, nil
 }
 
 // Transition moves a record to another state of the type's state machine. It

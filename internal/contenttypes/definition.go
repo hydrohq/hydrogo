@@ -137,6 +137,9 @@ func PermissionNames(definitions []Definition) []string {
 			for _, step := range d.States.Transitions {
 				declared = append(declared, step.Permission)
 			}
+			if d.States.Amend != nil {
+				declared = append(declared, d.States.Amend.Permission)
+			}
 		}
 		for _, name := range declared {
 			if name != "" && !seen[name] {
@@ -182,16 +185,19 @@ type Definition struct {
 	// PeriodLock refuses changes to records dated in a closed period.
 	PeriodLock *PeriodLock `json:"period_lock,omitempty" yaml:"period_lock,omitempty"`
 	// Hooks consult side services before changes (see Hook).
-	Hooks       []Hook                    `json:"hooks,omitempty" yaml:"hooks,omitempty"`
-	Realtime    bool                      `json:"realtime,omitempty" yaml:"realtime,omitempty"`
-	Singleton   bool                      `json:"singleton,omitempty" yaml:"singleton,omitempty"`
-	Actions     []adminstudio.Action      `json:"actions,omitempty" yaml:"actions,omitempty"`
-	AccessRules *AccessRules              `json:"access_rules,omitempty" yaml:"access_rules,omitempty"`
-	Access      *Access                   `json:"access,omitempty" yaml:"access,omitempty"`
-	Permissions Permissions               `json:"permissions,omitempty" yaml:"permissions,omitempty"`
-	Rules       []collections.Rule        `json:"rules,omitempty" yaml:"rules,omitempty"`
-	States      *collections.StateMachine `json:"states,omitempty" yaml:"states,omitempty"`
-	Fields      []Field                   `json:"fields" yaml:"fields"`
+	Hooks     []Hook               `json:"hooks,omitempty" yaml:"hooks,omitempty"`
+	Realtime  bool                 `json:"realtime,omitempty" yaml:"realtime,omitempty"`
+	Singleton bool                 `json:"singleton,omitempty" yaml:"singleton,omitempty"`
+	Actions   []adminstudio.Action `json:"actions,omitempty" yaml:"actions,omitempty"`
+	// RelatedLists declares backlink tabs: child records whose relation
+	// points at this record (see RelatedList).
+	RelatedLists []RelatedList             `json:"related_lists,omitempty" yaml:"related_lists,omitempty"`
+	AccessRules  *AccessRules              `json:"access_rules,omitempty" yaml:"access_rules,omitempty"`
+	Access       *Access                   `json:"access,omitempty" yaml:"access,omitempty"`
+	Permissions  Permissions               `json:"permissions,omitempty" yaml:"permissions,omitempty"`
+	Rules        []collections.Rule        `json:"rules,omitempty" yaml:"rules,omitempty"`
+	States       *collections.StateMachine `json:"states,omitempty" yaml:"states,omitempty"`
+	Fields       []Field                   `json:"fields" yaml:"fields"`
 }
 
 // Permissions guards one content type: Read for lists and reads, Write for
@@ -316,7 +322,13 @@ func LoadDir(dir string) ([]Definition, error) {
 		seen[definition.ID] = path
 		definitions = append(definitions, definition)
 	}
-	return definitions, CheckPeriodLocks(definitions)
+	if err := CheckPeriodLocks(definitions); err != nil {
+		return nil, err
+	}
+	if err := checkRelatedLists(definitions); err != nil {
+		return nil, err
+	}
+	return definitions, nil
 }
 
 // Validate checks the definition and that both derived shapes are valid.
@@ -440,6 +452,9 @@ func (d Definition) Validate() error {
 		}
 	}
 	if err := d.validateHooks(); err != nil {
+		return err
+	}
+	if err := d.validateRelatedLists(); err != nil {
 		return err
 	}
 	if d.Localized() && !d.Revisions {
@@ -613,6 +628,13 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		}
 		collection.StateMachine = machine
 	}
+	var amendedFromField string
+	if d.States != nil && d.States.Amend != nil {
+		amendedFromField = d.States.Amend.AmendedFromField
+		if amendedFromField == "" {
+			amendedFromField = "amended_from"
+		}
+	}
 	for _, field := range d.Fields {
 		readPerm := field.ReadPermission
 		if readPerm == "" {
@@ -626,7 +648,7 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 			ID: field.ID, Label: field.Label, Labels: field.Labels, Required: field.Required, VisibleInList: field.List,
 			Searchable: field.Searchable, Filterable: field.Filterable, Private: field.Private, Options: append([]string(nil), field.Options...),
 			Localized:        field.Localized,
-			ReadOnly:         field.ReadOnly || field.Sequence != nil || field.Computed != "" || field.Rollup != nil || (d.States != nil && d.States.Field == field.ID),
+			ReadOnly:         field.ReadOnly || field.Sequence != nil || field.Computed != "" || field.Rollup != nil || (d.States != nil && d.States.Field == field.ID) || (amendedFromField != "" && field.ID == amendedFromField),
 			ReadOnlyWhen:     field.ReadOnlyWhen,
 			ReadPermission:   readPerm,
 			WritePermission:  writePerm,

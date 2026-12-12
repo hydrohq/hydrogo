@@ -57,8 +57,8 @@ Changing one of these touches the most code.
 | `internal/router` | 9 | 2 |
 | `internal/pathguard` | 8 | 0 |
 | `internal/realtime` | 8 | 2 |
-| `internal/contenttypes` | 7 | 10 |
-| `internal/audit` | 6 | 5 |
+| `internal/audit` | 7 | 5 |
+| `internal/contenttypes` | 7 | 13 |
 | `internal/collections` | 6 | 2 |
 | `internal/observability` | 6 | 2 |
 
@@ -71,10 +71,10 @@ Usually composition code: the place to look when wiring changes.
 | `cmd/hydro` | 89 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
+| `internal/contenttypes` | 13 | 7 |
 | `modules/news` | 13 | 3 |
 | `modules/news/transport` | 12 | 1 |
 | `internal/auth` | 10 | 21 |
-| `internal/contenttypes` | 10 | 7 |
 | `internal/server` | 10 | 1 |
 | `modules/members/transport` | 10 | 1 |
 | `internal/mcp` | 9 | 1 |
@@ -108,7 +108,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/analytics`: (no package comment) (in 3, out 6)
 - `internal/analytics/sqlstore`: Package sqlstore provides the optional, aggregate-only analytics store. (in 1, out 4)
 - `internal/api`: (no package comment) (in 14, out 1)
-- `internal/audit`: (no package comment) (in 6, out 5)
+- `internal/audit`: (no package comment) (in 7, out 5)
 - `internal/audit/sqlstore`: (no package comment) (in 3, out 4)
 - `internal/auth`: (no package comment) (in 21, out 10)
 - `internal/auth/sqlstore`: (no package comment) (in 3, out 3)
@@ -121,7 +121,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
 - `internal/config`: (no package comment) (in 2, out 5)
 - `internal/content`: (no package comment) (in 1, out 0)
-- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 7, out 10)
+- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 7, out 13)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
@@ -160,7 +160,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/realtime`: (no package comment) (in 8, out 2)
 - `internal/release`: Package release builds deterministic release manifests and signatures. (in 1, out 1)
 - `internal/requestmeta`: Package requestmeta derives request metadata at the HTTP trust boundary. (in 12, out 0)
-- `internal/richtext`: Package richtext holds the server-side helpers for stored rich text: the HTML sanitizer applied on save and a plain-text projection of the Quill Delta format... (in 4, out 0)
+- `internal/richtext`: Package richtext holds the server-side helpers for stored rich text: the HTML sanitizer applied on save and a plain-text projection of the Quill Delta format... (in 5, out 0)
 - `internal/router`: (no package comment) (in 9, out 2)
 - `internal/scaffold`: Package scaffold creates the files of a new HydroGo project: a config, the content types of a chosen preset, a .gitignore and a short README. (in 1, out 1)
 - `internal/sdkdist`: (no package comment) (in 1, out 0)
@@ -188,7 +188,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/webhooks`: Package webhooks delivers signed application events to configured external systems. (in 1, out 5)
 - `internal/workflows`: Package workflows provides declarative, crash-recoverable durable workflows backed by SQL persistence, retry policies, delays, and tenant isolation. (in 3, out 3)
 - `internal/workflows/sqlstore`: (no package comment) (in 1, out 3)
-- `internal/xlsx`: Package xlsx writes bounded UTF-8 spreadsheets without external runtimes. (in 2, out 0)
+- `internal/xlsx`: Package xlsx writes bounded UTF-8 spreadsheets without external runtimes. (in 3, out 0)
 
 ### modules
 

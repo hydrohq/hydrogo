@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/api"
+	"github.com/hydrohq/hydrogo/internal/audit"
 	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/printdoc"
 	"github.com/hydrohq/hydrogo/internal/realtime"
@@ -41,6 +42,11 @@ type AdminAPI struct {
 	// Hook calls a configured hook service for Definition.Hooks; nil means
 	// none is configured.
 	Hook HookCaller
+	// Audit optionally records detailed audit events for amend workflows.
+	Audit audit.DetailRecorder
+	// Activity supplies audit events for the record timeline; nil leaves it
+	// revision-only.
+	Activity ActivityReader
 
 	// hooksDone is set on the copy that runs a batch, whose hooks were
 	// consulted before the transaction began.
@@ -57,6 +63,8 @@ type AdminAPI struct {
 	Attachments AttachmentStore
 	// AttachmentBlobs stores private attachment bytes (never exposed in media gallery).
 	AttachmentBlobs AttachmentBlobStore
+	// ImportStore tracks dry-run tokens and Idempotency-Key leases for imports.
+	ImportStore *ImportIdempotencyStore
 }
 
 func (a AdminAPI) types() []Definition {
@@ -291,8 +299,13 @@ func serviceFailure(err error, schema collections.Schema) (int, string, map[stri
 	case errors.Is(err, collections.ErrTransitionNotAllowed):
 		_, text, _ := strings.Cut(err.Error(), ": ")
 		return http.StatusUnprocessableEntity, "transition not allowed: " + text, map[string]string{"_state": text}
-	case errors.Is(err, collections.ErrNoStates):
+	case errors.Is(err, collections.ErrNoStates), errors.Is(err, collections.ErrNoAmend):
 		return http.StatusNotFound, "not found", nil
+	case errors.Is(err, collections.ErrAlreadyAmended):
+		return http.StatusConflict, "record has already been amended", nil
+	case errors.Is(err, collections.ErrAmendNotAllowed):
+		_, text, _ := strings.Cut(err.Error(), ": ")
+		return http.StatusUnprocessableEntity, text, map[string]string{"_amend": text}
 	case errors.Is(err, errBatchOperation):
 		return http.StatusBadRequest, "invalid operation", nil
 	case errors.Is(err, collections.ErrInvalidQuery):

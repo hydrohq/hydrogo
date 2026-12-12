@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/adminstudio"
+	"github.com/hydrohq/hydrogo/internal/audit"
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
@@ -39,7 +40,7 @@ func contentTypeRoutes(ctx context.Context, dir string, service collections.Serv
 			return provider()
 		}
 	}
-	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil, nil, nil)
+	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil, nil, nil, nil, attachmentDeps{})
 }
 
 type attachmentDeps struct {
@@ -47,7 +48,7 @@ type attachmentDeps struct {
 	blobs contenttypes.AttachmentBlobStore
 }
 
-func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte, printEngine *printdoc.Engine, pdfConverter printdoc.PDFConverter, attOpts ...attachmentDeps) ([]contenttypes.Definition, []router.Route, error) {
+func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte, printEngine *printdoc.Engine, pdfConverter printdoc.PDFConverter, detailAudit audit.DetailRecorder, attDeps attachmentDeps, options ...contentTimelineOptions) ([]contenttypes.Definition, []router.Route, error) {
 	types, err := contenttypes.LoadDir(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("content types: %w", err)
@@ -78,12 +79,8 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 	}
 	// Clean on read as well as on write: records saved before rich text was
 	// sanitized on save are still served to storefronts that use innerHTML.
-	var attStore contenttypes.AttachmentStore
-	var attBlobs contenttypes.AttachmentBlobStore
-	if len(attOpts) > 0 {
-		attStore = attOpts[0].store
-		attBlobs = attOpts[0].blobs
-	}
+	attStore := attDeps.store
+	attBlobs := attDeps.blobs
 	public := contenttypes.PublicAPI{
 		Service:          service,
 		Types:            types,
@@ -106,12 +103,18 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 		Actor:           contentTypeActor,
 		Subject:         contentTypeActor,
 		Hook:            hook,
+		Audit:           detailAudit,
 		Authorize:       contentTypeAccess,
 		Can:             contentTypeCan,
 		Print:           printEngine,
 		PDFConverter:    pdfConverter,
 		Attachments:     attStore,
 		AttachmentBlobs: attBlobs,
+	}
+	for _, option := range options {
+		if option.Activity != nil {
+			admin.Activity = option.Activity
+		}
 	}
 	routes := []router.Route{
 		{Pattern: "GET /api/v1/content/{type}", Access: router.Public, Handler: rateLimitedPublicContent(publicLimiter, http.HandlerFunc(public.List))},

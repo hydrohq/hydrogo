@@ -42,7 +42,9 @@ const AdminAPIPath = "/api/v1/admin/content"
 //	GET    .../aggregate?group_by=&metrics=    counts and exact aggregates, per group
 //	GET    .../_aggregate?group_by=&sum=       counts and exact sums, per group
 //	GET    .../_export                         CSV of the matching records
-//	POST   .../_import[?dry_run=1]             CSV body, one atomic transaction
+//	GET    .../_template                       CSV/XLSX import template (empty or with examples)
+//	POST   .../_import[?dry_run=1]             CSV/XLSX body, one atomic transaction
+//	POST   .../_import/commit                  idempotent commit for a dry_run_token
 //	POST   /api/v1/admin/content/_batch        {operations:[{op,type,id,version,fields}]} atomic
 func (a AdminAPI) forRequest(r *http.Request) AdminAPI {
 	if a.TypesForContext != nil && r != nil {
@@ -56,6 +58,9 @@ func (a AdminAPI) forRequest(r *http.Request) AdminAPI {
 }
 
 func (a AdminAPI) Routes() []router.Route {
+	if a.ImportStore == nil {
+		a.ImportStore = NewImportStore()
+	}
 	base := AdminAPIPath + "/{type}"
 	record := base + "/{id}"
 	handlers := []struct {
@@ -66,13 +71,19 @@ func (a AdminAPI) Routes() []router.Route {
 		{"GET " + base + AdminAggregatePath, AdminAPI.aggregate},
 		{"GET " + base + AggregatePath, AdminAPI.aggregate},
 		{"GET " + base + "/_export", AdminAPI.export},
+		{"GET " + base + "/_template", AdminAPI.importTemplate},
 		{"POST " + base + "/_import", AdminAPI.importCSV},
+		{"POST " + base + "/_import/commit", AdminAPI.commitImport},
 		{"POST " + base, AdminAPI.create},
 		{"GET " + record, AdminAPI.get},
 		{"PUT " + record, AdminAPI.update},
 		{"DELETE " + record, AdminAPI.delete},
 		{"POST " + record + "/workflow", AdminAPI.workflow},
 		{"POST " + record + "/state", AdminAPI.state},
+		{"POST " + record + "/amend", AdminAPI.amend},
+		{"GET " + record + "/related", AdminAPI.related},
+		{"GET " + record + "/related/{list}", AdminAPI.relatedRecords},
+		{"GET " + record + "/activity", AdminAPI.activity},
 		{"GET " + record + "/revisions", AdminAPI.revisions},
 		{"GET " + record + "/revisions/{version}", AdminAPI.revision},
 		{"POST " + record + "/revisions/{version}/restore", AdminAPI.restore},

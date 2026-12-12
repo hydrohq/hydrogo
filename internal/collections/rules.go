@@ -19,6 +19,12 @@ var (
 	// ErrTransitionForbidden is returned when the caller lacks the
 	// transition's permission.
 	ErrTransitionForbidden = errors.New("transition forbidden")
+	// ErrNoAmend is returned for an amend on a type without an amend policy.
+	ErrNoAmend = errors.New("collection does not support amend")
+	// ErrAmendNotAllowed is returned when the record is not in an amendable state.
+	ErrAmendNotAllowed = errors.New("amend not allowed")
+	// ErrAlreadyAmended is returned when a record has already been amended.
+	ErrAlreadyAmended = errors.New("record has already been amended")
 )
 
 const (
@@ -38,19 +44,43 @@ const (
 // already filled in). State changes (Service.Transition) are not blocked by
 // readonly rules, so "posted" records can still be voided through a transition.
 type Rule struct {
-	When     string `json:"when,omitempty"`
-	Assert   string `json:"assert,omitempty"`
-	Readonly bool   `json:"readonly,omitempty"`
-	Message  string `json:"message,omitempty"`
+	When      string `json:"when,omitempty" yaml:"when,omitempty"`
+	Assert    string `json:"assert,omitempty" yaml:"assert,omitempty"`
+	Readonly  bool   `json:"readonly,omitempty" yaml:"readonly,omitempty"`
+	Immutable bool   `json:"immutable,omitempty" yaml:"immutable,omitempty"`
+	Message   string `json:"message,omitempty" yaml:"message,omitempty"`
+}
+
+func (r Rule) isReadonly() bool {
+	return r.Readonly || r.Immutable
+}
+
+// AmendPolicy enables the cancel-and-amend workflow on a state-managed
+// collection. Locked records cannot be edited or deleted in place; instead,
+// Service.Amend cancels the source record (moving it to CancelState) and
+// clones a new draft record linked via AmendedFromField.
+type AmendPolicy struct {
+	CancelState      string `json:"cancel_state" yaml:"cancel_state"`
+	AmendedFromField string `json:"amended_from_field,omitempty" yaml:"amended_from_field,omitempty"`
+	NumberField      string `json:"number_field,omitempty" yaml:"number_field,omitempty"`
+	Permission       string `json:"permission,omitempty" yaml:"permission,omitempty"`
+}
+
+func (a AmendPolicy) amendedFromField() string {
+	if a.AmendedFromField != "" {
+		return a.AmendedFromField
+	}
+	return "amended_from"
 }
 
 // StateMachine restricts how a select field can change. New records start in
 // Initial; the field cannot be edited directly, only moved along Transitions
 // through Service.Transition.
 type StateMachine struct {
-	Field       string       `json:"field"`
-	Initial     string       `json:"initial"`
-	Transitions []Transition `json:"transitions"`
+	Field       string       `json:"field" yaml:"field"`
+	Initial     string       `json:"initial" yaml:"initial"`
+	Transitions []Transition `json:"transitions" yaml:"transitions"`
+	Amend       *AmendPolicy `json:"amend,omitempty" yaml:"amend,omitempty"`
 }
 
 // Transition allows moving from one state to another, optionally only while
@@ -97,9 +127,9 @@ func (s Schema) validateRulesAndStates() error {
 			return ErrInvalidSchema
 		}
 		switch {
-		case rule.Readonly && (rule.Assert != "" || rule.When == ""):
+		case rule.isReadonly() && (rule.Assert != "" || rule.When == ""):
 			return ErrInvalidSchema
-		case !rule.Readonly && rule.Assert == "":
+		case !rule.isReadonly() && rule.Assert == "":
 			return ErrInvalidSchema
 		}
 		for _, source := range []string{rule.When, rule.Assert} {
@@ -137,6 +167,39 @@ func (s Schema) validateRulesAndStates() error {
 		if t.When != "" && s.condition(t.When) != nil {
 			return ErrInvalidSchema
 		}
+	}
+	if machine.Amend != nil {
+		if err := s.validateAmendPolicy(field, machine); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s Schema) validateAmendPolicy(stateField *Field, machine *StateMachine) error {
+	amend := machine.Amend
+	if amend.CancelState == "" || amend.CancelState == machine.Initial || !contains(stateField.Options, amend.CancelState) {
+		return ErrInvalidSchema
+	}
+	if amend.Permission != "" && !permissionName.MatchString(amend.Permission) {
+		return ErrInvalidSchema
+	}
+	afName := amend.amendedFromField()
+	var afField *Field
+	var numField *Field
+	for i := range s.Fields {
+		if s.Fields[i].ID == afName {
+			afField = &s.Fields[i]
+		}
+		if amend.NumberField != "" && s.Fields[i].ID == amend.NumberField {
+			numField = &s.Fields[i]
+		}
+	}
+	if afField == nil || afField.Kind != Relation || afField.Relation != s.ID {
+		return ErrInvalidSchema
+	}
+	if amend.NumberField != "" && (numField == nil || numField.Kind != Text) {
+		return ErrInvalidSchema
 	}
 	return nil
 }
@@ -184,7 +247,7 @@ func (s Schema) checkAsserts(data map[string]any) error {
 // checkReadonly fails when a readonly rule locks the stored record.
 func (s Schema) checkReadonly(stored map[string]any) error {
 	for _, rule := range s.Rules {
-		if !rule.Readonly {
+		if !rule.isReadonly() {
 			continue
 		}
 		locked, err := holds(rule.When, stored)
@@ -197,7 +260,7 @@ func (s Schema) checkReadonly(stored map[string]any) error {
 
 func (s Schema) hasReadonlyRules() bool {
 	for _, rule := range s.Rules {
-		if rule.Readonly {
+		if rule.isReadonly() {
 			return true
 		}
 	}
