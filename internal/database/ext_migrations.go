@@ -191,11 +191,19 @@ func ApplyExtensionMigrations(ctx context.Context, db *sql.DB, dialect Dialect, 
 	}
 	for rows.Next() {
 		var id, sum string
-		if scanErr := rows.Scan(&id, &sum); scanErr == nil {
-			existing[id] = sum
+		if scanErr := rows.Scan(&id, &sum); scanErr != nil {
+			_ = rows.Close() // best effort before returning scan error
+			return fmt.Errorf("scan ext_schema_migrations: %w", scanErr)
 		}
+		existing[id] = sum
 	}
-	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		_ = rows.Close() // best effort before returning iteration error
+		return fmt.Errorf("iterate ext_schema_migrations: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close ext_schema_migrations: %w", err)
+	}
 
 	return withinMigrationTransaction(ctx, conn, func(tx Executor) error {
 		for _, spec := range ordered {

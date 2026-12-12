@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -303,7 +304,9 @@ func uploadAttachmentCommon(w http.ResponseWriter, r *http.Request, store Attach
 		CreatedBy:   actor,
 	})
 	if err != nil {
-		_ = blobs.Delete(context.Background(), storageKey)
+		if delErr := blobs.Delete(context.WithoutCancel(r.Context()), storageKey); delErr != nil {
+			slog.Default().WarnContext(r.Context(), "cleanup orphaned attachment blob failed", slog.String("key", storageKey), slog.Any("error", delErr))
+		}
 		api.WriteInternalError(w, r, "save attachment metadata failed", err)
 		return
 	}
@@ -342,7 +345,9 @@ func downloadAttachmentCommon(w http.ResponseWriter, r *http.Request, store Atta
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, reader)
+	if _, copyErr := io.Copy(w, reader); copyErr != nil {
+		slog.Default().WarnContext(r.Context(), "stream attachment failed", slog.Any("error", copyErr))
+	}
 }
 
 func deleteAttachmentCommon(w http.ResponseWriter, r *http.Request, store AttachmentStore, blobs AttachmentBlobStore, def Definition, recordID string, canWrite func(Field) bool) {
@@ -369,7 +374,9 @@ func deleteAttachmentCommon(w http.ResponseWriter, r *http.Request, store Attach
 		api.WriteInternalError(w, r, "delete attachment failed", err)
 		return
 	}
-	_ = blobs.Delete(r.Context(), existing.StorageKey)
+	if delErr := blobs.Delete(r.Context(), existing.StorageKey); delErr != nil {
+		slog.Default().WarnContext(r.Context(), "delete attachment blob failed", slog.String("key", existing.StorageKey), slog.Any("error", delErr))
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
