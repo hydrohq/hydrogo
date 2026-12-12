@@ -1,0 +1,240 @@
+name: Nightly Full Matrix
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hydrogo-nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  nightly-linux-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: hydro
+          POSTGRES_PASSWORD: hydro-test-password
+          POSTGRES_DB: hydro_contract
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hydro -d hydro_contract"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: hydro-root-password
+          MYSQL_DATABASE: hydro_contract
+          MYSQL_USER: hydro
+          MYSQL_PASSWORD: hydro-test-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -phydro-root-password"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      HYDRO_TEST_POSTGRES_URL: postgres://hydro_contract_test:hydro-contract-test-password@127.0.0.1:5432/hydro_contract?sslmode=disable
+      HYDRO_TEST_MYSQL_URL: hydro:hydro-test-password@tcp(127.0.0.1:3306)/hydro_contract?parseTime=true&multiStatements=true
+      HYDRO_TEST_REDIS_URL: redis://127.0.0.1:6379/15
+      HYDRO_PG_DUMP: /usr/lib/postgresql/18/bin/pg_dump
+      HYDRO_PG_RESTORE: /usr/lib/postgresql/18/bin/pg_restore
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 3
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+      - name: Verify workflow action pins
+        run: go run ./tools/actionguard
+      - name: Install PostgreSQL client tools
+        timeout-minutes: 4
+        run: |
+          if [ ! -x /usr/lib/postgresql/18/bin/pg_dump ] || [ ! -x /usr/lib/postgresql/18/bin/pg_restore ]; then
+            sudo install -d -m 0755 /etc/apt/keyrings
+            curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o /etc/apt/keyrings/postgresql.gpg
+            echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo \"$VERSION_CODENAME\")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-18
+          fi
+          test -x /usr/lib/postgresql/18/bin/pg_dump
+          test -x /usr/lib/postgresql/18/bin/pg_restore
+      - name: Configure non-superuser PostgreSQL contract role
+        env:
+          PGPASSWORD: hydro-test-password
+        run: |
+          psql -h 127.0.0.1 -U hydro -d hydro_contract -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE hydro_contract_test LOGIN PASSWORD 'hydro-contract-test-password' NOSUPERUSER CREATEDB NOCREATEROLE NOBYPASSRLS" \
+            -c "GRANT CONNECT, CREATE ON DATABASE hydro_contract TO hydro_contract_test" \
+            -c "GRANT USAGE, CREATE ON SCHEMA public TO hydro_contract_test"
+      - name: Scan dependencies for reachable vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+      - name: Run GoSec security scanner
+        run: |
+          mkdir -p .tmp
+          go build -C tools/gosec -o ../../.tmp/gosec github.com/securego/gosec/v2/cmd/gosec
+          .tmp/gosec -quiet -exclude-dir=.tmp ./...
+      - name: Run full shuffled test suite
+        run: go test ./... -shuffle=on -count=1 -p 1 -timeout=10m
+      - name: Run live PostgreSQL contract matrix
+        run: go test ./tests/contract -run '^TestPostgres' -count=1 -p 1 -timeout=5m
+      - name: Run live MySQL integration and baseline equivalence tests
+        run: go test -v ./internal/database ./internal/database/baselinegen -run 'MySQL|Equivalence' -count=1 -timeout=5m
+      - name: Risk-weighted coverage floors
+        run: env -u HYDRO_TEST_POSTGRES_URL -u HYDRO_TEST_REDIS_URL bash scripts/risk-coverage.sh
+      - name: Measure shuffled test stability
+        env:
+          HYDRO_TEST_STABILITY_RUNS: '3'
+          HYDRO_TEST_STABILITY_REPORT: .tmp/test-stability.json
+        run: bash scripts/measure-test-stability.sh
+      - name: Upload nightly test stability evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hydrogo-nightly-test-stability
+          path: .tmp/test-stability.json
+          if-no-files-found: warn
+      - name: Run full sequential race suite across all packages
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race -p 1 -count=1 -timeout=10m ./internal/... ./modules/... ./cmd/hydro ./tests/contract
+      - name: Run extended fuzz suite
+        run: |
+          go test ./extension/v1 -run '^$' -fuzz '^FuzzSafeThemePath$' -fuzztime=5s
+          go test ./extension/v1 -run '^$' -fuzz '^FuzzThemeManifestValidate$' -fuzztime=5s
+          go test ./internal/canonical -run '^$' -fuzz '^FuzzPath$' -fuzztime=5s
+          go test ./internal/canonical -run '^$' -fuzz '^FuzzEmail$' -fuzztime=5s
+          go test ./internal/config -run '^$' -fuzz '^FuzzLoadEnvironmentValues$' -fuzztime=5s
+          go test ./internal/content -run '^$' -fuzz '^FuzzValidateRichText$' -fuzztime=5s
+          go test ./internal/database -run '^$' -fuzz '^FuzzDiscoverMigrations$' -fuzztime=5s
+          go test ./internal/portable -run '^$' -fuzz '^FuzzUnmarshalPortable$' -fuzztime=5s
+          go test ./internal/security -run '^$' -fuzz '^FuzzCSRFMiddlewareTokens$' -fuzztime=5s
+          go test ./internal/security -run '^$' -fuzz '^FuzzSafeReturnPath$' -fuzztime=5s
+          go test ./internal/webhooks -run '^$' -fuzz '^FuzzValidateWebhookURL$' -fuzztime=5s
+          go test ./internal/webhooks -run '^$' -fuzz '^FuzzWebhookSignature$' -fuzztime=5s
+      - name: Verify reproducible Linux binary build
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/repro
+          go build -trimpath -buildvcs=false -ldflags "-X main.buildCommit=${GITHUB_SHA} -X main.buildTime=nightly -buildid=" -o .tmp/repro/hydro-a ./cmd/hydro
+          go build -trimpath -buildvcs=false -ldflags "-X main.buildCommit=${GITHUB_SHA} -X main.buildTime=nightly -buildid=" -o .tmp/repro/hydro-b ./cmd/hydro
+          test "$(sha256sum .tmp/repro/hydro-a | cut -d' ' -f1)" = "$(sha256sum .tmp/repro/hydro-b | cut -d' ' -f1)"
+
+  nightly-windows-matrix:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 3
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+      - name: Full Windows test, shuffle, security, reproducibility, and build-tag matrix
+        shell: pwsh
+        run: |
+          go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force .tmp | Out-Null
+          go build -C tools/gosec -o ../../.tmp/gosec.exe github.com/securego/gosec/v2/cmd/gosec
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .tmp/gosec.exe -quiet -exclude-dir=.tmp ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test ./... -count=1 -p 1 -timeout=10m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test ./... -shuffle=on -count=1 -p 1 -timeout=10m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force .tmp/repro | Out-Null
+          $ldflags = "-X main.buildCommit=$env:GITHUB_SHA -X main.buildTime=nightly -buildid="
+          go build -trimpath -buildvcs=false -ldflags $ldflags -o .tmp/repro/hydro-a.exe ./cmd/hydro
+          go build -trimpath -buildvcs=false -ldflags $ldflags -o .tmp/repro/hydro-b.exe ./cmd/hydro
+          $a = (Get-FileHash .tmp/repro/hydro-a.exe -Algorithm SHA256).Hash
+          $b = (Get-FileHash .tmp/repro/hydro-b.exe -Algorithm SHA256).Hash
+          if ($a -ne $b) { Write-Error "reproducible build digests differ: $a / $b" }
+          go test -tags hydro_compact ./internal/database ./internal/tenant ./internal/config -count=1
+          go test -tags hydro_compact ./cmd/hydro ./internal/database ./internal/tenant ./internal/config -count=1
+          go test -tags hydro_no_otlp ./cmd/hydro ./internal/observability -count=1
+          go test -tags hydro_compact,hydro_no_otlp ./cmd/hydro ./internal/config ./internal/database ./internal/tenant ./internal/observability -count=1
+          go test -tags hydro_no_s3 ./cmd/hydro ./internal/config ./internal/media -count=1
+          go test -tags hydro_compact,hydro_no_otlp,hydro_no_s3 ./cmd/hydro ./internal/config ./internal/database ./internal/tenant ./internal/observability ./internal/media -count=1
+          Remove-Item Env:HYDRO_REDIS_URL -ErrorAction SilentlyContinue
+          go test -tags hydro_no_redis ./cmd/hydro ./internal/config ./internal/cache ./internal/security ./internal/security/bffsession ./internal/server -count=1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -tags hydro_compact,hydro_no_otlp,hydro_no_s3,hydro_no_redis ./cmd/hydro ./internal/config ./internal/database ./internal/tenant ./internal/observability ./internal/media ./internal/cache ./internal/security ./internal/security/bffsession ./internal/server -count=1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/adr-drift-check.ps1
+
+  nightly-admin-and-e2e:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 3
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.14.0'
+      - name: Run full Admin Svelte check, Vitest and build
+        shell: pwsh
+        run: |
+          npm --prefix admin ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix admin run check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix admin test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix admin run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install isolated browser-test dependencies
+        shell: pwsh
+        run: |
+          Push-Location e2e
+          try {
+            npm ci
+            npx playwright install chromium
+          } finally { Pop-Location }
+          Push-Location packages/client
+          try { npm ci } finally { Pop-Location }
+      - name: Run generated browser journeys against an isolated SQLite server
+        shell: pwsh
+        env:
+          HYDRO_E2E_ADMIN_PASSWORD: ci-only-e2e-quartz-7-ember-31
+        run: powershell -ExecutionPolicy Bypass -File .\scripts\run-e2e.ps1
+      - name: Upload nightly browser artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hydrogo-nightly-browser-artifacts
+          path: |
+            e2e/artifacts
+            e2e/test-results
+            e2e/playwright-report
+          if-no-files-found: ignore

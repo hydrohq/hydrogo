@@ -20,7 +20,72 @@ env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: hydro
+          POSTGRES_PASSWORD: hydro-test-password
+          POSTGRES_DB: hydro_contract
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hydro -d hydro_contract"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      HYDRO_TEST_POSTGRES_URL: postgres://hydro_contract_test:hydro-contract-test-password@127.0.0.1:5432/hydro_contract?sslmode=disable
+      HYDRO_PG_DUMP: /usr/lib/postgresql/18/bin/pg_dump
+      HYDRO_PG_RESTORE: /usr/lib/postgresql/18/bin/pg_restore
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+      - name: Verify workflow action pins
+        run: go run ./tools/actionguard
+      - name: Enforce guards and vet
+        run: |
+          go run ./tools/codeguard
+          go run ./tools/moduleguard -root modules -allow modules/api -dependencies modules/dependencies.json -optional modules/payments,modules/shipping,modules/invoicing
+          go run ./tools/migrationguard -root migrations
+          go vet ./...
+      - name: Install PostgreSQL client tools
+        timeout-minutes: 4
+        run: |
+          if [ ! -x /usr/lib/postgresql/18/bin/pg_dump ] || [ ! -x /usr/lib/postgresql/18/bin/pg_restore ]; then
+            sudo install -d -m 0755 /etc/apt/keyrings
+            curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o /etc/apt/keyrings/postgresql.gpg
+            echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo \"$VERSION_CODENAME\")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-18
+          fi
+          test -x /usr/lib/postgresql/18/bin/pg_dump
+          test -x /usr/lib/postgresql/18/bin/pg_restore
+      - name: Configure non-superuser PostgreSQL contract role
+        env:
+          PGPASSWORD: hydro-test-password
+        run: |
+          psql -h 127.0.0.1 -U hydro -d hydro_contract -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE hydro_contract_test LOGIN PASSWORD 'hydro-contract-test-password' NOSUPERUSER CREATEDB NOCREATEROLE NOBYPASSRLS" \
+            -c "GRANT CONNECT, CREATE ON DATABASE hydro_contract TO hydro_contract_test" \
+            -c "GRANT USAGE, CREATE ON SCHEMA public TO hydro_contract_test"
+      - name: Run parallel SQLite Go suite
+        run: env -u HYDRO_TEST_POSTGRES_URL -u HYDRO_TEST_REDIS_URL go test $(go list ./... | grep -v '^github.com/hydrohq/hydrogo/tests/contract$') -count=1 -timeout=5m
+      - name: Run live PostgreSQL contract matrix
+        run: go test ./tests/contract -run '^TestPostgres' -count=1 -p 1 -timeout=5m
+      - name: Risk-weighted coverage floors
+        run: env -u HYDRO_TEST_POSTGRES_URL -u HYDRO_TEST_REDIS_URL bash scripts/risk-coverage.sh
+
   binaries:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
