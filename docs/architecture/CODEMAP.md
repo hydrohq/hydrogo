@@ -13,7 +13,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 | `extension` | 2 | Public extension SDK. |
 | `internal` | 88 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
-| `other` | 4 |  |
+| `other` | 5 |  |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
 | `tests` | 3 | Contract and end-to-end tests. |
 | `tools` | 13 | Repository guards and developer tooling. |
@@ -211,6 +211,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### other
 
+- `benchmarks`: Command benchmarks runs a reproducible benchmark suite for HydroGo, measuring release binary size, cold start to /healthz, idle and under-load RSS, and concu... (in 0, out 0)
 - `content-types`: Package contenttypedata embeds the stock content type definitions so the hydro binary can scaffold new projects without the source tree. (in 2, out 0)
 - `docs/api`: Package apidocs embeds the hand-written API specifications so the binary can serve and extend them without the repository checkout. (in 1, out 0)
 - `hydrotest`: Package hydrotest provides an isolated, in-memory test harness and subsystem fakes (RecordStore, WorkflowTriggerer, HTTP route & hook test helpers) for testi... (in 0, out 1)

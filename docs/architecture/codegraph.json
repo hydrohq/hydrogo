@@ -18,6 +18,16 @@
       ]
     },
     {
+      "id": "benchmarks",
+      "layer": "other",
+      "doc": "Command benchmarks runs a reproducible benchmark suite for HydroGo, measuring release binary size, cold start to /healthz, idle and under-load RSS, and concu...",
+      "files": 4,
+      "fan_in": 0,
+      "fan_out": 0,
+      "imports": [],
+      "imported_by": []
+    },
+    {
       "id": "cmd/hydro",
       "layer": "cmd",
       "files": 92,
