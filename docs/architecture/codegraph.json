@@ -6,20 +6,21 @@
       "layer": "root",
       "doc": "Package hydrogo exposes the public Go extensibility SDK for HydroGo.",
       "files": 6,
-      "fan_in": 1,
+      "fan_in": 2,
       "fan_out": 2,
       "imports": [
         "internal/api",
         "internal/cron"
       ],
       "imported_by": [
-        "cmd/hydro"
+        "cmd/hydro",
+        "hydrotest"
       ]
     },
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 87,
+      "files": 88,
       "fan_in": 0,
       "fan_out": 88,
       "imports": [
@@ -170,6 +171,18 @@
         "modules/news/repository/sqlstore",
         "modules/news/transport"
       ]
+    },
+    {
+      "id": "hydrotest",
+      "layer": "other",
+      "doc": "Package hydrotest provides an isolated, in-memory test harness and subsystem fakes (RecordStore, WorkflowTriggerer, HTTP route \u0026 hook test helpers) for testi...",
+      "files": 2,
+      "fan_in": 0,
+      "fan_out": 1,
+      "imports": [
+        "."
+      ],
+      "imported_by": []
     },
     {
       "id": "internal/adminstudio",
@@ -909,7 +922,7 @@
     {
       "id": "internal/mcp",
       "layer": "internal",
-      "files": 5,
+      "files": 6,
       "fan_in": 1,
       "fan_out": 9,
       "imports": [

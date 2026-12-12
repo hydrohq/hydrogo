@@ -275,22 +275,25 @@ func renderPluginTestTemplate(pkgName, pluginName string) string {
 	return fmt.Sprintf(`package %s
 
 import (
-	"context"
+	"net/http"
 	"testing"
 
-	"github.com/hydrohq/hydrogo"
+	"github.com/hydrohq/hydrogo/hydrotest"
 )
 
-func TestRegister%s(t *testing.T) {
-	app := hydrogo.New()
-	if err := Register(app); err != nil {
-		t.Fatalf("Register(%s): %%v", err)
+func Test%sPlugin(t *testing.T) {
+	h := hydrotest.New(t)
+	h.MustRegister(t, Register)
+
+	if unauth := h.DoRoute(t, http.MethodGet, "/api/v1/custom/%s/ping", nil); unauth.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated status = %%d, want 401", unauth.Code)
 	}
-	fn, ok := app.WorkflowActionByName(%q)
-	if !ok {
-		t.Fatalf("expected workflow action %s to be registered")
+	authed := h.DoRoute(t, http.MethodGet, "/api/v1/custom/%s/ping", nil, hydrotest.AsMember("mem_1", "member@example.com"))
+	if authed.Code != http.StatusOK {
+		t.Fatalf("authenticated status = %%d: %%s", authed.Code, authed.Body.String())
 	}
-	out, err := fn(context.Background(), hydrogo.NewRuntime(nil, nil, nil), map[string]any{"hello": "world"})
+
+	out, err := h.RunWorkflowAction(t, %q, map[string]any{"hello": "world"})
 	if err != nil {
 		t.Fatalf("workflow action error: %%v", err)
 	}
@@ -298,5 +301,5 @@ func TestRegister%s(t *testing.T) {
 		t.Fatalf("unexpected output: %%v", out)
 	}
 }
-`, pkgName, ident, pluginName, actionName, actionName)
+`, pkgName, ident, pluginName, pluginName, actionName)
 }

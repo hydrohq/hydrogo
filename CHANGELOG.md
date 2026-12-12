@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-12
+
+- **Admin Studio AI Access Screen (`/admin/ai-access`, #45):** Added `GET /api/v1/admin/ai-access`, `POST /api/v1/admin/ai-access/tokens/{id}/revoke`, and the dedicated Svelte 5 **AI Access & MCP** dashboard view displaying the live Streamable HTTP MCP endpoint, 1-click config copy tabs (`Antigravity`, `Cursor`, `Claude Code`, `Claude Desktop`), exposed MCP tools catalog, active API tokens/keys with instant revocation, and a filterable AI/MCP write audit log.
+- **Public Plugin Testing Harness (`github.com/hydrohq/hydrogo/hydrotest`, #43):** Published an isolated, in-memory Go test package (`hydrotest.New(t)`, `MemoryRecordStore`, `WorkflowSpy`, `DoRoute`, `AsMember`, `AsStaff`, `WithTenant`, `RunWorkflowAction`, `RunCron`, and hook triggers) so plugin developers test hooks, routes, and workflows with zero database or network setup; `hydro plugin new` now scaffolds tests using `hydrotest`.
+
 ## [0.12.0] - 2026-12-12
 
 - **Zero-Checkout `hydro build` & `hydro.build.yaml`:** `hydro build` now builds custom single-binary distributions outside a HydroGo repository checkout by resolving and downloading `github.com/hydrohq/hydrogo@<version>` automatically via `go mod download`, reading a `hydro.build.yaml` (`core`, `output`, `plugins`) manifest, and supporting cross-compilation with `--goos` / `--goarch`.

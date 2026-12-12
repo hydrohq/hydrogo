@@ -572,6 +572,28 @@
       </a>
       {/if}
 
+      {#if can('admin.operations.manage')}
+      <a
+        href="/admin/ai-access"
+        onclick={() => handleNavigate('/ai-access')}
+        class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors duration-150 {isActive('/ai-access') ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-xs' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground'}"
+        title={t('nav.aiAccess')}
+      >
+        <svg class="size-4 shrink-0 text-sidebar-foreground/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v4"></path>
+          <path d="M12 18v4"></path>
+          <path d="M4.93 4.93l2.83 2.83"></path>
+          <path d="M16.24 16.24l2.83 2.83"></path>
+          <path d="M2 12h4"></path>
+          <path d="M18 12h4"></path>
+          <circle cx="12" cy="12" r="4"></circle>
+        </svg>
+        {#if sidebar.open}
+          <span class="truncate">{t('nav.aiAccess')}</span>
+        {/if}
+      </a>
+      {/if}
+
       <a
         href="/admin/system"
         onclick={() => handleNavigate('/system')}

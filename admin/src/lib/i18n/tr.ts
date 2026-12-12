@@ -16,6 +16,7 @@ import * as schema from './messages/schema';
 import * as site from './messages/site';
 import * as commerce from './messages/commerce';
 import * as workflows from './messages/workflows';
+import * as aiAccess from './messages/aiAccess';
 
 export const tr: Record<MessageKey, string> = {
   ...shell.tr,
@@ -35,4 +36,5 @@ export const tr: Record<MessageKey, string> = {
   ...site.tr,
   ...commerce.tr,
   ...workflows.tr,
+  ...aiAccess.tr,
 };
