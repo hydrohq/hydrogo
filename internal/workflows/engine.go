@@ -154,7 +154,38 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 			},
 		}
 
-		out, delay, execErr := e.executeStepRecovered(ctx, step, vars)
+		var (
+			out     map[string]any
+			delay   *delaySignal
+			execErr error
+		)
+		if strings.TrimSpace(step.When) != "" {
+			matched, condErr := EvalCondition(step.When, vars)
+			if condErr != nil {
+				execErr = fmt.Errorf("evaluate when condition: %w", condErr)
+			} else if !matched {
+				skipOut := map[string]any{"skipped": true}
+				stepsState[step.ID] = skipOut
+				skippedAt := e.now()
+				_ = e.Store.UpsertStep(ctx, StepExecution{
+					ID:         newWorkflowID("wfs_"),
+					TenantID:   run.TenantID,
+					RunID:      run.ID,
+					StepIndex:  idx,
+					StepID:     step.ID,
+					Action:     step.Action,
+					Status:     StatusSkipped,
+					Attempt:    0,
+					OutputJSON: marshalJSONMap(skipOut),
+					StartedAt:  stepStart,
+					FinishedAt: &skippedAt,
+				})
+				run.Attempts = 0
+				continue
+			}
+		}
+
+		out, delay, execErr = e.executeStepOrError(ctx, step, vars, execErr)
 		attempt := run.Attempts + 1
 
 		if execErr != nil {
@@ -227,6 +258,13 @@ func (e Engine) ReplayRun(ctx context.Context, runID string) (Run, error) {
 		return Run{}, errors.New("workflow store is required")
 	}
 	return e.Store.ReplayRun(ctx, runID, e.now())
+}
+
+func (e Engine) executeStepOrError(ctx context.Context, step Step, vars map[string]any, preErr error) (map[string]any, *delaySignal, error) {
+	if preErr != nil {
+		return nil, nil, preErr
+	}
+	return e.executeStepRecovered(ctx, step, vars)
 }
 
 func (e Engine) executeStepRecovered(ctx context.Context, step Step, vars map[string]any) (out map[string]any, delay *delaySignal, err error) {

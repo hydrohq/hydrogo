@@ -43,7 +43,26 @@ func (a *serveApp) extensionRuntime() *hydrogo.Runtime {
 		db = a.db
 		logger = a.logger
 	}
-	return hydrogo.NewRuntime(db, logger, records)
+	rt := hydrogo.NewRuntime(db, logger, records)
+	if a != nil && a.modules["workflows"] {
+		rt.WithWorkflows(extensionWorkflowTriggerer{app: a})
+	}
+	return rt
+}
+
+type extensionWorkflowTriggerer struct {
+	app *serveApp
+}
+
+func (t extensionWorkflowTriggerer) Trigger(ctx context.Context, workflowID string, payload map[string]any) (string, error) {
+	if t.app == nil || t.app.workflowEngine == nil {
+		return "", hydrogo.ErrWorkflowsDisabled
+	}
+	run, _, err := t.app.workflowEngine.StartRun(ctx, workflowID, "go.runtime", "", payload)
+	if err != nil {
+		return "", err
+	}
+	return run.ID, nil
 }
 
 type extensionRecordStore struct {

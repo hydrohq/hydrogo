@@ -80,6 +80,8 @@
         return 'warning';
       case 'running':
         return 'info';
+      case 'skipped':
+        return 'secondary';
       default:
         return 'secondary';
     }
@@ -93,6 +95,8 @@
         return t('workflows.status.running');
       case 'waiting':
         return t('workflows.status.waiting');
+      case 'skipped':
+        return t('workflows.status.skipped');
       case 'completed':
         return t('workflows.status.completed');
       case 'failed':

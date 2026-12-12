@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-12
+
+- **Conditional YAML Workflow Steps (`when:`):** Steps in declarative workflows can now guard execution with safe, bounded boolean expressions (`==`, `!=`, `>`, `>=`, `<`, `<=`, `&&`, `||`, `!`, `contains`, parentheses, and `{{ path }}` or bare dot-paths over `event.*`, `steps.*`, and `run.*`). Expressions are validated at YAML load time (`hydro workflow validate` / startup), record a durable `skipped` (`StatusSkipped`) step execution with `{"skipped":true}` when unmet, and display a `Skipped` / `Atlandı` badge in Admin Studio without requiring any schema migration.
+- **Programmatic Workflow Trigger (`Runtime.TriggerWorkflow`):** Added `rt.TriggerWorkflow(ctx, workflowID, payload)` (and `WorkflowTriggerer` / `ErrWorkflowsDisabled`) on public `hydrogo.Runtime` so custom Go hooks, HTTP routes, cron jobs, and `go.handler` actions can enqueue any durable workflow run directly in one call.
+
 ## [0.10.0] - 2026-12-11
 
 - **Declarative Durable Workflows (`internal/workflows`, opt-in `workflows` module, ADR 0040):** Load YAML workflows from `workflows_dir` (`workflows/` by default, `HYDRO_WORKFLOWS_DIR` override) triggered by lifecycle events (`member.registered`, `content.created`, `content.updated`, `content.deleted`, `order.paid`), distributed cron schedules (`internal/cron` + `jobs_slots`), or manual triggers.

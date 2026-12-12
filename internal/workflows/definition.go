@@ -60,6 +60,7 @@ type RetryPolicy struct {
 type Step struct {
 	ID            string            `json:"id" yaml:"id"`
 	Action        string            `json:"action" yaml:"action"`
+	When          string            `json:"when,omitempty" yaml:"when,omitempty"`
 	Duration      string            `json:"duration,omitempty" yaml:"duration,omitempty"`
 	URL           string            `json:"url,omitempty" yaml:"url,omitempty"`
 	Method        string            `json:"method,omitempty" yaml:"method,omitempty"`
@@ -168,6 +169,11 @@ func (d Definition) Validate() error {
 }
 
 func validateStep(s Step) error {
+	if strings.TrimSpace(s.When) != "" {
+		if err := ValidateCondition(s.When); err != nil {
+			return fmt.Errorf("invalid when condition: %w", err)
+		}
+	}
 	if s.Retry.MaxAttempts < 0 || s.Retry.MaxAttempts > MaxRetryAttempts {
 		return fmt.Errorf("retry.max_attempts must be 0..%d", MaxRetryAttempts)
 	}

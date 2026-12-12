@@ -28,6 +28,15 @@ type RecordStore interface {
 	Delete(ctx context.Context, collection, id string) error
 }
 
+// ErrWorkflowsDisabled is returned by Runtime.TriggerWorkflow when the
+// durable workflows module is not active.
+var ErrWorkflowsDisabled = errors.New("workflows module is not enabled")
+
+// WorkflowTriggerer starts durable workflow runs on behalf of Runtime.
+type WorkflowTriggerer interface {
+	Trigger(ctx context.Context, workflowID string, payload map[string]any) (string, error)
+}
+
 // WorkflowStepFunc executes a named Go workflow step (used directly or from
 // declarative durable workflows).
 type WorkflowStepFunc func(ctx context.Context, rt *Runtime, input map[string]any) (map[string]any, error)
@@ -64,17 +73,43 @@ func (a *App) WorkflowActionByName(name string) (WorkflowStepFunc, bool) {
 	return fn, ok
 }
 
-// Runtime exposes host services (database, logger, collections store) to custom
-// route handlers, cron jobs, and workflow steps.
+// Runtime exposes host services (database, logger, collections store,
+// durable workflows triggerer) to custom route handlers, cron jobs, and
+// workflow steps.
 type Runtime struct {
-	db      *sql.DB
-	logger  *slog.Logger
-	records RecordStore
+	db        *sql.DB
+	logger    *slog.Logger
+	records   RecordStore
+	workflows WorkflowTriggerer
 }
 
 // NewRuntime constructs a Runtime from host dependencies.
 func NewRuntime(db *sql.DB, logger *slog.Logger, records RecordStore) *Runtime {
 	return &Runtime{db: db, logger: logger, records: records}
+}
+
+// WithWorkflows attaches a WorkflowTriggerer to r and returns r for chaining.
+func (r *Runtime) WithWorkflows(t WorkflowTriggerer) *Runtime {
+	if r != nil {
+		r.workflows = t
+	}
+	return r
+}
+
+// TriggerWorkflow enqueues a durable workflow run by workflowID with payload
+// and returns the created run ID.
+func (r *Runtime) TriggerWorkflow(ctx context.Context, workflowID string, payload map[string]any) (string, error) {
+	if r == nil || r.workflows == nil {
+		return "", ErrWorkflowsDisabled
+	}
+	id := strings.TrimSpace(workflowID)
+	if id == "" {
+		return "", errors.New("workflow id is required")
+	}
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	return r.workflows.Trigger(ctx, id, payload)
 }
 
 // DB returns the underlying database handle (nil if not initialized).

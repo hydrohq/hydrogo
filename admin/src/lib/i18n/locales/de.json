@@ -2201,6 +2201,7 @@
   "workflows.status.pending": "Pending",
   "workflows.status.running": "Running",
   "workflows.status.waiting": "Waiting",
+  "workflows.status.skipped": "Übersprungen",
   "workflows.status.completed": "Completed",
   "workflows.status.failed": "Failed",
   "workflows.status.cancelled": "Cancelled",

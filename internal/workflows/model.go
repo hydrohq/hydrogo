@@ -12,6 +12,7 @@ const (
 	StatusPending   Status = "pending"
 	StatusRunning   Status = "running"
 	StatusWaiting   Status = "waiting"
+	StatusSkipped   Status = "skipped"
 	StatusCompleted Status = "completed"
 	StatusFailed    Status = "failed"
 	StatusCancelled Status = "cancelled"

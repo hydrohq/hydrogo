@@ -309,3 +309,42 @@ func TestAppConcurrentSafety(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+type stubWorkflowTriggerer struct {
+	gotID      string
+	gotPayload map[string]any
+	runID      string
+	err        error
+}
+
+func (s *stubWorkflowTriggerer) Trigger(_ context.Context, workflowID string, payload map[string]any) (string, error) {
+	s.gotID = workflowID
+	s.gotPayload = payload
+	return s.runID, s.err
+}
+
+func TestRuntimeTriggerWorkflow(t *testing.T) {
+	var nilRT *hydrogo.Runtime
+	if _, err := nilRT.TriggerWorkflow(context.Background(), "welcome", nil); !errors.Is(err, hydrogo.ErrWorkflowsDisabled) {
+		t.Fatalf("nil runtime error = %v, want ErrWorkflowsDisabled", err)
+	}
+
+	unwired := hydrogo.NewRuntime(nil, nil, nil)
+	if _, err := unwired.TriggerWorkflow(context.Background(), "welcome", nil); !errors.Is(err, hydrogo.ErrWorkflowsDisabled) {
+		t.Fatalf("unwired runtime error = %v, want ErrWorkflowsDisabled", err)
+	}
+
+	trig := &stubWorkflowTriggerer{runID: "wfr_123"}
+	rt := hydrogo.NewRuntime(nil, nil, nil).WithWorkflows(trig)
+	if _, err := rt.TriggerWorkflow(context.Background(), "   ", nil); err == nil {
+		t.Fatal("expected error for empty workflowID")
+	}
+
+	runID, err := rt.TriggerWorkflow(context.Background(), " welcome ", nil)
+	if err != nil {
+		t.Fatalf("TriggerWorkflow unexpected error: %v", err)
+	}
+	if runID != "wfr_123" || trig.gotID != "welcome" || trig.gotPayload == nil {
+		t.Fatalf("got runID=%q id=%q payload=%v", runID, trig.gotID, trig.gotPayload)
+	}
+}
