@@ -42,7 +42,12 @@ func contentTypeRoutes(ctx context.Context, dir string, service collections.Serv
 	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil, nil, nil)
 }
 
-func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte, printEngine *printdoc.Engine, pdfConverter printdoc.PDFConverter) ([]contenttypes.Definition, []router.Route, error) {
+type attachmentDeps struct {
+	store contenttypes.AttachmentStore
+	blobs contenttypes.AttachmentBlobStore
+}
+
+func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte, printEngine *printdoc.Engine, pdfConverter printdoc.PDFConverter, attOpts ...attachmentDeps) ([]contenttypes.Definition, []router.Route, error) {
 	types, err := contenttypes.LoadDir(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("content types: %w", err)
@@ -73,6 +78,12 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 	}
 	// Clean on read as well as on write: records saved before rich text was
 	// sanitized on save are still served to storefronts that use innerHTML.
+	var attStore contenttypes.AttachmentStore
+	var attBlobs contenttypes.AttachmentBlobStore
+	if len(attOpts) > 0 {
+		attStore = attOpts[0].store
+		attBlobs = attOpts[0].blobs
+	}
 	public := contenttypes.PublicAPI{
 		Service:          service,
 		Types:            types,
@@ -82,6 +93,8 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 		RenderRichText:   richtext.Clean,
 		Hub:              hub,
 		ResolvePrincipal: principalResolver,
+		Attachments:      attStore,
+		AttachmentBlobs:  attBlobs,
 	}
 	admin := contenttypes.AdminAPI{
 		Service:         service,
@@ -97,6 +110,8 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 		Can:             contentTypeCan,
 		Print:           printEngine,
 		PDFConverter:    pdfConverter,
+		Attachments:     attStore,
+		AttachmentBlobs: attBlobs,
 	}
 	routes := []router.Route{
 		{Pattern: "GET /api/v1/content/{type}", Access: router.Public, Handler: rateLimitedPublicContent(publicLimiter, http.HandlerFunc(public.List))},
@@ -107,6 +122,10 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 		{Pattern: "PUT /api/v1/content/{type}/{id}", Access: router.Public, Handler: http.HandlerFunc(public.Update)},
 		{Pattern: "DELETE /api/v1/content/{type}/{id}", Access: router.Public, Handler: http.HandlerFunc(public.Delete)},
 		{Pattern: "GET /api/v1/content/{type}/subscribe", Access: router.Public, Handler: http.HandlerFunc(public.Subscribe)},
+		{Pattern: "GET /api/v1/content/{type}/{id}/attachments", Access: router.Public, Handler: http.HandlerFunc(public.ListAttachments)},
+		{Pattern: "POST /api/v1/content/{type}/{id}/attachments", Access: router.Public, Handler: http.HandlerFunc(public.UploadAttachment)},
+		{Pattern: "GET /api/v1/content/{type}/{id}/attachments/{att_id}", Access: router.Public, Handler: http.HandlerFunc(public.DownloadAttachment)},
+		{Pattern: "DELETE /api/v1/content/{type}/{id}/attachments/{att_id}", Access: router.Public, Handler: http.HandlerFunc(public.DeleteAttachment)},
 		{Pattern: "GET /api/v1/openapi.json", Access: router.Public, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			currentTypes := types
 			if ctxProvider != nil {

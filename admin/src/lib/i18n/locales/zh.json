@@ -2305,5 +2305,16 @@
   "system.updates.upgradeChecklist": "Upgrade Checklist",
   "system.updates.breakingChanges": "Breaking Changes",
   "system.updates.minGoVersion": "Minimum Go version: {version}",
-  "system.updates.requiresBackup": "Automated pre-migration backup required before apply."
+  "system.updates.requiresBackup": "Automated pre-migration backup required before apply.",
+  "schema.attachment.privateBadge": "Private",
+  "schema.attachment.saveFirst": "Save this record first to upload private attachments.",
+  "schema.attachment.empty": "No attachments uploaded yet.",
+  "schema.attachment.loading": "Loading attachments...",
+  "schema.attachment.upload": "Upload file",
+  "schema.attachment.uploading": "Uploading...",
+  "schema.attachment.download": "Download",
+  "schema.attachment.delete": "Delete",
+  "schema.attachment.errLoad": "Failed to load attachments.",
+  "schema.attachment.errUpload": "Failed to upload attachment.",
+  "schema.attachment.errDelete": "Failed to delete attachment."
 }

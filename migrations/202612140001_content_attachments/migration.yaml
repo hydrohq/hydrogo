@@ -1,0 +1,28 @@
+id: "202612140001_content_attachments"
+module: "core"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "a945b0aa82a62b57cd3d40c0c93260516c957092a2f1d0709025efc28cbda89d"
+  postgres: "211c755e1d675e4e9522629a389d5b6e025119dbb3a2aae1790775d8b0974e79"
+  mysql: "5a41acebf77daeb87c595fa81e2708866933cad3dc94bc659c1c9acf65bccedf"
+dependencies:
+  - "202612120001_collection_search"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "core content collections enabled"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Creates empty content_attachments metadata table with record/field index and fail-closed PostgreSQL RLS policies"
+compatibility: "Additive expand-only migration; safe upgrade from v0.14.x and later releases"
+smoke:
+  - "Private record-scoped attachments are isolated per tenant and excluded from public media gallery listings."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; drop or ignore unused table only on restore."

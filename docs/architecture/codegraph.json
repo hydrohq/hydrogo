@@ -5,12 +5,13 @@
       "id": ".",
       "layer": "root",
       "doc": "Package hydrogo exposes the public Go extensibility SDK for HydroGo.",
-      "files": 7,
+      "files": 8,
       "fan_in": 2,
-      "fan_out": 2,
+      "fan_out": 3,
       "imports": [
         "internal/api",
-        "internal/cron"
+        "internal/cron",
+        "internal/database"
       ],
       "imported_by": [
         "cmd/hydro",
@@ -583,14 +584,15 @@
       "id": "internal/contenttypes",
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
-      "files": 21,
+      "files": 23,
       "fan_in": 7,
-      "fan_out": 9,
+      "fan_out": 10,
       "imports": [
         "internal/adminstudio",
         "internal/api",
         "internal/auth",
         "internal/collections",
+        "internal/database",
         "internal/printdoc",
         "internal/realtime",
         "internal/router",
@@ -652,8 +654,8 @@
     {
       "id": "internal/database",
       "layer": "internal",
-      "files": 15,
-      "fan_in": 52,
+      "files": 16,
+      "fan_in": 54,
       "fan_out": 3,
       "imports": [
         "internal/storage/sqlite",
@@ -661,6 +663,7 @@
         "internal/tenant"
       ],
       "imported_by": [
+        ".",
         "cmd/hydro",
         "internal/adminstudio/sqlstore",
         "internal/analytics",
@@ -673,6 +676,7 @@
         "internal/collections",
         "internal/collections/sqlstore",
         "internal/config",
+        "internal/contenttypes",
         "internal/contracts/customerorders",
         "internal/database/baselinegen",
         "internal/erasure",

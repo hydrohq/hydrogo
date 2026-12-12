@@ -397,11 +397,20 @@ func (s *ExternalStorefront) RunSupervisor(ctx context.Context) {
 		}
 
 		s.logger.WarnContext(ctx, "storefront child process exited, restarting in 2 seconds", "error", err)
-		select {
-		case <-ctx.Done():
+		if !waitContextDelay(ctx, 2*time.Second) {
 			return
-		case <-time.After(2 * time.Second):
 		}
+	}
+}
+
+func waitContextDelay(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }
 

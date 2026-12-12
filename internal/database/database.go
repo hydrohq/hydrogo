@@ -97,6 +97,25 @@ func NewTenantTransactor(db DB, dialect Dialect, requireTenantScope bool) Transa
 	return Transactor{db: db, dialect: dialect, requireTenantScope: requireTenantScope}
 }
 
+type txContextKey struct{}
+
+// WithTx binds an active transaction Executor to ctx so cross-store hooks can participate atomically.
+func WithTx(ctx context.Context, tx Executor) context.Context {
+	return context.WithValue(nonNilContext(ctx), txContextKey{}, tx)
+}
+
+// TxFromContext returns the active transaction Executor bound by Transactor.Within or WithTx.
+func TxFromContext(ctx context.Context) (Executor, bool) {
+	if ctx == nil {
+		return nil, false
+	}
+	tx, ok := ctx.Value(txContextKey{}).(Executor)
+	if !ok || RequireExecutor(tx) != nil {
+		return nil, false
+	}
+	return tx, true
+}
+
 func (t Transactor) Within(ctx context.Context, fn func(Executor) error) error {
 	if t.db == nil {
 		return ErrDatabaseRequired
@@ -375,11 +394,20 @@ func pingWithRetry(ctx context.Context, db *sql.DB, dialect Dialect) error {
 		if dialect != SQLite || (!strings.Contains(err.Error(), "locked") && !strings.Contains(err.Error(), "busy")) {
 			return err
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(20 * time.Millisecond):
+		if err := sleepWithContext(ctx, 20*time.Millisecond); err != nil {
+			return err
 		}
 	}
 	return err
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }

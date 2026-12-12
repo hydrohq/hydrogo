@@ -35,11 +35,9 @@ func acquireFileLock(ctx context.Context, lockPath string, timeout time.Duration
 			_ = f.Close()
 			return nil, fmt.Errorf("timeout waiting for sqlite migration lock on %s", lockPath)
 		}
-		select {
-		case <-ctx.Done():
+		if err := sleepWithContext(ctx, 50*time.Millisecond); err != nil {
 			_ = f.Close()
-			return nil, ctx.Err()
-		case <-time.After(50 * time.Millisecond):
+			return nil, err
 		}
 	}
 }
