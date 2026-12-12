@@ -12,6 +12,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/openapi"
+	"github.com/hydrohq/hydrogo/internal/printdoc"
 	"github.com/hydrohq/hydrogo/internal/realtime"
 	"github.com/hydrohq/hydrogo/internal/requestmeta"
 	"github.com/hydrohq/hydrogo/internal/richtext"
@@ -38,10 +39,10 @@ func contentTypeRoutes(ctx context.Context, dir string, service collections.Serv
 			return provider()
 		}
 	}
-	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil)
+	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil, nil, nil)
 }
 
-func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte) ([]contenttypes.Definition, []router.Route, error) {
+func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte, printEngine *printdoc.Engine, pdfConverter printdoc.PDFConverter) ([]contenttypes.Definition, []router.Route, error) {
 	types, err := contenttypes.LoadDir(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("content types: %w", err)
@@ -94,6 +95,8 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 		Hook:            hook,
 		Authorize:       contentTypeAccess,
 		Can:             contentTypeCan,
+		Print:           printEngine,
+		PDFConverter:    pdfConverter,
 	}
 	routes := []router.Route{
 		{Pattern: "GET /api/v1/content/{type}", Access: router.Public, Handler: rateLimitedPublicContent(publicLimiter, http.HandlerFunc(public.List))},

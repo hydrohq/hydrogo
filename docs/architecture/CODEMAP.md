@@ -11,7 +11,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 |---|---:|---|
 | `cmd` | 1 | Binary entry points: CLI commands, server composition, HTTP routes and admin APIs. |
 | `extension` | 2 | Public extension SDK. |
-| `internal` | 88 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
+| `internal` | 89 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
 | `other` | 4 |  |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
@@ -24,7 +24,7 @@ The number is how many package-to-package imports cross that line.
 
 ```mermaid
 flowchart LR
-  cmd -->|67| internal
+  cmd -->|68| internal
   cmd -->|17| modules
   cmd -->|3| other
   cmd -->|1| root
@@ -49,15 +49,15 @@ Changing one of these touches the most code.
 | `internal/database` | 52 | 3 |
 | `internal/tenant` | 41 | 0 |
 | `internal/auth` | 21 | 10 |
-| `internal/security` | 17 | 3 |
+| `internal/security` | 18 | 3 |
 | `internal/api` | 14 | 1 |
 | `internal/guards` | 14 | 0 |
 | `internal/canonical` | 12 | 0 |
 | `internal/requestmeta` | 12 | 0 |
 | `internal/router` | 9 | 2 |
+| `internal/pathguard` | 8 | 0 |
 | `internal/realtime` | 8 | 2 |
-| `internal/contenttypes` | 7 | 7 |
-| `internal/pathguard` | 7 | 0 |
+| `internal/contenttypes` | 7 | 9 |
 | `internal/audit` | 6 | 5 |
 | `internal/collections` | 6 | 2 |
 | `internal/observability` | 6 | 2 |
@@ -68,7 +68,7 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 88 | 0 |
+| `cmd/hydro` | 89 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
 | `modules/news` | 13 | 3 |
@@ -76,8 +76,8 @@ Usually composition code: the place to look when wiring changes.
 | `internal/auth` | 10 | 21 |
 | `internal/server` | 10 | 1 |
 | `modules/members/transport` | 10 | 1 |
+| `internal/contenttypes` | 9 | 7 |
 | `internal/mcp` | 9 | 1 |
-| `modules/pages/service` | 8 | 2 |
 
 ## Module dependencies
 
@@ -91,7 +91,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 88)
+- `cmd/hydro`: (no package comment) (in 0, out 89)
 
 ### extension
 
@@ -121,7 +121,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
 - `internal/config`: (no package comment) (in 2, out 5)
 - `internal/content`: (no package comment) (in 1, out 0)
-- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 7, out 7)
+- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 7, out 9)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
@@ -150,9 +150,10 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/ops`: Package ops contains deterministic operational alarm evaluation. (in 0, out 0)
 - `internal/outbox`: (no package comment) (in 2, out 0)
 - `internal/outbox/sqlstore`: (no package comment) (in 1, out 4)
-- `internal/pathguard`: Package pathguard contains filesystem path checks shared by destructive and release-sensitive workflows. (in 7, out 0)
+- `internal/pathguard`: Package pathguard contains filesystem path checks shared by destructive and release-sensitive workflows. (in 8, out 0)
 - `internal/portable`: Package portable defines the allowlisted, secret-free content export format. (in 1, out 1)
 - `internal/preview`: (no package comment) (in 3, out 0)
+- `internal/printdoc`: Package printdoc provides XSS-safe html/template document rendering with @media print CSS profiles (A4, A5, 80mm) and an optional external PDF sidecar contract. (in 2, out 1)
 - `internal/push`: Package push delivers bounded, opt-in notifications to registered Web Push and FCM devices. (in 3, out 4)
 - `internal/push/sqlstore`: (no package comment) (in 1, out 3)
 - `internal/query`: Package query defines the bounded, provider-neutral query contract used by generated transports. (in 0, out 1)
@@ -164,7 +165,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/scaffold`: Package scaffold creates the files of a new HydroGo project: a config, the content types of a chosen preset, a .gitignore and a short README. (in 1, out 1)
 - `internal/sdkdist`: (no package comment) (in 1, out 0)
 - `internal/search`: Package search defines the provider-neutral search boundary. (in 1, out 7)
-- `internal/security`: (no package comment) (in 17, out 3)
+- `internal/security`: (no package comment) (in 18, out 3)
 - `internal/security/bffpolicy`: Package bffpolicy contains the narrow request boundary a separate web BFF must apply before calling HydroGo. (in 1, out 0)
 - `internal/security/bffproxy`: Package bffproxy provides a deliberately small server-side BFF adapter. (in 0, out 3)
 - `internal/security/bffsession`: Package bffsession contains a bounded reference session adapter for a web BFF. (in 1, out 0)

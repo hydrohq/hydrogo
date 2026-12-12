@@ -76,12 +76,17 @@ func (a AdminAPI) Routes() []router.Route {
 		{"POST " + record + "/revisions/{version}/restore", AdminAPI.restore},
 		{"GET " + record + "/locales", AdminAPI.locales},
 		{"GET " + record + "/locale/{locale}", AdminAPI.locale},
-		{"PUT " + record + "/locale/{locale}", AdminAPI.saveLocale},
 		{"POST " + record + "/locale/{locale}/copy", AdminAPI.copyLocale},
+		{"PUT " + record + "/locale/{locale}", AdminAPI.saveLocale},
+		{"GET " + record + "/print", AdminAPI.printRecord},
+		{"GET " + record + "/print/{template}", AdminAPI.printRecord},
 	}
-	routes := make([]router.Route, 0, len(handlers)+4)
+	routes := make([]router.Route, 0, len(handlers)+5)
 	routes = append(routes, router.Route{Pattern: "POST " + BatchPath, Access: router.Protected, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.forRequest(r).batch(w, r)
+	})})
+	routes = append(routes, router.Route{Pattern: "GET /api/v1/admin/print/templates", Access: router.Protected, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.forRequest(r).printTemplates(w, r)
 	})})
 	for _, entry := range handlers {
 		fn := entry.handler

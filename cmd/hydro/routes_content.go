@@ -17,6 +17,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/openapi"
 	outboxstore "github.com/hydrohq/hydrogo/internal/outbox/sqlstore"
+	"github.com/hydrohq/hydrogo/internal/printdoc"
 	"github.com/hydrohq/hydrogo/internal/router"
 	adminsearch "github.com/hydrohq/hydrogo/internal/search"
 	"github.com/hydrohq/hydrogo/internal/server"
@@ -40,7 +41,24 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 	a.collectionService = collectionService
 	a.initCollectionSearch()
 	a.contentLocales = contenttypes.NewLocales(cfg.I18N.Enabled, cfg.I18N.DefaultLocale, cfg.I18N.Locales)
-	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules))
+	printEngine, err := printdoc.NewEngine(printdoc.WithTemplatesDir(cfg.Print.TemplatesDir))
+	if err != nil {
+		return nil, fmt.Errorf("print templates: %w", err)
+	}
+	var pdfConverter printdoc.PDFConverter
+	if cfg.Print.PDFSidecar.Enabled {
+		sidecar, err := printdoc.NewSidecarClient(printdoc.SidecarConfig{
+			Enabled:   true,
+			Endpoint:  cfg.Print.PDFSidecar.Endpoint,
+			Timeout:   time.Duration(cfg.Print.PDFSidecar.TimeoutSeconds) * time.Second,
+			AuthToken: cfg.Print.PDFSidecar.AuthToken,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("print pdf sidecar: %w", err)
+		}
+		pdfConverter = sidecar
+	}
+	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), printEngine, pdfConverter)
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/hydrohq/hydrogo/internal/api"
 	"github.com/hydrohq/hydrogo/internal/collections"
+	"github.com/hydrohq/hydrogo/internal/printdoc"
 	"github.com/hydrohq/hydrogo/internal/realtime"
 )
 
@@ -46,6 +47,12 @@ type AdminAPI struct {
 	hooksDone bool
 	// Presence tracks active editors in process memory.
 	Presence *realtime.Presence
+	// Print renders XSS-safe html/template print documents. When nil, a default
+	// built-in engine is used lazily.
+	Print *printdoc.Engine
+	// PDFConverter optionally converts rendered print HTML via an external
+	// sidecar. Nil (default) keeps PDF sidecar disabled.
+	PDFConverter printdoc.PDFConverter
 }
 
 func (a AdminAPI) types() []Definition {

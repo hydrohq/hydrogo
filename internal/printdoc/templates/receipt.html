@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="{{if .Locale}}{{.Locale}}{{else}}en{{end}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receipt — {{.RecordID}}</title>
+  <style>
+    {{if eq .Profile "A4"}}@page { size: A4 portrait; margin: 14mm; }{{else if eq .Profile "A5"}}@page { size: A5 portrait; margin: 10mm; }{{else}}@page { size: 80mm auto; margin: 3mm; }{{end}}
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #f4f5f7; color: #111827; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.4; }
+    .receipt { margin: 12px auto; background: #ffffff; border: 1px dashed #d1d5db; padding: 10px 12px; max-width: 80mm; }
+    body[data-profile="A5"] .receipt { max-width: 148mm; padding: 18px; font-size: 12px; }
+    body[data-profile="A4"] .receipt { max-width: 210mm; padding: 24px; font-size: 13px; }
+    .center { text-align: center; }
+    .title { font-size: 14px; font-weight: 700; margin: 0 0 4px; }
+    .divider { border-top: 1px dashed #9ca3af; margin: 8px 0; }
+    .row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+    .label { color: #4b5563; flex-shrink: 0; }
+    .val { text-align: right; word-break: break-word; font-weight: 600; }
+    .footer { text-align: center; font-size: 10px; color: #6b7280; margin-top: 10px; }
+    @media print {
+      html, body { background: #ffffff; }
+      .receipt { margin: 0; border: 0; padding: 0; max-width: none; width: 100%; }
+    }
+  </style>
+</head>
+<body data-profile="{{.Profile}}">
+  <main class="receipt">
+    <div class="center">
+      <h1 class="title">{{if .Tenant}}{{.Tenant}}{{else}}{{.Title}}{{end}}</h1>
+      <div>RECEIPT · #{{.RecordID}}</div>
+      {{if .PrintedAt}}<div>{{.PrintedAt}}</div>{{end}}
+    </div>
+    <div class="divider"></div>
+    {{range .Fields}}
+    <div class="row">
+      <span class="label">{{.Label}}</span>
+      <span class="val">{{.Value}}</span>
+    </div>
+    {{end}}
+    {{if .Items}}
+    <div class="divider"></div>
+    {{range $idx, $item := .Items}}
+    <div class="row">
+      <span class="label">#{{add $idx 1}}</span>
+      <span class="val">{{formatVal $item}}</span>
+    </div>
+    {{end}}
+    {{end}}
+    <div class="divider"></div>
+    <div class="footer">Thank you · {{.Profile}}</div>
+  </main>
+</body>
+</html>
