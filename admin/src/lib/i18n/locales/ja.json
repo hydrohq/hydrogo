@@ -2288,5 +2288,22 @@
   "stock.conflict.banner": "Stock changed concurrently to {available} available ({reserved} reserved). Review and retry.",
   "stock.movements.title": "Recent Movements",
   "stock.movements.empty": "No stock movements recorded yet.",
-  "stock.movements.loading": "Loading movements…"
+  "stock.movements.loading": "Loading movements…",
+  "system.autoUpdate.track": "Release Track",
+  "system.autoUpdate.trackStable": "Stable (production releases only)",
+  "system.autoUpdate.trackBeta": "Beta (release candidates + stable)",
+  "system.autoUpdate.trackAlpha": "Alpha (early previews, beta & stable)",
+  "system.autoUpdate.trackWarning": "Prerelease track ({track}) active — test builds may reach this instance before final release.",
+  "system.autoUpdate.trackEnvLocked": "Release track is locked by HYDRO_UPDATE_TRACK.",
+  "system.updates.customBuildTitle": "Custom Build (Stock Self-Update Locked)",
+  "system.updates.customBuildBody": "This binary includes compiled Go plugins or custom build flags. One-click stock replacement is locked so your plugins are never overwritten.",
+  "system.updates.compiledPlugins": "Compiled plugins",
+  "system.updates.builtGoVersion": "Built with Go",
+  "system.updates.rebuildCommand": "Rebuild command",
+  "system.updates.copyCommand": "Copy",
+  "system.updates.copiedCommand": "Copied",
+  "system.updates.upgradeChecklist": "Upgrade Checklist",
+  "system.updates.breakingChanges": "Breaking Changes",
+  "system.updates.minGoVersion": "Minimum Go version: {version}",
+  "system.updates.requiresBackup": "Automated pre-migration backup required before apply."
 }

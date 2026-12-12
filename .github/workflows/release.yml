@@ -288,11 +288,18 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "${HYDRO_UPDATE_SIGNING_KEY:-}" ]; then
+            track="stable"
+            case "$TAG" in
+              *-alpha*) track="alpha" ;;
+              *-beta*|*-rc*) track="beta" ;;
+            esac
             go run ./tools/release-manifest \
               --version "${TAG#v}" \
               --tag "${TAG}" \
+              --track "${track}" \
               --edition core \
               --sdk-version 1.0.0 \
+              --min-go-version 1.27.5 \
               --notes-file release-notes.md \
               --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" \
               --assets-dir assets \

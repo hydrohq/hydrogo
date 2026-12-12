@@ -21,6 +21,7 @@ import (
 	auditstore "github.com/hydrohq/hydrogo/internal/audit/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/backup"
+	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/i18n"
 	"github.com/hydrohq/hydrogo/internal/security"
@@ -246,21 +247,31 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 	rt := updater.DetectCurrentRuntime(false)
 	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
 	siteHost := resolveUpdateSiteHost(a.cfg.HTTP.PublicOrigin, a.cfg.HTTP.SiteURL, a.cfg.HTTP.Domain, r.Host)
+	policy := updater.LoadPolicy(a.resolveDataDir())
+	plugins := parseBuiltPluginsList(builtPlugins)
+	custom := isCustomBuild()
 
 	status := updater.UpdateStatus{
 		CurrentVersion: version,
 		LatestVersion:  version,
+		ReleaseTrack:   policy.ReleaseTrack,
 		Edition:        edition,
+		CustomBuild:    custom,
+		BuiltPlugins:   plugins,
+		BuiltGoVersion: builtGoVersion,
 		RuntimeMode:    rt,
-		CanSelfUpdate:  rt != updater.RuntimeDocker,
+		CanSelfUpdate:  rt != updater.RuntimeDocker && !custom,
 		CheckedAt:      time.Now().UTC().Format(time.RFC3339),
 	}
-	if rt == updater.RuntimeDocker {
+	if custom {
+		status.RebuildCommand = updater.BuildCustomRebuildCommand("", plugins)
+		status.Reason = fmt.Sprintf("Custom binary (custom_build=true) with compiled Go plugins; stock binary overwrite is locked. Rebuild with: %s", status.RebuildCommand)
+	} else if rt == updater.RuntimeDocker {
 		status.Reason = "In-place updates are disabled inside containers; pull the new container image instead."
 	}
 	if enabled {
 		tokenHash := sha256.Sum256([]byte(authToken))
-		cacheKey := manifestURL + "|" + publicKeyB64 + "|" + hex.EncodeToString(tokenHash[:]) + "|" + siteHost
+		cacheKey := manifestURL + "|" + publicKeyB64 + "|" + hex.EncodeToString(tokenHash[:]) + "|" + siteHost + "|" + string(policy.ReleaseTrack)
 		forceRefresh := r.URL.Query().Get("refresh") == "1"
 		if !forceRefresh {
 			a.updateCacheMu.Lock()
@@ -278,6 +289,10 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 				CurrentVersion:   version,
 				Edition:          edition,
 				SDKVersion:       sdkVersion,
+				Track:            policy.ReleaseTrack,
+				CustomBuild:      custom,
+				BuiltPlugins:     plugins,
+				BuiltGoVersion:   builtGoVersion,
 				Runtime:          rt,
 				ManifestURL:      manifestURL,
 				TrustedPublicKey: pub,
@@ -335,7 +350,71 @@ func (a *serveApp) buildUpdateMigrateCommand(ctx context.Context, exePath string
 	return exec.CommandContext(ctx, exePath, args...) // #nosec G204 -- verified signed binary path
 }
 
+func (a *serveApp) validateUpgradeConfigPreflight() error {
+	if a.opts.runtime.configPath == nil {
+		return nil
+	}
+	cfgPath := strings.TrimSpace(*a.opts.runtime.configPath)
+	if cfgPath == "" {
+		return nil
+	}
+	if _, err := config.Load(cfgPath, os.LookupEnv, config.Overrides{}); err != nil {
+		return fmt.Errorf("config preflight failed before update: %w", err)
+	}
+	return nil
+}
+
+func (a *serveApp) runPreMigrationSnapshot(ctx context.Context, dataDir, targetVersion string, required bool) error {
+	if a.db == nil || dataDir == "" {
+		if required {
+			return errors.New("pre-migration backup required but data directory or database is unavailable")
+		}
+		return nil
+	}
+	safeVer := strings.NewReplacer("/", "_", "\\", "_", "..", "_").Replace(targetVersion)
+	stamp := time.Now().UTC().Format("20060102-150405")
+	switch a.cfg.Database.Dialect {
+	case database.SQLite:
+		if strings.Contains(a.cfg.Database.DSN, ":memory:") {
+			return nil
+		}
+		snapPath := filepath.Join(dataDir, "backups", fmt.Sprintf("pre-update-%s-%s.db", safeVer, stamp))
+		return backup.SnapshotSQLiteFile(ctx, a.db, snapPath)
+	case database.Postgres:
+		tools, err := backup.LocatePostgresTools()
+		if err != nil {
+			return err
+		}
+		snapPath := filepath.Join(dataDir, "backups", fmt.Sprintf("pre-update-%s-%s.dump", safeVer, stamp))
+		if err := os.MkdirAll(filepath.Dir(snapPath), 0o750); err != nil {
+			return err
+		}
+		return tools.Dump(ctx, a.cfg.Database.DSN, snapPath)
+	case database.MySQL:
+		tools, err := backup.LocateMySQLTools()
+		if err != nil {
+			return err
+		}
+		snapPath := filepath.Join(dataDir, "backups", fmt.Sprintf("pre-update-%s-%s.sql", safeVer, stamp))
+		if err := os.MkdirAll(filepath.Dir(snapPath), 0o750); err != nil {
+			return err
+		}
+		return tools.Dump(ctx, a.cfg.Database.DSN, snapPath)
+	default:
+		if required {
+			return fmt.Errorf("pre-migration backup unsupported for dialect %s", a.cfg.Database.Dialect)
+		}
+		return nil
+	}
+}
+
 func (a *serveApp) applySignedUpdate(ctx context.Context, siteHost string) (updater.ApplyResult, error) {
+	if isCustomBuild() {
+		return updater.ApplyResult{}, fmt.Errorf("%w: rebuild with %s", updater.ErrCustomBuildLocked, updater.BuildCustomRebuildCommand("", parseBuiltPluginsList(builtPlugins)))
+	}
+	if err := a.validateUpgradeConfigPreflight(); err != nil {
+		return updater.ApplyResult{}, err
+	}
 	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
 	if !enabled {
 		return updater.ApplyResult{}, errors.New("update manifest not configured")
@@ -351,30 +430,42 @@ func (a *serveApp) applySignedUpdate(ctx context.Context, siteHost string) (upda
 	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
 		exePath = resolved
 	}
+	dataDir := a.resolveDataDir()
+	policy := updater.LoadPolicy(dataDir)
 	rt := updater.DetectCurrentRuntime(a.opts.cgi)
+	checkOpts := updater.CheckOptions{
+		CurrentVersion:   version,
+		Edition:          edition,
+		SDKVersion:       sdkVersion,
+		Track:            policy.ReleaseTrack,
+		CustomBuild:      isCustomBuild(),
+		BuiltPlugins:     parseBuiltPluginsList(builtPlugins),
+		BuiltGoVersion:   builtGoVersion,
+		Runtime:          rt,
+		ManifestURL:      manifestURL,
+		TrustedPublicKey: pub,
+		AuthToken:        authToken,
+		SiteHost:         siteHost,
+	}
+	checkedStatus, checkErr := updater.Check(ctx, nil, checkOpts)
+	if checkErr != nil {
+		return updater.ApplyResult{}, checkErr
+	}
 	res, err := updater.Apply(ctx, nil, updater.ApplyOptions{
-		CheckOptions: updater.CheckOptions{
-			CurrentVersion:   version,
-			Edition:          edition,
-			SDKVersion:       sdkVersion,
-			Runtime:          rt,
-			ManifestURL:      manifestURL,
-			TrustedPublicKey: pub,
-			AuthToken:        authToken,
-			SiteHost:         siteHost,
-		},
+		CheckOptions:   checkOpts,
 		ExecutablePath: exePath,
 	})
 	if err != nil {
 		return updater.ApplyResult{}, err
 	}
 
-	dataDir := a.resolveDataDir()
-	if a.cfg.Database.Dialect == database.SQLite && a.db != nil && dataDir != "" && !strings.Contains(a.cfg.Database.DSN, ":memory:") {
-		safeVer := strings.NewReplacer("/", "_", "\\", "_", "..", "_").Replace(res.Version)
-		snapPath := filepath.Join(dataDir, "backups", fmt.Sprintf("pre-update-%s-%s.db", safeVer, time.Now().UTC().Format("20060102-150405")))
-		if snapErr := backup.SnapshotSQLiteFile(ctx, a.db, snapPath); snapErr != nil && a.logger != nil {
-			a.logger.WarnContext(ctx, "pre-update sqlite backup failed (continuing)", "error", snapErr)
+	if snapErr := a.runPreMigrationSnapshot(ctx, dataDir, res.Version, checkedStatus.RequiresBackup); snapErr != nil {
+		if checkedStatus.RequiresBackup {
+			_ = updater.Rollback(exePath)
+			return updater.ApplyResult{}, fmt.Errorf("pre-migration backup failed (rolled back): %w", snapErr)
+		}
+		if a.logger != nil {
+			a.logger.WarnContext(ctx, "pre-update backup failed (continuing)", "error", snapErr)
 		}
 	}
 
@@ -462,6 +553,7 @@ func (a *serveApp) adminSystemUpdatesPolicySetHandler(w http.ResponseWriter, r *
 	}
 	var payload struct {
 		Channel         string `json:"channel"`
+		ReleaseTrack    string `json:"release_track"`
 		WindowStartHour *int   `json:"window_start_hour"`
 		WindowEndHour   *int   `json:"window_end_hour"`
 	}
@@ -478,6 +570,18 @@ func (a *serveApp) adminSystemUpdatesPolicySetHandler(w http.ResponseWriter, r *
 	if cur.EnvLocked {
 		api.WriteError(w, r, http.StatusConflict, "auto-update policy is locked by HYDRO_AUTO_UPDATE", nil)
 		return
+	}
+	if strings.TrimSpace(payload.ReleaseTrack) != "" {
+		tr, ok := updater.NormalizeReleaseTrack(payload.ReleaseTrack)
+		if !ok {
+			api.WriteValidation(w, r, map[string]string{"release_track": "must be stable, beta, or alpha"})
+			return
+		}
+		if cur.TrackEnvLocked && tr != cur.ReleaseTrack {
+			api.WriteError(w, r, http.StatusConflict, "release track is locked by HYDRO_UPDATE_TRACK", nil)
+			return
+		}
+		cur.ReleaseTrack = tr
 	}
 	cur.Channel = ch
 	if payload.WindowStartHour != nil {
