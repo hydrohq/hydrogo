@@ -96,8 +96,17 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 				}
 			}
 		}
-		if err := a.keepHidden(r, definition, id, payload); err != nil {
+		hiddenVersion, err := a.keepHidden(r, definition, id, payload)
+		if err != nil {
 			return nil, err
+		}
+		if hiddenVersion > 0 {
+			// The hidden-field read must be part of the same CAS, otherwise a
+			// value read here could be written back over a newer record.
+			if expectedVersion > 0 && expectedVersion != hiddenVersion {
+				return nil, &saveError{err: collections.ErrVersionConflict, data: toStorage(schema, payload)}
+			}
+			expectedVersion = hiddenVersion
 		}
 		if err := a.guardPeriod(r, definition, id, payload); err != nil {
 			return nil, err

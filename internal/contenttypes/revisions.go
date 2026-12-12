@@ -122,8 +122,14 @@ func (a AdminAPI) RestoreRevision(r *http.Request, collection adminstudio.Collec
 				}
 			}
 		}
-		if err := a.keepHidden(r, definition, id, data); err != nil {
+		hiddenVersion, err := a.keepHidden(r, definition, id, data)
+		if err != nil {
 			return err
+		}
+		if hiddenVersion > 0 {
+			if int64(hiddenVersion) != expectedVersion {
+				return collections.ErrVersionConflict
+			}
 		}
 		if err := a.guardPeriod(r, definition, id, data); err != nil {
 			return err

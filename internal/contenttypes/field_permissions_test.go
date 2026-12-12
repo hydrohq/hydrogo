@@ -412,3 +412,53 @@ func TestGuardedWriteReturnsConflictInsteadOfOverwritingConcurrentChange(t *test
 		t.Fatalf("concurrent change was overwritten: %v", stored.Data)
 	}
 }
+
+const hiddenOnlyYAML = `id: docs
+label: Docs
+fields:
+  - {id: title, label: Title, kind: text}
+  - {id: secret, label: Secret, kind: text, read_permission: docs.secret.read}
+`
+
+func TestHiddenFieldReadIsBoundToVersionCAS(t *testing.T) {
+	service, types := newServiceFor(t, hiddenOnlyYAML)
+	base := AdminAPIPath + "/docs"
+	full := adminMux(AdminAPI{Service: service, Types: types, Authorize: allowAll, Can: func(*http.Request, string) bool { return true }})
+	hiddenCaller := adminMux(AdminAPI{
+		Service:   service,
+		Types:     types,
+		Authorize: allowAll,
+		Can:       func(*http.Request, string) bool { return false },
+	})
+
+	res, body := call(t, full, http.MethodPost, base, `{"title":"Original","secret":"s1"}`)
+	if res.Code != http.StatusCreated {
+		t.Fatalf("seed create: %d %s", res.Code, res.Body)
+	}
+	id := data(t, body)["id"].(string)
+
+	// The caller cannot read "secret", so keepHidden reads it to carry it over.
+	// A concurrent update lands right after that read; the save must not write
+	// the stale snapshot back.
+	racing := &racingRepository{Repository: service.Repository}
+	service.Repository = racing
+	hiddenCaller = adminMux(AdminAPI{
+		Service:   service,
+		Types:     types,
+		Authorize: allowAll,
+		Can:       func(*http.Request, string) bool { return false },
+	})
+
+	res, _ = call(t, hiddenCaller, http.MethodPut, base+"/"+id, `{"title":"Stale copy"}`)
+	if res.Code != http.StatusConflict {
+		t.Fatalf("hidden-field write during concurrent change = %d, want 409 (%s)", res.Code, res.Body)
+	}
+
+	stored, err := service.GetRecord(context.Background(), "docs", id)
+	if err != nil {
+		t.Fatalf("get stored: %v", err)
+	}
+	if stored.Data["title"] != "Concurrent edit" {
+		t.Fatalf("concurrent change was overwritten: %v", stored.Data)
+	}
+}

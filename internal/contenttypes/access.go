@@ -216,27 +216,25 @@ func (a AdminAPI) hiddenFields(r *http.Request, definition Definition) []Field {
 
 // keepHidden makes a write leave fields the caller may not see alone: values
 // they send are dropped and, for an existing record, the stored values carry
-// over (a save replaces the whole record).
-func (a AdminAPI) keepHidden(r *http.Request, definition Definition, id string, payload map[string]any) error {
+// over (a save replaces the whole record). It returns the version of the record
+// it read so the write can be bound to it; a concurrent change then fails with
+// ErrVersionConflict instead of overwriting a value read before the change.
+func (a AdminAPI) keepHidden(r *http.Request, definition Definition, id string, payload map[string]any) (int, error) {
 	hidden := a.hiddenFields(r, definition)
-	if len(hidden) == 0 {
-		return nil
+	if len(hidden) == 0 || id == "" {
+		return 0, nil
 	}
-	var stored map[string]any
-	if id != "" {
-		record, err := a.Service.GetRecord(r.Context(), definition.ID, id)
-		if err != nil {
-			return err
-		}
-		stored = record.Data
+	record, err := a.Service.GetRecord(r.Context(), definition.ID, id)
+	if err != nil {
+		return 0, err
 	}
 	for _, field := range hidden {
 		delete(payload, field.ID)
-		if value, ok := stored[field.ID]; ok {
+		if value, ok := record.Data[field.ID]; ok {
 			payload[field.ID] = value
 		}
 	}
-	return nil
+	return record.Version, nil
 }
 
 // checkFilters rejects filters and sorts on fields the caller may not see,
