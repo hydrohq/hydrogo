@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -82,11 +83,29 @@ func (w *prefixWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+func stripNoBuildFlag(args []string) (bool, []string) {
+	noBuild := false
+	clean := make([]string, 0, len(args))
+	for _, arg := range args {
+		switch arg {
+		case "--no-build", "-no-build", "--no-build=true", "-no-build=true":
+			noBuild = true
+		case "--no-build=false", "-no-build=false":
+			noBuild = false
+		default:
+			clean = append(clean, arg)
+		}
+	}
+	return noBuild, clean
+}
+
 // projectDevCommand runs the server (`hydro serve --dev`) and the side
 // services of a project made with hydro new in one terminal, with prefixed
 // output. Ctrl-C stops all of them; if one exits, so do the others.
+// When hydro.build.yaml is present and --no-build is omitted, it builds the
+// custom binary first and launches that binary instead of stock hydro.
 //
-//	hydro dev --service ledger="go run ./automation" [--service name=cmd ...] [serve flags]
+//	hydro dev [--no-build] [--service ledger="go run ./automation"] [serve flags]
 //
 // A service command is split on spaces (no shell quoting); put anything more
 // complex in a script. Without --config, config.yaml is used.
@@ -95,12 +114,35 @@ func projectDevCommand(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	noBuild, rest := stripNoBuildFlag(rest)
 	if !hasConfigFlag(rest) {
 		rest = append([]string{"--config", "config.yaml"}, rest...)
 	}
-	self, err := os.Executable()
+	serverExe, err := os.Executable()
 	if err != nil {
 		return err
+	}
+	if !noBuild {
+		if cwd, cwdErr := os.Getwd(); cwdErr == nil {
+			if manifestPath, manifest, hasManifest, mErr := resolveBuildManifest("", cwd); mErr != nil {
+				return mErr
+			} else if hasManifest {
+				if stdout != nil {
+					_, _ = fmt.Fprintf(stdout, "[hydro] building custom binary from %s...\n", filepath.Base(manifestPath))
+				}
+				if bErr := buildCommand([]string{"--manifest", manifestPath}, stdout, stderr); bErr != nil {
+					return bErr
+				}
+				rawOut := strings.TrimSpace(manifest.Output)
+				if rawOut == "" {
+					rawOut = defaultHydroBinaryName()
+				}
+				if !filepath.IsAbs(rawOut) {
+					rawOut = filepath.Join(filepath.Dir(manifestPath), rawOut)
+				}
+				serverExe = rawOut
+			}
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -108,7 +150,7 @@ func projectDevCommand(args []string, stdout, stderr io.Writer) error {
 	defer cancel()
 
 	var mu sync.Mutex
-	processes := []devService{{name: "hydro", argv: append([]string{self, "serve", "--dev"}, rest...)}}
+	processes := []devService{{name: "hydro", argv: append([]string{serverExe, "serve", "--dev"}, rest...)}}
 	processes = append(processes, services...)
 	results := make(chan error, len(processes))
 	for _, process := range processes {

@@ -261,7 +261,11 @@ func Check(ctx context.Context, client *http.Client, opts CheckOptions) (UpdateS
 		status.Reason = "In-place updates are disabled inside containers; pull the new container image instead."
 	case manifest.Edition != edition:
 		status.CanSelfUpdate = false
-		status.Reason = fmt.Sprintf("Edition mismatch (%s vs %s); custom editions require their own manifest.", edition, manifest.Edition)
+		if edition == "custom" {
+			status.Reason = fmt.Sprintf("Custom binary (edition=custom) with compiled Go plugins; update core to %s in hydro.build.yaml and rebuild with 'hydro build' so your plugins stay intact.", manifest.Version)
+		} else {
+			status.Reason = fmt.Sprintf("Edition mismatch (%s vs %s); custom editions require their own manifest.", edition, manifest.Edition)
+		}
 	case strings.TrimSpace(manifest.MinUpgradeFrom) != "" && CompareSemver(opts.CurrentVersion, manifest.MinUpgradeFrom) < 0:
 		status.CanSelfUpdate = false
 		status.Reason = fmt.Sprintf("Installed version (%s) is older than min_upgrade_from (%s); upgrade to an intermediate release first.", opts.CurrentVersion, manifest.MinUpgradeFrom)

@@ -50,9 +50,10 @@ func clearPublicCaches(page pageCache, newsItems newsCache, html *server.PublicH
 }
 
 var (
-	// version, edition, sdkVersion, and default update coordinates are overridden at release time via -ldflags.
-	version                  = "0.11.0"
+	// version, edition, builtPlugins, sdkVersion, and default update coordinates are overridden at release/build time via -ldflags.
+	version                  = "0.12.0"
 	edition                  = "core"
+	builtPlugins             = ""
 	sdkVersion               = "1.0.0"
 	buildCommit              = "unknown"
 	buildTime                = "unknown"
@@ -61,11 +62,13 @@ var (
 )
 
 type versionInfo struct {
-	Version         string `json:"version"`
-	Commit          string `json:"commit"`
-	BuildTime       string `json:"build_time"`
-	GoVersion       string `json:"go_version"`
-	SchemaMigration string `json:"schema_migration"`
+	Version         string   `json:"version"`
+	Edition         string   `json:"edition,omitempty"`
+	Plugins         []string `json:"plugins,omitempty"`
+	Commit          string   `json:"commit"`
+	BuildTime       string   `json:"build_time"`
+	GoVersion       string   `json:"go_version"`
+	SchemaMigration string   `json:"schema_migration"`
 }
 
 func main() {
@@ -129,6 +132,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return contentTypeCommand(args[1:], stdout, stderr)
 	case "new", "init":
 		return newCommand(args[0], args[1:], stdin, stdout, stderr)
+	case "plugin":
+		return pluginCommand(args[1:], stdout, stderr)
 	case "build":
 		return buildCommand(args[1:], stdout, stderr)
 	case "serve":
@@ -243,7 +248,29 @@ func currentVersionInfo() (versionInfo, error) {
 	if len(ids) == 0 {
 		return versionInfo{}, errors.New("no embedded migrations found")
 	}
-	return versionInfo{Version: version, Commit: buildCommit, BuildTime: buildTime, GoVersion: runtime.Version(), SchemaMigration: ids[len(ids)-1]}, nil
+	return versionInfo{
+		Version:         version,
+		Edition:         edition,
+		Plugins:         parseBuiltPluginsList(builtPlugins),
+		Commit:          buildCommit,
+		BuildTime:       buildTime,
+		GoVersion:       runtime.Version(),
+		SchemaMigration: ids[len(ids)-1],
+	}, nil
+}
+
+func parseBuiltPluginsList(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var out []string
+	for _, item := range strings.Split(raw, ",") {
+		trimmed := strings.TrimSpace(item)
+		if trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 type demoNewsSeed struct {

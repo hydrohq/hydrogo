@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-12
+
+- **Zero-Checkout `hydro build` & `hydro.build.yaml`:** `hydro build` now builds custom single-binary distributions outside a HydroGo repository checkout by resolving and downloading `github.com/hydrohq/hydrogo@<version>` automatically via `go mod download`, reading a `hydro.build.yaml` (`core`, `output`, `plugins`) manifest, and supporting cross-compilation with `--goos` / `--goarch`.
+- **Custom Edition Self-Update Safety & Plugin Metadata (`edition=custom`):** Custom builds stamp `-X main.edition=custom`, `-X main.builtPlugins=...`, and core semver via `-ldflags`. `hydro version --json` reports `edition` and `plugins`, while the signed updater (`internal/updater`) blocks in-place stock overwrites on custom binaries with actionable `hydro.build.yaml` + `hydro build` upgrade instructions.
+- **Plugin Scaffolding & `hydro dev` Auto-Build:** Added `hydro plugin new <name>` (scaffolds `plugins/<name>/{go.mod,plugin.go,plugin_test.go}` and registers it in `hydro.build.yaml`), `hydro plugin list`, and automatic `hydro build` compilation on `hydro dev` whenever `hydro.build.yaml` is present (`--no-build` to opt out).
+
 ## [0.11.0] - 2026-12-12
 
 - **Conditional YAML Workflow Steps (`when:`):** Steps in declarative workflows can now guard execution with safe, bounded boolean expressions (`==`, `!=`, `>`, `>=`, `<`, `<=`, `&&`, `||`, `!`, `contains`, parentheses, and `{{ path }}` or bare dot-paths over `event.*`, `steps.*`, and `run.*`). Expressions are validated at YAML load time (`hydro workflow validate` / startup), record a durable `skipped` (`StatusSkipped`) step execution with `{"skipped":true}` when unmet, and display a `Skipped` / `Atlandı` badge in Admin Studio without requiring any schema migration.

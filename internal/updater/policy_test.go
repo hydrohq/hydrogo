@@ -227,3 +227,59 @@ func TestPolicyPersistenceEnvLockAndPendingMarker(t *testing.T) {
 		t.Fatalf("expected nil after clear, got %+v err=%v", afterClear, err)
 	}
 }
+
+func TestCheckCustomEditionGuidesHydroBuild(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	platformKey := runtime.GOOS + "/" + runtime.GOARCH
+	currentManifest := UpdateManifest{
+		FormatVersion: 1,
+		Version:       "0.13.0",
+		Edition:       "core",
+		Assets: map[string]Asset{
+			platformKey: {URL: "https://example.com/hydro", SHA256: "abc", Size: 10},
+		},
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := json.Marshal(currentManifest)
+		sig := ed25519.Sign(priv, raw)
+		_ = json.NewEncoder(w).Encode(SignedUpdateManifest{
+			Manifest:  raw,
+			PublicKey: base64.StdEncoding.EncodeToString(pub),
+			Signature: base64.StdEncoding.EncodeToString(sig),
+		})
+	}))
+	defer srv.Close()
+
+	status, err := Check(context.Background(), srv.Client(), CheckOptions{
+		CurrentVersion:   "0.12.0",
+		Edition:          "custom",
+		Runtime:          RuntimeStandalone,
+		ManifestURL:      srv.URL,
+		TrustedPublicKey: pub,
+	})
+	if err != nil {
+		t.Fatalf("Check failed: %v", err)
+	}
+	if !status.UpdateAvailable || status.CanSelfUpdate || status.AutoUpdateAllowed {
+		t.Fatalf("expected update visible but self-update blocked for custom edition, got %+v", status)
+	}
+	if !containsSubstring(status.Reason, "hydro.build.yaml") || !containsSubstring(status.Reason, "hydro build") {
+		t.Fatalf("expected custom rebuild instructions in reason, got %q", status.Reason)
+	}
+}
+
+func containsSubstring(s, sub string) bool {
+	return len(s) >= len(sub) && (s == sub || (len(sub) > 0 && indexString(s, sub) >= 0))
+}
+
+func indexString(s, sub string) int {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
+}
