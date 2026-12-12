@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/database"
@@ -187,7 +188,13 @@ func (a *serveApp) commerceRoutes() []router.Route {
 	}
 	svc := a.commerceService()
 	handler := commercetransport.Handler{
-		Service:               svc,
+		Service: svc,
+		AdminActorID: func(r *http.Request) string {
+			if user := auth.UserFromContext(r.Context()); user != nil {
+				return user.ID
+			}
+			return ""
+		},
 		Secure:                a.cfg.Security.SecureCookies,
 		CartLimiter:           a.newRateLimiter(60, time.Minute), // generous for normal browsing, still bounded
 		CheckoutLimiter:       a.newRateLimiter(10, time.Minute),

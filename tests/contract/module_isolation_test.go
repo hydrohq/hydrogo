@@ -64,6 +64,7 @@ func TestPostgresModuleFilteringLeavesInactiveModuleSchemaAbsent(t *testing.T) {
 		{name: "media_assets", want: true},
 		{name: "media_variants", want: true},
 		{name: "commerce_stock", want: false},
+		{name: "commerce_stock_movements", want: false},
 		{name: "news_items", want: false},
 		{name: "news_taxonomy_terms", want: false},
 		{name: "news_taxonomy_relations", want: false},
