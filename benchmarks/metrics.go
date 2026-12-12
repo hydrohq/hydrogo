@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"runtime"
 	"sort"
 	"strconv"
@@ -65,25 +64,25 @@ func KiBToMiB(kib int64) float64 {
 	return float64(kib) / 1024.0
 }
 
-// ReadProcessRSS returns the resident set size (RSS) of pid in KiB.
-// On Linux it reads /proc/<pid>/status (VmRSS); on other platforms it falls back to ps.
+// ReadProcessRSS returns the resident set size (RSS) of pid in KiB. It reads
+// /proc/<pid>/status on Linux and never starts a subprocess; on other
+// platforms, or when /proc is unavailable, it returns an error.
 func ReadProcessRSS(pid int) (int64, error) {
 	if pid <= 0 {
 		return 0, fmt.Errorf("invalid pid: %d", pid)
 	}
-	if runtime.GOOS == "linux" {
-		data, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
-		if err == nil {
-			if rss, parseErr := ParseProcStatusRSS(string(data)); parseErr == nil {
-				return rss, nil
-			}
-		}
+	if runtime.GOOS != "linux" {
+		return 0, fmt.Errorf("process RSS is only readable from /proc on linux")
 	}
-	out, err := exec.Command("ps", "-o", "rss=", "-p", strconv.Itoa(pid)).Output()
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
 	if err != nil {
-		return 0, fmt.Errorf("ps rss lookup for pid %d: %w", pid, err)
+		return 0, fmt.Errorf("read /proc/%d/status: %w", pid, err)
 	}
-	return ParsePsRSS(string(out))
+	rss, err := ParseProcStatusRSS(string(data))
+	if err != nil {
+		return 0, fmt.Errorf("read /proc/%d/status: %w", pid, err)
+	}
+	return rss, nil
 }
 
 // ParseProcStatusRSS extracts VmRSS in KiB from the contents of /proc/<pid>/status.
@@ -103,17 +102,4 @@ func ParseProcStatusRSS(content string) (int64, error) {
 		return val, nil
 	}
 	return 0, fmt.Errorf("VmRSS not found in proc status")
-}
-
-// ParsePsRSS extracts RSS in KiB from `ps -o rss= -p <pid>` output.
-func ParsePsRSS(output string) (int64, error) {
-	trimmed := strings.TrimSpace(output)
-	if trimmed == "" {
-		return 0, fmt.Errorf("empty ps rss output")
-	}
-	val, err := strconv.ParseInt(trimmed, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("parse ps rss %q: %w", trimmed, err)
-	}
-	return val, nil
 }

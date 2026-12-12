@@ -61,20 +61,6 @@ func TestParseProcStatusRSS(t *testing.T) {
 	}
 }
 
-func TestParsePsRSS(t *testing.T) {
-	rss, err := ParsePsRSS("  32768 \n")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if rss != 32768 {
-		t.Fatalf("expected 32768 KiB, got %d", rss)
-	}
-
-	if _, err := ParsePsRSS("   "); err == nil {
-		t.Fatalf("expected error on empty ps output")
-	}
-}
-
 func sampleReport() Report {
 	return Report{
 		SchemaVersion: SchemaVersion,
