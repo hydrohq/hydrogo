@@ -80,6 +80,8 @@ func (a *serveApp) adminRoutes() []router.Route {
 		protected("GET /api/v1/admin/jobs/dead-letters", a.adminJobDeadLettersHandler),
 		protected("POST /api/v1/admin/jobs/dead-letters/{id}/requeue", a.adminJobDeadLetterRequeueHandler),
 		protected("DELETE /api/v1/admin/jobs/dead-letters/{id}", a.adminJobDeadLetterDeleteHandler),
+		protected("GET /api/v1/admin/ai-access", a.adminAIAccessHandler),
+		protected("POST /api/v1/admin/ai-access/tokens/{id}/revoke", a.adminAIAccessRevokeTokenHandler),
 	}
 	if a.isPlatformMode() {
 		routes = append(routes,

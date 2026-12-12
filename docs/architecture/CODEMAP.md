@@ -13,7 +13,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 | `extension` | 2 | Public extension SDK. |
 | `internal` | 88 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
-| `other` | 3 |  |
+| `other` | 4 |  |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
 | `tests` | 3 | Contract and end-to-end tests. |
 | `tools` | 13 | Repository guards and developer tooling. |
@@ -33,6 +33,7 @@ flowchart LR
   internal -->|2| other
   modules -->|3| extension
   modules -->|100| internal
+  other -->|1| root
   root -->|2| internal
   tests -->|6| internal
   tools -->|6| internal
@@ -212,11 +213,12 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 - `content-types`: Package contenttypedata embeds the stock content type definitions so the hydro binary can scaffold new projects without the source tree. (in 2, out 0)
 - `docs/api`: Package apidocs embeds the hand-written API specifications so the binary can serve and extend them without the repository checkout. (in 1, out 0)
+- `hydrotest`: Package hydrotest provides an isolated, in-memory test harness and subsystem fakes (RecordStore, WorkflowTriggerer, HTTP route & hook test helpers) for testi... (in 0, out 1)
 - `migrations`: (no package comment) (in 3, out 0)
 
 ### root
 
-- `.`: Package hydrogo exposes the public Go extensibility SDK for HydroGo. (in 1, out 2)
+- `.`: Package hydrogo exposes the public Go extensibility SDK for HydroGo. (in 2, out 2)
 
 ### tests
 

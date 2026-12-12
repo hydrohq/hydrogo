@@ -534,3 +534,41 @@ export interface WorkflowRunDetail {
   steps: WorkflowStepExecution[];
 }
 
+export interface AIAccessTool {
+  name: string;
+  description: string;
+  category: string;
+  mutating: boolean;
+}
+
+export interface AIAccessToken {
+  id: string;
+  name: string;
+  kind: 'api_key' | 'personal' | string;
+  prefix: string;
+  scopes: string[];
+  created_at: string;
+  last_used_at?: string;
+  expires_at?: string;
+}
+
+export interface AIAccessAuditEntry {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  resource: string;
+  target: string;
+  request_id?: string;
+}
+
+export interface AIAccessOverview {
+  endpoint_url: string;
+  protocol_version: string;
+  auth_required: boolean;
+  client_configs: Record<string, string>;
+  tools: AIAccessTool[];
+  tokens: AIAccessToken[];
+  audit_entries: AIAccessAuditEntry[];
+}
+
