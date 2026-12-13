@@ -60,6 +60,10 @@ type Field struct {
 	VisibleInList    bool              `json:"visible_in_list"`
 	Searchable       bool              `json:"searchable,omitempty"`
 	Filterable       bool              `json:"filterable,omitempty"`
+	Encrypted        bool              `json:"encrypted,omitempty"`
+	BlindIndex       bool              `json:"blind_index,omitempty"`
+	ExactMatchOnly   bool              `json:"exact_match_only,omitempty"`
+	NonSortable      bool              `json:"non_sortable,omitempty"`
 	Options          []string          `json:"options,omitempty"`
 	Relation         *RelationRef      `json:"relation,omitempty"`
 	ReadPermission   string            `json:"read_permission,omitempty"`

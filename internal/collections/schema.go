@@ -98,6 +98,10 @@ type Field struct {
 	// lookups on this field. Only PostgreSQL builds them today; the flag is
 	// a hint and never changes results.
 	Indexed bool `json:"indexed,omitempty"`
+	// Encrypted seals the field with AES-256-GCM before DB persistence.
+	Encrypted bool `json:"encrypted,omitempty"`
+	// BlindIndex maintains a domain-separated HMAC-SHA256 exact-match index alongside Encrypted.
+	BlindIndex bool `json:"blind_index,omitempty"`
 	// Sequence makes the server number new records (see Sequence). The value
 	// is assigned on create, never changes, and any client value is ignored.
 	Sequence *Sequence `json:"sequence,omitempty"`
@@ -212,6 +216,12 @@ func (s Schema) Validate() error {
 			return ErrInvalidSchema
 		}
 		if field.Localized && (field.Unique || !localizable(field.Kind)) {
+			return ErrInvalidSchema
+		}
+		if field.BlindIndex && !field.Encrypted {
+			return ErrInvalidSchema
+		}
+		if field.Encrypted && (field.Kind != Text || field.Localized || field.Unique || field.Sequence != nil) {
 			return ErrInvalidSchema
 		}
 		if field.Min != nil && math.IsNaN(*field.Min) || field.Max != nil && math.IsNaN(*field.Max) || field.Min != nil && field.Max != nil && *field.Min > *field.Max {

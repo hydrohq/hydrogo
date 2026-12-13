@@ -537,7 +537,7 @@
       "id": "internal/collections",
       "layer": "internal",
       "doc": "Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables.",
-      "files": 20,
+      "files": 22,
       "fan_in": 6,
       "fan_out": 3,
       "imports": [

@@ -143,6 +143,7 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		admin := adminstudio.Field{
 			ID: field.ID, Label: field.Label, Labels: field.Labels, Required: field.Required, VisibleInList: field.List,
 			Searchable: field.Searchable, Filterable: field.Filterable, Private: field.Private, Options: append([]string(nil), field.Options...),
+			Encrypted: field.Encrypted, BlindIndex: field.BlindIndex, ExactMatchOnly: field.Encrypted && field.BlindIndex, NonSortable: field.Encrypted,
 			Localized:        field.Localized,
 			ReadOnly:         field.ReadOnly || field.Sequence != nil || field.Computed != "" || field.Rollup != nil || lineRollups[field.ID] || (d.States != nil && d.States.Field == field.ID) || (amendedFromField != "" && field.ID == amendedFromField),
 			ReadOnlyWhen:     field.ReadOnlyWhen,

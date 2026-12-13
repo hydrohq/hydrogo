@@ -370,6 +370,10 @@ type Field struct {
 	RollupField string `json:"rollup_field,omitempty" yaml:"rollup_field,omitempty"`
 	// PII marks personally identifiable fields subject to retention redaction, DSAR bundles, and non-prod masking.
 	PII bool `json:"pii,omitempty" yaml:"pii,omitempty"`
+	// Encrypted seals the field with AES-256-GCM before storage persistence.
+	Encrypted bool `json:"encrypted,omitempty" yaml:"encrypted,omitempty"`
+	// BlindIndex maintains a domain-separated HMAC-SHA256 exact-match index alongside Encrypted.
+	BlindIndex bool `json:"blind_index,omitempty" yaml:"blind_index,omitempty"`
 }
 
 // LoadDir reads every *.yaml file in dir. A missing directory yields no
@@ -456,6 +460,20 @@ func (d Definition) Validate() error {
 		}
 		if field.Sequence != nil && (field.Kind != "text" || field.Required || field.Localized) {
 			return fmt.Errorf("%w: sequence field %q must be a plain text field (not required or localized)", ErrInvalidDefinition, field.ID)
+		}
+		if field.BlindIndex && !field.Encrypted {
+			return fmt.Errorf("%w: field %q blind_index requires encrypted: true", ErrInvalidDefinition, field.ID)
+		}
+		if field.Encrypted {
+			if !oneOf(field.Kind, "text", "textarea") {
+				return fmt.Errorf("%w: field %q of kind %s cannot be encrypted", ErrInvalidDefinition, field.ID, field.Kind)
+			}
+			if field.Searchable || field.Unique || field.Localized || field.Sequence != nil {
+				return fmt.Errorf("%w: encrypted field %q cannot be searchable, unique, localized, or sequenced", ErrInvalidDefinition, field.ID)
+			}
+			if field.Filterable && !field.BlindIndex {
+				return fmt.Errorf("%w: encrypted field %q requires blind_index: true to be filterable", ErrInvalidDefinition, field.ID)
+			}
 		}
 		for _, perm := range []struct {
 			key  string
@@ -664,7 +682,7 @@ func (d Definition) Schema() (collections.Schema, error) {
 		storage := collections.Field{
 			ID: field.ID, Label: field.Label, Kind: kind, Required: field.Required, Unique: field.Unique,
 			Min: field.Min, Max: field.Max, Options: append([]string(nil), field.Options...), Relation: relation,
-			Localized: field.Localized, Indexed: field.Filterable, Sequence: field.Sequence, Decimals: field.Decimals, Computed: field.Computed, Rollup: field.Rollup,
+			Localized: field.Localized, Indexed: field.Filterable, Encrypted: field.Encrypted, BlindIndex: field.BlindIndex, Sequence: field.Sequence, Decimals: field.Decimals, Computed: field.Computed, Rollup: field.Rollup,
 			OnDelete: strings.ToLower(field.OnDelete),
 		}
 		if kind == collections.Lines {

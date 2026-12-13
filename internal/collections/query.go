@@ -169,7 +169,7 @@ func (s Schema) ValidateQuery(q Query) (Query, error) {
 			sort.Kind = ""
 		default:
 			field, ok := fields[sort.Field]
-			if !ok || !identifier.MatchString(sort.Field) || field.Kind == Lines {
+			if !ok || !identifier.MatchString(sort.Field) || field.Kind == Lines || field.Encrypted {
 				return Query{}, fmt.Errorf("%w: cannot sort by %q", ErrInvalidQuery, sort.Field)
 			}
 			sort.Kind = field.Kind
@@ -186,6 +186,9 @@ func validateCondition(fields map[string]Field, condition Condition) (Condition,
 	}
 	if field.Kind == Lines {
 		return Condition{}, fmt.Errorf("%w: %q is not a filterable field", ErrInvalidQuery, condition.Field)
+	}
+	if field.Encrypted && (!field.BlindIndex || condition.Op != Equals) {
+		return Condition{}, fmt.Errorf("%w: encrypted field %q only supports exact-match filtering with blind_index", ErrInvalidQuery, condition.Field)
 	}
 	if len(condition.Value) > MaxQueryValueBytes {
 		return Condition{}, fmt.Errorf("%w: value too long", ErrInvalidQuery)
