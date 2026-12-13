@@ -294,3 +294,54 @@ func TestAdminSidebarDataHandlerMergesProvidersAndIsolatesErrors(t *testing.T) {
 		t.Fatalf("expected 1 filtered queue with normalized href /approvals, got %+v", res.Data.Queues)
 	}
 }
+
+func TestResolveAdminAppShellWorkspacesRoleFiltering(t *testing.T) {
+	app := &serveApp{
+		cfg: config.Config{
+			AdminApp: config.AdminApp{
+				Workspaces: []config.AdminWorkspace{
+					{
+						ID:           "cms",
+						Label:        "Website CMS",
+						AppMode:      false,
+						DefaultRoute: "/dashboard",
+						Roles:        []string{"admin", "editor"},
+					},
+					{
+						ID:           "erp",
+						Label:        "Operations ERP",
+						AppMode:      true,
+						DefaultRoute: "/content/invoices",
+						Roles:        []string{"admin"},
+						SidebarConfig: config.AdminSidebarConfig{
+							Groups: []config.AdminSidebarGroup{
+								{
+									ID:    "ops",
+									Label: "Operations",
+									Items: []config.AdminSidebarItem{
+										{ID: "inv", Label: "Invoices", Path: "/content/invoices"},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	adminUser := &auth.User{ID: "u-admin", Role: auth.RoleAdmin, Active: true}
+	adminShell := app.resolveAdminAppShell(adminUser)
+	if adminShell == nil || len(adminShell.Workspaces) != 2 {
+		t.Fatalf("expected 2 workspaces for admin, got %+v", adminShell)
+	}
+	if adminShell.Workspaces[1].ID != "erp" || !adminShell.Workspaces[1].AppMode || len(adminShell.Workspaces[1].SidebarGroups) != 1 {
+		t.Fatalf("unexpected erp workspace: %+v", adminShell.Workspaces[1])
+	}
+
+	editorUser := &auth.User{ID: "u-editor", Role: auth.RoleEditor, Active: true}
+	editorShell := app.resolveAdminAppShell(editorUser)
+	if editorShell == nil || len(editorShell.Workspaces) != 1 || editorShell.Workspaces[0].ID != "cms" {
+		t.Fatalf("expected only cms workspace for editor, got %+v", editorShell)
+	}
+}

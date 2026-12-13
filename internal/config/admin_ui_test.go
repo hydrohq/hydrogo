@@ -142,3 +142,45 @@ func TestValidateAdminAppRejectsUnsafeRoutes(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateAdminAppWorkspaces(t *testing.T) {
+	valid := AdminApp{
+		Workspaces: []AdminWorkspace{
+			{ID: "cms", Label: "Website CMS", AppMode: false, DefaultRoute: "/dashboard"},
+			{ID: "erp", Label: "Operations ERP", AppMode: true, DefaultRoute: "/content/invoices"},
+		},
+	}
+	if err := validateAdminApp(valid); err != nil {
+		t.Fatalf("valid workspaces rejected: %v", err)
+	}
+
+	invalid := []struct {
+		name string
+		ws   []AdminWorkspace
+		want string
+	}{
+		{
+			name: "duplicate id",
+			ws:   []AdminWorkspace{{ID: "cms", Label: "CMS"}, {ID: "CMS", Label: "CMS 2"}},
+			want: "duplicated",
+		},
+		{
+			name: "unsafe default route",
+			ws:   []AdminWorkspace{{ID: "erp", Label: "ERP", DefaultRoute: "javascript:alert(1)"}},
+			want: "default_route",
+		},
+		{
+			name: "empty label",
+			ws:   []AdminWorkspace{{ID: "crm", Label: " "}},
+			want: "label",
+		},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateAdminApp(AdminApp{Workspaces: tc.ws})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("validateAdminApp = %v, want substring %q", err, tc.want)
+			}
+		})
+	}
+}
