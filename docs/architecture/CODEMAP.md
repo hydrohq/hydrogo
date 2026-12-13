@@ -11,7 +11,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 |---|---:|---|
 | `cmd` | 1 | Binary entry points: CLI commands, server composition, HTTP routes and admin APIs. |
 | `extension` | 2 | Public extension SDK. |
-| `internal` | 90 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
+| `internal` | 91 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
 | `other` | 5 |  |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
