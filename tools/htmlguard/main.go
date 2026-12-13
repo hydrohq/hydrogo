@@ -11,8 +11,9 @@
 //   - document.write(...)               (parsed markup, blocks the parser)
 //
 // Clearing a container with `el.innerHTML = ”` is allowed: no markup goes in.
-// The one exception is admin/src/lib/security/html.ts, which owns the single
-// supported route to a hand-built document and is the allowlist itself.
+// A single line can opt out with a `// htmlguard:allow` marker, so the rare
+// fixed document skeleton states its reason next to the line instead of
+// exempting a whole file.
 package main
 
 import (
@@ -27,15 +28,20 @@ import (
 	"strings"
 )
 
-// sanitizerFile is the one file allowed to write a document by hand.
-const sanitizerFile = "admin/src/lib/security/html.ts"
+const allowMarker = "htmlguard:allow"
 
 var (
-	rawMarkup       = regexp.MustCompile(`\{@html[\s}]`)
-	markupAssign    = regexp.MustCompile(`\.(?:inner|outer)HTML\s*=\s*(.*)$`)
-	adjacentHTML    = regexp.MustCompile(`\.insertAdjacentHTML\s*\(`)
-	documentWrite   = regexp.MustCompile(`\bdocument\.write(?:ln)?\s*\(`)
-	emptyAssignment = regexp.MustCompile("^(?:''|\"\"|``|null|undefined)?\\s*;?\\s*$")
+	rawMarkup          = regexp.MustCompile(`(?i)\{@html\b`)
+	markupAssign       = regexp.MustCompile(`(?i)\.(?:inner|outer)HTML\s*=\s*(.*)$`)
+	adjacentHTML       = regexp.MustCompile(`(?i)\.insertAdjacentHTML\s*\(`)
+	documentWrite      = regexp.MustCompile(`(?i)\b(?:document|doc)\.write(?:ln)?\s*\(`)
+	setHTMLUnsafe      = regexp.MustCompile(`(?i)\.setHTMLUnsafe\s*\(`)
+	setHTML            = regexp.MustCompile(`(?i)\.setHTML\s*\(`)
+	contextualFragment = regexp.MustCompile(`(?i)\.createContextualFragment\s*\(`)
+	srcdoc             = regexp.MustCompile(`(?i)(?:\.srcdoc\s*=|setAttribute\s*\(\s*['\"]srcdoc['\"])`)
+	// A clear must name a literal. A bare trailing '=' (value on the next line)
+	// is an assignment, not a clear.
+	emptyAssignment = regexp.MustCompile("^(?:''|\"\"|``|null|undefined)\\s*;?\\s*$")
 )
 
 func main() {
@@ -103,9 +109,6 @@ func sourceFiles(root string) ([]string, error) {
 
 // inspect returns the violations in one file's source.
 func inspect(name string, source string) []string {
-	if name == sanitizerFile {
-		return nil
-	}
 	var problems []string
 	scanner := bufio.NewScanner(strings.NewReader(source))
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
@@ -117,6 +120,9 @@ func inspect(name string, source string) []string {
 		if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "<!--") {
 			continue
 		}
+		if strings.Contains(text, allowMarker) {
+			continue
+		}
 		switch {
 		case rawMarkup.MatchString(text):
 			problems = append(problems, fmt.Sprintf("%s:%d: {@html} renders raw markup; build nodes in $lib/security/html instead", name, line))
@@ -124,6 +130,14 @@ func inspect(name string, source string) []string {
 			problems = append(problems, fmt.Sprintf("%s:%d: insertAdjacentHTML parses markup; build nodes in $lib/security/html instead", name, line))
 		case documentWrite.MatchString(text):
 			problems = append(problems, fmt.Sprintf("%s:%d: document.write parses markup; use openPrintDocument from $lib/security/html", name, line))
+		case setHTMLUnsafe.MatchString(text):
+			problems = append(problems, fmt.Sprintf("%s:%d: setHTMLUnsafe parses markup; build nodes in $lib/security/html instead", name, line))
+		case setHTML.MatchString(text):
+			problems = append(problems, fmt.Sprintf("%s:%d: setHTML parses markup; build nodes in $lib/security/html instead", name, line))
+		case contextualFragment.MatchString(text):
+			problems = append(problems, fmt.Sprintf("%s:%d: createContextualFragment parses markup; build nodes in $lib/security/html instead", name, line))
+		case srcdoc.MatchString(text):
+			problems = append(problems, fmt.Sprintf("%s:%d: srcdoc renders raw markup; build nodes in $lib/security/html instead", name, line))
 		case markupAssign.MatchString(text):
 			if rest := markupAssign.FindStringSubmatch(text); len(rest) == 2 && emptyAssignment.MatchString(rest[1]) {
 				continue // clearing a container is not injection

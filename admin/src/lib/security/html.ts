@@ -97,7 +97,8 @@ export function openPrintDocument(title: string, css: string, build: (doc: Docum
   }
   const doc = win.document;
   doc.open();
-  doc.write('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>');
+  // The fixed skeleton has no interpolated input; the guard checks every other sink.
+  doc.write('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>'); // htmlguard:allow
   doc.close();
   doc.title = title;
   if (css) {
