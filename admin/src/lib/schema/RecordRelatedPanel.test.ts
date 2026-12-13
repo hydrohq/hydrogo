@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { api } from '$lib/api/client';
+import { api, ApiClientError } from '$lib/api/client';
 import { schema } from '$lib/stores/schema.svelte';
 import { router } from '$lib/router.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
@@ -72,5 +72,94 @@ describe('RecordRelatedPanel', () => {
 
     await fireEvent.click(screen.getByText('Follow-up call'));
     expect(router.navigate).toHaveBeenCalledWith('/content/notes/note-1');
+  });
+
+  it('drops a slow response for a tab the user already left', async () => {
+    let resolveInvoices: (value: unknown) => void = () => {};
+    const slowInvoices = new Promise((resolve) => {
+      resolveInvoices = resolve;
+    });
+
+    (api.get as any).mockImplementation((url: string) => {
+      if (url.endsWith('/related')) {
+        return Promise.resolve({
+          data: [
+            { id: 'invoices', label: 'Invoices', collection: 'invoices', field: 'customer', count: 1 },
+            { id: 'notes', label: 'Notes', collection: 'notes', field: 'customer', count: 1 },
+          ],
+        });
+      }
+      if (url.endsWith('/related/invoices')) return slowInvoices;
+      if (url.endsWith('/related/notes')) {
+        return Promise.resolve({ data: [{ id: 'note-1', title: 'Follow-up call' }] });
+      }
+      return Promise.resolve({ data: [] });
+    });
+
+    render(RecordRelatedPanel, {
+      props: { endpoint: '/api/v1/admin/content/customers', recordId: 'cust-1' },
+    });
+
+    await waitFor(() => expect(screen.getByText('Invoices')).toBeTruthy());
+    await fireEvent.click(screen.getByText('Notes'));
+    await waitFor(() => expect(screen.getByText('Follow-up call')).toBeTruthy());
+
+    resolveInvoices({ data: [{ id: 'inv-1', number: 'INV-001', status: 'paid' }] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.queryByText('INV-001')).toBeNull();
+    expect(screen.getByText('Follow-up call')).toBeTruthy();
+  });
+
+  it('pages through related records with the has_more flag', async () => {
+    const firstPage = Array.from({ length: 10 }, (_, i) => ({ id: `inv-${i + 1}`, number: `INV-${i + 1}` }));
+
+    (api.get as any).mockImplementation((url: string, options?: { params?: Record<string, unknown> }) => {
+      if (url.endsWith('/related')) {
+        return Promise.resolve({
+          data: [{ id: 'invoices', label: 'Invoices', collection: 'invoices', field: 'customer', count: 12 }],
+        });
+      }
+      if (url.endsWith('/related/invoices')) {
+        const offset = Number(options?.params?.offset ?? 0);
+        if (offset === 0) {
+          return Promise.resolve({ data: firstPage, metadata: { has_more: true } });
+        }
+        return Promise.resolve({
+          data: [
+            { id: 'inv-11', number: 'INV-11' },
+            { id: 'inv-12', number: 'INV-12' },
+          ],
+          metadata: { has_more: false },
+        });
+      }
+      return Promise.resolve({ data: [] });
+    });
+
+    render(RecordRelatedPanel, {
+      props: { endpoint: '/api/v1/admin/content/customers', recordId: 'cust-1' },
+    });
+
+    await waitFor(() => expect(screen.getByText('INV-1')).toBeTruthy());
+    expect(screen.queryByText('INV-11')).toBeNull();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+
+    await waitFor(() => expect(screen.getByText('INV-11')).toBeTruthy());
+    expect(screen.getByText('INV-12')).toBeTruthy();
+    expect(screen.getByText('INV-1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('shows a load error even when no tabs loaded', async () => {
+    (api.get as any).mockRejectedValue(
+      new ApiClientError({ code: 'internal', message: 'related broke', request_id: 'req-1' }, 500)
+    );
+
+    render(RecordRelatedPanel, {
+      props: { endpoint: '/api/v1/admin/content/customers', recordId: 'cust-1' },
+    });
+
+    await waitFor(() => expect(screen.getByText('related broke')).toBeTruthy());
   });
 });

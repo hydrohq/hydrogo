@@ -25,7 +25,14 @@
   let rows = $state<Record<string, any>[]>([]);
   let loadingTabs = $state(false);
   let loadingRows = $state(false);
+  let loadingMore = $state(false);
+  let hasMore = $state(false);
   let error = $state<string | null>(null);
+
+  const PAGE_SIZE = 10;
+  // Every tab load gets a token. A slow response for a tab the user already
+  // left is dropped instead of overwriting the selected tab's rows.
+  let loadToken = 0;
 
   const activeTab = $derived(tabs.find((tab) => tab.id === activeId) ?? tabs[0]);
   const baseUrl = $derived(
@@ -60,26 +67,43 @@
     }
   }
 
-  async function loadRows(url: string, tabId: string) {
-    loadingRows = true;
+  async function loadRows(url: string, tabId: string, offset: number, append: boolean) {
+    const token = ++loadToken;
+    if (append) loadingMore = true;
+    else loadingRows = true;
     error = null;
     try {
-      const res = await api.get<{ data: Record<string, any>[] }>(`${url}/${encodeURIComponent(tabId)}`, {
-        params: { limit: 10, offset: 0 },
-      });
-      rows = Array.isArray(res?.data) ? res.data : [];
+      const res = await api.get<{ data: Record<string, any>[]; metadata?: { has_more?: boolean } }>(
+        `${url}/${encodeURIComponent(tabId)}`,
+        { params: { limit: PAGE_SIZE, offset } }
+      );
+      if (token !== loadToken) return;
+      const batch = Array.isArray(res?.data) ? res.data : [];
+      rows = append ? [...rows, ...batch] : batch;
+      hasMore = Boolean(res?.metadata?.has_more);
     } catch (err) {
+      if (token !== loadToken) return;
       error = err instanceof ApiClientError ? err.message : t('schema.related.errLoad');
-      rows = [];
+      if (!append) rows = [];
+      hasMore = false;
     } finally {
-      loadingRows = false;
+      if (token === loadToken) {
+        loadingRows = false;
+        loadingMore = false;
+      }
     }
+  }
+
+  function loadMore() {
+    if (!baseUrl || !activeTab || loadingMore || loadingRows) return;
+    void loadRows(baseUrl, activeTab.id, rows.length, true);
   }
 
   $effect(() => {
     if (!baseUrl) {
       tabs = [];
       rows = [];
+      hasMore = false;
       return;
     }
     void loadTabs(baseUrl);
@@ -88,18 +112,21 @@
   $effect(() => {
     if (!baseUrl || !activeTab) {
       rows = [];
+      hasMore = false;
       return;
     }
-    void loadRows(baseUrl, activeTab.id);
+    void loadRows(baseUrl, activeTab.id, 0, false);
   });
 </script>
 
-{#if recordId && (loadingTabs || tabs.length > 0)}
+{#if recordId && (loadingTabs || tabs.length > 0 || error)}
   <div class="rounded-xl border border-border bg-card p-5 shadow-xs space-y-3">
     <div class="text-xs font-semibold text-foreground">{t('schema.related.title')}</div>
 
     {#if loadingTabs}
       <div class="text-xs text-muted-foreground">{t('schema.related.loading')}</div>
+    {:else if error && tabs.length === 0}
+      <p class="text-xs text-destructive">{error}</p>
     {:else}
       <div class="flex flex-wrap gap-1.5 border-b border-border pb-2.5">
         {#each tabs as tab (tab.id)}
@@ -138,6 +165,16 @@
             </button>
           {/each}
         </div>
+        {#if hasMore}
+          <button
+            type="button"
+            disabled={loadingMore}
+            onclick={loadMore}
+            class="inline-flex items-center rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-60 cursor-pointer"
+          >
+            {loadingMore ? t('schema.related.loading') : t('schema.activity.loadMore')}
+          </button>
+        {/if}
       {/if}
     {/if}
   </div>
