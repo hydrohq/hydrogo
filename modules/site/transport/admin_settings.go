@@ -155,6 +155,10 @@ type settingView struct {
 	Value     string     `json:"value"`
 	Public    bool       `json:"public"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	// LockedByConfig marks a value fixed by config.yaml or the environment;
+	// LockedBy names that tier so the UI can explain why the field is read-only.
+	LockedByConfig bool   `json:"locked_by_config,omitempty"`
+	LockedBy       string `json:"locked_by,omitempty"`
 }
 
 func (h Handler) adminSettings(w http.ResponseWriter, r *http.Request) {
@@ -178,6 +182,13 @@ func (h Handler) adminSettings(w http.ResponseWriter, r *http.Request) {
 	result := make([]settingView, 0, len(keys))
 	for _, key := range keys {
 		view := settingView{Key: key, Public: true}
+		if pin, pinned := h.ConfigPinnedSettings[key]; pinned {
+			view.Value = pin.Value
+			view.LockedByConfig = true
+			view.LockedBy = pin.Source
+			result = append(result, view)
+			continue
+		}
 		if setting, ok := byKey[key]; ok {
 			view.Value = setting.Value
 			if !setting.UpdatedAt.IsZero() {
@@ -198,6 +209,62 @@ func sortStrings(values []string) {
 	}
 }
 
+// lockedSettingKeys names the requested settings pinned by config.yaml or the
+// environment, with the tier that pinned them.
+func (h Handler) lockedSettingKeys(keys []string) []string {
+	var locked []string
+	for _, key := range keys {
+		key = strings.TrimSpace(key)
+		if pin, ok := h.ConfigPinnedSettings[key]; ok {
+			locked = append(locked, key+" ("+pin.Source+")")
+		}
+	}
+	return locked
+}
+
+// rejectLockedSettings answers 409 when any of the named settings is pinned by
+// config.yaml or the environment, and reports whether the caller should stop.
+// A write that the process would ignore leaves the Admin UI out of sync, so the
+// whole request fails closed.
+func (h Handler) rejectLockedSettings(w http.ResponseWriter, r *http.Request, keys []string) bool {
+	locked := h.lockedSettingKeys(keys)
+	if len(locked) == 0 {
+		return false
+	}
+	sortStrings(locked)
+	api.WriteError(w, r, http.StatusConflict, "setting is locked by config: "+strings.Join(locked, ", ")+"; remove the override from config.yaml or HYDRO_SITE_SETTINGS to edit it", nil)
+	return true
+}
+
+// settingsWithPins overlays the values pinned by config.yaml or the environment
+// onto a settings list, so an admin read shows what the process actually uses.
+func (h Handler) settingsWithPins(settings []site.Setting) []site.Setting {
+	if len(h.ConfigPinnedSettings) == 0 {
+		return settings
+	}
+	result := make([]site.Setting, 0, len(settings)+len(h.ConfigPinnedSettings))
+	seen := make(map[string]bool, len(settings))
+	for _, setting := range settings {
+		seen[setting.Key] = true
+		if pin, pinned := h.ConfigPinnedSettings[setting.Key]; pinned {
+			setting.Value = pin.Value
+		}
+		result = append(result, setting)
+	}
+	for key, pin := range h.ConfigPinnedSettings {
+		if seen[key] {
+			continue
+		}
+		// Only public settings belong in a list the public site reads; a pinned
+		// private setting is still served by privateSetting.
+		if _, public := plainSettingKeys[key]; !public {
+			continue
+		}
+		result = append(result, site.Setting{Key: key, Value: pin.Value, Public: true, UpdatedAt: time.Now().UTC()})
+	}
+	return result
+}
+
 func (h Handler) adminSaveSettings(w http.ResponseWriter, r *http.Request) {
 	if !h.requireSiteManage(w, r) {
 		return
@@ -213,6 +280,13 @@ func (h Handler) adminSaveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(payload.Settings) == 0 || len(payload.Settings) > len(plainSettingKeys) {
 		api.WriteError(w, r, http.StatusBadRequest, "settings list is empty or too long", nil)
+		return
+	}
+	requested := make([]string, 0, len(payload.Settings))
+	for _, entry := range payload.Settings {
+		requested = append(requested, entry.Key)
+	}
+	if h.rejectLockedSettings(w, r, requested) {
 		return
 	}
 	fields := map[string]string{}
@@ -251,6 +325,11 @@ func (h Handler) adminSaveSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h Handler) privateSetting(w http.ResponseWriter, r *http.Request, key string) (site.Setting, bool) {
+	if pin, pinned := h.ConfigPinnedSettings[key]; pinned {
+		// The operator fixed this value above the database: serve what the
+		// process uses, not what a stale row says.
+		return site.Setting{Key: key, Value: pin.Value, UpdatedAt: time.Now().UTC()}, true
+	}
 	setting, _, err := h.Service.GetSetting(r.Context(), key)
 	if err != nil {
 		writeSiteError(w, r, err, "setting unavailable")
@@ -290,6 +369,9 @@ func (h Handler) adminMaintenance(w http.ResponseWriter, r *http.Request) {
 
 func (h Handler) adminSaveMaintenance(w http.ResponseWriter, r *http.Request) {
 	if !h.requireSiteManage(w, r) {
+		return
+	}
+	if h.rejectLockedSettings(w, r, []string{site.MaintenanceSettingKey}) {
 		return
 	}
 	var payload struct {
@@ -350,6 +432,9 @@ func (h Handler) adminStaffNotice(w http.ResponseWriter, r *http.Request) {
 
 func (h Handler) adminSaveStaffNotice(w http.ResponseWriter, r *http.Request) {
 	if !h.requireSiteManage(w, r) {
+		return
+	}
+	if h.rejectLockedSettings(w, r, []string{site.StaffNoticeSettingKey}) {
 		return
 	}
 	var notice site.StaffBroadcastNotice
@@ -416,11 +501,15 @@ func (h Handler) adminSocialLinks(w http.ResponseWriter, r *http.Request) {
 		writeSiteError(w, r, err, "social links unavailable")
 		return
 	}
+	settings = h.settingsWithPins(settings)
 	api.WriteData(w, http.StatusOK, socialLinksViewOf(site.SocialProfilesFromSettings(settings)), nil)
 }
 
 func (h Handler) adminSaveSocialLinks(w http.ResponseWriter, r *http.Request) {
 	if !h.requireSiteManage(w, r) {
+		return
+	}
+	if h.rejectLockedSettings(w, r, []string{"site.social_profiles"}) {
 		return
 	}
 	var payload struct {
@@ -454,6 +543,7 @@ func (h Handler) adminBusinessProfile(w http.ResponseWriter, r *http.Request) {
 		writeSiteError(w, r, err, "business profile unavailable")
 		return
 	}
+	settings = h.settingsWithPins(settings)
 	profile, ok := site.BusinessProfileFromSettings(settings)
 	if !ok {
 		api.WriteData(w, http.StatusOK, nil, nil)
@@ -464,6 +554,9 @@ func (h Handler) adminBusinessProfile(w http.ResponseWriter, r *http.Request) {
 
 func (h Handler) adminSaveBusinessProfile(w http.ResponseWriter, r *http.Request) {
 	if !h.requireSiteManage(w, r) {
+		return
+	}
+	if h.rejectLockedSettings(w, r, []string{site.BusinessProfileSettingKey}) {
 		return
 	}
 	var profile site.BusinessProfile
@@ -557,6 +650,13 @@ func (h Handler) adminSaveTranslations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scope, _ := tenant.FromContext(r.Context())
+	overrideKeys := make([]string, 0, len(payload.Values))
+	for key := range payload.Values {
+		overrideKeys = append(overrideKeys, i18n.OverrideSettingKey(locale, strings.TrimSpace(key)))
+	}
+	if h.rejectLockedSettings(w, r, overrideKeys) {
+		return
+	}
 	for key, value := range payload.Values {
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
 		if err := h.Service.SaveSetting(r.Context(), site.Setting{Key: i18n.OverrideSettingKey(locale, key), Value: value, Public: true}); err != nil {

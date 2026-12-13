@@ -1848,6 +1848,8 @@
   "site.err.biz": "Falha ao salvar perfil e links",
   "site.err.redirCreate": "Falha ao criar regra de redirecionamento",
   "site.err.redirDelete": "Falha ao excluir regra de redirecionamento",
+  "site.lock.help": "Este valor é definido fora do painel de administração em config.yaml ou HYDRO_SITE_SETTINGS. Remova a definição e reinicie para editá-lo aqui.",
+  "site.lock.banner": "{count} definições estão fixadas por config.yaml ou pelo ambiente, por isso os campos são só de leitura.",
   "site.err.convert": "Falha ao converter 404",
   "site.general.name": "Nome do site",
   "site.general.title": "Título meta padrão",

@@ -234,6 +234,18 @@ export interface AdminRemoteExtension {
   widgets?: AdminRemoteWidget[];
 }
 
+export interface AdminAppWorkspace {
+  id: string;
+  label: string;
+  icon?: string;
+  app_mode: boolean;
+  default_route?: string;
+  hide_quick_create?: boolean;
+  show_system: boolean;
+  sidebar_groups?: AdminAppSidebarGroup[];
+  show_collections?: string[];
+}
+
 export interface AdminAppShell {
   app_mode: boolean;
   default_route?: string;
@@ -243,6 +255,7 @@ export interface AdminAppShell {
   show_collections?: string[];
   extensions?: AdminRemoteExtension[];
   has_sidebar_data?: boolean;
+  workspaces?: AdminAppWorkspace[];
 }
 
 export interface AdminBadge {

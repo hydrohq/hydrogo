@@ -32,18 +32,30 @@ type Route struct {
 	Handler http.Handler
 }
 
+// PinnedSetting is a site setting fixed above the database by config.yaml or
+// the environment. Source names the tier ("config.yaml" or "env") so the
+// Admin UI can explain the lock.
+type PinnedSetting struct {
+	Value  string `json:"value"`
+	Source string `json:"source"`
+}
+
 type Handler struct {
-	DB                  database.Executor
-	Store               site.Store
-	Service             *site.Service
-	Redirects           *site.RedirectRegistry
-	SitemapOrigin       string
-	SitemapProvider     func(context.Context) ([]site.SitemapEntry, error)
-	SitemapStream       site.SitemapStream
-	SitemapCategories   []string
-	InvalidateDiscovery func()
-	NavigationLocales   []string
-	RequireTenantScope  bool
+	DB            database.Executor
+	Store         site.Store
+	Service       *site.Service
+	Redirects     *site.RedirectRegistry
+	SitemapOrigin string
+	// ConfigPinnedSettings are values the operator fixed in config.yaml or the
+	// environment. They win over the database and cannot be edited through the
+	// settings API (see internal/config/precedence.go).
+	ConfigPinnedSettings map[string]PinnedSetting
+	SitemapProvider      func(context.Context) ([]site.SitemapEntry, error)
+	SitemapStream        site.SitemapStream
+	SitemapCategories    []string
+	InvalidateDiscovery  func()
+	NavigationLocales    []string
+	RequireTenantScope   bool
 
 	// Forms (only when the forms module is enabled).
 	FormsEnabled      bool
@@ -181,6 +193,14 @@ func (h Handler) publicSettings(w http.ResponseWriter, r *http.Request) {
 	for _, setting := range settings {
 		result[setting.Key] = setting.Value
 	}
+	// The public site must see the effective value: a setting pinned by
+	// config.yaml or HYDRO_SITE_SETTINGS wins over the stored row, and one that
+	// is only pinned (never stored) is still part of the answer.
+	for key, pin := range h.ConfigPinnedSettings {
+		if _, public := plainSettingKeys[key]; public {
+			result[key] = pin.Value
+		}
+	}
 	api.WriteData(w, http.StatusOK, result, nil)
 }
 
@@ -198,6 +218,15 @@ func (h Handler) publicThemes(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// A pinned theme wins over the database row, and a pinned value is served
+	// even when nothing is stored, so the public site renders what the config
+	// process actually uses.
+	if pin, pinned := h.ConfigPinnedSettings[site.ThemeSettingIDKey]; pinned {
+		activeID = pin.Value
+	}
+	if pin, pinned := h.ConfigPinnedSettings[site.ThemeSettingTokensKey]; pinned {
+		rawTokens = pin.Value
+	}
 	previewID := r.URL.Query().Get("theme_preview")
 	active, tokens := site.ResolveTheme(activeID, rawTokens, previewID)
 	api.WriteData(w, http.StatusOK, map[string]any{
@@ -214,6 +243,11 @@ func (h Handler) publicMaintenance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setting, found, err := h.Service.GetSetting(r.Context(), site.MaintenanceSettingKey)
+	if pin, pinned := h.ConfigPinnedSettings[site.MaintenanceSettingKey]; pinned {
+		// The operator pinned the maintenance state: the public endpoint must
+		// answer from that value, never from a stale database row.
+		setting, found, err = site.Setting{Key: site.MaintenanceSettingKey, Value: pin.Value}, true, nil
+	}
 	if err != nil || !found {
 		api.WriteData(w, http.StatusOK, map[string]any{
 			"enabled": false,

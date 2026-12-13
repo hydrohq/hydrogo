@@ -186,3 +186,47 @@ func TestAdminSchemaPlatformAndSiteURL(t *testing.T) {
 		t.Errorf("expected platform to be true with Tenancy.Enabled, got false")
 	}
 }
+
+// TestAdminSchemaReportsConfigLocks pins two settings above the database and
+// checks the schema metadata names each one with its tier, so the Admin UI can
+// explain why a field is read-only without a second request.
+func TestAdminSchemaReportsConfigLocks(t *testing.T) {
+	app := &serveApp{modules: map[string]bool{"pages": true}}
+	app.cfg.SiteSettings = map[string]string{"site.name": "From File"}
+	app.cfg.SiteSettingsEnv = map[string]string{"site.title": "From Env"}
+	admin := &auth.User{ID: "u1", Role: auth.RoleAdmin, Active: true}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/schema", nil)
+	req = req.WithContext(auth.WithUser(req.Context(), admin))
+	rec := httptest.NewRecorder()
+	app.adminSchema(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("schema status: %d", rec.Code)
+	}
+	var res struct {
+		Data adminSchema `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Data.ConfigLocks["site.name"]; got != "config.yaml" {
+		t.Errorf("config_locks[site.name] = %q, want config.yaml", got)
+	}
+	if got := res.Data.ConfigLocks["site.title"]; got != "env" {
+		t.Errorf("config_locks[site.title] = %q, want env", got)
+	}
+
+	// No pins, no metadata. A fresh struct: omitempty would otherwise leave the
+	// map from the previous decode in place.
+	app.cfg.SiteSettings = nil
+	app.cfg.SiteSettingsEnv = nil
+	rec = httptest.NewRecorder()
+	app.adminSchema(rec, req)
+	res = struct {
+		Data adminSchema `json:"data"`
+	}{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &res)
+	if len(res.Data.ConfigLocks) != 0 {
+		t.Errorf("config_locks = %v, want empty without pins", res.Data.ConfigLocks)
+	}
+}

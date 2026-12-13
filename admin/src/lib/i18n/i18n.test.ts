@@ -18,6 +18,20 @@ describe('admin i18n', () => {
     }
   });
 
+  it('fills the site lock banner count in every language', () => {
+    const localeFiles = import.meta.glob('./locales/*.json', { eager: true }) as Record<string, { default: Record<string, string> }>;
+    const catalogs: Record<string, string>[] = [en, tr];
+    for (const loc of SUPPORTED_LOCALES) {
+      if (loc === 'en' || loc === 'tr') continue;
+      catalogs.push(localeFiles[`./locales/${loc}.json`].default);
+    }
+    for (const catalog of catalogs) {
+      const text = interpolate(catalog['site.lock.banner'], { count: 2 });
+      expect(text).not.toContain('{count}');
+      expect(text).toContain('2');
+    }
+  });
+
   it('defines every key in exactly one area file', () => {
     const areas = import.meta.glob('./messages/*.ts', { eager: true }) as Record<string, { en: object }>;
     const seen = new Set<string>();

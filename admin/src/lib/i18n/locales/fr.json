@@ -1848,6 +1848,8 @@
   "site.err.biz": "Échec de l'enregistrement du profil et des liens",
   "site.err.redirCreate": "Échec de la création de la règle de redirection",
   "site.err.redirDelete": "Échec de la suppression de la règle de redirection",
+  "site.lock.help": "Cette valeur est fixée hors du panneau d'administration par config.yaml ou HYDRO_SITE_SETTINGS. Retire la définition et redémarre pour la modifier ici.",
+  "site.lock.banner": "{count} réglages sont fixés par config.yaml ou l'environnement : leurs champs sont en lecture seule.",
   "site.err.convert": "Échec de la conversion de la 404",
   "site.general.name": "Nom du site",
   "site.general.title": "Titre méta par défaut",

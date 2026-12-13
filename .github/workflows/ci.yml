@@ -239,7 +239,7 @@ jobs:
         run: go test -C examples/custom-backend -race -count=1 ./...
       - name: Run PostgreSQL RLS and Redis contract matrix
         if: needs.changes.outputs.docs_only != 'true'
-        run: go test -p 1 -count=1 -timeout=5m ./tests/contract ./internal/database ./internal/collections/sqlstore ./internal/search ./internal/realtime ./internal/tenant
+        run: go test -p 1 -count=1 -timeout=5m ./tests/contract ./internal/database ./internal/collections/sqlstore ./internal/search ./internal/realtime ./internal/tenant ./modules/site/transport
       - name: Risk-weighted coverage floors
         if: needs.changes.outputs.docs_only != 'true'
         run: env -u HYDRO_TEST_POSTGRES_URL -u HYDRO_TEST_REDIS_URL bash scripts/risk-coverage.sh

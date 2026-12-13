@@ -463,3 +463,52 @@ func TestAdminNavigationGeneratesIDsAndPersistsStorefrontKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminSettingsReportAndRejectConfigPinnedValues(t *testing.T) {
+	_, handler, _ := openSiteDB(t)
+	handler.ConfigPinnedSettings = map[string]PinnedSetting{
+		"site.name":         {Value: "Pinned Name", Source: "config.yaml"},
+		"admin.brand_color": {Value: "#123456", Source: "env"},
+	}
+	mux := adminMux(t, handler, siteAdmin)
+	if err := handler.Service.SaveSetting(context.Background(), site.Setting{Key: "site.name", Value: "DB Name", Public: true, UpdatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+
+	var settings []settingView
+	decodeData(t, call(t, mux, http.MethodGet, "/api/v1/admin/site/settings", ""), &settings)
+	byKey := map[string]settingView{}
+	for _, setting := range settings {
+		byKey[setting.Key] = setting
+	}
+	if pin := byKey["site.name"]; pin.Value != "Pinned Name" || !pin.LockedByConfig || pin.LockedBy != "config.yaml" {
+		t.Fatalf("site.name pin = %+v", pin)
+	}
+	if pin := byKey["admin.brand_color"]; pin.Value != "#123456" || pin.LockedBy != "env" {
+		t.Fatalf("env pin = %+v", pin)
+	}
+	if plain := byKey["site.title"]; plain.LockedByConfig || plain.LockedBy != "" {
+		t.Fatalf("unlocked setting marked locked: %+v", plain)
+	}
+
+	// One pinned key fails the whole request, and nothing is written.
+	response := call(t, mux, http.MethodPut, "/api/v1/admin/site/settings", `{"settings":[{"key":"site.name","value":"Hacked"},{"key":"site.title","value":"New Title"}]}`)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("pinned PUT status=%d body=%s", response.Code, response.Body.String())
+	}
+	if body := response.Body.String(); !strings.Contains(body, "locked by config") || !strings.Contains(body, "site.name") || !strings.Contains(body, "config.yaml") {
+		t.Fatalf("conflict body does not explain the lock: %s", body)
+	}
+	settings = nil
+	decodeData(t, call(t, mux, http.MethodGet, "/api/v1/admin/site/settings", ""), &settings)
+	for _, setting := range settings {
+		if setting.Key == "site.title" && setting.Value != "" {
+			t.Fatalf("failed request wrote an unlocked setting: %+v", setting)
+		}
+	}
+
+	// Unlocked settings still save normally.
+	if response := call(t, mux, http.MethodPut, "/api/v1/admin/site/settings", `{"settings":[{"key":"site.title","value":"New Title"}]}`); response.Code != http.StatusOK {
+		t.Fatalf("unlocked PUT status=%d body=%s", response.Code, response.Body.String())
+	}
+}
