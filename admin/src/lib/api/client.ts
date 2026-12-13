@@ -182,6 +182,46 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
   return body as T;
 }
 
+/**
+ * Downloads a binary resource through the same authenticated path as every
+ * other request. A plain <a href> cannot carry the request headers the admin
+ * uses, so in a token-based deployment it came back as 401.
+ */
+export async function downloadBlob(endpoint: string, fallbackName: string): Promise<void> {
+  const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+  const url = new URL(endpoint.startsWith('/') ? endpoint : `/${endpoint}`, base);
+  const response = await fetch(url.toString(), {
+    credentials: 'include',
+    headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: '*/*' },
+  });
+  if (!response.ok) {
+    let message = response.statusText || translateApiError('api.error.network', 'Download failed');
+    try {
+      const body = await response.json();
+      message = body.message || message;
+    } catch {
+      // not json
+    }
+    throw new ApiClientError({
+      code: `HTTP_${response.status}`,
+      message,
+      request_id: response.headers.get('X-Request-Id') || '',
+    }, response.status);
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^";]+)"?/);
+  const filename = match?.[1] || fallbackName;
+  const objectUrl = window.URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  window.URL.revokeObjectURL(objectUrl);
+  document.body.removeChild(anchor);
+}
+
 const SIGNED_OUT_PAGES = ['/login', '/setup', '/reset-password', '/accept-invite'];
 
 /** Pages a person reaches without a session; a 401 there is expected, not a reason to redirect. */

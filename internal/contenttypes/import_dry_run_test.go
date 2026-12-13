@@ -357,3 +357,63 @@ func TestDryRunTokenAndIdempotencyAreTenantIsolated(t *testing.T) {
 		t.Fatalf("tenant B unexpectedly replayed tenant A's idempotency key: %+v", bodyB.Data)
 	}
 }
+
+const importHookSchemaYAML = `id: orders
+label: Orders
+fields:
+  - {id: code, label: Code, kind: text, required: true, unique: true}
+  - {id: qty, label: Quantity, kind: number, required: true, min: 1}
+hooks:
+  - {on: create, service: guard}
+`
+
+// A dry run must not call create hooks: the commit calls them again, so the
+// guard service would see every row twice.
+func TestImportDryRunDoesNotCallCreateHooks(t *testing.T) {
+	service, types := newServiceFor(t, importHookSchemaYAML)
+	var calls int
+	var guard sync.Mutex
+	admin := adminMux(AdminAPI{
+		Service:   service,
+		Types:     types,
+		Authorize: allowAll,
+		Hook: func(ctx context.Context, serviceName string, event HookEvent) (int, string, error) {
+			guard.Lock()
+			calls++
+			guard.Unlock()
+			return http.StatusOK, "", nil
+		},
+	})
+	base := AdminAPIPath + "/orders"
+
+	rec := rawCall(t, admin, http.MethodPost, base+"/_import?dry_run=1", "code,qty\nHOOK-1,1\n")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("dry_run status=%d body=%s", rec.Code, rec.Body)
+	}
+	if calls != 0 {
+		t.Fatalf("dry run called the create hook %d times, want 0", calls)
+	}
+	var dry struct {
+		Data ImportDryRunReport `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &dry); err != nil || dry.Data.DryRunToken == "" {
+		t.Fatalf("dry_run token missing: err=%v body=%s", err, rec.Body)
+	}
+
+	commit := rawCall(t, admin, http.MethodPost, base+"/_import/commit",
+		fmt.Sprintf(`{"dry_run_token":%q}`, dry.Data.DryRunToken))
+	if commit.Code != http.StatusOK {
+		t.Fatalf("commit status=%d body=%s", commit.Code, commit.Body)
+	}
+	if calls != 1 {
+		t.Fatalf("commit called the create hook %d times, want exactly 1", calls)
+	}
+
+	direct := rawCall(t, admin, http.MethodPost, base+"/_import", "code,qty\nHOOK-2,2\n")
+	if direct.Code != http.StatusOK {
+		t.Fatalf("import status=%d body=%s", direct.Code, direct.Body)
+	}
+	if calls != 2 {
+		t.Fatalf("second import called the create hook %d times in total, want 2 (one per commit)", calls)
+	}
+}

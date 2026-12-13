@@ -493,11 +493,13 @@
             download
             class="inline-flex items-center h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium shadow-xs shrink-0"
           >{t('schema.exportCsv')}</a>
-          <button
-            type="button"
-            class="inline-flex items-center h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium shadow-xs cursor-pointer shrink-0"
-            onclick={() => { importModalOpen = true; }}
-          >{t('schema.importCsv')}</button>
+          {#if auth.hasPermission('admin.content.write')}
+            <button
+              type="button"
+              class="inline-flex items-center h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium shadow-xs cursor-pointer shrink-0"
+              onclick={() => { importModalOpen = true; }}
+            >{t('schema.importCsv')}</button>
+          {/if}
         {/if}
 
         <button

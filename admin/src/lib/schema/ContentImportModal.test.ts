@@ -102,3 +102,39 @@ describe('ContentImportModal', () => {
     });
   });
 });
+
+describe('ContentImportModal template downloads', () => {
+  it('fetches templates through the authenticated client instead of a plain link', async () => {
+    i18n.locale = 'en';
+    const blob = new Blob(['code,qty\n'], { type: 'text/csv' });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'Content-Disposition': 'attachment; filename="orders.csv"' }),
+      blob: async () => blob,
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const createObjectURL = vi.fn(() => 'blob:template');
+    window.URL.createObjectURL = createObjectURL;
+    window.URL.revokeObjectURL = vi.fn();
+
+    render(ContentImportModal, {
+      props: {
+        open: true,
+        base: '/api/v1/admin/content/orders',
+        label: 'Orders',
+        onclose: vi.fn(),
+        onimported: vi.fn(),
+      },
+    });
+
+    expect(document.querySelectorAll('a[href*="_template"]')).toHaveLength(0);
+    await fireEvent.click(screen.getByText('CSV (with examples)'));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain('/_template?format=csv&examples=1');
+    expect(options.credentials).toBe('include');
+    expect(createObjectURL).toHaveBeenCalledWith(blob);
+  });
+});
