@@ -22,6 +22,7 @@
   import RecordActivityPanel from './RecordActivityPanel.svelte';
   import { resolveLinkActions } from './actionLinks';
   import PrintDocumentButton from './PrintDocumentButton.svelte';
+  import { isFieldReadOnly, isFieldVisible } from './fieldConditions';
   import SelectOptionsModal from './SelectOptionsModal.svelte';
   import ContentRevisionsModal from './ContentRevisionsModal.svelte';
   import { isManyRelation, isRelation, relationTarget, relationValueField } from './relations';
@@ -201,7 +202,7 @@
 
       for (const f of collection.fields ?? []) {
         const key = getFieldKey(f);
-        if (f.read_only || f.kind === 'attachment') {
+        if (isFieldReadOnly(f, formData) || !isFieldVisible(f, formData) || f.kind === 'attachment') {
           delete payload[key];
           continue;
         }
@@ -292,7 +293,9 @@
   }
 
   const visibleFields = $derived(
-    (collection?.fields ?? []).filter((f) => getFieldKey(f) !== hiddenStatusField(collection))
+    (collection?.fields ?? []).filter(
+      (f) => getFieldKey(f) !== hiddenStatusField(collection) && isFieldVisible(f, formData)
+    )
   );
   const hasSlugField = $derived(visibleFields.some((f) => getFieldKey(f) === 'slug'));
   const hasRichEditor = $derived(
@@ -436,8 +439,9 @@
 {#snippet renderField(field: Field)}
   {@const key = getFieldKey(field)}
   {@const err = fieldErrors[key]}
+  {@const readOnly = isFieldReadOnly(field, formData)}
   <div class="flex flex-col gap-1.5 {useSettingsGrid && (key === collection?.title_field || field.kind === 'textarea' || field.widget === 'textarea') ? 'md:col-span-2' : ''}">
-    {#if field.read_only}
+    {#if readOnly}
       <span class="text-xs font-medium text-foreground">{field.label || key}</span>
       <div class="flex items-center gap-2">
         <div class="h-9 flex-1 flex items-center rounded-md border border-input bg-muted/40 px-3 text-xs text-muted-foreground font-mono" data-readonly-field={key}>
@@ -470,7 +474,7 @@
         fieldId={key}
         label={field.label || key}
         required={field.required}
-        readOnly={field.read_only}
+        readOnly={readOnly}
         error={err}
       />
     {:else if field.kind === 'media' || field.widget === 'media'}
