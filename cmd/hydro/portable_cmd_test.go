@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/hydrohq/hydrogo/internal/database"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func TestPortableNDJSONExportAndImportCLI(t *testing.T) {
@@ -21,12 +21,9 @@ func TestPortableNDJSONExportAndImportCLI(t *testing.T) {
 	dstPath := filepath.Join(dir, "dst.sqlite")
 	ndjsonPath := filepath.Join(dir, "export.ndjson")
 
+	testdb.Copy(t, srcPath)
 	srcDB, err := database.Open(ctx, database.SQLite, srcPath)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := database.ApplyMigrations(ctx, srcDB, database.SQLite, migrations.FS); err != nil {
-		srcDB.Close()
 		t.Fatal(err)
 	}
 	if _, err := srcDB.ExecContext(ctx, `INSERT INTO pages (id,title,version,locale,slug,body,status,revision,publication_generation,created_at,updated_at) VALUES ('p1','CLI Page',1,'en','cli-page','body','published',1,1,'2026-01-01','2026-01-01')`); err != nil {
@@ -35,12 +32,9 @@ func TestPortableNDJSONExportAndImportCLI(t *testing.T) {
 	}
 	srcDB.Close()
 
+	testdb.Copy(t, dstPath)
 	dstDB, err := database.Open(ctx, database.SQLite, dstPath)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := database.ApplyMigrations(ctx, dstDB, database.SQLite, migrations.FS); err != nil {
-		dstDB.Close()
 		t.Fatal(err)
 	}
 	dstDB.Close()

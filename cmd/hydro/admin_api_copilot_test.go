@@ -18,22 +18,19 @@ import (
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/tenant"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	sitestore "github.com/hydrohq/hydrogo/modules/site/repository/sqlstore"
 )
 
 func TestAdminAICopilotExecuteAndUndo(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "copilot.sqlite")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatalf("ApplyMigrations: %v", err)
-	}
 
 	colSvc := collections.Service{
 		Repository: collectionstore.Store{
@@ -204,14 +201,12 @@ func TestAdminAICopilotExecuteAndUndo(t *testing.T) {
 func TestAdminAICopilotRejectsUnknownFieldsAndProdRawPlans(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "copilot-validate.sqlite")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatalf("ApplyMigrations: %v", err)
-	}
 
 	colSvc := collections.Service{
 		Repository: collectionstore.Store{DB: db, Dialect: database.SQLite, RequireTenantScope: true},
@@ -292,15 +287,12 @@ func TestAdminAICopilotRejectsUnknownFieldsAndProdRawPlans(t *testing.T) {
 func TestAdminAICopilotSiteSettingsAndDesignIntent(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "copilot_saas.sqlite")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatalf("ApplyMigrations: %v", err)
-	}
 
 	colSvc := collections.Service{
 		Repository: collectionstore.Store{

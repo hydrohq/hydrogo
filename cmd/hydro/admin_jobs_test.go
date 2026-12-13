@@ -15,20 +15,19 @@ import (
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/jobs"
 	jobstore "github.com/hydrohq/hydrogo/internal/jobs/sqlstore"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func newJobsTestApp(t *testing.T) *serveApp {
 	t.Helper()
 	ctx := context.Background()
-	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "jobs.sqlite"))
+	dbPath := filepath.Join(t.TempDir(), "jobs.sqlite")
+	testdb.Copy(t, dbPath)
+	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 	return &serveApp{db: db, cfg: config.Config{Database: config.Database{Dialect: database.SQLite}}, budget: capacity.Budget{QueueEntries: 1000}}
 }
 

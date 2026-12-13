@@ -3,28 +3,19 @@ package commerce_test
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/database"
 	outboxsql "github.com/hydrohq/hydrogo/internal/outbox/sqlstore"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 	"github.com/hydrohq/hydrogo/modules/commerce/repository/sqlstore"
 )
 
 func newTestService(t *testing.T) (commerce.Service, database.Executor) {
 	t.Helper()
-	ctx := context.Background()
-	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "commerce-service.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	store := sqlstore.Store{Dialect: database.SQLite}
 	svc := commerce.Service{Transactions: database.NewTransactor(db), Repository: store, Prices: commerce.StaticPrices{}}
 	return svc, db

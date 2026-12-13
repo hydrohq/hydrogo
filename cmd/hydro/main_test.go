@@ -31,6 +31,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/release"
 	securitystore "github.com/hydrohq/hydrogo/internal/security/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/server"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	"github.com/hydrohq/hydrogo/migrations"
 	"github.com/hydrohq/hydrogo/modules/news"
 	"github.com/hydrohq/hydrogo/modules/pages"
@@ -323,12 +324,9 @@ func TestSeedDemoSQLiteIntegrationCountLocaleAndClean(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	testdb.CopyWithModules(t, dsn, enabledModuleSet(cfg.Modules))
 	db, err := database.Open(context.Background(), database.SQLite, dsn)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := database.ApplyMigrationsForModules(context.Background(), db, database.SQLite, migrations.FS, enabledModuleSet(cfg.Modules)); err != nil {
-		db.Close()
 		t.Fatal(err)
 	}
 	db.Close()

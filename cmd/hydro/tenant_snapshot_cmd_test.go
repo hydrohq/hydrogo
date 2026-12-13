@@ -9,20 +9,17 @@ import (
 	"testing"
 
 	"github.com/hydrohq/hydrogo/internal/database"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func TestTenantExportAndImportCLI(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "tenant_cli.sqlite")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(context.Background(), database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-
-	if err := database.ApplyMigrations(context.Background(), db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 
 	// Insert test data for tenant-acme
 	_, err = db.Exec(`INSERT INTO tenants (tenant_id, state, default_locale, timezone, created_at, updated_at) VALUES ('tenant-acme', 'active', 'en', 'UTC', '2026-01-01', '2026-01-01')`)

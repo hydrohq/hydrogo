@@ -13,7 +13,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/collections/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/database"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func TestParsePublicQueryOnlyFiltersFilterableFields(t *testing.T) {
@@ -103,14 +103,7 @@ fields:
 func newServiceFor(t *testing.T, yamlFiles ...string) (collections.Service, []Definition) {
 	t.Helper()
 	ctx := context.Background()
-	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "content.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	dir := t.TempDir()
 	for index, content := range yamlFiles {
 		if err := os.WriteFile(filepath.Join(dir, string(rune('a'+index))+".yaml"), []byte(content), 0o644); err != nil {

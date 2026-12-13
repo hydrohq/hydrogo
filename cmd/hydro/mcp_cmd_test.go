@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/hydrohq/hydrogo/internal/database"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func TestMCPCmdConfig(t *testing.T) {
@@ -157,15 +157,12 @@ func TestMCPCmdConfigFlags(t *testing.T) {
 func TestMCPCmdStdio(t *testing.T) {
 	tempDir := t.TempDir()
 	dbPath := filepath.Join(tempDir, "test.db")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(context.Background(), database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-
-	if err := database.ApplyMigrations(context.Background(), db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 
 	cfgContent := `
 database:
@@ -203,14 +200,12 @@ func TestMCPCmdStdioResolvesRelativeConfigPaths(t *testing.T) {
 	projectDir := t.TempDir()
 	otherCwd := t.TempDir()
 	dbPath := filepath.Join(projectDir, "rel.db")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(context.Background(), database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := database.ApplyMigrations(context.Background(), db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 
 	cfgContent := "database:\n  dialect: sqlite\n  dsn: rel.db\ncontent_types_dir: custom-types\n"
 	cfgPath := filepath.Join(projectDir, "config.yaml")
