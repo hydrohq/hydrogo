@@ -1848,6 +1848,8 @@
   "site.err.biz": "Impossibile salvare profilo e link",
   "site.err.redirCreate": "Impossibile creare la regola di reindirizzamento",
   "site.err.redirDelete": "Impossibile eliminare la regola di reindirizzamento",
+  "site.lock.help": "Questo valore è impostato fuori dal pannello di amministrazione da config.yaml o HYDRO_SITE_SETTINGS. Rimuovi la voce e riavvia per modificarlo qui.",
+  "site.lock.banner": "{count} impostazioni sono fissate da config.yaml o dall'ambiente, quindi i loro campi sono in sola lettura.",
   "site.err.convert": "Impossibile convertire 404",
   "site.general.name": "Nome del sito",
   "site.general.title": "Titolo meta predefinito",

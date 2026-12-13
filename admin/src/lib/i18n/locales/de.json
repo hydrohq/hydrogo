@@ -1848,6 +1848,8 @@
   "site.err.biz": "Profil & Links konnten nicht gespeichert werden",
   "site.err.redirCreate": "Weiterleitungsregel konnte nicht erstellt werden",
   "site.err.redirDelete": "Weiterleitungsregel konnte nicht gelöscht werden",
+  "site.lock.help": "Dieser Wert wird außerhalb des Admin-Panels durch config.yaml oder HYDRO_SITE_SETTINGS festgelegt. Entferne die Vorgabe und starte neu, um ihn hier zu bearbeiten.",
+  "site.lock.banner": "{count} Einstellungen sind durch config.yaml oder die Umgebung festgelegt, daher sind ihre Felder schreibgeschützt.",
   "site.err.convert": "404 konnte nicht umgewandelt werden",
   "site.general.name": "Website-Name",
   "site.general.title": "Standard-Meta-Titel",

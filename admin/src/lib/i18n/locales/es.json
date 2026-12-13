@@ -1848,6 +1848,8 @@
   "site.err.biz": "No se pudo guardar el perfil y los enlaces",
   "site.err.redirCreate": "No se pudo crear la regla de redirección",
   "site.err.redirDelete": "No se pudo eliminar la regla de redirección",
+  "site.lock.help": "Este valor se fija fuera del panel de administración en config.yaml o HYDRO_SITE_SETTINGS. Quita la definición y reinicia para editarlo aquí.",
+  "site.lock.banner": "{count} ajustes están fijados por config.yaml o el entorno, así que sus campos son de solo lectura.",
   "site.err.convert": "No se pudo convertir el 404",
   "site.general.name": "Nombre del sitio",
   "site.general.title": "Metatítulo predeterminado",

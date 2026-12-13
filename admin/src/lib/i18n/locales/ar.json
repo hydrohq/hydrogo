@@ -1848,6 +1848,8 @@
   "site.err.biz": "تعذّر حفظ الملف الشخصي والروابط",
   "site.err.redirCreate": "تعذّر إنشاء قاعدة إعادة التوجيه",
   "site.err.redirDelete": "تعذّر حذف قاعدة إعادة التوجيه",
+  "site.lock.help": "تُضبط هذه القيمة خارج لوحة الإدارة عبر config.yaml أو HYDRO_SITE_SETTINGS. أزل التجاوز وأعد التشغيل لتحريرها هنا.",
+  "site.lock.banner": "{count} من الإعدادات محددة في config.yaml أو البيئة، لذا حقولها للقراءة فقط.",
   "site.err.convert": "تعذّر تحويل 404",
   "site.general.name": "اسم الموقع",
   "site.general.title": "عنوان Meta الافتراضي",

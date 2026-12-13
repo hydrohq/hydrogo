@@ -31,7 +31,7 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 94,
+      "files": 95,
       "fan_in": 0,
       "fan_out": 90,
       "imports": [
@@ -569,7 +569,7 @@
     {
       "id": "internal/config",
       "layer": "internal",
-      "files": 9,
+      "files": 10,
       "fan_in": 2,
       "fan_out": 6,
       "imports": [
