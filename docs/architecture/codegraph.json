@@ -31,7 +31,7 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 94,
+      "files": 95,
       "fan_in": 0,
       "fan_out": 89,
       "imports": [
@@ -520,7 +520,7 @@
       "id": "internal/collections",
       "layer": "internal",
       "doc": "Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables.",
-      "files": 16,
+      "files": 17,
       "fan_in": 6,
       "fan_out": 2,
       "imports": [
@@ -585,7 +585,7 @@
       "id": "internal/contenttypes",
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
-      "files": 29,
+      "files": 32,
       "fan_in": 7,
       "fan_out": 13,
       "imports": [

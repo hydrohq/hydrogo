@@ -40,7 +40,7 @@ func contentTypeRoutes(ctx context.Context, dir string, service collections.Serv
 			return provider()
 		}
 	}
-	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil, nil, nil, nil, attachmentDeps{})
+	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil, nil, nil, nil, attachmentDeps{}, contentTimelineOptions{})
 }
 
 type attachmentDeps struct {
@@ -48,7 +48,7 @@ type attachmentDeps struct {
 	blobs contenttypes.AttachmentBlobStore
 }
 
-func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte, printEngine *printdoc.Engine, pdfConverter printdoc.PDFConverter, detailAudit audit.DetailRecorder, attDeps attachmentDeps, options ...contentTimelineOptions) ([]contenttypes.Definition, []router.Route, error) {
+func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte, printEngine *printdoc.Engine, pdfConverter printdoc.PDFConverter, detailAudit audit.DetailRecorder, attDeps attachmentDeps, timelineOpts contentTimelineOptions, options ...contentActionOptions) ([]contenttypes.Definition, []router.Route, error) {
 	types, err := contenttypes.LoadDir(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("content types: %w", err)
@@ -111,9 +111,15 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 		Attachments:     attStore,
 		AttachmentBlobs: attBlobs,
 	}
+	if timelineOpts.Activity != nil {
+		admin.Activity = timelineOpts.Activity
+	}
 	for _, option := range options {
-		if option.Activity != nil {
-			admin.Activity = option.Activity
+		if option.Runner != nil {
+			admin.ActionRunner = option.Runner
+		}
+		if option.Idempotency != nil {
+			admin.Idempotency = option.Idempotency
 		}
 	}
 	routes := []router.Route{

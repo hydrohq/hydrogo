@@ -126,6 +126,9 @@ type Schema struct {
 	// changes. See Rule and StateMachine.
 	Rules  []Rule        `json:"rules,omitempty"`
 	States *StateMachine `json:"states,omitempty"`
+	// Actions are declarative, parameterized actions clients can run on one
+	// record or on a selection (see Action).
+	Actions []Action `json:"actions,omitempty"`
 	// RollupParents lists the types that total this type's records; set by
 	// the loader of the types (contenttypes.Schemas), not written by hand.
 	RollupParents []string `json:"rollup_parents,omitempty"`
@@ -206,6 +209,9 @@ func (s Schema) Validate() error {
 		} else if len(field.Options) > 0 {
 			return ErrInvalidSchema
 		}
+	}
+	if err := s.validateActions(); err != nil {
+		return err
 	}
 	return s.validateRulesAndStates()
 }
