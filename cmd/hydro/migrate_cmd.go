@@ -21,6 +21,7 @@ import (
 	"github.com/hydrohq/hydrogo"
 	backupstore "github.com/hydrohq/hydrogo/internal/backup"
 	"github.com/hydrohq/hydrogo/internal/capacity"
+	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/updater"
 	"github.com/hydrohq/hydrogo/migrations"
@@ -315,15 +316,25 @@ func upgradeCheck(args []string, stdout, stderr io.Writer) error {
 }
 
 func resolveUpdateConfig() (manifestURL, publicKeyB64, authToken string, enabled bool) {
+	return resolveUpdateConfigWith(config.UpdateConfig{})
+}
+
+func resolveUpdateConfigWith(cfgUpdate config.UpdateConfig) (manifestURL, publicKeyB64, authToken string, enabled bool) {
 	checkEnv := strings.ToLower(strings.TrimSpace(os.Getenv("HYDRO_UPDATE_CHECK")))
 	if checkEnv == "0" || checkEnv == "false" || checkEnv == "off" {
 		return "", "", "", false
 	}
-	manifestURL = strings.TrimSpace(os.Getenv("HYDRO_UPDATE_MANIFEST_URL"))
+	manifestURL = strings.TrimSpace(cfgUpdate.ManifestURL)
+	if manifestURL == "" {
+		manifestURL = strings.TrimSpace(os.Getenv("HYDRO_UPDATE_MANIFEST_URL"))
+	}
 	if manifestURL == "" {
 		manifestURL = strings.TrimSpace(defaultUpdateManifestURL)
 	}
-	publicKeyB64 = strings.TrimSpace(os.Getenv("HYDRO_UPDATE_PUBLIC_KEY"))
+	publicKeyB64 = strings.TrimSpace(cfgUpdate.PublicKey)
+	if publicKeyB64 == "" {
+		publicKeyB64 = strings.TrimSpace(os.Getenv("HYDRO_UPDATE_PUBLIC_KEY"))
+	}
 	if publicKeyB64 == "" {
 		publicKeyB64 = strings.TrimSpace(defaultUpdatePublicKey)
 	}
@@ -362,6 +373,7 @@ func upgradeStatus(args []string, stdout, stderr io.Writer) error {
 	publicKeyB64 := flags.String("public-key", defaultKey, "Base64 Ed25519 public key")
 	token := flags.String("token", defaultToken, "Bearer token for private update gateways")
 	siteHost := flags.String("site-host", resolveUpdateSiteHost(), "Site hostname sent as X-Hydro-Site for domain-locked tokens")
+	allowMirror := flags.Bool("allow-internal-mirror", false, "Allow internal/air-gapped HTTP mirror origin even under restricted egress")
 	asJSON := flags.Bool("json", false, "Output JSON")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -371,14 +383,15 @@ func upgradeStatus(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	status, err := updater.Check(context.Background(), nil, updater.CheckOptions{
-		CurrentVersion:   version,
-		Edition:          edition,
-		SDKVersion:       sdkVersion,
-		Runtime:          updater.DetectCurrentRuntime(false),
-		ManifestURL:      *manifestURL,
-		TrustedPublicKey: pub,
-		AuthToken:        *token,
-		SiteHost:         *siteHost,
+		CurrentVersion:      version,
+		Edition:             edition,
+		SDKVersion:          sdkVersion,
+		Runtime:             updater.DetectCurrentRuntime(false),
+		ManifestURL:         *manifestURL,
+		TrustedPublicKey:    pub,
+		AuthToken:           *token,
+		SiteHost:            *siteHost,
+		AllowInternalMirror: *allowMirror,
 	})
 	if err != nil {
 		return err
@@ -398,6 +411,7 @@ func upgradeApply(args []string, stdout, stderr io.Writer) error {
 	publicKeyB64 := flags.String("public-key", defaultKey, "Base64 Ed25519 public key")
 	token := flags.String("token", defaultToken, "Bearer token for private update gateways")
 	siteHost := flags.String("site-host", resolveUpdateSiteHost(), "Site hostname sent as X-Hydro-Site for domain-locked tokens")
+	allowMirror := flags.Bool("allow-internal-mirror", false, "Allow internal/air-gapped HTTP mirror origin even under restricted egress")
 	exePath := flags.String("executable", "", "Target executable path (defaults to current binary)")
 	yes := flags.Bool("yes", false, "Confirm applying the binary update")
 	if err := flags.Parse(args); err != nil {
@@ -412,14 +426,15 @@ func upgradeApply(args []string, stdout, stderr io.Writer) error {
 	}
 	res, err := updater.Apply(context.Background(), nil, updater.ApplyOptions{
 		CheckOptions: updater.CheckOptions{
-			CurrentVersion:   version,
-			Edition:          edition,
-			SDKVersion:       sdkVersion,
-			Runtime:          updater.DetectCurrentRuntime(false),
-			ManifestURL:      *manifestURL,
-			TrustedPublicKey: pub,
-			AuthToken:        *token,
-			SiteHost:         *siteHost,
+			CurrentVersion:      version,
+			Edition:             edition,
+			SDKVersion:          sdkVersion,
+			Runtime:             updater.DetectCurrentRuntime(false),
+			ManifestURL:         *manifestURL,
+			TrustedPublicKey:    pub,
+			AuthToken:           *token,
+			SiteHost:            *siteHost,
+			AllowInternalMirror: *allowMirror,
 		},
 		ExecutablePath: *exePath,
 	})

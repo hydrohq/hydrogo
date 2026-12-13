@@ -113,20 +113,21 @@ type SignedUpdateManifest struct {
 }
 
 type CheckOptions struct {
-	CurrentVersion   string
-	Edition          string
-	SDKVersion       string
-	GoVersion        string
-	Track            ReleaseTrack
-	CustomBuild      bool
-	BuiltPlugins     []string
-	BuiltGoVersion   string
-	Runtime          RuntimeMode
-	ManifestURL      string
-	ReleasesAPIURL   string
-	TrustedPublicKey ed25519.PublicKey
-	AuthToken        string
-	SiteHost         string
+	CurrentVersion      string
+	Edition             string
+	SDKVersion          string
+	GoVersion           string
+	Track               ReleaseTrack
+	CustomBuild         bool
+	BuiltPlugins        []string
+	BuiltGoVersion      string
+	Runtime             RuntimeMode
+	ManifestURL         string
+	ReleasesAPIURL      string
+	TrustedPublicKey    ed25519.PublicKey
+	AuthToken           string
+	SiteHost            string
+	AllowInternalMirror bool
 }
 
 type UpdateStatus struct {
@@ -234,26 +235,12 @@ func Check(ctx context.Context, client *http.Client, opts CheckOptions) (UpdateS
 		rt = DetectCurrentRuntime(false)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, manifestURL, nil)
+	bodyStream, err := openArtifactStream(ctx, client, manifestURL, manifestURL, opts.AuthToken, opts.SiteHost, opts.AllowInternalMirror, 15*time.Second, "application/json")
 	if err != nil {
 		return UpdateStatus{}, err
 	}
-	req.Header.Set("Accept", "application/json")
-	if tok := strings.TrimSpace(opts.AuthToken); tok != "" {
-		req.Header.Set("Authorization", "Bearer "+tok)
-	}
-	if host := normalizeSiteHost(opts.SiteHost); host != "" {
-		req.Header.Set("X-Hydro-Site", host)
-	}
-	resp, err := client.Do(req) // #nosec G107 -- operator-configured manifest URL
-	if err != nil {
-		return UpdateStatus{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return UpdateStatus{}, fmt.Errorf("update manifest HTTP %d", resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
+	defer bodyStream.Close()
+	body, err := io.ReadAll(io.LimitReader(bodyStream, maxManifestBytes+1))
 	if err != nil {
 		return UpdateStatus{}, err
 	}
@@ -399,30 +386,11 @@ func Apply(ctx context.Context, client *http.Client, opts ApplyOptions) (ApplyRe
 		return ApplyResult{}, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, status.DownloadURL, nil)
+	assetStream, err := openArtifactStream(ctx, client, status.DownloadURL, opts.ManifestURL, opts.AuthToken, opts.SiteHost, opts.AllowInternalMirror, 2*time.Minute, "")
 	if err != nil {
 		return ApplyResult{}, err
 	}
-	if tok := strings.TrimSpace(opts.AuthToken); tok != "" {
-		manifestURL := strings.TrimSpace(opts.ManifestURL)
-		if manifestURL == "" {
-			manifestURL = DefaultManifestURL
-		}
-		if sameOriginURL(manifestURL, status.DownloadURL) {
-			req.Header.Set("Authorization", "Bearer "+tok)
-			if host := normalizeSiteHost(opts.SiteHost); host != "" {
-				req.Header.Set("X-Hydro-Site", host)
-			}
-		}
-	}
-	resp, err := client.Do(req) // #nosec G107 -- verified URL from signed update manifest
-	if err != nil {
-		return ApplyResult{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return ApplyResult{}, fmt.Errorf("download binary HTTP %d", resp.StatusCode)
-	}
+	defer assetStream.Close()
 
 	tmpFile, err := os.CreateTemp(filepath.Dir(exePath), ".hydro-update-*.tmp")
 	if err != nil {
@@ -432,7 +400,7 @@ func Apply(ctx context.Context, client *http.Client, opts ApplyOptions) (ApplyRe
 	defer os.Remove(tmpPath)
 
 	hasher := sha256.New()
-	limited := io.LimitReader(resp.Body, maxBinaryBytes+1)
+	limited := io.LimitReader(assetStream, maxBinaryBytes+1)
 	written, err := io.Copy(io.MultiWriter(tmpFile, hasher), limited)
 	if err != nil {
 		_ = tmpFile.Close()

@@ -265,7 +265,7 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	rt := updater.DetectCurrentRuntime(false)
-	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
+	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfigWith(a.cfg.Update)
 	siteHost := resolveUpdateSiteHost(a.cfg.HTTP.PublicOrigin, a.cfg.HTTP.SiteURL, a.cfg.HTTP.Domain, r.Host)
 	policy := updater.LoadPolicy(a.resolveDataDir())
 	plugins := parseBuiltPluginsList(builtPlugins)
@@ -306,18 +306,19 @@ func (a *serveApp) adminSystemUpdatesHandler(w http.ResponseWriter, r *http.Requ
 		}
 		if pub, err := decodeUpdatePublicKey(publicKeyB64); err == nil {
 			if checked, err := updater.Check(r.Context(), nil, updater.CheckOptions{
-				CurrentVersion:   version,
-				Edition:          edition,
-				SDKVersion:       sdkVersion,
-				Track:            policy.ReleaseTrack,
-				CustomBuild:      custom,
-				BuiltPlugins:     plugins,
-				BuiltGoVersion:   builtGoVersion,
-				Runtime:          rt,
-				ManifestURL:      manifestURL,
-				TrustedPublicKey: pub,
-				AuthToken:        authToken,
-				SiteHost:         siteHost,
+				CurrentVersion:      version,
+				Edition:             edition,
+				SDKVersion:          sdkVersion,
+				Track:               policy.ReleaseTrack,
+				CustomBuild:         custom,
+				BuiltPlugins:        plugins,
+				BuiltGoVersion:      builtGoVersion,
+				Runtime:             rt,
+				ManifestURL:         manifestURL,
+				TrustedPublicKey:    pub,
+				AuthToken:           authToken,
+				SiteHost:            siteHost,
+				AllowInternalMirror: a.cfg.Update.AllowPrivateHost,
 			}); err == nil {
 				status = checked
 				a.updateCacheMu.Lock()
@@ -435,7 +436,7 @@ func (a *serveApp) applySignedUpdate(ctx context.Context, siteHost string) (upda
 	if err := a.validateUpgradeConfigPreflight(); err != nil {
 		return updater.ApplyResult{}, err
 	}
-	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
+	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfigWith(a.cfg.Update)
 	if !enabled {
 		return updater.ApplyResult{}, errors.New("update manifest not configured")
 	}
@@ -454,18 +455,19 @@ func (a *serveApp) applySignedUpdate(ctx context.Context, siteHost string) (upda
 	policy := updater.LoadPolicy(dataDir)
 	rt := updater.DetectCurrentRuntime(a.opts.cgi)
 	checkOpts := updater.CheckOptions{
-		CurrentVersion:   version,
-		Edition:          edition,
-		SDKVersion:       sdkVersion,
-		Track:            policy.ReleaseTrack,
-		CustomBuild:      isCustomBuild(),
-		BuiltPlugins:     parseBuiltPluginsList(builtPlugins),
-		BuiltGoVersion:   builtGoVersion,
-		Runtime:          rt,
-		ManifestURL:      manifestURL,
-		TrustedPublicKey: pub,
-		AuthToken:        authToken,
-		SiteHost:         siteHost,
+		CurrentVersion:      version,
+		Edition:             edition,
+		SDKVersion:          sdkVersion,
+		Track:               policy.ReleaseTrack,
+		CustomBuild:         isCustomBuild(),
+		BuiltPlugins:        parseBuiltPluginsList(builtPlugins),
+		BuiltGoVersion:      builtGoVersion,
+		Runtime:             rt,
+		ManifestURL:         manifestURL,
+		TrustedPublicKey:    pub,
+		AuthToken:           authToken,
+		SiteHost:            siteHost,
+		AllowInternalMirror: a.cfg.Update.AllowPrivateHost,
 	}
 	checkedStatus, checkErr := updater.Check(ctx, nil, checkOpts)
 	if checkErr != nil {

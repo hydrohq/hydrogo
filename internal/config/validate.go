@@ -57,6 +57,9 @@ func (c Config) Validate() error {
 	if err := validateResidencyConfig(c.Residency); err != nil {
 		return err
 	}
+	if err := validateUpdateConfig(c.Update); err != nil {
+		return err
+	}
 	if err := validateExtensions(c); err != nil {
 		return err
 	}
@@ -519,6 +522,35 @@ func validatePrintConfig(p PrintConfig) error {
 	}
 	if p.PDFSidecar.TimeoutSeconds < 0 || p.PDFSidecar.TimeoutSeconds > 120 {
 		return errors.New("print.pdf_sidecar.timeout_seconds must be between 0 and 120")
+	}
+	return nil
+}
+
+func validateUpdateConfig(u UpdateConfig) error {
+	rawURL := strings.TrimSpace(u.ManifestURL)
+	if rawURL != "" {
+		if strings.ContainsAny(rawURL, "\x00\r\n") {
+			return errors.New("update.manifest_url contains invalid control characters")
+		}
+		parsed, err := url.Parse(rawURL)
+		if err != nil || parsed.User != nil {
+			return errors.New("update.manifest_url must be a valid URL without embedded credentials")
+		}
+		switch strings.ToLower(parsed.Scheme) {
+		case "https", "http":
+			if parsed.Host == "" {
+				return errors.New("update.manifest_url http/https URL requires a host")
+			}
+		case "file":
+			if strings.TrimSpace(parsed.Path) == "" {
+				return errors.New("update.manifest_url file URL requires a file path")
+			}
+		default:
+			return fmt.Errorf("unsupported update.manifest_url scheme %q (expected https, http or file)", parsed.Scheme)
+		}
+	}
+	if len(u.PublicKey) > 256 || strings.ContainsAny(u.PublicKey, "\x00\r\n") {
+		return errors.New("update.public_key exceeds 256 bytes or contains control characters")
 	}
 	return nil
 }

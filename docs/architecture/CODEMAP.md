@@ -49,7 +49,7 @@ Changing one of these touches the most code.
 | `internal/database` | 55 | 3 |
 | `internal/tenant` | 42 | 0 |
 | `internal/auth` | 21 | 10 |
-| `internal/security` | 18 | 3 |
+| `internal/security` | 19 | 3 |
 | `internal/api` | 14 | 1 |
 | `internal/guards` | 14 | 0 |
 | `internal/requestmeta` | 13 | 0 |
@@ -167,7 +167,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/scaffold`: Package scaffold creates the files of a new HydroGo project: a config, the content types of a chosen preset, a .gitignore and a short README. (in 1, out 1)
 - `internal/sdkdist`: (no package comment) (in 1, out 0)
 - `internal/search`: Package search defines the provider-neutral search boundary. (in 1, out 7)
-- `internal/security`: (no package comment) (in 18, out 3)
+- `internal/security`: (no package comment) (in 19, out 3)
 - `internal/security/bffpolicy`: Package bffpolicy contains the narrow request boundary a separate web BFF must apply before calling HydroGo. (in 1, out 0)
 - `internal/security/bffproxy`: Package bffproxy provides a deliberately small server-side BFF adapter. (in 0, out 3)
 - `internal/security/bffsession`: Package bffsession contains a bounded reference session adapter for a web BFF. (in 1, out 0)
@@ -187,7 +187,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/trash`: (no package comment) (in 3, out 2)
 - `internal/trash/sqlstore`: (no package comment) (in 1, out 3)
 - `internal/trash/transport`: (no package comment) (in 1, out 4)
-- `internal/updater`: Package updater implements signed, runtime-aware self-update checks, atomic binary replacement, and rollback for HydroGo. (in 2, out 1)
+- `internal/updater`: Package updater implements signed, runtime-aware self-update checks, atomic binary replacement, and rollback for HydroGo. (in 2, out 2)
 - `internal/webhooks`: Package webhooks delivers signed application events to configured external systems. (in 1, out 5)
 - `internal/workflows`: Package workflows provides declarative, crash-recoverable durable workflows backed by SQL persistence, retry policies, delays, and tenant isolation. (in 3, out 3)
 - `internal/workflows/sqlstore`: (no package comment) (in 1, out 3)
