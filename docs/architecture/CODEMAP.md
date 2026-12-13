@@ -52,8 +52,8 @@ Changing one of these touches the most code.
 | `internal/security` | 18 | 3 |
 | `internal/api` | 14 | 1 |
 | `internal/guards` | 14 | 0 |
+| `internal/requestmeta` | 13 | 0 |
 | `internal/canonical` | 12 | 0 |
-| `internal/requestmeta` | 12 | 0 |
 | `internal/router` | 9 | 2 |
 | `internal/contenttypes` | 8 | 13 |
 | `internal/pathguard` | 8 | 0 |
@@ -110,7 +110,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/api`: (no package comment) (in 14, out 1)
 - `internal/assetintegrity`: Package assetintegrity verifies the SHA-256 digest of an Admin extension asset against a configured Subresource Integrity value. (in 2, out 0)
 - `internal/audit`: (no package comment) (in 7, out 5)
-- `internal/audit/sqlstore`: (no package comment) (in 3, out 4)
+- `internal/audit/sqlstore`: (no package comment) (in 3, out 5)
 - `internal/auth`: (no package comment) (in 21, out 10)
 - `internal/auth/sqlstore`: (no package comment) (in 3, out 3)
 - `internal/backup`: Package backup contains bounded, staging-first recovery primitives. (in 1, out 3)
@@ -161,7 +161,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/query`: Package query defines the bounded, provider-neutral query contract used by generated transports. (in 0, out 1)
 - `internal/realtime`: (no package comment) (in 8, out 2)
 - `internal/release`: Package release builds deterministic release manifests and signatures. (in 1, out 1)
-- `internal/requestmeta`: Package requestmeta derives request metadata at the HTTP trust boundary. (in 12, out 0)
+- `internal/requestmeta`: Package requestmeta derives request metadata at the HTTP trust boundary. (in 13, out 0)
 - `internal/richtext`: Package richtext holds the server-side helpers for stored rich text: the HTML sanitizer applied on save and a plain-text projection of the Quill Delta format... (in 5, out 0)
 - `internal/router`: (no package comment) (in 9, out 2)
 - `internal/scaffold`: Package scaffold creates the files of a new HydroGo project: a config, the content types of a chosen preset, a .gitignore and a short README. (in 1, out 1)

@@ -277,6 +277,24 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 	if value, ok := lookup("HYDRO_PUBLIC_API_ORIGINS"); ok && value != "" {
 		result.Security.PublicAPIOrigins = strings.Split(value, ",")
 	}
+	if value, ok := lookup("HYDRO_SECURITY_EGRESS_MODE"); ok && strings.TrimSpace(value) != "" {
+		result.Security.Egress.Mode = strings.ToLower(strings.TrimSpace(value))
+	}
+	if value, ok := lookup("HYDRO_SECURITY_EGRESS_ALLOWED_HOSTS"); ok && strings.TrimSpace(value) != "" {
+		result.Security.Egress.AllowedHosts = splitTrimmedCSV(value)
+	}
+	if value, ok := lookup("HYDRO_SECURITY_ADMIN_ALLOWED_CIDRS"); ok && strings.TrimSpace(value) != "" {
+		result.Security.AdminAllowedCIDRs = splitTrimmedCSV(value)
+	}
+	if value, ok := lookup("HYDRO_SECURITY_ADMIN_ALLOWED_COUNTRIES"); ok && strings.TrimSpace(value) != "" {
+		result.Security.AdminAllowedCountries = splitTrimmedCSV(value)
+	}
+	if value, ok := lookup("HYDRO_NODE_ID"); ok && strings.TrimSpace(value) != "" {
+		result.Security.NodeID = strings.TrimSpace(value)
+	}
+	if value, ok := lookup("HYDRO_REGION"); ok && strings.TrimSpace(value) != "" {
+		result.Security.Region = strings.TrimSpace(value)
+	}
 	if value, ok := lookup("HYDRO_REDIS_URL"); ok && value != "" {
 		result.Redis.URL = value
 	}
@@ -520,4 +538,15 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 		return Config{}, err
 	}
 	return result, nil
+}
+
+func splitTrimmedCSV(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }

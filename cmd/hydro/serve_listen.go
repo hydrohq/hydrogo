@@ -7,19 +7,23 @@ import (
 	"github.com/hydrohq/hydrogo/internal/audit"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/adminstudio"
 	adminstudiosql "github.com/hydrohq/hydrogo/internal/adminstudio/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/database"
+	"github.com/hydrohq/hydrogo/internal/geolocation"
 	"github.com/hydrohq/hydrogo/internal/mailer"
 	"github.com/hydrohq/hydrogo/internal/observability"
 	outboxstore "github.com/hydrohq/hydrogo/internal/outbox/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/requestmeta"
 	"github.com/hydrohq/hydrogo/internal/router"
+	"github.com/hydrohq/hydrogo/internal/security"
 	"github.com/hydrohq/hydrogo/internal/server"
 	"github.com/hydrohq/hydrogo/internal/webhooks"
 	"github.com/hydrohq/hydrogo/migrations"
@@ -169,8 +173,30 @@ func (a *serveApp) serverConfig(routes []router.Route) (server.Config, error) {
 	if err != nil {
 		return server.Config{}, err
 	}
+	egressPolicy, err := security.NewEgressPolicy(cfg.Security.Egress.Mode, cfg.Security.Egress.AllowedHosts)
+	if err != nil {
+		return server.Config{}, fmt.Errorf("egress security policy: %w", err)
+	}
+	security.SetDefaultEgressPolicy(egressPolicy)
+	countryLookup, err := a.configureGeoLookup()
+	if err != nil {
+		return server.Config{}, err
+	}
+	adminFence, err := security.NewAdminFence(cfg.Security.AdminAllowedCIDRs, cfg.Security.AdminAllowedCountries, func(r *http.Request, _ netip.Addr) string {
+		if countryLookup == nil {
+			return ""
+		}
+		return countryLookup(r)
+	})
+	if err != nil {
+		return server.Config{}, fmt.Errorf("admin security fence: %w", err)
+	}
 	return server.Config{
 		ClientIP:        clientIP,
+		AdminFence:      adminFence,
+		NodeID:          cfg.Security.NodeID,
+		Region:          cfg.Security.Region,
+		CountryLookup:   countryLookup,
 		Address:         cfg.HTTP.Address,
 		SafeMode:        cfg.SafeMode,
 		AutoTLS:         cfg.HTTP.AutoTLS,
@@ -299,4 +325,41 @@ func adminRequestAudit(enabled bool, recorder auth.AuditRecorder, logger *slog.L
 			}
 		},
 	}.Middleware
+}
+
+func (a *serveApp) configureGeoLookup() (func(*http.Request) string, error) {
+	cfg := a.cfg
+	proxyRanges, err := geolocation.ParseTrustedProxyRanges(cfg.GeoIP.TrustedProxyCIDRs)
+	if err != nil {
+		return nil, fmt.Errorf("configure security geolocation: %w", err)
+	}
+	resolver := geolocation.Resolver{TrustedProxyRanges: proxyRanges}
+	if cfg.GeoIP.DatabasePath != "" {
+		geoDB, openErr := geolocation.OpenMaxMind(cfg.GeoIP.DatabasePath)
+		if openErr != nil {
+			return nil, fmt.Errorf("open security geolocation database: %w", openErr)
+		}
+		a.onClose(func() error { _ = geoDB.Close(); return nil })
+		resolver.Database = geoDB
+	}
+	if resolver.Database == nil && len(proxyRanges) == 0 && len(cfg.Security.AdminAllowedCountries) == 0 && !cfg.HTTP.TrustCFConnectingIP {
+		return nil, nil
+	}
+	return func(r *http.Request) string {
+		if ip, parseErr := netip.ParseAddr(strings.TrimSpace(requestmeta.ClientIP(r))); parseErr == nil {
+			if loc := resolver.Resolve(ip); loc.CountryCode != "" {
+				return loc.CountryCode
+			}
+		}
+		if loc := resolver.ResolveRequest(r); loc.CountryCode != "" {
+			return loc.CountryCode
+		}
+		if cfg.HTTP.TrustCFConnectingIP {
+			raw := strings.ToUpper(strings.TrimSpace(r.Header.Get("CF-IPCountry")))
+			if len(raw) == 2 && raw != "XX" && raw != "T1" {
+				return raw
+			}
+		}
+		return ""
+	}, nil
 }

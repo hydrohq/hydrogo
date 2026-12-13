@@ -51,6 +51,10 @@ type Config struct {
 	AdminSupport               adminstudio.SupportConfig
 	AdminSupportResolver       func(*http.Request) adminstudio.SupportConfig
 	IPBlocklist                *security.IPBlocklist
+	AdminFence                 *security.AdminFence
+	NodeID                     string
+	Region                     string
+	CountryLookup              func(*http.Request) string
 	AnomalyFilterEnabled       bool
 	AnomalyBypassPaths         []string
 	OnSecurityAnomaly          func(*http.Request, string)
@@ -295,6 +299,9 @@ func NewHandler(config Config) http.Handler {
 	if config.IPBlocklist != nil {
 		handler = config.IPBlocklist.Middleware(handler)
 	}
+	if config.AdminFence != nil {
+		handler = config.AdminFence.Middleware(handler)
+	}
 
 	hostMiddleware, err := security.NewHostMiddleware(config.PublicOrigin)
 	if err != nil {
@@ -366,7 +373,10 @@ func NewHandler(config Config) http.Handler {
 	// instance that is trying to protect itself, or blind an operator during
 	// the exact overload they need visibility into.
 	// Resolve the client address before anything that keys on it (IP
-	// blocklist, rate limits, audit, logging).
+	// blocklist, admin fence, rate limits, audit, logging).
+	if config.NodeID != "" || config.Region != "" || config.CountryLookup != nil || config.ClientIP != nil || config.AdminFence != nil {
+		handler = requestmeta.ProvenanceMiddleware(config.NodeID, config.Region, config.CountryLookup)(handler)
+	}
 	handler = requestmeta.Middleware(config.ClientIP)(handler)
 
 	handler = ConcurrencyLimitMiddleware(config.MaxInFlightRequests, func(r *http.Request) bool {
