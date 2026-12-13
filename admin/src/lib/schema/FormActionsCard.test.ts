@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { api } from '$lib/api/client';
+import { confirmAction } from '$lib/confirm';
+import { i18n } from '$lib/i18n/index.svelte';
+import FormActionsCard from './FormActionsCard.svelte';
+
+vi.mock('$lib/api/client', async () => {
+  const actual = await vi.importActual<typeof import('$lib/api/client')>('$lib/api/client');
+  return {
+    ...actual,
+    api: { post: vi.fn() },
+  };
+});
+
+vi.mock('$lib/confirm', () => ({
+  confirmAction: vi.fn(),
+}));
+
+describe('FormActionsCard', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    i18n.locale = 'en';
+  });
+
+  it('runs a parameterized declarative action via ActionInputModal with Idempotency-Key', async () => {
+    (api.post as any).mockResolvedValue({ data: { id: 'rec-1', status: 'ok' } });
+    const onactiondone = vi.fn();
+
+    render(FormActionsCard, {
+      props: {
+        actions: [],
+        declarativeActions: [
+          {
+            id: 'approve',
+            label: 'Approve',
+            scope: 'record',
+            inputs: [{ id: 'reason', label: 'Reason', kind: 'text', required: true }],
+          },
+        ],
+        endpoint: '/api/v1/admin/content/invoices',
+        recordId: 'inv-1',
+        version: 3,
+        onactiondone,
+      },
+    });
+
+    await fireEvent.click(screen.getByText('Approve'));
+    await fireEvent.input(screen.getByLabelText(/Reason/), { target: { value: 'Verified' } });
+    await fireEvent.click(screen.getByText('Run'));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/api/v1/admin/content/invoices/inv-1/actions/approve',
+        { version: 3, inputs: { reason: 'Verified' } },
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }),
+        })
+      );
+      expect(onactiondone).toHaveBeenCalledWith('Approve completed.');
+    });
+  });
+
+  it('confirms and posts amend, then notifies onamended with new id', async () => {
+    (confirmAction as any).mockResolvedValue(true);
+    (api.post as any).mockResolvedValue({ data: { id: 'inv-2' } });
+    const onamended = vi.fn();
+
+    render(FormActionsCard, {
+      props: {
+        actions: [],
+        canAmend: true,
+        endpoint: '/api/v1/admin/content/invoices',
+        recordId: 'inv-1',
+        version: 2,
+        onamended,
+      },
+    });
+
+    await fireEvent.click(screen.getByText('Cancel & amend'));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith('/api/v1/admin/content/invoices/inv-1/amend', { version: 2 });
+      expect(onamended).toHaveBeenCalledWith('inv-2');
+    });
+  });
+});
