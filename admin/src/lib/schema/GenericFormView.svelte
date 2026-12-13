@@ -25,6 +25,7 @@
   import { isFieldReadOnly, isFieldVisible } from './fieldConditions';
   import LinesField from './LinesField.svelte';
   import { emptyLineRow, sanitizeLinesRows } from './lines';
+  import { makeIdempotencyKey } from './calendar';
   import SelectOptionsModal from './SelectOptionsModal.svelte';
   import ContentRevisionsModal from './ContentRevisionsModal.svelte';
   import { isManyRelation, isRelation, relationTarget, relationValueField } from './relations';
@@ -227,9 +228,12 @@
       }
 
       const creating = isNew;
+      const reqOptions = collection.views?.calendar
+        ? { headers: { 'Idempotency-Key': makeIdempotencyKey() } }
+        : undefined;
       const res = creating
-        ? await api.post<ApiResponse<Record<string, any>>>(endpoint, payload)
-        : await api.put<ApiResponse<Record<string, any>>>(`${endpoint}/${encodeURIComponent(String(recordId))}`, payload);
+        ? await api.post<ApiResponse<Record<string, any>>>(endpoint, payload, reqOptions)
+        : await api.put<ApiResponse<Record<string, any>>>(`${endpoint}/${encodeURIComponent(String(recordId))}`, payload, reqOptions);
 
       const savedRecord = res?.data;
       const savedId = savedRecord?.id ? String(savedRecord.id) : recordId;

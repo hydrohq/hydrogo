@@ -54,6 +54,10 @@ type PublicAPI struct {
 	Attachments      AttachmentStore
 	AttachmentBlobs  AttachmentBlobStore
 	FlightGroup      *singleflight.Group
+	// Idempotency stores the results of calendar writes with a key; nil uses
+	// the package default. CalendarLocks orders those writes in this process.
+	Idempotency   *IdempotencyStore
+	CalendarLocks *KeyedMutex
 }
 
 var defaultPublicFlightGroup = &singleflight.Group{}

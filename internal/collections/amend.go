@@ -60,12 +60,36 @@ func (s Service) Amend(ctx context.Context, collectionID, id string, expectedVer
 		return AmendResult{}, ErrTransitionForbidden
 	}
 
+	// An amend writes a new record into the source record's slot, so it takes
+	// the same guard as any other calendar write: the process lock (the lock key
+	// needs the stored resource), the transaction advisory lock, and the
+	// overlap check on the new draft.
+	unlock := func() {}
+	if schema.Calendar != nil {
+		if stored, err := s.Repository.GetRecord(ctx, collectionID, id); err == nil {
+			if _, _, resource, err := schema.Calendar.slot(stored.Data); err == nil {
+				unlock = s.calendarLocks().Lock(schema.Calendar.lockKey(ctx, schema.ID, resource))
+			}
+		}
+	}
+	defer unlock()
+
 	var result AmendResult
 	var cancelledChanged bool
 	err = s.InTransaction(ctx, func(tx Service) error {
 		stored, err := tx.Repository.GetRecord(ctx, collectionID, id)
 		if err != nil {
 			return err
+		}
+		if schema.Calendar != nil {
+			_, _, resource, _ := schema.Calendar.slot(stored.Data)
+			if locker, ok := tx.Repository.(AdvisoryLocker); ok {
+				release, err := locker.AdvisoryLock(ctx, schema.Calendar.lockKey(ctx, schema.ID, resource))
+				if err != nil {
+					return err
+				}
+				defer release()
+			}
 		}
 		if expectedVersion > 0 && stored.Version != expectedVersion {
 			return ErrVersionConflict
@@ -124,6 +148,12 @@ func (s Service) Amend(ctx context.Context, collectionID, id string, expectedVer
 			return err
 		}
 		if err := schema.checkAsserts(clean); err != nil {
+			return err
+		}
+		// The draft replaces the source in the same slot; checking with the
+		// source id keeps the superseded record from conflicting with itself
+		// while still refusing a slot another record holds.
+		if err := tx.checkCalendarSlot(ctx, schema, id, clean); err != nil {
 			return err
 		}
 		unique, err := tx.prepareUniqueAndCheckRelations(ctx, schema, clean)

@@ -30,8 +30,9 @@ import (
 //	    card_fields: [owner, due]
 //	    columns: [open, doing, done]  # optional, a subset of the field options
 type Views struct {
-	Tabs   []ViewTab   `json:"tabs,omitempty" yaml:"tabs,omitempty"`
-	Kanban *KanbanView `json:"kanban,omitempty" yaml:"kanban,omitempty"`
+	Tabs     []ViewTab     `json:"tabs,omitempty" yaml:"tabs,omitempty"`
+	Kanban   *KanbanView   `json:"kanban,omitempty" yaml:"kanban,omitempty"`
+	Calendar *CalendarView `json:"calendar,omitempty" yaml:"calendar,omitempty"`
 }
 
 // ViewTab is one saved list filter. Filter is a query-string fragment, for
@@ -267,8 +268,8 @@ func (d Definition) validateViews(schema collections.Schema) error {
 	if d.Views == nil {
 		return nil
 	}
-	if len(d.Views.Tabs) == 0 && d.Views.Kanban == nil {
-		return fmt.Errorf("%w: views needs at least one tab or a kanban", ErrInvalidDefinition)
+	if len(d.Views.Tabs) == 0 && d.Views.Kanban == nil && d.Views.Calendar == nil {
+		return fmt.Errorf("%w: views needs at least one tab, a kanban or a calendar", ErrInvalidDefinition)
 	}
 	if len(d.Views.Tabs) > maxViewTabs {
 		return fmt.Errorf("%w: views has %d tabs; at most %d are allowed", ErrInvalidDefinition, len(d.Views.Tabs), maxViewTabs)
@@ -449,6 +450,13 @@ func (d Definition) adminViews() *adminstudio.Views {
 		views.Kanban = &adminstudio.KanbanView{
 			ID: kanban.ID, Label: kanban.Label, Field: kanban.Field, TitleField: kanban.TitleField,
 			CardFields: append([]string(nil), kanban.CardFields...), Columns: append([]string(nil), kanban.Columns...),
+		}
+	}
+	if cal := d.Views.Calendar; cal != nil {
+		views.Calendar = &adminstudio.CalendarView{
+			ID: cal.ID, Label: cal.Label, StartsAt: cal.StartsAt, EndsAt: cal.EndsAt,
+			ResourceField: cal.ResourceField, TitleField: cal.TitleField,
+			ReleasedStates: append([]string(nil), cal.ReleasedStates...),
 		}
 	}
 	return views

@@ -534,12 +534,13 @@
       "id": "internal/collections",
       "layer": "internal",
       "doc": "Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables.",
-      "files": 19,
+      "files": 20,
       "fan_in": 6,
-      "fan_out": 2,
+      "fan_out": 3,
       "imports": [
         "internal/database",
-        "internal/richtext"
+        "internal/richtext",
+        "internal/tenant"
       ],
       "imported_by": [
         "cmd/hydro",
@@ -554,7 +555,7 @@
       "id": "internal/collections/sqlstore",
       "layer": "internal",
       "doc": "Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables.",
-      "files": 9,
+      "files": 10,
       "fan_in": 1,
       "fan_out": 3,
       "imports": [
@@ -600,7 +601,7 @@
       "id": "internal/contenttypes",
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
-      "files": 38,
+      "files": 41,
       "fan_in": 7,
       "fan_out": 13,
       "imports": [
@@ -1542,7 +1543,7 @@
       "layer": "internal",
       "doc": "Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters.",
       "files": 9,
-      "fan_in": 41,
+      "fan_in": 42,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
@@ -1556,6 +1557,7 @@
         "internal/auth/sqlstore",
         "internal/blueprints",
         "internal/cache",
+        "internal/collections",
         "internal/collections/sqlstore",
         "internal/contenttypes",
         "internal/database",

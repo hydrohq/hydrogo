@@ -392,3 +392,31 @@ fails if `field` is not a date field of the type or `closings`/`through`
 do not exist. Totals the server rewrites on a parent because a line changed
 (rollups) are not checked against the period: lock the parent with a readonly
 rule too.
+
+## Calendars and slot conflicts
+
+```yaml
+views:
+  calendar:
+    starts_at: starts_at
+    ends_at: ends_at
+    resource_field: room
+    title_field: title
+    released_states: [cancelled]
+```
+
+A calendar books records into half-open slots `[starts_at, ends_at)` per
+resource and refuses a write whose slot overlaps another record (409
+`calendar_conflict`). Every write path shares the guard, in one transaction:
+the admin API, the admin and public batch endpoints, revisions and the amend
+workflow. A calendar update needs the record `version` (409
+`calendar_version_required` when it is missing), and a write needs an
+`Idempotency-Key` header or a payload `idempotency_key`, so a retried request
+replays instead of double-booking.
+
+`released_states` gives a slot back: a record in one of those states no longer
+blocks it, so a cancelled reservation can be booked again. Each entry must be a
+state of the type's state machine, terminal (no transition leaves it) and not
+the initial state. The public API has no place to send a record version, so a
+public update of a calendar record always fails closed with 409
+`calendar_version_required`; use the admin API for updates.

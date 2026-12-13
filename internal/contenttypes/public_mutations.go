@@ -67,11 +67,35 @@ func (p PublicAPI) Create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	key, err := calendarWriteKey(r, definition, payload)
+	if err != nil {
+		writeCalendarKeyError(w, r, err)
+		return
+	}
+	tenantID := requestTenantID(r.Context())
+	fingerprint := ""
+	if key != "" {
+		unlock := p.locks().Lock("idempotency:" + tenantID + ":" + typeID + ":" + key)
+		defer unlock()
+		fingerprint = idempotencyFingerprint("", payload)
+		if stored, status, storedFingerprint, ok := p.idempotency().Get(tenantID, typeID, key); ok {
+			if storedFingerprint != fingerprint {
+				api.WriteErrorCode(w, r, http.StatusConflict, "idempotency_conflict", "this Idempotency-Key was used for a different request", nil)
+				return
+			}
+			api.WriteData(w, status, stored, nil)
+			return
+		}
+	}
+
 	record, err := p.Service.CreateRecord(r.Context(), typeID, payload)
 	if err != nil {
 		schema, _ := definition.Schema()
 		writeServiceError(w, r, err, schema)
 		return
+	}
+	if key != "" {
+		p.idempotency().Put(tenantID, typeID, key, fingerprint, p.present(typeID, "", record), http.StatusCreated)
 	}
 
 	if definition.Realtime && p.Hub != nil {
@@ -147,11 +171,35 @@ func (p PublicAPI) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	key, err := calendarWriteKey(r, definition, payload)
+	if err != nil {
+		writeCalendarKeyError(w, r, err)
+		return
+	}
+	tenantID := requestTenantID(r.Context())
+	fingerprint := ""
+	if key != "" {
+		unlock := p.locks().Lock("idempotency:" + tenantID + ":" + typeID + ":" + key)
+		defer unlock()
+		fingerprint = idempotencyFingerprint(id, payload)
+		if stored, status, storedFingerprint, ok := p.idempotency().Get(tenantID, typeID, key); ok {
+			if storedFingerprint != fingerprint {
+				api.WriteErrorCode(w, r, http.StatusConflict, "idempotency_conflict", "this Idempotency-Key was used for a different request", nil)
+				return
+			}
+			api.WriteData(w, status, stored, nil)
+			return
+		}
+	}
+
 	record, err := p.Service.UpdateRecord(r.Context(), typeID, id, payload)
 	if err != nil {
 		schema, _ := definition.Schema()
 		writeServiceError(w, r, err, schema)
 		return
+	}
+	if key != "" {
+		p.idempotency().Put(tenantID, typeID, key, fingerprint, p.present(typeID, "", record), http.StatusOK)
 	}
 
 	if definition.Realtime && p.Hub != nil {

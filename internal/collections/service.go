@@ -57,6 +57,10 @@ type RecordHooks struct {
 type Service struct {
 	Repository Repository
 	Hooks      *RecordHooks
+	// CalendarLocksRegistry orders calendar writers inside this process; nil
+	// uses the shared registry. A test (or a host that needs isolation between
+	// two logical processes) can pass its own.
+	CalendarLocksRegistry *KeyedMutex
 }
 
 func (s Service) ListSchemas(ctx context.Context) ([]Schema, error) {
@@ -245,6 +249,10 @@ func (s Service) saveRecord(ctx context.Context, collectionID, id string, data m
 		return rec, nil
 	}
 	switch {
+	case schema.Calendar != nil:
+		// Every writer goes through the same slot guard here, so a batch, a
+		// public mutation or a revision save cannot skip it.
+		saved, err = s.saveCalendar(ctx, schema, id, payload, expectedVersion, saveInTx)
 	case len(schema.RollupParents) > 0:
 		saved, err = s.withRollups(ctx, schema, id, saveInTx)
 	case s.Hooks != nil && s.Hooks.AfterSaveTx != nil:

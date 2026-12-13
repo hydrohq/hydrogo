@@ -102,9 +102,16 @@ func (p PublicAPI) Batch(w http.ResponseWriter, r *http.Request) {
 			api.WriteError(w, r, http.StatusBadRequest, fmt.Sprintf("operations[%d].id is required for %s", i, op.Op), nil)
 			return
 		}
-		if _, ok := p.definition(op.Type); !ok {
+		def, ok := p.definition(op.Type)
+		if !ok {
 			api.WriteError(w, r, http.StatusNotFound, fmt.Sprintf("content type %q not found", op.Type), nil)
 			return
+		}
+		if def.calendarView() != nil && (op.Op == "create" || op.Op == "update") {
+			if key, err := idempotencyKey(r, op.Fields); err != nil || key == "" {
+				writeCalendarKeyError(w, r, errCalendarKeyRequired)
+				return
+			}
 		}
 	}
 

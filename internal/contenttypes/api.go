@@ -58,6 +58,12 @@ type AdminAPI struct {
 	hooksDone bool
 	// Presence tracks active editors in process memory.
 	Presence *realtime.Presence
+	// CalendarLocks serializes calendar writers; nil uses the shared process
+	// registry.
+	CalendarLocks *KeyedMutex
+	// WriteIdempotency remembers recent calendar write results; nil uses the
+	// shared process store.
+	WriteIdempotency *IdempotencyStore
 	// Print renders XSS-safe html/template print documents. When nil, a default
 	// built-in engine is used lazily.
 	Print *printdoc.Engine
@@ -436,6 +442,25 @@ func serviceFailure(err error, schema collections.Schema) (int, string, map[stri
 		return http.StatusBadRequest, "transition not allowed", nil
 	case errors.Is(err, collections.ErrVersionConflict):
 		return http.StatusConflict, "the record was changed by someone else", nil
+	case errors.Is(err, collections.ErrCalendarConflict):
+		var conflict *collections.CalendarConflictError
+		fields := map[string]string{}
+		if errors.As(err, &conflict) {
+			fields["record_id"] = conflict.RecordID
+			fields["starts_at"] = conflict.StartsAt
+			fields["ends_at"] = conflict.EndsAt
+			fields["resource"] = conflict.Resource
+		}
+		return http.StatusConflict, "the time slot overlaps another record", fields
+	case errors.Is(err, collections.ErrCalendarVersionRequired):
+		return http.StatusConflict, "a version is required to change a calendar record", map[string]string{"version": "required"}
+	case errors.Is(err, collections.ErrCalendarWindow):
+		var window *collections.CalendarWindowError
+		fields := map[string]string{}
+		if errors.As(err, &window) {
+			fields[window.Field] = window.Message
+		}
+		return http.StatusBadRequest, "invalid calendar window", fields
 	case errors.Is(err, collections.ErrRecordInUse):
 		var inUse *collections.RecordInUseError
 		fields := map[string]string{}

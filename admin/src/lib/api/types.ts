@@ -170,9 +170,20 @@ export interface KanbanView {
   columns?: string[];
 }
 
+export interface CalendarView {
+  id?: string;
+  label?: string;
+  starts_at: string;
+  ends_at: string;
+  resource_field?: string;
+  title_field?: string;
+  released_states?: string[];
+}
+
 export interface CollectionViews {
   tabs?: ViewTab[];
   kanban?: KanbanView;
+  calendar?: CalendarView;
 }
 
 export interface Collection {

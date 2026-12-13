@@ -47,7 +47,7 @@ Changing one of these touches the most code.
 | Package | Imported by | Imports |
 |---|---:|---:|
 | `internal/database` | 55 | 3 |
-| `internal/tenant` | 41 | 0 |
+| `internal/tenant` | 42 | 0 |
 | `internal/auth` | 21 | 10 |
 | `internal/security` | 18 | 3 |
 | `internal/api` | 14 | 1 |
@@ -59,7 +59,7 @@ Changing one of these touches the most code.
 | `internal/realtime` | 8 | 2 |
 | `internal/audit` | 7 | 5 |
 | `internal/contenttypes` | 7 | 13 |
-| `internal/collections` | 6 | 2 |
+| `internal/collections` | 6 | 3 |
 | `internal/observability` | 6 | 2 |
 
 ## Packages that import the most
@@ -118,7 +118,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/cache`: (no package comment) (in 3, out 3)
 - `internal/canonical`: (no package comment) (in 12, out 0)
 - `internal/capacity`: Package capacity defines topology profiles and their bounded local budgets. (in 2, out 0)
-- `internal/collections`: Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables. (in 6, out 2)
+- `internal/collections`: Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables. (in 6, out 3)
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
 - `internal/config`: (no package comment) (in 2, out 6)
 - `internal/content`: (no package comment) (in 1, out 0)
@@ -177,7 +177,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/storefront`: (no package comment) (in 1, out 1)
 - `internal/taxonomy`: Package taxonomy contains the provider-neutral taxonomy contract. (in 0, out 1)
 - `internal/telemetry`: Package telemetry contains dependency-light tracing primitives usable by low-level packages without importing HTTP/auth observability middleware. (in 2, out 0)
-- `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 41, out 0)
+- `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 42, out 0)
 - `internal/testdb`: Package testdb gives tests a SQLite database with the project's schema already in place. (in 0, out 2)
 - `internal/testgen`: Package testgen turns content-type definitions into Playwright specs that prove every admin role gets exactly the read/write access its declared permissions ... (in 1, out 1)
 - `internal/testhttp`: Package testhttp contains in-memory HTTP transports for tests that do not need to exercise socket behavior. (in 0, out 0)
