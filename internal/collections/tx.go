@@ -35,6 +35,11 @@ func (s Service) InTransaction(ctx context.Context, fn func(Service) error) erro
 		txHooks = &RecordHooks{AfterSaveTx: s.Hooks.AfterSaveTx}
 	}
 	return transactional.InTransaction(ctx, func(repository Repository) error {
-		return fn(Service{Repository: repository, Hooks: txHooks})
+		return fn(Service{
+			Repository:            repository,
+			Hooks:                 txHooks,
+			CalendarLocksRegistry: s.CalendarLocksRegistry,
+			KeyProvider:           s.KeyProvider,
+		})
 	})
 }

@@ -296,6 +296,9 @@ func buildRecordQuery(dialect database.Dialect, tenantID, collectionID string, q
 // defence: a field ID is only ever a bound argument, but it must still be a
 // plain identifier so it cannot change the meaning of a JSON path.
 func validFieldID(id string) bool {
+	if strings.HasPrefix(id, "_bidx_") {
+		id = strings.TrimPrefix(id, "_bidx_")
+	}
 	if id == "" || len(id) > 63 || id[0] < 'a' || id[0] > 'z' {
 		return false
 	}

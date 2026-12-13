@@ -7,6 +7,8 @@ import (
 	"maps"
 	"strings"
 	"time"
+
+	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
 type Record struct {
@@ -57,10 +59,19 @@ type RecordHooks struct {
 type Service struct {
 	Repository Repository
 	Hooks      *RecordHooks
+	// KeyProvider supplies AES-256-GCM and HMAC keys for encrypted schema fields.
+	KeyProvider KeyProvider
 	// CalendarLocksRegistry orders calendar writers inside this process; nil
 	// uses the shared registry. A test (or a host that needs isolation between
 	// two logical processes) can pass its own.
 	CalendarLocksRegistry *KeyedMutex
+}
+
+func contextTenantID(ctx context.Context) string {
+	if scope, err := tenant.FromContext(ctx); err == nil {
+		return scope.TenantID
+	}
+	return ""
 }
 
 func (s Service) ListSchemas(ctx context.Context) ([]Schema, error) {
@@ -155,7 +166,26 @@ func (s Service) QueryRecords(ctx context.Context, collectionID string, query Qu
 	if err != nil {
 		return nil, err
 	}
-	return s.Repository.QueryRecords(ctx, collectionID, checked)
+	tenantID := contextTenantID(ctx)
+	if HasEncryptedFields(schema) {
+		checked, err = rewriteEncryptedQuery(schema, s.KeyProvider, tenantID, checked)
+		if err != nil {
+			return nil, err
+		}
+	}
+	records, err := s.Repository.QueryRecords(ctx, collectionID, checked)
+	if err != nil {
+		return nil, err
+	}
+	if HasEncryptedFields(schema) {
+		for i := range records {
+			records[i].Data, err = DecryptRecordData(schema, s.KeyProvider, tenantID, records[i].Data)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	return records, nil
 }
 
 func (s Service) AggregateRecords(ctx context.Context, collectionID string, query AggregateQuery) ([]map[string]any, error) {
@@ -169,10 +199,21 @@ func (s Service) AggregateRecords(ctx context.Context, collectionID string, quer
 }
 
 func (s Service) GetRecord(ctx context.Context, collectionID, id string) (Record, error) {
-	if _, err := s.GetSchema(ctx, collectionID); err != nil {
+	schema, err := s.GetSchema(ctx, collectionID)
+	if err != nil {
 		return Record{}, err
 	}
-	return s.Repository.GetRecord(ctx, collectionID, id)
+	rec, err := s.Repository.GetRecord(ctx, collectionID, id)
+	if err != nil {
+		return Record{}, err
+	}
+	if HasEncryptedFields(schema) {
+		rec.Data, err = DecryptRecordData(schema, s.KeyProvider, contextTenantID(ctx), rec.Data)
+		if err != nil {
+			return Record{}, err
+		}
+	}
+	return rec, nil
 }
 
 func (s Service) CreateRecord(ctx context.Context, collectionID string, data map[string]any) (Record, error) {
@@ -292,6 +333,12 @@ func (s Service) saveChecked(ctx context.Context, schema Schema, id string, data
 		if err != nil {
 			return Record{}, err
 		}
+		if HasEncryptedFields(schema) {
+			record.Data, err = DecryptRecordData(schema, s.KeyProvider, contextTenantID(ctx), record.Data)
+			if err != nil {
+				return Record{}, err
+			}
+		}
 		stored = &record
 		if err := schema.checkReadonly(record.Data); err != nil {
 			return Record{}, err
@@ -346,10 +393,30 @@ func (s Service) persist(ctx context.Context, schema Schema, id string, clean ma
 	if err != nil {
 		return Record{}, err
 	}
-	if len(sequences) > 0 && id == "" {
-		return s.createNumbered(ctx, collectionID, clean, unique, sequences)
+	tenantID := contextTenantID(ctx)
+	toStore := clean
+	if HasEncryptedFields(schema) {
+		toStore, err = EncryptRecordData(schema, s.KeyProvider, tenantID, clean)
+		if err != nil {
+			return Record{}, err
+		}
 	}
-	return s.Repository.SaveRecord(ctx, collectionID, id, clean, unique, expectedVersion)
+	var saved Record
+	if len(sequences) > 0 && id == "" {
+		saved, err = s.createNumbered(ctx, collectionID, toStore, unique, sequences)
+	} else {
+		saved, err = s.Repository.SaveRecord(ctx, collectionID, id, toStore, unique, expectedVersion)
+	}
+	if err != nil {
+		return Record{}, err
+	}
+	if HasEncryptedFields(schema) {
+		saved.Data, err = DecryptRecordData(schema, s.KeyProvider, tenantID, saved.Data)
+		if err != nil {
+			return Record{}, err
+		}
+	}
+	return saved, nil
 }
 
 func (s Service) prepareUniqueAndCheckRelations(ctx context.Context, schema Schema, clean map[string]any) ([]Field, error) {
