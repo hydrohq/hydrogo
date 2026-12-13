@@ -62,6 +62,22 @@ type Config struct {
 	Factory           Factory              `yaml:"factory"`
 	Storefront        StorefrontConfig     `yaml:"storefront"`
 	Sandbox           SandboxConfig        `yaml:"sandbox"`
+	Residency         ResidencyConfig      `yaml:"residency"`
+}
+
+// ResidencyConfig declares formal data-residency metadata for compliance audits.
+type ResidencyConfig struct {
+	CountryCode   string `yaml:"country_code" json:"country_code,omitempty"`
+	Region        string `yaml:"region" json:"region,omitempty"`
+	Datacenter    string `yaml:"datacenter" json:"datacenter,omitempty"`
+	NodeID        string `yaml:"node_id" json:"node_id,omitempty"`
+	StorageRegion string `yaml:"storage_region" json:"storage_region,omitempty"`
+	BackupRegion  string `yaml:"backup_region" json:"backup_region,omitempty"`
+}
+
+// IsEmpty reports whether every residency metadata field is unset.
+func (r ResidencyConfig) IsEmpty() bool {
+	return r.CountryCode == "" && r.Region == "" && r.Datacenter == "" && r.NodeID == "" && r.StorageRegion == "" && r.BackupRegion == ""
 }
 
 // SandboxConfig controls auto-resetting public evaluation demo mode.

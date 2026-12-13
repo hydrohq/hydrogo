@@ -90,18 +90,19 @@ func (a *serveApp) adminI18nHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 type adminSystemInfo struct {
-	Version         string          `json:"version"`
-	GoVersion       string          `json:"go_version"`
-	Dialect         string          `json:"dialect"`
-	CapacityProfile string          `json:"capacity_profile"`
-	DevMode         bool            `json:"dev_mode"`
-	SafeMode        bool            `json:"safe_mode"`
-	Modules         map[string]bool `json:"modules"`
-	PublicOrigin    string          `json:"public_origin,omitempty"`
-	TenancyEnabled  bool            `json:"tenancy_enabled"`
-	Support         adminSupport    `json:"support"`
-	StaffNotice     *adminNotice    `json:"staff_notice,omitempty"`
-	StartedAt       time.Time       `json:"started_at"`
+	Version         string                  `json:"version"`
+	GoVersion       string                  `json:"go_version"`
+	Dialect         string                  `json:"dialect"`
+	CapacityProfile string                  `json:"capacity_profile"`
+	DevMode         bool                    `json:"dev_mode"`
+	SafeMode        bool                    `json:"safe_mode"`
+	Modules         map[string]bool         `json:"modules"`
+	PublicOrigin    string                  `json:"public_origin,omitempty"`
+	TenancyEnabled  bool                    `json:"tenancy_enabled"`
+	Support         adminSupport            `json:"support"`
+	StaffNotice     *adminNotice            `json:"staff_notice,omitempty"`
+	Residency       *config.ResidencyConfig `json:"residency,omitempty"`
+	StartedAt       time.Time               `json:"started_at"`
 }
 
 type adminSupport struct {
@@ -136,8 +137,27 @@ func (a *serveApp) adminSystemInfoHandler(w http.ResponseWriter, r *http.Request
 	if support := adminstudio.SupportConfigFromContext(r.Context()); support.StaffNoticeActive {
 		info.StaffNotice = &adminNotice{Message: support.StaffNoticeMessage, Severity: support.StaffNoticeSeverity, DismissKey: support.StaffNoticeDismissKey}
 	}
+	if res := effectiveResidency(cfg); !res.IsEmpty() {
+		info.Residency = &res
+	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	api.WriteData(w, http.StatusOK, info, nil)
+}
+
+func (a *serveApp) adminComplianceReportHandler(w http.ResponseWriter, r *http.Request) {
+	user := auth.UserFromContext(r.Context())
+	if !activePlatformAdmin(user) || !auth.Can(user, auth.PermissionOperations) {
+		api.WriteError(w, r, http.StatusForbidden, "forbidden", nil)
+		return
+	}
+	tenantID := a.currentWorkspaceTenantID(r)
+	report, err := buildComplianceReport(r.Context(), a.cfg, a.db, tenantID)
+	if err != nil {
+		api.WriteError(w, r, http.StatusInternalServerError, "failed to build compliance report", nil)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusOK, report, nil)
 }
 
 // adminSystemMetricsHandler exposes the in-process runtime snapshot.

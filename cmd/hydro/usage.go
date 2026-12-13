@@ -70,6 +70,7 @@ Usage:
   hydro privacy retention [--tenant ID] [--mode anonymize|delete] [--dry-run] [runtime flags]
   hydro privacy dsar --subject EMAIL_OR_ID [--tenant ID] [--out PATH] [runtime flags]
   hydro privacy mask --confirm-non-prod [--tenant ID] [--salt SALT] [runtime flags]
+  hydro compliance report [--format json|html] [--tenant ID] [--out PATH] [runtime flags]
   hydro release verify --manifest PATH --public-key PATH [--root PATH]
   hydro jobs dead-letter list [--limit N] [--json] [runtime flags]
   hydro jobs dead-letter requeue --id ID --confirm [runtime flags]
