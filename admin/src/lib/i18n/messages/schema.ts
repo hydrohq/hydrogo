@@ -105,6 +105,15 @@ export const en = {
   'schema.attachment.errLoad': 'Failed to load attachments.',
   'schema.attachment.errUpload': 'Failed to upload attachment.',
   'schema.attachment.errDelete': 'Failed to delete attachment.',
+  'schema.related.title': 'Related records',
+  'schema.related.loading': 'Loading related records...',
+  'schema.related.empty': 'No related records.',
+  'schema.related.errLoad': 'Failed to load related records.',
+  'schema.activity.title': 'Activity timeline',
+  'schema.activity.loading': 'Loading activity...',
+  'schema.activity.empty': 'No activity recorded yet.',
+  'schema.activity.loadMore': 'Load more',
+  'schema.activity.errLoad': 'Failed to load activity.',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -214,4 +223,13 @@ export const tr: Record<keyof typeof en, string> = {
   'schema.attachment.errLoad': 'Ek dosyalar yüklenemedi.',
   'schema.attachment.errUpload': 'Ek dosya yüklenemedi.',
   'schema.attachment.errDelete': 'Ek dosya silinemedi.',
+  'schema.related.title': 'İlişkili kayıtlar',
+  'schema.related.loading': 'İlişkili kayıtlar yükleniyor...',
+  'schema.related.empty': 'İlişkili kayıt yok.',
+  'schema.related.errLoad': 'İlişkili kayıtlar yüklenemedi.',
+  'schema.activity.title': 'Etkinlik zaman akışı',
+  'schema.activity.loading': 'Etkinlikler yükleniyor...',
+  'schema.activity.empty': 'Henüz kaydedilmiş etkinlik yok.',
+  'schema.activity.loadMore': 'Daha fazla yükle',
+  'schema.activity.errLoad': 'Etkinlikler yüklenemedi.',
 };
