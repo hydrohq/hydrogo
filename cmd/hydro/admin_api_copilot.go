@@ -284,13 +284,32 @@ func (a *serveApp) generateWorkspaceCopilotPlan(
 		provider = "gemini"
 	}
 
-	if apiKey != "" || provider == "ollama" {
-		adapter := aicore.NewAdapter(aicore.AdapterConfig{
+	endpoint := strings.TrimSpace(os.Getenv("HYDRO_AI_BASE_URL"))
+	if apiKey != "" || provider == "ollama" || provider == "vllm" || provider == "local" || (provider == "openai_compatible" && endpoint != "") {
+		var auditSink aicore.AuditSink
+		if a.authHTTP.Audit != nil {
+			if detailed, ok := a.authHTTP.Audit.(auth.DetailedAuditRecorder); ok {
+				auditSink = detailed
+			}
+		}
+		var actorID string
+		if user := auth.UserFromContext(ctx); user != nil {
+			actorID = user.ID
+		}
+		adapter := aicore.AuditedAdapter{
+			Inner: aicore.NewAdapter(aicore.AdapterConfig{
+				Provider: provider,
+				Model:    gov.AIModel,
+				APIKey:   apiKey,
+				Endpoint: endpoint,
+			}),
 			Provider: provider,
 			Model:    gov.AIModel,
-			APIKey:   apiKey,
-			Endpoint: strings.TrimSpace(os.Getenv("HYDRO_AI_BASE_URL")),
-		})
+			TenantID: gov.TenantID,
+			ActorID:  actorID,
+			Endpoint: endpoint,
+			Audit:    auditSink,
+		}
 		sysPrompt := aicore.BuildCopilotSystemPrompt(gov.DisplayName, schemasJSON, recordsJSON)
 		resp, err := adapter.Generate(ctx, aicore.ChatRequest{
 			SystemPrompt: sysPrompt,

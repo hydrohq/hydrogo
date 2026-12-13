@@ -16,6 +16,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/hydrohq/hydrogo/internal/security"
 )
 
 const encryptedKeyPrefix = "enc:v1:"
@@ -36,10 +38,13 @@ type ChatRequest struct {
 
 // ChatResponse returns the model's output along with token metering metadata.
 type ChatResponse struct {
-	Content    string `json:"content"`
-	TokensUsed int64  `json:"tokens_used"`
-	Provider   string `json:"provider"`
-	Model      string `json:"model"`
+	Content          string `json:"content"`
+	TokensUsed       int64  `json:"tokens_used"`
+	PromptTokens     int64  `json:"prompt_tokens,omitempty"`
+	CompletionTokens int64  `json:"completion_tokens,omitempty"`
+	LatencyMs        int64  `json:"latency_ms,omitempty"`
+	Provider         string `json:"provider"`
+	Model            string `json:"model"`
 }
 
 // Adapter is the unified multi-provider AI interface (Gemini, OpenAI, Anthropic, OpenAI-Compatible).
@@ -98,19 +103,27 @@ func NewAdapter(cfg AdapterConfig) Adapter {
 			Endpoint: strings.TrimSpace(cfg.Endpoint),
 			Client:   client,
 		}
-	case "openai", "openai_compatible", "ollama", "groq", "deepseek":
+	case "openai", "openai_compatible", "ollama", "vllm", "local", "groq", "deepseek":
 		if model == "" {
 			model = "gpt-4o-mini"
 		}
 		endpoint := strings.TrimSpace(cfg.Endpoint)
 		if endpoint == "" {
-			endpoint = "https://api.openai.com/v1/chat/completions"
+			switch provider {
+			case "ollama":
+				endpoint = "http://127.0.0.1:11434/v1/chat/completions"
+			case "vllm", "local":
+				endpoint = "http://127.0.0.1:8000/v1/chat/completions"
+			default:
+				endpoint = "https://api.openai.com/v1/chat/completions"
+			}
 		}
 		return OpenAIAdapter{
-			APIKey:   strings.TrimSpace(cfg.APIKey),
-			Model:    model,
-			Endpoint: endpoint,
-			Client:   client,
+			ProviderName: provider,
+			APIKey:       strings.TrimSpace(cfg.APIKey),
+			Model:        model,
+			Endpoint:     endpoint,
+			Client:       client,
 		}
 	default:
 		return GeminiAdapter{
@@ -320,28 +333,42 @@ func (g GeminiAdapter) Generate(ctx context.Context, req ChatRequest) (ChatRespo
 	}, nil
 }
 
-// OpenAIAdapter implements Adapter for OpenAI and OpenAI-compatible endpoints (Ollama, Groq, DeepSeek).
+// OpenAIAdapter implements Adapter for OpenAI and OpenAI-compatible endpoints (Ollama, vLLM, Groq, DeepSeek).
 type OpenAIAdapter struct {
-	APIKey   string
-	Model    string
-	Endpoint string
-	Client   *http.Client
+	ProviderName string
+	APIKey       string
+	Model        string
+	Endpoint     string
+	Client       *http.Client
 }
 
 func (o OpenAIAdapter) Generate(ctx context.Context, req ChatRequest) (ChatResponse, error) {
-	if strings.TrimSpace(o.APIKey) == "" && !strings.Contains(o.Endpoint, "localhost") && !strings.Contains(o.Endpoint, "127.0.0.1") {
-		return ChatResponse{}, ErrProvider
-	}
+	start := time.Now()
 	model := strings.TrimSpace(o.Model)
 	if model == "" {
 		model = "gpt-4o-mini"
+	}
+	providerName := strings.ToLower(strings.TrimSpace(o.ProviderName))
+	if providerName == "" {
+		providerName = "openai"
 	}
 	endpoint := strings.TrimSpace(o.Endpoint)
 	if endpoint == "" {
 		endpoint = "https://api.openai.com/v1/chat/completions"
 	}
-	if !strings.HasSuffix(endpoint, "/chat/completions") {
-		endpoint = strings.TrimRight(endpoint, "/") + "/chat/completions"
+	parsedEndpoint, err := endpointSecurityCheck(endpoint)
+	if err != nil {
+		return ChatResponse{}, err
+	}
+	if !strings.HasSuffix(parsedEndpoint.Path, "/chat/completions") {
+		parsedEndpoint.Path = strings.TrimRight(parsedEndpoint.Path, "/") + "/chat/completions"
+	}
+	endpoint = parsedEndpoint.String()
+	if strings.TrimSpace(o.APIKey) == "" && parsedEndpoint.Scheme != "http" {
+		return ChatResponse{}, ErrProvider
+	}
+	if egressErr := security.DefaultEgressPolicy().CheckURL(endpoint); egressErr != nil {
+		return ChatResponse{}, fmt.Errorf("%w: %w", ErrProvider, egressErr)
 	}
 
 	var msgs []ChatMessage
@@ -376,10 +403,13 @@ func (o OpenAIAdapter) Generate(ctx context.Context, req ChatRequest) (ChatRespo
 
 	client := o.Client
 	if client == nil {
-		client = &http.Client{Timeout: 25 * time.Second}
+		client = NewSSRFProtectedClient(25*time.Second, parsedEndpoint.Scheme == "http")
 	}
 	resp, err := client.Do(httpReq)
 	if err != nil {
+		if errors.Is(err, security.ErrEgressBlocked) {
+			return ChatResponse{}, fmt.Errorf("%w: %w", ErrProvider, err)
+		}
 		return ChatResponse{}, ErrProvider
 	}
 	defer resp.Body.Close()
@@ -392,7 +422,9 @@ func (o OpenAIAdapter) Generate(ctx context.Context, req ChatRequest) (ChatRespo
 			Message ChatMessage `json:"message"`
 		} `json:"choices"`
 		Usage struct {
-			TotalTokens int64 `json:"total_tokens"`
+			PromptTokens     int64 `json:"prompt_tokens"`
+			CompletionTokens int64 `json:"completion_tokens"`
+			TotalTokens      int64 `json:"total_tokens"`
 		} `json:"usage"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 128<<10)).Decode(&parsed); err != nil || len(parsed.Choices) == 0 {
@@ -400,14 +432,20 @@ func (o OpenAIAdapter) Generate(ctx context.Context, req ChatRequest) (ChatRespo
 	}
 	text := parsed.Choices[0].Message.Content
 	tokens := parsed.Usage.TotalTokens
+	if tokens <= 0 && (parsed.Usage.PromptTokens > 0 || parsed.Usage.CompletionTokens > 0) {
+		tokens = parsed.Usage.PromptTokens + parsed.Usage.CompletionTokens
+	}
 	if tokens <= 0 {
 		tokens = estimateTokens(req.SystemPrompt, text)
 	}
 	return ChatResponse{
-		Content:    text,
-		TokensUsed: tokens,
-		Provider:   "openai",
-		Model:      model,
+		Content:          text,
+		TokensUsed:       tokens,
+		PromptTokens:     parsed.Usage.PromptTokens,
+		CompletionTokens: parsed.Usage.CompletionTokens,
+		LatencyMs:        time.Since(start).Milliseconds(),
+		Provider:         providerName,
+		Model:            model,
 	}, nil
 }
 
