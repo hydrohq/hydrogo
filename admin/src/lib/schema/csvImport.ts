@@ -1,4 +1,27 @@
-import { apiRequest, ApiClientError } from '$lib/api/client';
+import { api, apiRequest, ApiClientError } from '$lib/api/client';
+
+export interface ImportIssue {
+  row: number;
+  line: number;
+  field?: string;
+  code: string;
+  severity: string;
+  message: string;
+}
+
+export interface ImportDryRunReport {
+  dry_run: boolean;
+  valid: boolean;
+  rows: number;
+  valid_rows: number;
+  invalid_rows: number;
+  created: number;
+  errors: ImportIssue[];
+  warnings: ImportIssue[];
+  dry_run_token?: string;
+  payload_hash?: string;
+  expires_at?: string;
+}
 
 /** The text shown for a failed import: the server's message, the first field errors and the request id. */
 export function importErrorMessage(err: unknown, requestIdLabel: string, fallback: string): string {
@@ -16,6 +39,22 @@ export async function importCsvFile(base: string, file: File): Promise<number> {
     method: 'POST',
     headers: { 'Content-Type': 'text/csv' },
     body: await file.text(),
+  });
+  return res?.data?.created ?? 0;
+}
+
+/** Runs schema-driven dry-run validation for a CSV or XLSX file without writing records. */
+export async function dryRunImportFile(base: string, file: File): Promise<ImportDryRunReport> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await api.upload<{ data: ImportDryRunReport }>(`${base}/_import?dry_run=1`, formData);
+  return res.data;
+}
+
+/** Commits a validated dry-run token in one atomic, idempotent transaction. */
+export async function commitDryRunImport(base: string, dryRunToken: string): Promise<number> {
+  const res = await api.post<{ data?: { created?: number } }>(`${base}/_import/commit`, {
+    dry_run_token: dryRunToken,
   });
   return res?.data?.created ?? 0;
 }

@@ -125,6 +125,9 @@ type adminSchema struct {
 	Platform           bool                     `json:"platform"`
 	SiteURL            string                   `json:"site_url"`
 	ExternalStorefront bool                     `json:"external_storefront"`
+	// ConfigLocks names settings fixed by config.yaml or the environment, so
+	// the Admin UI can render them read-only before loading the settings page.
+	ConfigLocks map[string]string `json:"config_locks,omitempty"`
 }
 
 // adminBranding is the name, logo, accent colour, favicon, and optional theme an administrator
@@ -180,7 +183,7 @@ func (a *serveApp) adminDefaultLocale(ctx context.Context) string {
 	if !a.modules["site"] {
 		return ""
 	}
-	setting, found, err := a.siteStore.GetSetting(ctx, a.db, "admin.default_locale")
+	setting, found, err := resolveSiteSetting(ctx, a.cfg.SiteSettingPins(), a.siteStore, a.db, "admin.default_locale")
 	if err != nil || !found || !i18n.IsSupportedCatalogLocale(setting.Value) {
 		return ""
 	}
@@ -203,11 +206,12 @@ func (a *serveApp) adminBranding(ctx context.Context) adminBranding {
 	if !a.modules["site"] {
 		return adminBranding{Theme: theme}
 	}
+	pins := a.cfg.SiteSettingPins()
 	get := func(key string) string {
 		if a.db == nil {
 			return ""
 		}
-		setting, found, err := a.siteStore.GetSetting(ctx, a.db, key)
+		setting, found, err := resolveSiteSetting(ctx, pins, a.siteStore, a.db, key)
 		if err != nil || !found {
 			return ""
 		}
@@ -292,6 +296,7 @@ func (a *serveApp) buildAdminSchemaForTypes(defs []contenttypes.Definition) admi
 		Platform:           a.isPlatformMode(),
 		SiteURL:            a.resolvedSiteURL(),
 		ExternalStorefront: a.cfg.Storefront.External.Enabled,
+		ConfigLocks:        configLockSources(a.cfg),
 	}
 	for _, definition := range defs {
 		schema.ContentTypes = append(schema.ContentTypes, adminSchemaContentType{

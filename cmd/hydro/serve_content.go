@@ -133,6 +133,7 @@ func (a *serveApp) initSite() error {
 	if modules["forms"] && noCookieHasher != nil {
 		siteService.FormMetrics = analyticsStore
 	}
+	sitePins := cfg.SiteSettingPins()
 	redirectRegistry := &site.RedirectRegistry{RequireTenantScope: requireTenantScope}
 	a.redirectRegistry = redirectRegistry
 	redirectScopes := tenantScopes
@@ -146,7 +147,7 @@ func (a *serveApp) initSite() error {
 			if requireTenantScope {
 				redirectCtx = tenant.WithScope(redirectCtx, scope)
 			}
-			settings, settingsErr := siteStore.ListPublicSettings(redirectCtx, db)
+			settings, settingsErr := resolveSiteSettings(redirectCtx, sitePins, siteStore, db)
 			if settingsErr != nil {
 				return fmt.Errorf("load site translation overrides: %w", settingsErr)
 			}
@@ -179,7 +180,7 @@ func (a *serveApp) initSite() error {
 	a.linkScanOrigin = cfg.HTTP.PublicOrigin
 	linkScanManager := linkcheck.NewManager(linkcheck.Options{MaxPages: 500, MaxTargets: 5000, MaxFindings: 1000, Concurrency: 4, RequestDelay: 100 * time.Millisecond, Retention: 35 * 24 * time.Hour})
 	a.linkScanManager = linkScanManager
-	siteHTTP := sitetransport.Handler{DB: db, Store: siteStore, Service: siteService, Redirects: redirectRegistry, RequireTenantScope: requireTenantScope, SitemapOrigin: sitemapOrigin, SitemapProvider: func(providerCtx context.Context) ([]site.SitemapEntry, error) {
+	siteHTTP := sitetransport.Handler{DB: db, Store: siteStore, Service: siteService, Redirects: redirectRegistry, RequireTenantScope: requireTenantScope, ConfigPinnedSettings: pinnedSiteSettings(cfg), SitemapOrigin: sitemapOrigin, SitemapProvider: func(providerCtx context.Context) ([]site.SitemapEntry, error) {
 		published, err := pageStore.ListPublishedRoutes(providerCtx, db)
 		if err != nil {
 			return nil, err

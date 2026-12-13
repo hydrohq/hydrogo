@@ -21,8 +21,13 @@ type Config struct {
 	Media           Media            `yaml:"media"`
 	ContentTypesDir string           `yaml:"content_types_dir"`
 	WorkflowsDir    string           `yaml:"workflows_dir"`
-	Print           PrintConfig      `yaml:"print"`
-	AdminExtensions AdminExtensions  `yaml:"admin_extensions"`
+	// SiteSettings pins admin-managed site settings from config.yaml; they win
+	// over the database and the Admin UI cannot edit them (see precedence.go).
+	SiteSettings map[string]string `yaml:"site_settings,omitempty"`
+	// SiteSettingsEnv holds pins from HYDRO_SITE_SETTINGS, decoded by Load.
+	SiteSettingsEnv map[string]string `yaml:"-"`
+	Print           PrintConfig       `yaml:"print"`
+	AdminExtensions AdminExtensions   `yaml:"admin_extensions"`
 	// AdminExtensionIntegrity pins the SHA-256 of assets served under
 	// /admin/ext/<id>/; off by default.
 	AdminExtensionIntegrity AdminExtensionIntegrity `yaml:"admin_extension_integrity"`

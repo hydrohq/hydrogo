@@ -75,10 +75,25 @@ type RelationRef struct {
 	ValueField  string `json:"value_field,omitempty"`
 }
 
+type ActionInput struct {
+	ID        string   `json:"id" yaml:"id"`
+	Label     string   `json:"label" yaml:"label"`
+	Kind      string   `json:"kind" yaml:"kind"`
+	Required  bool     `json:"required,omitempty" yaml:"required,omitempty"`
+	Options   []string `json:"options,omitempty" yaml:"options,omitempty"`
+	Min       *float64 `json:"min,omitempty" yaml:"min,omitempty"`
+	Max       *float64 `json:"max,omitempty" yaml:"max,omitempty"`
+	MaxLength int      `json:"max_length,omitempty" yaml:"max_length,omitempty"`
+}
+
 type Action struct {
-	Label    string `json:"label" yaml:"label"`
-	Href     string `json:"href,omitempty" yaml:"href,omitempty"`
-	CopyText string `json:"copy_text,omitempty" yaml:"copy_text,omitempty"`
+	Label      string        `json:"label" yaml:"label"`
+	Href       string        `json:"href,omitempty" yaml:"href,omitempty"`
+	CopyText   string        `json:"copy_text,omitempty" yaml:"copy_text,omitempty"`
+	ID         string        `json:"id,omitempty" yaml:"id,omitempty"`
+	Scope      string        `json:"scope,omitempty" yaml:"scope,omitempty"`
+	Permission string        `json:"permission,omitempty" yaml:"permission,omitempty"`
+	Inputs     []ActionInput `json:"inputs,omitempty" yaml:"inputs,omitempty"`
 }
 
 // Collection sources: a YAML content type served by the generic content API,
@@ -118,20 +133,28 @@ type Collection struct {
 	Kits         []Kit         `json:"kits,omitempty"`
 }
 
+// AmendPolicy exposes cancel-and-amend settings to the admin UI.
+type AmendPolicy struct {
+	CancelState string `json:"cancel_state"`
+	Permission  string `json:"permission,omitempty"`
+}
+
 // StateMachine is the admin's view of a type's states: the select field that
 // holds the state, where records start, and the steps between states.
 type StateMachine struct {
 	Field       string            `json:"field"`
 	Initial     string            `json:"initial"`
 	Transitions []StateTransition `json:"transitions"`
+	Amend       *AmendPolicy      `json:"amend,omitempty"`
 }
 
 // StateTransition is one allowed step. Permission is informational: the
 // server decides whether the caller may take it.
 type StateTransition struct {
-	From       string `json:"from"`
-	To         string `json:"to"`
-	Permission string `json:"permission,omitempty"`
+	From       string        `json:"from"`
+	To         string        `json:"to"`
+	Permission string        `json:"permission,omitempty"`
+	Inputs     []ActionInput `json:"inputs,omitempty"`
 }
 
 type Registry struct {
@@ -266,12 +289,18 @@ func validateCollection(collection Collection) error {
 		return ErrInvalidCollection
 	}
 	for _, action := range collection.Actions {
-		if strings.TrimSpace(action.Label) == "" || !strings.HasPrefix(action.Href, "/") || strings.HasPrefix(action.Href, "//") {
+		if strings.TrimSpace(action.Label) == "" {
+			return ErrInvalidCollection
+		}
+		if strings.TrimSpace(action.ID) == "" && (!strings.HasPrefix(action.Href, "/") || strings.HasPrefix(action.Href, "//")) {
 			return ErrInvalidCollection
 		}
 	}
 	for _, action := range collection.BulkActions {
-		if strings.TrimSpace(action.Label) == "" || !strings.HasPrefix(action.Href, "/") || strings.HasPrefix(action.Href, "//") {
+		if strings.TrimSpace(action.Label) == "" {
+			return ErrInvalidCollection
+		}
+		if strings.TrimSpace(action.ID) == "" && (!strings.HasPrefix(action.Href, "/") || strings.HasPrefix(action.Href, "//")) {
 			return ErrInvalidCollection
 		}
 	}

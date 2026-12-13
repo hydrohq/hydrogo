@@ -301,16 +301,17 @@ func (a *serveApp) commerceMerchantFeedProvider(svc commerce.Service) commerce.M
 func (a *serveApp) resolveMerchantStoreMeta(ctx context.Context) (title, description, brand string) {
 	var siteTitle, siteName, siteDesc, bizName string
 	if a.modules["site"] && a.db != nil {
-		if s, ok, err := a.siteStore.GetSetting(ctx, a.db, "site.title"); err == nil && ok {
+		pins := a.cfg.SiteSettingPins()
+		if s, ok, err := resolveSiteSetting(ctx, pins, a.siteStore, a.db, "site.title"); err == nil && ok {
 			siteTitle = strings.TrimSpace(s.Value)
 		}
-		if s, ok, err := a.siteStore.GetSetting(ctx, a.db, "site.name"); err == nil && ok {
+		if s, ok, err := resolveSiteSetting(ctx, pins, a.siteStore, a.db, "site.name"); err == nil && ok {
 			siteName = strings.TrimSpace(s.Value)
 		}
-		if s, ok, err := a.siteStore.GetSetting(ctx, a.db, "site.description"); err == nil && ok {
+		if s, ok, err := resolveSiteSetting(ctx, pins, a.siteStore, a.db, "site.description"); err == nil && ok {
 			siteDesc = strings.TrimSpace(s.Value)
 		}
-		if s, ok, err := a.siteStore.GetSetting(ctx, a.db, "site.business_profile"); err == nil && ok && strings.TrimSpace(s.Value) != "" {
+		if s, ok, err := resolveSiteSetting(ctx, pins, a.siteStore, a.db, "site.business_profile"); err == nil && ok && strings.TrimSpace(s.Value) != "" {
 			var profile map[string]any
 			if json.Unmarshal([]byte(s.Value), &profile) == nil {
 				bizName = firstNonEmpty(asFeedString(profile["brand_name"]), asFeedString(profile["name"]))

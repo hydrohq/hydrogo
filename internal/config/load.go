@@ -455,6 +455,13 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 	if err := applyExtensionEnv(&result, lookup); err != nil {
 		return Config{}, err
 	}
+	if value, ok := lookup("HYDRO_SITE_SETTINGS"); ok && strings.TrimSpace(value) != "" {
+		pins, err := decodeSiteSettingPins(value)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid HYDRO_SITE_SETTINGS: %w", err)
+		}
+		result.SiteSettingsEnv = pins
+	}
 	dsnSources := 0
 	if result.Database.DSN != "" {
 		dsnSources++

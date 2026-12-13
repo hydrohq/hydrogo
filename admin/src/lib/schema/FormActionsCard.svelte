@@ -1,5 +1,9 @@
 <script lang="ts">
+  import { api, ApiClientError } from '$lib/api/client';
+  import { confirmAction } from '$lib/confirm';
   import { t } from '$lib/i18n/index.svelte';
+  import type { ApiResponse, CollectionAction } from '$lib/api/types';
+  import ActionInputModal from './ActionInputModal.svelte';
 
   export interface ResolvedAction {
     label: string;
@@ -7,12 +11,134 @@
     isSvg: boolean;
   }
 
-  let { actions }: { actions: ResolvedAction[] } = $props();
+  interface Props {
+    actions: ResolvedAction[];
+    declarativeActions?: CollectionAction[];
+    canAmend?: boolean;
+    endpoint?: string;
+    recordId?: string;
+    version?: number;
+    onactiondone?: (message: string) => void;
+    onamended?: (newId: string) => void;
+  }
+
+  let {
+    actions,
+    declarativeActions = [],
+    canAmend = false,
+    endpoint = '',
+    recordId,
+    version = 0,
+    onactiondone,
+    onamended,
+  }: Props = $props();
+
+  let runningId = $state<string | null>(null);
+  let amending = $state(false);
+  let modalAction = $state<CollectionAction | null>(null);
+  let modalError = $state<string | null>(null);
+  let cardError = $state<string | null>(null);
+
+  const visible = $derived(
+    actions.length > 0 || (Boolean(recordId) && (declarativeActions.length > 0 || canAmend))
+  );
+
+  function newIdempotencyKey(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return `act-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  async function executeAction(act: CollectionAction, inputs: Record<string, unknown>) {
+    if (!endpoint || !recordId || !act.id) return;
+    runningId = act.id;
+    modalError = null;
+    cardError = null;
+    try {
+      await api.post(
+        `${endpoint.replace(/\/+$/, '')}/${encodeURIComponent(recordId)}/actions/${encodeURIComponent(act.id)}`,
+        { version: Number(version) || 0, inputs },
+        { headers: { 'Idempotency-Key': newIdempotencyKey() } }
+      );
+      modalAction = null;
+      onactiondone?.(t('schema.action.done', { label: act.label }));
+    } catch (err) {
+      const msg = err instanceof ApiClientError ? err.message : t('schema.action.failed');
+      if (modalAction) modalError = msg;
+      else cardError = msg;
+    } finally {
+      runningId = null;
+    }
+  }
+
+  function triggerAction(act: CollectionAction) {
+    cardError = null;
+    modalError = null;
+    if (act.inputs && act.inputs.length > 0) {
+      modalAction = act;
+      return;
+    }
+    void executeAction(act, {});
+  }
+
+  async function handleAmend() {
+    if (!endpoint || !recordId) return;
+    const ok = await confirmAction({
+      title: t('schema.amend.title'),
+      description: t('schema.amend.desc'),
+      confirmLabel: t('schema.amend.confirm'),
+      cancelLabel: t('common.cancel'),
+      variant: 'primary',
+    });
+    if (!ok) return;
+    amending = true;
+    cardError = null;
+    try {
+      const res = await api.post<ApiResponse<Record<string, any>>>(
+        `${endpoint.replace(/\/+$/, '')}/${encodeURIComponent(recordId)}/amend`,
+        { version: Number(version) || 0 }
+      );
+      const nextId = res?.data?.id ? String(res.data.id) : '';
+      if (nextId) onamended?.(nextId);
+    } catch (err) {
+      cardError = err instanceof ApiClientError ? err.message : t('schema.amend.failed');
+    } finally {
+      amending = false;
+    }
+  }
 </script>
 
-{#if actions.length > 0}
+{#if visible}
   <div class="rounded-xl border border-border bg-card p-5 shadow-xs space-y-3">
     <div class="text-xs font-semibold text-foreground">{t('schema.actions')}</div>
+
+    {#if cardError}
+      <div class="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
+        {cardError}
+      </div>
+    {/if}
+
+    {#if recordId && canAmend}
+      <button
+        type="button"
+        disabled={amending}
+        onclick={handleAmend}
+        class="w-full h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium text-foreground disabled:opacity-50 cursor-pointer transition-colors"
+      >{amending ? t('schema.action.running') : t('schema.amend.button')}</button>
+    {/if}
+
+    {#if recordId && declarativeActions.length > 0}
+      {#each declarativeActions as act (act.id)}
+        <button
+          type="button"
+          disabled={runningId === act.id}
+          onclick={() => triggerAction(act)}
+          class="w-full h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium text-foreground disabled:opacity-50 cursor-pointer transition-colors"
+        >{runningId === act.id ? t('schema.action.running') : act.label}</button>
+      {/each}
+    {/if}
+
     {#each actions as act (act.href)}
       {#if act.isSvg}
         <div class="rounded-lg border border-border bg-background p-3 flex items-center justify-between gap-3">
@@ -41,4 +167,16 @@
       {/if}
     {/each}
   </div>
+{/if}
+
+{#if modalAction}
+  <ActionInputModal
+    open={true}
+    title={modalAction.label}
+    inputs={modalAction.inputs ?? []}
+    submitting={runningId === modalAction.id}
+    error={modalError}
+    onclose={() => { modalAction = null; modalError = null; }}
+    onsubmit={(vals) => modalAction && executeAction(modalAction, vals)}
+  />
 {/if}

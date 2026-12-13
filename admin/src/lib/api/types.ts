@@ -69,10 +69,25 @@ export interface FieldRelation {
   value_field?: string;
 }
 
+export interface ActionInput {
+  id: string;
+  label: string;
+  kind: 'text' | 'number' | 'boolean' | 'select' | 'date' | string;
+  required?: boolean;
+  options?: string[];
+  min?: number;
+  max?: number;
+  max_length?: number;
+}
+
 export interface CollectionAction {
   label: string;
   href?: string;
   copy_text?: string;
+  id?: string;
+  scope?: 'record' | 'bulk' | string;
+  permission?: string;
+  inputs?: ActionInput[];
 }
 
 export interface Field {
@@ -112,10 +127,16 @@ export interface CollectionPermissions {
   delete?: string;
 }
 
+export interface CollectionAmendPolicy {
+  cancel_state: string;
+  permission?: string;
+}
+
 export interface CollectionStateMachine {
   field: string;
   initial: string;
-  transitions: { from: string; to: string; permission?: string }[];
+  transitions: { from: string; to: string; permission?: string; inputs?: ActionInput[] }[];
+  amend?: CollectionAmendPolicy;
 }
 
 export interface Collection {
@@ -208,6 +229,18 @@ export interface AdminRemoteExtension {
   widgets?: AdminRemoteWidget[];
 }
 
+export interface AdminAppWorkspace {
+  id: string;
+  label: string;
+  icon?: string;
+  app_mode: boolean;
+  default_route?: string;
+  hide_quick_create?: boolean;
+  show_system: boolean;
+  sidebar_groups?: AdminAppSidebarGroup[];
+  show_collections?: string[];
+}
+
 export interface AdminAppShell {
   app_mode: boolean;
   default_route?: string;
@@ -217,6 +250,7 @@ export interface AdminAppShell {
   show_collections?: string[];
   extensions?: AdminRemoteExtension[];
   has_sidebar_data?: boolean;
+  workspaces?: AdminAppWorkspace[];
 }
 
 export interface AdminBadge {
