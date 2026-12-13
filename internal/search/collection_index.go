@@ -64,6 +64,13 @@ type CollectionQuery struct {
 	IncludeDrafts bool
 	Limit         int
 	Offset        int
+	Synonyms      []SynonymRule
+}
+
+// SynonymSyncer is optionally implemented by search engines that maintain a
+// server-side synonym dictionary (such as Meilisearch).
+type SynonymSyncer interface {
+	SyncSynonyms(ctx context.Context, rules []SynonymRule) error
 }
 
 // CollectionHit is one matching collection record hit with relevance score and snippet.
@@ -246,6 +253,7 @@ type SQLIndexDriver struct {
 	DB                 database.QueryExecutor
 	Dialect            database.Dialect
 	RequireTenantScope bool
+	Synonyms           []SynonymRule
 }
 
 func (d SQLIndexDriver) withinQuery(ctx context.Context, tenantID string, fn func(database.QueryExecutor) error) error {
@@ -387,17 +395,18 @@ func (d SQLIndexDriver) Search(ctx context.Context, q CollectionQuery) (Collecti
 		return CollectionResponse{}, errors.New("search offset exceeds limit")
 	}
 	locale := canonical.Locale(q.Locale)
+	dict := CompileSynonymDictionary(MergeSynonymRules(d.Synonyms, q.Synonyms), locale)
 
 	var resp CollectionResponse
 	err := d.withinQuery(ctx, q.TenantID, func(exec database.QueryExecutor) error {
 		var searchErr error
 		switch d.Dialect {
 		case database.SQLite:
-			resp, searchErr = d.searchSQLite(ctx, exec, q, text, locale, limit, offset)
+			resp, searchErr = d.searchSQLite(ctx, exec, q, text, locale, dict, limit, offset)
 		case database.Postgres:
-			resp, searchErr = d.searchPostgres(ctx, exec, q, text, locale, limit, offset)
+			resp, searchErr = d.searchPostgres(ctx, exec, q, text, locale, dict, limit, offset)
 		case database.MySQL:
-			resp, searchErr = d.searchMySQL(ctx, exec, q, text, locale, limit, offset)
+			resp, searchErr = d.searchMySQL(ctx, exec, q, text, locale, dict, limit, offset)
 		default:
 			searchErr = fmt.Errorf("unsupported search SQL dialect %q", d.Dialect)
 		}
@@ -406,8 +415,8 @@ func (d SQLIndexDriver) Search(ctx context.Context, q CollectionQuery) (Collecti
 	return resp, err
 }
 
-func (d SQLIndexDriver) searchSQLite(ctx context.Context, exec database.QueryExecutor, q CollectionQuery, text, locale string, limit, offset int) (CollectionResponse, error) {
-	ftsExpr := sqliteFTSQuery(text)
+func (d SQLIndexDriver) searchSQLite(ctx context.Context, exec database.QueryExecutor, q CollectionQuery, text, locale string, dict SynonymDictionary, limit, offset int) (CollectionResponse, error) {
+	ftsExpr := sqliteFTSQueryWithSynonyms(text, dict)
 	if ftsExpr == "" {
 		return CollectionResponse{Items: []CollectionHit{}, Total: 0}, nil
 	}
@@ -476,14 +485,23 @@ func (d SQLIndexDriver) searchSQLite(ctx context.Context, exec database.QueryExe
 	return CollectionResponse{Items: hits, Total: total}, nil
 }
 
-func (d SQLIndexDriver) searchPostgres(ctx context.Context, exec database.QueryExecutor, q CollectionQuery, text, locale string, limit, offset int) (CollectionResponse, error) {
+func (d SQLIndexDriver) searchPostgres(ctx context.Context, exec database.QueryExecutor, q CollectionQuery, text, locale string, dict SynonymDictionary, limit, offset int) (CollectionResponse, error) {
 	pos := 1
 	pText := fmt.Sprintf("$%d", pos)
 	pos++
 	pTenant := fmt.Sprintf("$%d", pos)
 	pos++
 
-	args := []any{text, q.TenantID}
+	queryParam := text
+	tsMatch := fmt.Sprintf("search_vector @@ websearch_to_tsquery('simple', %s)", pText)
+	tsRank := fmt.Sprintf("(ts_rank_cd(search_vector, websearch_to_tsquery('simple', %s)) * (1.0 + weight_title * 0.1)) AS rank_score", pText)
+	if tsExpr, expanded := postgresTSQueryWithSynonyms(text, dict); expanded {
+		queryParam = tsExpr
+		tsMatch = fmt.Sprintf("search_vector @@ to_tsquery('simple', %s)", pText)
+		tsRank = fmt.Sprintf("(ts_rank_cd(search_vector, to_tsquery('simple', %s)) * (1.0 + weight_title * 0.1)) AS rank_score", pText)
+	}
+
+	args := []any{queryParam, q.TenantID}
 	colPlaceholders := make([]string, 0, len(q.CollectionIDs))
 	for _, cid := range q.CollectionIDs {
 		colPlaceholders = append(colPlaceholders, fmt.Sprintf("$%d", pos))
@@ -492,7 +510,7 @@ func (d SQLIndexDriver) searchPostgres(ctx context.Context, exec database.QueryE
 	}
 
 	where := []string{
-		fmt.Sprintf("search_vector @@ websearch_to_tsquery('simple', %s)", pText),
+		tsMatch,
 		fmt.Sprintf("tenant_id = %s", pTenant),
 		fmt.Sprintf("collection_id IN (%s)", strings.Join(colPlaceholders, ",")),
 	}
@@ -519,11 +537,11 @@ func (d SQLIndexDriver) searchPostgres(ctx context.Context, exec database.QueryE
 	pos++
 	pOffset := fmt.Sprintf("$%d", pos)
 	listQuery := fmt.Sprintf(`SELECT collection_id, record_id, locale, status, title, body, updated_at,
-		(ts_rank_cd(search_vector, websearch_to_tsquery('simple', %s)) * (1.0 + weight_title * 0.1)) AS rank_score
+		%s
 		FROM collection_search_documents
 		WHERE %s
 		ORDER BY rank_score DESC, updated_at DESC, record_id ASC
-		LIMIT %s OFFSET %s`, pText, whereClause, pLimit, pOffset)
+		LIMIT %s OFFSET %s`, tsRank, whereClause, pLimit, pOffset)
 	listArgs := append(append([]any{}, args...), limit, offset)
 	rows, err := exec.QueryContext(ctx, listQuery, listArgs...)
 	if err != nil {
@@ -534,7 +552,14 @@ func (d SQLIndexDriver) searchPostgres(ctx context.Context, exec database.QueryE
 	return scanTypedCollectionHits(rows, tokenize(text), total)
 }
 
-func (d SQLIndexDriver) searchMySQL(ctx context.Context, exec database.QueryExecutor, q CollectionQuery, text, locale string, limit, offset int) (CollectionResponse, error) {
+func (d SQLIndexDriver) searchMySQL(ctx context.Context, exec database.QueryExecutor, q CollectionQuery, text, locale string, dict SynonymDictionary, limit, offset int) (CollectionResponse, error) {
+	queryText := text
+	matchExpr := "MATCH(title, body) AGAINST (? IN NATURAL LANGUAGE MODE)"
+	if boolExpr, expanded := mysqlFTSQueryWithSynonyms(text, dict); expanded {
+		queryText = boolExpr
+		matchExpr = "MATCH(title, body) AGAINST (? IN BOOLEAN MODE)"
+	}
+
 	args := []any{q.TenantID}
 	colPlaceholders := make([]string, 0, len(q.CollectionIDs))
 	for _, cid := range q.CollectionIDs {
@@ -544,9 +569,9 @@ func (d SQLIndexDriver) searchMySQL(ctx context.Context, exec database.QueryExec
 	where := []string{
 		"tenant_id = ?",
 		fmt.Sprintf("collection_id IN (%s)", strings.Join(colPlaceholders, ",")),
-		"MATCH(title, body) AGAINST (? IN NATURAL LANGUAGE MODE)",
+		matchExpr,
 	}
-	args = append(args, text)
+	args = append(args, queryText)
 	if !q.IncludeDrafts {
 		where = append(where, "status = 'published'")
 	}
@@ -566,13 +591,13 @@ func (d SQLIndexDriver) searchMySQL(ctx context.Context, exec database.QueryExec
 	}
 
 	listQuery := `SELECT collection_id, record_id, locale, status, title, body, updated_at,
-		(MATCH(title, body) AGAINST (? IN NATURAL LANGUAGE MODE) * (1.0 + weight_title * 0.1)) AS rank_score
+		(` + matchExpr + ` * (1.0 + weight_title * 0.1)) AS rank_score
 		FROM collection_search_documents
 		WHERE ` + whereClause + `
 		ORDER BY rank_score DESC, updated_at DESC, record_id ASC
 		LIMIT ? OFFSET ?`
 	listArgs := make([]any, 0, len(args)+3)
-	listArgs = append(listArgs, text)
+	listArgs = append(listArgs, queryText)
 	listArgs = append(listArgs, args...)
 	listArgs = append(listArgs, limit, offset)
 	rows, err := exec.QueryContext(ctx, listQuery, listArgs...)
