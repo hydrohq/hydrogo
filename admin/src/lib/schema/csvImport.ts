@@ -1,4 +1,4 @@
-import { api, apiRequest, ApiClientError } from '$lib/api/client';
+import { api, apiRequest, ApiClientError, downloadBlob } from '$lib/api/client';
 
 export interface ImportIssue {
   row: number;
@@ -57,4 +57,11 @@ export async function commitDryRunImport(base: string, dryRunToken: string): Pro
     dry_run_token: dryRunToken,
   });
   return res?.data?.created ?? 0;
+}
+
+/** Downloads a CSV or XLSX import template through the authenticated client. */
+export function downloadImportTemplate(base: string, format: 'csv' | 'xlsx', examples: boolean): Promise<void> {
+  const query = new URLSearchParams({ format });
+  if (examples) query.set('examples', '1');
+  return downloadBlob(`${base}/_template?${query.toString()}`, `import-template.${format}`);
 }
