@@ -12,7 +12,11 @@ import (
 // hides or locks the input, but an API caller could still send the field. The
 // condition is evaluated on the record as it would be saved, and a change to a
 // field that is read-only under it is rejected with 422.
-func (a AdminAPI) guardConditionalReadOnly(r *http.Request, definition Definition, id string, payload map[string]any) error {
+//
+// A save replaces the whole record, so a locked field that the caller omits
+// would otherwise be erased. The returned map carries the stored values that
+// the caller must write back for locked, absent fields.
+func (a AdminAPI) guardConditionalReadOnly(r *http.Request, definition Definition, id string, payload map[string]any) (map[string]any, error) {
 	var guarded []Field
 	for _, field := range definition.Fields {
 		if field.ReadOnlyWhen != "" {
@@ -20,14 +24,14 @@ func (a AdminAPI) guardConditionalReadOnly(r *http.Request, definition Definitio
 		}
 	}
 	if len(guarded) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	var stored map[string]any
 	if id != "" {
 		record, err := a.Service.GetRecord(r.Context(), definition.ID, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		stored = record.Data
 	}
@@ -40,6 +44,7 @@ func (a AdminAPI) guardConditionalReadOnly(r *http.Request, definition Definitio
 		values[key] = toExprValue(value)
 	}
 
+	var preserve map[string]any
 	for _, field := range guarded {
 		expr, err := collections.ParseExpr(field.ReadOnlyWhen)
 		if err != nil {
@@ -52,17 +57,25 @@ func (a AdminAPI) guardConditionalReadOnly(r *http.Request, definition Definitio
 		}
 		next, present := payload[field.ID]
 		if !present {
+			if id != "" {
+				if storedVal, hadStored := stored[field.ID]; hadStored {
+					if preserve == nil {
+						preserve = make(map[string]any)
+					}
+					preserve[field.ID] = storedVal
+				}
+			}
 			continue
 		}
 		if id != "" && sameConditionalValue(stored[field.ID], next) {
 			continue
 		}
-		return &hookError{
+		return nil, &hookError{
 			http.StatusUnprocessableEntity,
 			fmt.Sprintf("%s is read-only while %s", field.ID, field.ReadOnlyWhen),
 		}
 	}
-	return nil
+	return preserve, nil
 }
 
 // sameConditionalValue compares a stored value with an incoming one, tolerating

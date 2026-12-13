@@ -135,8 +135,14 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 		if err := a.guardPeriod(r, definition, id, payload); err != nil {
 			return nil, err
 		}
-		if err := a.guardConditionalReadOnly(r, definition, id, payload); err != nil {
+		lockedPreserve, err := a.guardConditionalReadOnly(r, definition, id, payload)
+		if err != nil {
 			return nil, err
+		}
+		for fieldID, value := range lockedPreserve {
+			if _, present := payload[fieldID]; !present {
+				payload[fieldID] = value
+			}
 		}
 		if !a.hooksDone {
 			on := "create"

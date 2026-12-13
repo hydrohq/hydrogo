@@ -504,3 +504,38 @@ func TestReadOnlyWhenIsEnforcedOnWrite(t *testing.T) {
 		t.Fatalf("update while editable: %d %s", editable.Code, editable.Body)
 	}
 }
+
+// A save replaces the whole record, so a locked field the caller leaves out of
+// the payload must keep its stored value instead of being erased (data loss on
+// a kind change that locks the field).
+func TestLockedFieldOmittedKeepsStoredValue(t *testing.T) {
+	service, types := newServiceFor(t, fieldPermsYAML)
+	admin := adminMux(AdminAPI{Service: service, Types: types, Authorize: allowAll})
+	base := AdminAPIPath + "/orders"
+
+	created, body := call(t, admin, http.MethodPost, base, `{"title":"Open","kind":"custom","locked_ref":"A"}`)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create while editable: %d %s", created.Code, created.Body)
+	}
+	id, _ := data(t, body)["id"].(string)
+
+	// The UI drops a locked field from the body; the save must carry it over.
+	saved, _ := call(t, admin, http.MethodPut, base+"/"+id, `{"title":"Open","kind":"standard"}`)
+	if saved.Code != http.StatusOK {
+		t.Fatalf("update without the locked field: %d %s", saved.Code, saved.Body)
+	}
+
+	stored, err := service.GetRecord(context.Background(), "orders", id)
+	if err != nil {
+		t.Fatalf("get stored: %v", err)
+	}
+	if stored.Data["locked_ref"] != "A" {
+		t.Fatalf("locked field was erased: %v", stored.Data)
+	}
+
+	// The guard still rejects an actual change while the field is locked.
+	changed, _ := call(t, admin, http.MethodPut, base+"/"+id, `{"title":"Open","kind":"standard","locked_ref":"B"}`)
+	if changed.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("update of a locked field: %d %s", changed.Code, changed.Body)
+	}
+}
