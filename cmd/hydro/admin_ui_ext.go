@@ -18,6 +18,7 @@ import (
 
 	"github.com/hydrohq/hydrogo"
 	"github.com/hydrohq/hydrogo/internal/api"
+	"github.com/hydrohq/hydrogo/internal/assetintegrity"
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/router"
@@ -531,6 +532,13 @@ func (a *serveApp) adminExtensionAssetRoutes() []router.Route {
 				contentType := extAssetContentType(clean)
 				sum := sha256.Sum256(data)
 				etag := `"` + hex.EncodeToString(sum[:8]) + `"`
+				if rejected, reason := a.verifyExtensionAsset(extID, clean, data); rejected {
+					if a.logger != nil {
+						a.logger.WarnContext(r.Context(), "admin extension asset refused", "extension", extID, "file", clean, "reason", reason)
+					}
+					http.Error(w, "extension asset failed integrity verification", http.StatusForbidden)
+					return
+				}
 				w.Header().Set("Content-Type", contentType)
 				w.Header().Set("X-Content-Type-Options", "nosniff")
 				w.Header().Set("Cache-Control", "no-cache")
@@ -545,6 +553,29 @@ func (a *serveApp) adminExtensionAssetRoutes() []router.Route {
 		})
 	}
 	return routes
+}
+
+// verifyExtensionAsset applies admin_extension_integrity to one served file.
+// Off by default, so an unpinned extension loads exactly as before.
+func (a *serveApp) verifyExtensionAsset(extID, file string, data []byte) (bool, string) {
+	if a == nil {
+		return false, ""
+	}
+	policy := a.cfg.AdminExtensionIntegrity
+	if !policy.Enabled {
+		return false, ""
+	}
+	want, has := policy.Lookup(extID, file)
+	if !has {
+		if policy.Rejects(false) {
+			return true, "no sha256 hash configured (strict mode)"
+		}
+		return false, ""
+	}
+	if err := assetintegrity.Verify(want, data); err != nil {
+		return true, err.Error()
+	}
+	return false, ""
 }
 
 func extAssetContentType(clean string) string {
