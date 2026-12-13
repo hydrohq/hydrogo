@@ -247,7 +247,7 @@
       "id": "internal/ai",
       "layer": "internal",
       "doc": "Package ai contains the provider-neutral, opt-in content assistance boundary.",
-      "files": 4,
+      "files": 5,
       "fan_in": 2,
       "fan_out": 3,
       "imports": [

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -24,10 +25,14 @@ type OpenAICompatible struct {
 }
 
 func (p OpenAICompatible) Validate() error {
-	if _, err := p.endpoint(); err != nil {
+	endpoint, err := p.endpoint()
+	if err != nil {
 		return ErrProvider
 	}
-	if strings.TrimSpace(p.APIKey) == "" || strings.TrimSpace(p.Model) == "" {
+	if strings.TrimSpace(p.Model) == "" {
+		return ErrProvider
+	}
+	if strings.TrimSpace(p.APIKey) == "" && endpoint.Scheme != "http" {
 		return ErrProvider
 	}
 	return nil
@@ -37,6 +42,9 @@ func (p OpenAICompatible) Suggest(ctx context.Context, request Request) (Suggest
 	endpoint, err := p.endpoint()
 	if err != nil || p.Validate() != nil {
 		return Suggestion{}, ErrProvider
+	}
+	if egressErr := security.DefaultEgressPolicy().CheckURL(endpoint.String()); egressErr != nil {
+		return Suggestion{}, fmt.Errorf("%w: %w", ErrProvider, egressErr)
 	}
 	client := p.Client
 	if client == nil {
@@ -85,7 +93,9 @@ func (p OpenAICompatible) Suggest(ctx context.Context, request Request) (Suggest
 	if err != nil {
 		return Suggestion{}, ErrProvider
 	}
-	req.Header.Set("Authorization", "Bearer "+p.APIKey)
+	if strings.TrimSpace(p.APIKey) != "" {
+		req.Header.Set("Authorization", "Bearer "+p.APIKey)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	response, err := client.Do(req)
