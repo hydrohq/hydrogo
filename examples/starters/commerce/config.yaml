@@ -1,0 +1,42 @@
+# HydroGo Commerce Starter Blueprint
+# Run: hydro migrate --config config.yaml && hydro serve --config config.yaml
+profile: compact
+modules: [core, auth, media, collections, commerce]
+
+http:
+  address: "127.0.0.1:8080"
+  public_origin: ""
+
+database:
+  dialect: "sqlite"
+  dsn: "data/hydro.db"
+
+media:
+  dir: "data/media"
+
+content_types_dir: "./content-types"
+
+security:
+  secure_cookies: false
+  enable_hsts: false
+  public_api_origins: ["http://localhost:3000", "http://localhost:5173"]
+
+i18n:
+  default_locale: "en"
+  locales: ["en"]
+
+commerce:
+  tax:
+    rate: 0.20
+    inclusive: true
+  shipping:
+    flat_rate_cents: 4900
+    free_above_cents: 50000
+  currencies:
+    default: "USD"
+    display: ["USD", "EUR"]
+    rates:
+      USD: 1.0
+      EUR: 0.92
+  max_pending_orders_per_ip: 25
+  max_line_quantity: 50

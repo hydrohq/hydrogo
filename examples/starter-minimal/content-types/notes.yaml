@@ -1,7 +1,6 @@
 id: notes
 label: Notes
-plural: Notes
-singular: Note
+description: Minimal notes collection.
 title_field: title
 fields:
   - id: title

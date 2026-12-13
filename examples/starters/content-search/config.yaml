@@ -1,0 +1,29 @@
+# HydroGo Content + Search + Realtime Starter Blueprint
+# Run: hydro migrate --config config.yaml && hydro serve --config config.yaml
+profile: compact
+modules: [core, auth, members, pages, media, site, collections]
+
+http:
+  address: "127.0.0.1:8080"
+  public_origin: ""
+
+database:
+  dialect: "sqlite"
+  dsn: "data/hydro.db"
+
+media:
+  dir: "data/media"
+
+content_types_dir: "./content-types"
+
+search:
+  driver: "sql"
+
+security:
+  secure_cookies: false
+  enable_hsts: false
+  public_api_origins: ["http://localhost:3000", "http://localhost:5173", "http://localhost:4321"]
+
+i18n:
+  default_locale: "en"
+  locales: ["en"]
