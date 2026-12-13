@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,5 +108,58 @@ func TestStructuredSettingSavesRejectPins(t *testing.T) {
 	mux := adminMux(t, handler, siteAdmin)
 	if response := call(t, mux, http.MethodPut, "/api/v1/admin/site/maintenance", `{"enabled":false}`); response.Code != http.StatusOK {
 		t.Fatalf("unpinned maintenance PUT = %d (%s)", response.Code, response.Body.String())
+	}
+}
+
+// TestAdminSettingsReportAndRejectPins covers the admin read and write path: a
+// pinned key is reported as read-only with the tier that fixed it, a write that
+// touches it is refused with a reason, and an unpinned key still saves.
+func TestAdminSettingsReportAndRejectPins(t *testing.T) {
+	_, handler, _ := openSiteDB(t)
+	handler.ConfigPinnedSettings = map[string]PinnedSetting{
+		"site.name": {Value: "Pinned Name", Source: "config.yaml"},
+	}
+	mux := adminMux(t, handler, siteAdmin)
+
+	type settingRow struct {
+		Key            string `json:"key"`
+		Value          string `json:"value"`
+		LockedByConfig bool   `json:"locked_by_config"`
+		LockedBy       string `json:"locked_by"`
+	}
+	rows := func() map[string]settingRow {
+		var list []settingRow
+		decodeData(t, call(t, mux, http.MethodGet, "/api/v1/admin/site/settings", ""), &list)
+		byKey := make(map[string]settingRow, len(list))
+		for _, row := range list {
+			byKey[row.Key] = row
+		}
+		return byKey
+	}
+
+	pinned := rows()["site.name"]
+	if !pinned.LockedByConfig || pinned.LockedBy != "config.yaml" || pinned.Value != "Pinned Name" {
+		t.Fatalf("pinned setting row = %+v, want the pinned value marked config.yaml", pinned)
+	}
+	if other := rows()["site.title"]; other.LockedByConfig || other.LockedBy != "" {
+		t.Fatalf("unpinned setting row = %+v, want no lock flags", other)
+	}
+
+	conflict := call(t, mux, http.MethodPut, "/api/v1/admin/site/settings", `{"settings":[{"key":"site.name","value":"Renamed"}]}`)
+	if conflict.Code != http.StatusConflict {
+		t.Fatalf("pinned PUT = %d, want 409 (%s)", conflict.Code, conflict.Body.String())
+	}
+	if !strings.Contains(conflict.Body.String(), "locked by config") {
+		t.Fatalf("409 body does not explain the lock: %s", conflict.Body.String())
+	}
+	if got := rows()["site.name"].Value; got != "Pinned Name" {
+		t.Fatalf("a refused write changed the effective value to %q", got)
+	}
+
+	if ok := call(t, mux, http.MethodPut, "/api/v1/admin/site/settings", `{"settings":[{"key":"site.title","value":"New Title"}]}`); ok.Code != http.StatusOK {
+		t.Fatalf("unpinned PUT = %d (%s)", ok.Code, ok.Body.String())
+	}
+	if got := rows()["site.title"].Value; got != "New Title" {
+		t.Fatalf("unpinned saved value = %q, want New Title", got)
 	}
 }
