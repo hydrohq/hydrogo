@@ -51,6 +51,9 @@ func (c Config) Validate() error {
 	if err := validateSecurityFenceConfig(c.Security); err != nil {
 		return err
 	}
+	if err := validateSandboxConfig(c.Sandbox); err != nil {
+		return err
+	}
 	if err := validateExtensions(c); err != nil {
 		return err
 	}
@@ -513,6 +516,16 @@ func validatePrintConfig(p PrintConfig) error {
 	}
 	if p.PDFSidecar.TimeoutSeconds < 0 || p.PDFSidecar.TimeoutSeconds > 120 {
 		return errors.New("print.pdf_sidecar.timeout_seconds must be between 0 and 120")
+	}
+	return nil
+}
+
+func validateSandboxConfig(s SandboxConfig) error {
+	if s.ResetIntervalMinutes != 0 && (s.ResetIntervalMinutes < 5 || s.ResetIntervalMinutes > 1440) {
+		return errors.New("sandbox.reset_interval_minutes must be 0 or between 5 and 1440")
+	}
+	if len(s.BannerMessage) > 280 || strings.ContainsAny(s.BannerMessage, "\x00\r\n") {
+		return errors.New("sandbox.banner_message exceeds 280 bytes or contains control characters")
 	}
 	return nil
 }

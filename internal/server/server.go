@@ -52,6 +52,7 @@ type Config struct {
 	AdminSupportResolver       func(*http.Request) adminstudio.SupportConfig
 	IPBlocklist                *security.IPBlocklist
 	AdminFence                 *security.AdminFence
+	SandboxGuard               *security.SandboxGuard
 	NodeID                     string
 	Region                     string
 	CountryLookup              func(*http.Request) string
@@ -301,6 +302,9 @@ func NewHandler(config Config) http.Handler {
 	}
 	if config.AdminFence != nil {
 		handler = config.AdminFence.Middleware(handler)
+	}
+	if config.SandboxGuard != nil {
+		handler = config.SandboxGuard.Middleware(handler)
 	}
 
 	hostMiddleware, err := security.NewHostMiddleware(config.PublicOrigin)

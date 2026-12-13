@@ -1,0 +1,24 @@
+[Unit]
+Description=HydroGo Public Interactive Sandbox
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hydro-sandbox
+Group=hydro-sandbox
+WorkingDirectory=/opt/hydro-sandbox
+EnvironmentFile=/etc/hydro-sandbox/sandbox.env
+ExecStart=/opt/hydro-sandbox/bin/hydro serve --config /opt/hydro-sandbox/config.yaml
+Restart=on-failure
+RestartSec=2s
+LimitNOFILE=16384
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/hydro-sandbox/data
+
+[Install]
+WantedBy=multi-user.target

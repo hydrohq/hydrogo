@@ -1,0 +1,36 @@
+# HydroGo Public Interactive Sandbox Configuration (demo.hydrogo.dev)
+profile: compact
+modules: [core, auth, members, pages, media, site, news, collections, commerce]
+
+http:
+  address: "127.0.0.1:8080"
+  public_origin: "https://demo.hydrogo.dev"
+  behind_proxy: true
+
+database:
+  dialect: "sqlite"
+  dsn: "data/sandbox.db"
+
+media:
+  dir: "data/media"
+
+content_types_dir: "./content-types"
+
+search:
+  driver: "sql"
+
+security:
+  secure_cookies: true
+  enable_hsts: true
+  egress:
+    mode: "airgapped"
+
+sandbox:
+  enabled: true
+  reset_interval_minutes: 15
+  banner_message: "Public Sandbox resets every 15 minutes."
+  block_destructive: true
+
+i18n:
+  default_locale: "en"
+  locales: ["en"]

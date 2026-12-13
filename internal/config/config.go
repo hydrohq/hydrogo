@@ -61,6 +61,15 @@ type Config struct {
 	ExtensionSections map[string]yaml.Node `yaml:",inline"`
 	Factory           Factory              `yaml:"factory"`
 	Storefront        StorefrontConfig     `yaml:"storefront"`
+	Sandbox           SandboxConfig        `yaml:"sandbox"`
+}
+
+// SandboxConfig controls auto-resetting public evaluation demo mode.
+type SandboxConfig struct {
+	Enabled              bool   `yaml:"enabled"`
+	ResetIntervalMinutes int    `yaml:"reset_interval_minutes"`
+	BannerMessage        string `yaml:"banner_message"`
+	BlockDestructive     bool   `yaml:"block_destructive"`
 }
 
 // Factory configures the automated multi-tenant store factory infrastructure.

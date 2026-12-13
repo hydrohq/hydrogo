@@ -1,0 +1,6 @@
+[Unit]
+Description=Reset HydroGo Public Sandbox Database
+
+[Service]
+Type=oneshot
+ExecStart=/opt/hydro-sandbox/reset-sandbox.sh

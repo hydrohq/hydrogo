@@ -295,6 +295,13 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 	if value, ok := lookup("HYDRO_REGION"); ok && strings.TrimSpace(value) != "" {
 		result.Security.Region = strings.TrimSpace(value)
 	}
+	if value, ok := lookup("HYDRO_SANDBOX_ENABLED"); ok && strings.TrimSpace(value) != "" {
+		enabled, err := strconv.ParseBool(strings.TrimSpace(value))
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid HYDRO_SANDBOX_ENABLED: %w", err)
+		}
+		result.Sandbox.Enabled = enabled
+	}
 	if value, ok := lookup("HYDRO_REDIS_URL"); ok && value != "" {
 		result.Redis.URL = value
 	}
