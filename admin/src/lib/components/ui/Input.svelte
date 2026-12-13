@@ -6,6 +6,8 @@
     error?: string;
     hint?: string;
     value?: any;
+    /** The value is pinned by config.yaml or the environment: show it, block edits. */
+    locked?: boolean;
   }
 
   let {
@@ -14,6 +16,7 @@
     hint,
     value = $bindable(),
     id,
+    locked = false,
     class: className = '',
     ...restProps
   }: Props = $props();
@@ -29,6 +32,7 @@
   {/if}
   <input
     id={inputId}
+    disabled={locked}
     bind:value
     class="flex h-9 w-full rounded-md border {error ? 'border-destructive focus-visible:ring-destructive' : 'border-input focus-visible:ring-ring'} bg-background px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50 {className}"
     {...restProps}

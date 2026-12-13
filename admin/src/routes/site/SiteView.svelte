@@ -29,6 +29,8 @@
   interface SettingItem {
     key: string;
     value: string;
+    locked_by_config?: boolean;
+    locked_by?: string;
   }
 
   interface NotFoundEntry {
@@ -41,6 +43,11 @@
   let activeTab = $state<TabKey>('general');
   let loading = $state(false);
   let saving = $state(false);
+  // Settings pinned by config.yaml or the environment, keyed to the tier that
+  // fixed them. Those inputs stay read-only and their values never go back in a
+  // save, so a normal save cannot 409 on a field the operator already fixed.
+  let locks = $state<Record<string, string>>({});
+  const lockedCount = $derived(Object.keys(locks).length);
   let saveMsg = $state<string | null>(null);
   let saveErr = $state<string | null>(null);
 
@@ -136,8 +143,10 @@
       const res = await api.get<ApiResponse<SettingItem[]>>('/api/v1/admin/site/settings');
       let hasShippingFlat = false;
       let hasShippingFree = false;
+      const nextLocks: Record<string, string> = {};
       if (res?.data && Array.isArray(res.data)) {
         for (const item of res.data) {
+          if (item.locked_by_config) nextLocks[item.key] = item.locked_by || 'config.yaml';
           if (item.key === 'site.home_path' && !item.value) continue;
           if (item.key.startsWith('storefront.popup_')) continue;
           if (item.key === 'commerce.shipping_flat_rate_cents') {
@@ -157,6 +166,7 @@
           settings[item.key] = item.value;
         }
       }
+      locks = nextLocks;
       if (!hasShippingFlat || !hasShippingFree) {
         try {
           const cfgRes = await api.get<ApiResponse<{ shipping_flat_rate_cents?: number; shipping_free_above_cents?: number }>>('/api/v1/commerce/checkout-config');
@@ -251,7 +261,9 @@
 
   async function handleSaveGeneral(e: SubmitEvent) {
     e.preventDefault();
-    const list = Object.entries(settings).map(([key, value]) => ({ key, value }));
+    const list = Object.entries(settings)
+      .filter(([key]) => !locks[key])
+      .map(([key, value]) => ({ key, value }));
     if (schema.modules?.commerce === true) {
       const flat = amountInputToCents(shippingFlatRate);
       const freeAbove = amountInputToCents(shippingFreeAbove);
@@ -259,8 +271,8 @@
         showNotification(t('site.shipping.invalidAmount'), true);
         return;
       }
-      list.push({ key: 'commerce.shipping_flat_rate_cents', value: flat.value });
-      list.push({ key: 'commerce.shipping_free_above_cents', value: freeAbove.value });
+      if (!locks['commerce.shipping_flat_rate_cents']) list.push({ key: 'commerce.shipping_flat_rate_cents', value: flat.value });
+      if (!locks['commerce.shipping_free_above_cents']) list.push({ key: 'commerce.shipping_free_above_cents', value: freeAbove.value });
     }
     saving = true;
     try {
@@ -502,9 +514,20 @@
     </div>
 
     {#if activeTab === 'general' || (activeTab === 'themes' && schema.externalStorefront)}
-      <GeneralTab bind:settings bind:shippingFlatRate bind:shippingFreeAbove {saving} onsubmit={handleSaveGeneral} />
+      <div class="space-y-4">
+        {#if lockedCount > 0}
+          <div class="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2" role="status">
+            <svg class="size-4 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+              <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+            </svg>
+            <span>{lockedCount} {t('site.lock.banner')}</span>
+          </div>
+        {/if}
+        <GeneralTab bind:settings bind:shippingFlatRate bind:shippingFreeAbove {locks} {saving} onsubmit={handleSaveGeneral} />
+      </div>
     {:else if activeTab === 'themes'}
-      <ThemesTab bind:settings {saving} onsubmit={handleSaveGeneral} />
+      <ThemesTab bind:settings {locks} {saving} onsubmit={handleSaveGeneral} />
     {:else if activeTab === 'maintenance'}
       <form onsubmit={handleSaveMaintenance} class="rounded-xl border border-border bg-card p-6 shadow-xs space-y-5">
         <div class="flex items-center justify-between p-4 rounded-lg border border-border bg-muted/20">

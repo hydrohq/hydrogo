@@ -1848,6 +1848,8 @@
   "site.err.biz": "Profiel & links opslaan mislukt",
   "site.err.redirCreate": "Doorverwijsregel aanmaken mislukt",
   "site.err.redirDelete": "Doorverwijsregel verwijderen mislukt",
+  "site.lock.help": "Deze waarde wordt buiten het beheerpaneel vastgelegd via config.yaml of HYDRO_SITE_SETTINGS. Verwijder de instelling en herstart om dit hier te wijzigen.",
+  "site.lock.banner": "{count} instellingen zijn vastgelegd door config.yaml of de omgeving, dus die velden zijn alleen-lezen.",
   "site.err.convert": "404 omzetten mislukt",
   "site.general.name": "Sitenaam",
   "site.general.title": "Standaard metatitel",

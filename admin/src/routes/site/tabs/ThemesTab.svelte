@@ -4,6 +4,7 @@
   import { api } from '$lib/api/client';
   import type { ApiResponse } from '$lib/api/types';
   import Button from '$lib/components/ui/Button.svelte';
+  import ConfigLockBadge from '$lib/components/ui/ConfigLockBadge.svelte';
 
   export interface ThemeTokens {
     bg: string;
@@ -140,13 +141,18 @@
 
   let {
     settings = $bindable<Record<string, string>>({}),
+    locks = {},
     saving = false,
     onsubmit,
   }: {
     settings: Record<string, string>;
+    /** Setting key -> tier pinning it; a locked theme cannot be swapped here. */
+    locks?: Record<string, string>;
     saving: boolean;
     onsubmit: (e: SubmitEvent) => void;
   } = $props();
+
+  const isLocked = (key: string) => Boolean(locks[key]);
 
   let themes = $state<ThemeManifest[]>(FALLBACK_THEMES);
 
@@ -424,6 +430,7 @@
             <Button
               type="button"
               size="sm"
+              disabled={isLocked('storefront.theme_id') || isLocked('storefront.theme_tokens')}
               variant={isSelected ? 'secondary' : 'outline'}
               onclick={() => selectTheme(theme)}
             >
@@ -438,9 +445,13 @@
   <!-- Design Token Customizer -->
   <div class="rounded-xl border border-border bg-card p-6 shadow-xs space-y-5">
     <div class="flex items-center justify-between">
-      <h3 class="text-sm font-semibold text-foreground">{t('site.themes.tokensTitle')}</h3>
+      <h3 class="text-sm font-semibold text-foreground flex items-center gap-1.5">
+        {t('site.themes.tokensTitle')}
+        {#if isLocked('storefront.theme_tokens')}<ConfigLockBadge source={locks['storefront.theme_tokens']} />{/if}
+      </h3>
       <button
         type="button"
+        disabled={isLocked('storefront.theme_tokens')}
         onclick={resetTokens}
         class="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
       >
@@ -454,6 +465,7 @@
         <div class="flex items-center gap-2">
           <input
             type="color"
+            disabled={isLocked('storefront.theme_tokens')}
             value={tokens.accent}
             oninput={(e) => updateToken('accent', (e.currentTarget as HTMLInputElement).value)}
             class="h-8 w-10 rounded border border-input bg-background cursor-pointer p-0.5"
@@ -467,6 +479,7 @@
         <div class="flex items-center gap-2">
           <input
             type="color"
+            disabled={isLocked('storefront.theme_tokens')}
             value={tokens.bg}
             oninput={(e) => updateToken('bg', (e.currentTarget as HTMLInputElement).value)}
             class="h-8 w-10 rounded border border-input bg-background cursor-pointer p-0.5"
@@ -480,6 +493,7 @@
         <div class="flex items-center gap-2">
           <input
             type="color"
+            disabled={isLocked('storefront.theme_tokens')}
             value={tokens.surface}
             oninput={(e) => updateToken('surface', (e.currentTarget as HTMLInputElement).value)}
             class="h-8 w-10 rounded border border-input bg-background cursor-pointer p-0.5"
@@ -493,6 +507,7 @@
         <div class="flex items-center gap-2">
           <input
             type="color"
+            disabled={isLocked('storefront.theme_tokens')}
             value={tokens.fg}
             oninput={(e) => updateToken('fg', (e.currentTarget as HTMLInputElement).value)}
             class="h-8 w-10 rounded border border-input bg-background cursor-pointer p-0.5"

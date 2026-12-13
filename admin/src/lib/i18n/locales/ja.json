@@ -1848,6 +1848,8 @@
   "site.err.biz": "プロフィールとリンクの保存に失敗しました",
   "site.err.redirCreate": "リダイレクトルールの作成に失敗しました",
   "site.err.redirDelete": "リダイレクトルールの削除に失敗しました",
+  "site.lock.help": "この値は管理画面の外、config.yaml または HYDRO_SITE_SETTINGS で固定されています。ここで編集するには設定を外して再起動してください。",
+  "site.lock.banner": "{count} 件の設定が config.yaml または環境変数で固定されているため、該当項目は読み取り専用です。",
   "site.err.convert": "404 の変換に失敗しました",
   "site.general.name": "サイト名",
   "site.general.title": "デフォルトメタタイトル",

@@ -1848,6 +1848,8 @@
   "site.err.biz": "保存资料与链接失败",
   "site.err.redirCreate": "创建重定向规则失败",
   "site.err.redirDelete": "删除重定向规则失败",
+  "site.lock.help": "该值由 config.yaml 或 HYDRO_SITE_SETTINGS 在管理面板之外固定。要在此处编辑，请移除该设置并重启。",
+  "site.lock.banner": "{count} 项设置由 config.yaml 或环境变量固定，因此这些字段为只读。",
   "site.err.convert": "转换 404 失败",
   "site.general.name": "站点名称",
   "site.general.title": "默认 Meta 标题",
