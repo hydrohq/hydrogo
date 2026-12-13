@@ -1,6 +1,7 @@
 package security
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -78,12 +79,18 @@ func NewSSRFDialer(allowLoopback bool) *net.Dialer {
 }
 
 // NewSSRFProtectedTransport returns an http.Transport configured with socket-level
-// IP validation to block DNS-rebinding and SSRF attacks against internal networks.
+// IP validation and active egress firewall enforcement to block DNS-rebinding,
+// SSRF attacks, and unauthorized outbound requests.
 func NewSSRFProtectedTransport(allowLoopback bool) *http.Transport {
 	dialer := NewSSRFDialer(allowLoopback)
 	return &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           dialer.DialContext,
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if err := DefaultEgressPolicy().CheckHost(addr); err != nil {
+				return nil, err
+			}
+			return dialer.DialContext(ctx, network, addr)
+		},
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          50,
 		IdleConnTimeout:       60 * time.Second,

@@ -12,6 +12,7 @@ import (
 
 	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/database"
+	"github.com/hydrohq/hydrogo/internal/requestmeta"
 	"github.com/hydrohq/hydrogo/internal/security"
 	"github.com/hydrohq/hydrogo/internal/tenant"
 )
@@ -56,6 +57,7 @@ func (s Store) recordChange(ctx context.Context, tx database.Executor, id, actio
 	if len(before) > 4096 || len(after) > 4096 || !json.Valid(before) || !json.Valid(after) {
 		return errors.New("audit change details must be valid JSON under 4 KiB")
 	}
+	after = stampProvenance(ctx, after)
 	if _, scopeErr := tenant.FromContext(ctx); scopeErr == nil {
 		return s.recordScoped(ctx, tx, id, action, targetID, before, after)
 	} else if s.RequireTenantScope {
@@ -91,6 +93,7 @@ func (s Store) recordScoped(ctx context.Context, tx database.Executor, id, actio
 	if err := database.RequireExecutor(tx); err != nil {
 		return err
 	}
+	after = stampProvenance(ctx, after)
 	var requestID any
 	if value := security.RequestIDFromContext(ctx); value != "" {
 		requestID = value
@@ -153,4 +156,28 @@ func nowUTC() time.Time {
 	}
 	lastStamp = now
 	return now
+}
+
+func stampProvenance(ctx context.Context, after []byte) []byte {
+	prov, ok := requestmeta.ProvenanceFromContext(ctx)
+	if !ok || prov.IsEmpty() {
+		return after
+	}
+	base := after
+	if len(base) == 0 {
+		base = []byte("{}")
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(base, &payload); err != nil || payload == nil {
+		return after
+	}
+	if _, exists := payload["_origin"]; exists {
+		return after
+	}
+	payload["_origin"] = prov
+	stamped, err := json.Marshal(payload)
+	if err != nil || len(stamped) > 4096 {
+		return after
+	}
+	return stamped
 }

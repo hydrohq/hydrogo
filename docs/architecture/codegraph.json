@@ -376,10 +376,11 @@
       "layer": "internal",
       "files": 3,
       "fan_in": 3,
-      "fan_out": 4,
+      "fan_out": 5,
       "imports": [
         "internal/auth",
         "internal/database",
+        "internal/requestmeta",
         "internal/security",
         "internal/tenant"
       ],
@@ -1283,14 +1284,15 @@
       "id": "internal/requestmeta",
       "layer": "internal",
       "doc": "Package requestmeta derives request metadata at the HTTP trust boundary.",
-      "files": 1,
-      "fan_in": 12,
+      "files": 2,
+      "fan_in": 13,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
         "cmd/hydro",
         "internal/analytics",
         "internal/audit",
+        "internal/audit/sqlstore",
         "internal/auth",
         "internal/config",
         "internal/geolocation",
@@ -1388,7 +1390,7 @@
     {
       "id": "internal/security",
       "layer": "internal",
-      "files": 23,
+      "files": 25,
       "fan_in": 18,
       "fan_out": 3,
       "imports": [

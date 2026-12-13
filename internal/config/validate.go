@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/mail"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -46,6 +47,9 @@ func (c Config) Validate() error {
 	}
 	if c.Security.PublicContentRatePerMinute < 0 {
 		return errors.New("security.public_content_rate_per_minute must not be negative")
+	}
+	if err := validateSecurityFenceConfig(c.Security); err != nil {
+		return err
 	}
 	if err := validateExtensions(c); err != nil {
 		return err
@@ -509,6 +513,60 @@ func validatePrintConfig(p PrintConfig) error {
 	}
 	if p.PDFSidecar.TimeoutSeconds < 0 || p.PDFSidecar.TimeoutSeconds > 120 {
 		return errors.New("print.pdf_sidecar.timeout_seconds must be between 0 and 120")
+	}
+	return nil
+}
+
+func validateSecurityFenceConfig(s Security) error {
+	mode := strings.ToLower(strings.TrimSpace(s.Egress.Mode))
+	switch mode {
+	case "", "open", "airgapped":
+	case "allowlist":
+		if len(s.Egress.AllowedHosts) == 0 || len(s.Egress.AllowedHosts) > 256 {
+			return errors.New("security.egress.allowed_hosts requires 1..256 entries in allowlist mode")
+		}
+	default:
+		return fmt.Errorf("unsupported security.egress.mode %q (expected open, allowlist or airgapped)", s.Egress.Mode)
+	}
+	if len(s.Egress.AllowedHosts) > 256 {
+		return errors.New("security.egress.allowed_hosts must not exceed 256 entries")
+	}
+	for _, entry := range s.Egress.AllowedHosts {
+		trimmed := strings.TrimSpace(entry)
+		if trimmed == "" || len(trimmed) > 255 || strings.ContainsAny(trimmed, " \t\r\n\x00/\\?#@") {
+			return fmt.Errorf("invalid security.egress.allowed_hosts entry %q", entry)
+		}
+		if host, port, err := net.SplitHostPort(trimmed); err == nil {
+			if host == "" || port == "" {
+				return fmt.Errorf("invalid security.egress.allowed_hosts entry %q", entry)
+			}
+		}
+	}
+	if len(s.AdminAllowedCIDRs) > 256 {
+		return errors.New("security.admin_allowed_cidrs must not exceed 256 entries")
+	}
+	for _, raw := range s.AdminAllowedCIDRs {
+		trimmed := strings.TrimSpace(raw)
+		if _, err := netip.ParsePrefix(trimmed); err != nil {
+			if _, addrErr := netip.ParseAddr(trimmed); addrErr != nil {
+				return fmt.Errorf("invalid security.admin_allowed_cidrs entry %q", raw)
+			}
+		}
+	}
+	if len(s.AdminAllowedCountries) > 256 {
+		return errors.New("security.admin_allowed_countries must not exceed 256 entries")
+	}
+	for _, code := range s.AdminAllowedCountries {
+		trimmed := strings.TrimSpace(code)
+		if len(trimmed) != 2 || trimmed[0] < 'A' || (trimmed[0] > 'Z' && trimmed[0] < 'a') || trimmed[0] > 'z' || trimmed[1] < 'A' || (trimmed[1] > 'Z' && trimmed[1] < 'a') || trimmed[1] > 'z' {
+			return fmt.Errorf("invalid ISO country code %q in security.admin_allowed_countries", code)
+		}
+	}
+	if len(s.NodeID) > 64 || strings.ContainsAny(s.NodeID, "\x00\r\n") {
+		return errors.New("security.node_id contains invalid characters or exceeds 64 bytes")
+	}
+	if len(s.Region) > 64 || strings.ContainsAny(s.Region, "\x00\r\n") {
+		return errors.New("security.region contains invalid characters or exceeds 64 bytes")
 	}
 	return nil
 }

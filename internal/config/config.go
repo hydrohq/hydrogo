@@ -309,18 +309,28 @@ type Media struct {
 	WatermarkMargin     int      `yaml:"watermark_margin"`
 }
 
+type EgressConfig struct {
+	Mode         string   `yaml:"mode"`
+	AllowedHosts []string `yaml:"allowed_hosts"`
+}
+
 type Security struct {
-	MFAMasterKey        string   `yaml:"mfa_master_key"`
-	SecureCookies       bool     `yaml:"secure_cookies"`
-	EnableHSTS          bool     `yaml:"enable_hsts"`
-	HeadersPreset       string   `yaml:"headers_preset"`
-	PublicAPIOrigins    []string `yaml:"public_api_origins"`
-	EnableAnomalyFilter bool     `yaml:"enable_anomaly_filter"`
-	AnomalyBypassPaths  []string `yaml:"anomaly_bypass_paths"`
-	MFARequiredRoles    []string `yaml:"mfa_required_roles"`
-	PreviewSigningKey   string   `yaml:"preview_signing_key" json:"-"`
-	PasswordResetTTL    string   `yaml:"password_reset_ttl"`
-	InvitationTTL       string   `yaml:"invitation_ttl"`
+	MFAMasterKey          string       `yaml:"mfa_master_key"`
+	SecureCookies         bool         `yaml:"secure_cookies"`
+	EnableHSTS            bool         `yaml:"enable_hsts"`
+	HeadersPreset         string       `yaml:"headers_preset"`
+	PublicAPIOrigins      []string     `yaml:"public_api_origins"`
+	EnableAnomalyFilter   bool         `yaml:"enable_anomaly_filter"`
+	AnomalyBypassPaths    []string     `yaml:"anomaly_bypass_paths"`
+	MFARequiredRoles      []string     `yaml:"mfa_required_roles"`
+	PreviewSigningKey     string       `yaml:"preview_signing_key" json:"-"`
+	PasswordResetTTL      string       `yaml:"password_reset_ttl"`
+	InvitationTTL         string       `yaml:"invitation_ttl"`
+	Egress                EgressConfig `yaml:"egress"`
+	AdminAllowedCIDRs     []string     `yaml:"admin_allowed_cidrs"`
+	AdminAllowedCountries []string     `yaml:"admin_allowed_countries"`
+	NodeID                string       `yaml:"node_id"`
+	Region                string       `yaml:"region"`
 	// PublicContentRatePerMinute caps public content reads per client IP
 	// (default 120). A server-rendered frontend reads on behalf of every
 	// visitor from one address, so raise it (or cache) for such a frontend.
