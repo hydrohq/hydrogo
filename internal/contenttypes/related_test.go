@@ -15,7 +15,6 @@ import (
 	"github.com/hydrohq/hydrogo/internal/collections/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/tenant"
-	"github.com/hydrohq/hydrogo/migrations"
 )
 
 const relatedYAML = `id: customers
@@ -421,14 +420,7 @@ fields:
 
 func TestRelatedListsAreTenantScoped(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "tenant.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	db := migratedSQLite(t)
 	dir := t.TempDir()
 	files := map[string]string{
 		"customers.yaml": "id: customers\nlabel: Customers\nfields: [{id: name, label: Name, kind: text}]\n",
