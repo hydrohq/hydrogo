@@ -29,6 +29,9 @@ type Repository interface {
 	QueryRecords(ctx context.Context, collectionID string, query Query) ([]Record, error)
 	// AggregateRecords computes aggregates (count, sum, avg, min, max) and optional group-by on records.
 	AggregateRecords(ctx context.Context, collectionID string, query AggregateQuery) ([]map[string]any, error)
+	// CountMatches counts the records matching each group in one statement
+	// (see Service.CountMatches); validation happens before this call.
+	CountMatches(ctx context.Context, collectionID string, base Query, groups []MatchCountGroup) ([]int, error)
 	GetRecord(context.Context, string, string) (Record, error)
 	// SaveRecord creates (empty id) or updates a record. When expectedVersion
 	// is positive the update only applies if the stored version still matches,
@@ -443,6 +446,13 @@ func (s Service) TransitionWithInputs(ctx context.Context, collectionID, id, to 
 	stored, err := s.Repository.GetRecord(ctx, collectionID, id)
 	if err != nil {
 		return Record{}, err
+	}
+	// A move from an older version is a conflict whatever the target is now:
+	// the step is looked up from the stored state, so reporting a missing step
+	// for a record the caller has not seen yet would be misleading (and a
+	// concurrent Kanban move must fail closed with ErrVersionConflict).
+	if expectedVersion > 0 && stored.Version != expectedVersion {
+		return Record{}, ErrVersionConflict
 	}
 	from, _ := stored.Data[machine.Field].(string)
 	if from == "" {

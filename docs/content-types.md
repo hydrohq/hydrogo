@@ -52,6 +52,24 @@ states:
 
 Conditions use the same expression language as computed fields plus comparisons (`== != < <= > >=`), `&& || !`, `'text'`, `true`, `false` and `empty(field)`, and may only read fields of the type (an unset field equals `""`, `0` and `false`). An `assert` with `when` only applies while `when` holds for the saved record. A failed rule answers 422 with the rule's message (and `fields._rule`). The state field is read-only: new records start in `initial` whatever the client sends, a normal save keeps the stored state, and a change goes through `POST /api/v1/admin/content/<type>/<id>/state` with `{"to": "approved", "version": 3}`. A step that does not exist, or whose `when` fails, answers 422; a step with a `permission` needs a user who holds it (admins hold every permission) and answers 403 otherwise. Readonly rules do not block transitions, so a posted invoice can still be voided, and asserts run on the record as it will be after the change.
 
+**Views: saved tabs and a Kanban board.** `views.tabs` declares the list's saved filters; `views.kanban` turns a select field (or the `states.field`) into a board:
+
+```yaml
+views:
+  tabs:
+    - {id: mine, label: Mine, filter: "owner=@auth.id&status=open", icon: user}
+    - {id: today, label: Today, filter: "created_at=@today"}
+  kanban:
+    id: board
+    label: Board
+    field: status                     # a select field, or the states.field
+    title_field: subject
+    card_fields: [owner, due]         # at most 20, each must exist
+    columns: [open, doing, done]      # optional, a subset of the field options
+```
+
+A tab's `filter` is a list query fragment (as after the `?`): `owner=@auth.id&status=open`, `created_at=@today`, `field=in(a,b)` and `field=from..to` are the accepted shorthands, and `filter[field][op]=` works too. It is validated when the type loads (unknown fields, macros, repeated keys and malformed operators are rejected), and the admin runs it against the list API, so field permissions and filters behave exactly as they do for a hand-typed query. The macros `@auth.id`, `@today`, `@this_week` (Monday..Sunday) and `@this_month` (first..last day) are resolved in UTC when the metadata is served, which returns both `filter` and `resolved_filter` for a signed-in user; an unknown macro fails closed and yields no `resolved_filter`. Tabs and columns whose fields a caller may not read are left out of the schema. A Kanban `field` needs a state machine (`states`) or `require_version: true`: a card move goes through the state endpoint, so a board over a plain select without versioning would have no move and no conflict check. A card is still a record moved with `POST .../{id}/state` (`{"to": <column>, "version": n}`), so the state machine, the step's permission and the version check apply: a stale card answers 409 Conflict, a forbidden step 403. `GET /api/v1/admin/content/<type>/views/counts` returns the badge counts of the saved tabs and the Kanban columns (`{"tabs":[{"id":"mine","count":3}],"kanban":[{"column":"open","count":2}]}`) in one query, under the caller's tenant, owner restriction and field permissions; a tab over a field the caller may not read is omitted rather than counted.
+
 **Batch (admin API).** `POST /api/v1/admin/content/_batch` applies up to 200 `create`, `update` and `delete` operations in one transaction: all of them are saved or none. Body: `{"operations":[{"op":"create","type":"companies","fields":{"name":"Acme"}},{"op":"create","type":"contacts","fields":{"full_name":"Al","company":"$ref:0"}}]}`. `"$ref:N"` stands for the id of the record created by operation N, so related records can be created together. `update` needs `id` and the record's current `version`. On success the response lists `results` (index, type, id, record). On failure nothing is saved and the error names the operation: field errors come back as `operations[1].full_name`. It needs the same write permission as a single save.
 
 Tools: `hydro content-type new <id>` writes a skeleton; `hydro content-type validate` loads every file and reports errors. Restart `hydro serve` after changing a file.

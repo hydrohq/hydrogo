@@ -92,6 +92,7 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		Source: adminstudio.SourceContentType, APIPath: AdminAPIPath + "/" + d.ID,
 		Actions:     recordActions,
 		BulkActions: bulkActions,
+		Views:       d.adminViews(),
 	}
 	if d.Singleton {
 		collection.Type = "global"

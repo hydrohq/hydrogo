@@ -171,6 +171,13 @@ func (a *serveApp) adminSchema(w http.ResponseWriter, r *http.Request) {
 	schema := a.buildAdminSchemaForTypes(defs)
 	schema.Modules["orchestrator"] = a.isOrchestratorRequest(r)
 	schema.Resources = contenttypes.HideUnreadableFields(schema.Resources, defs, func(permission string) bool { return contentTypeCan(r, permission) })
+	// Saved filter tabs carry macros such as @auth.id; resolve them for this
+	// administrator (owner fields hold e-mails, so the e-mail is preferred).
+	subject := user.Email
+	if subject == "" {
+		subject = user.ID
+	}
+	schema.Resources = contenttypes.ResolveCollectionViews(schema.Resources, subject, time.Now().UTC())
 	schema.Locales.AdminDefault = a.adminDefaultLocale(r.Context())
 	schema.Branding = a.adminBranding(r.Context())
 	schema.AppShell = a.resolveAdminAppShell(user)

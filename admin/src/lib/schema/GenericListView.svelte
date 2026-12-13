@@ -11,6 +11,9 @@
   import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
   import GenericItemModal from './GenericItemModal.svelte';
   import SelectOptionsModal from './SelectOptionsModal.svelte';
+  import ViewTabsBar from './ViewTabsBar.svelte';
+  import KanbanBoardView from './KanbanBoardView.svelte';
+  import { applyTabFilter } from './views';
   import {
     expandParam,
     isRelation,
@@ -40,6 +43,12 @@
   let statusFilter = $state('');
   let fieldFilters = $state<Record<string, string>>({});
   let sortField = $state('');
+  let activeTabId = $state<string | null>(null);
+  let viewMode = $state<'list' | 'kanban'>('list');
+  let tabCountsRefresh = $state(0);
+  const activeTab = $derived(
+    (collection?.views?.tabs ?? []).find((tb) => tb.id === activeTabId) ?? null
+  );
   let slugLookup = $state<Record<string, Record<string, string>>>({});
   let optionsModalOpen = $state(false);
 
@@ -152,7 +161,7 @@
 
   let loadedKey = '';
   const queryKey = () =>
-    `${type}|${statusFilter}|${hasServerSearch ? search.trim() : ''}|${sortField}|${JSON.stringify(fieldFilters)}`;
+    `${type}|${statusFilter}|${hasServerSearch ? search.trim() : ''}|${sortField}|${activeTabId ?? ''}|${viewMode}|${JSON.stringify(fieldFilters)}`;
 
   const hasStatus = $derived(Boolean(collection?.workflow?.enabled || usesDrafts(collection)));
   let actingId = $state<string | null>(null);
@@ -221,9 +230,10 @@
     loadedKey = queryKey();
     void loadSlugLookups(listFields);
     try {
+      const pageLimit = viewMode === 'kanban' ? 100 : PAGE_SIZE;
       const params: Record<string, string | number> = {
-        limit: PAGE_SIZE,
-        offset: (page - 1) * PAGE_SIZE,
+        limit: pageLimit,
+        offset: viewMode === 'kanban' ? 0 : (page - 1) * PAGE_SIZE,
       };
       if (hasServerSearch && search.trim()) params.search = search.trim();
       if (statusFilter && hasStatus) params.status = statusFilter;
@@ -231,6 +241,7 @@
       for (const [k, v] of Object.entries(fieldFilters)) {
         if (v !== '') params[`filter[${k}]`] = v;
       }
+      applyTabFilter(params, activeTab ? (activeTab.resolved_filter || activeTab.filter) : null);
       const expand = expandParam(listFields);
       if (expand) params.expand = expand;
       const res = await api.get<ApiResponse<ContentItem[]>>(
@@ -502,6 +513,21 @@
           {/if}
         {/if}
 
+        {#if collection.views?.kanban}
+          <div class="inline-flex h-8 items-center rounded-md border border-input bg-muted p-0.5 text-muted-foreground">
+            <button
+              type="button"
+              onclick={() => { viewMode = 'list'; }}
+              class="h-7 px-2.5 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'list' ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
+            >{t('schema.views.listMode')}</button>
+            <button
+              type="button"
+              onclick={() => { viewMode = 'kanban'; }}
+              class="h-7 px-2.5 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'kanban' ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
+            >{collection.views.kanban.label || t('schema.views.kanbanMode')}</button>
+          </div>
+        {/if}
+
         <button
           type="button"
           class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium shadow-xs cursor-pointer shrink-0 transition-colors"
@@ -515,6 +541,19 @@
         </button>
       </div>
     </div>
+
+    {#if collection.views?.tabs?.length}
+      <ViewTabsBar
+        endpoint={csvBase}
+        tabs={collection.views.tabs}
+        {activeTabId}
+        refreshKey={tabCountsRefresh}
+        onSelect={(tab) => {
+          activeTabId = tab?.id ?? null;
+          page = 1;
+        }}
+      />
+    {/if}
 
     {#if bulkEnabled && selectedIds.length > 0}
       <div class="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/50 px-4 py-2 text-xs">
@@ -537,6 +576,19 @@
       {#if loading}
         <div class="p-12 text-center text-xs text-muted-foreground">
           {t('schema.loadingItems', { name: (collection.plural || collection.label || type).toLowerCase() })}
+        </div>
+      {:else if viewMode === 'kanban' && collection.views?.kanban}
+        <div class="p-4">
+          <KanbanBoardView
+            {collection}
+            endpoint={csvBase}
+            items={filteredItems}
+            onOpenRecord={(id) => openEdit(id)}
+            onMoved={() => {
+              tabCountsRefresh++;
+              void loadItems();
+            }}
+          />
         </div>
       {:else if filteredItems.length === 0}
         <div class="p-12 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-3">

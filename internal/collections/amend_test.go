@@ -205,11 +205,21 @@ func (r *amendTxRepo) DeleteRecord(_ context.Context, col, id string) error {
 	delete(recs, id)
 	return nil
 }
+func (r *amendTestRepo) CountMatches(ctx context.Context, col string, base Query, groups []MatchCountGroup) ([]int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return (&amendTxRepo{parent: r}).CountMatches(ctx, col, base, groups)
+}
+
 func (r *amendTestRepo) RecordExists(ctx context.Context, col, id string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return (&amendTxRepo{parent: r}).RecordExists(ctx, col, id)
 }
+func (r *amendTxRepo) CountMatches(_ context.Context, _ string, _ Query, groups []MatchCountGroup) ([]int, error) {
+	return make([]int, len(groups)), nil
+}
+
 func (r *amendTxRepo) RecordExists(_ context.Context, col, id string) (bool, error) {
 	recs, ok := r.parent.records[col]
 	if !ok {

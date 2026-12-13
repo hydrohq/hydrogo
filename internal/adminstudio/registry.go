@@ -134,10 +134,13 @@ type Collection struct {
 	// StateMachine describes a state machine on one select field; the admin
 	// offers the allowed steps as buttons (POST <api_path>/<id>/state).
 	StateMachine *StateMachine `json:"state_machine,omitempty"`
-	Fields       []Field       `json:"fields"`
-	Actions      []Action      `json:"actions,omitempty"`
-	BulkActions  []Action      `json:"bulk_actions,omitempty"`
-	Kits         []Kit         `json:"kits,omitempty"`
+	// Views declares the list's saved filter tabs and an optional Kanban
+	// board, when the collection has them.
+	Views       *Views   `json:"views,omitempty"`
+	Fields      []Field  `json:"fields"`
+	Actions     []Action `json:"actions,omitempty"`
+	BulkActions []Action `json:"bulk_actions,omitempty"`
+	Kits        []Kit    `json:"kits,omitempty"`
 }
 
 // AmendPolicy exposes cancel-and-amend settings to the admin UI.

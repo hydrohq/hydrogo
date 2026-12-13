@@ -153,6 +153,28 @@ export interface CollectionStateMachine {
   amend?: CollectionAmendPolicy;
 }
 
+export interface ViewTab {
+  id: string;
+  label: string;
+  filter: string;
+  icon?: string;
+  resolved_filter?: string;
+}
+
+export interface KanbanView {
+  id: string;
+  label: string;
+  field: string;
+  title_field?: string;
+  card_fields?: string[];
+  columns?: string[];
+}
+
+export interface CollectionViews {
+  tabs?: ViewTab[];
+  kanban?: KanbanView;
+}
+
 export interface Collection {
   id: string;
   type?: 'collection' | 'global' | string;
@@ -174,6 +196,7 @@ export interface Collection {
   state_machine?: CollectionStateMachine;
   fields: Field[];
   actions?: CollectionAction[];
+  views?: CollectionViews;
   permissions?: CollectionPermissions;
 }
 

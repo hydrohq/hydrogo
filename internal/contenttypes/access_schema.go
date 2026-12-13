@@ -1,6 +1,8 @@
 package contenttypes
 
-import "github.com/hydrohq/hydrogo/internal/adminstudio"
+import (
+	"github.com/hydrohq/hydrogo/internal/adminstudio"
+)
 
 // HideUnreadableFields drops from the admin schema the fields that name a
 // read permission the caller lacks (can reports whether they hold it), so forms
@@ -8,13 +10,22 @@ import "github.com/hydrohq/hydrogo/internal/adminstudio"
 // write permission the caller lacks are marked read_only. Fail-closed when can
 // is nil. Collections that do not come from definitions pass through (respecting
 // any permissions declared directly on their fields); the slice is changed in place.
+//
+// Views follow the same rule: a saved tab whose filter reads a hidden field is
+// dropped, and a Kanban board whose grouping field is hidden disappears. A
+// board that keeps its field loses the card fields and the title field the
+// caller may not read, because a card would otherwise label a value the API
+// never sends. Only collections backed by a definition carry views, so the
+// declared fields are the only source of the permission check.
 func HideUnreadableFields(collections []adminstudio.Collection, definitions []Definition, can func(permission string) bool) []adminstudio.Collection {
 	type fieldPerms struct {
 		read  []string
 		write string
 	}
 	restricted := map[string]map[string]fieldPerms{}
+	byDefinition := make(map[string]Definition, len(definitions))
 	for _, definition := range definitions {
+		byDefinition[definition.ID] = definition
 		for _, field := range definition.Fields {
 			var reads []string
 			if field.Permission != "" {
@@ -37,6 +48,7 @@ func HideUnreadableFields(collections []adminstudio.Collection, definitions []De
 	}
 	for index, collection := range collections {
 		byField := restricted[collection.ID]
+		unreadable := map[string]bool{}
 		kept := make([]adminstudio.Field, 0, len(collection.Fields))
 		for _, field := range collection.Fields {
 			perms := byField[field.ID]
@@ -52,6 +64,7 @@ func HideUnreadableFields(collections []adminstudio.Collection, definitions []De
 				}
 			}
 			if !readable {
+				unreadable[field.ID] = true
 				if collection.TitleField == field.ID {
 					collections[index].TitleField = ""
 				}
@@ -80,6 +93,44 @@ func HideUnreadableFields(collections []adminstudio.Collection, definitions []De
 			kept = append(kept, field)
 		}
 		collections[index].Fields = kept
+		if definition, found := byDefinition[collection.ID]; found {
+			collections[index].Views = hideUnreadableViews(collection.Views, definition, unreadable)
+		}
 	}
 	return collections
+}
+
+// hideUnreadableViews keeps only what a caller may read: tabs whose filter
+// names no hidden field, and a Kanban board grouped by a readable field with
+// its unreadable card and title fields removed. A filter that no longer parses
+// is dropped, fail-closed.
+func hideUnreadableViews(views *adminstudio.Views, definition Definition, unreadable map[string]bool) *adminstudio.Views {
+	if views == nil {
+		return nil
+	}
+	kept := &adminstudio.Views{}
+	for _, tab := range views.Tabs {
+		plan, err := parseViewFilter(definition, tab.Filter)
+		if err != nil || plan.references(unreadable) {
+			continue
+		}
+		kept.Tabs = append(kept.Tabs, tab)
+	}
+	if kanban := views.Kanban; kanban != nil && !unreadable[kanban.Field] {
+		board := *kanban
+		board.CardFields = nil
+		for _, id := range kanban.CardFields {
+			if !unreadable[id] {
+				board.CardFields = append(board.CardFields, id)
+			}
+		}
+		if unreadable[board.TitleField] {
+			board.TitleField = ""
+		}
+		kept.Kanban = &board
+	}
+	if len(kept.Tabs) == 0 && kept.Kanban == nil {
+		return nil
+	}
+	return kept
 }

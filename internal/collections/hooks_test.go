@@ -63,6 +63,9 @@ func (r *memoryHookRepo) QueryRecords(_ context.Context, col string, _ Query) ([
 func (r *memoryHookRepo) AggregateRecords(context.Context, string, AggregateQuery) ([]map[string]any, error) {
 	return nil, nil
 }
+func (r *memoryHookRepo) CountMatches(context.Context, string, Query, []MatchCountGroup) ([]int, error) {
+	return nil, nil
+}
 func (r *memoryHookRepo) GetRecord(_ context.Context, col, id string) (Record, error) {
 	rec, ok := r.records[col][id]
 	if !ok {
