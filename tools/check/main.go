@@ -58,7 +58,8 @@ func main() {
 			// the API's speed on 10,000 records. About 20 seconds, no credentials.
 			step{name: "smoke (real server: security and performance)", args: []string{"go", "test", "-tags", "smoke", "./tests/smoke", "-count=1", "-timeout=10m"}},
 			step{name: "side-service example", dir: "examples/side-service", args: []string{"go", "test", "./...", "-count=1"}},
-			step{name: "custom-backend example", dir: "examples/custom-backend", args: []string{"go", "test", "./...", "-count=1"}})
+			step{name: "custom-backend example", dir: "examples/custom-backend", args: []string{"go", "test", "./...", "-count=1"}},
+			step{name: "plugin-template starter", dir: "examples/starters/plugin-template", args: []string{"go", "test", "./...", "-count=1"}})
 
 		npm := "npm"
 		if runtime.GOOS == "windows" {

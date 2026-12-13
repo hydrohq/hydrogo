@@ -1,0 +1,5 @@
+id: plugin-template
+name: Go Plugin Starter Pack
+version: 0.1.0
+min_hydro_version: v0.15.0
+description: Reference App Pack pairing declarative content types with an external Go SDK module.

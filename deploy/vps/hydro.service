@@ -1,0 +1,30 @@
+[Unit]
+Description=HydroGo Application Server
+Documentation=https://hydrogo.dev/docs
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hydro
+Group=hydro
+WorkingDirectory=/opt/hydro
+EnvironmentFile=/etc/hydro/hydro.env
+ExecStart=/opt/hydro/bin/hydro serve --config /opt/hydro/config.yaml
+Restart=on-failure
+RestartSec=3s
+LimitNOFILE=65535
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+RestrictSUIDSGID=true
+ReadWritePaths=/opt/hydro/data
+
+[Install]
+WantedBy=multi-user.target

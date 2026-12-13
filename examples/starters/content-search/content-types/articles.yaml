@@ -1,0 +1,21 @@
+id: articles
+label: Articles
+description: Editorial articles with full-text search, drafts, revision history, saved filter tabs and realtime SSE events.
+group: Editorial
+title_field: title
+public: true
+drafts: true
+revisions: true
+realtime: true
+fields:
+  - {id: title, label: Title, kind: text, required: true, list: true, searchable: true}
+  - {id: slug, label: Slug, kind: text, required: true, unique: true, list: true, filterable: true}
+  - {id: summary, label: Summary, kind: textarea, searchable: true}
+  - {id: body, label: Body, kind: richtext, searchable: true}
+  - {id: category, label: Category, kind: select, options: [guides, engineering, changelog], list: true, filterable: true}
+  - {id: featured, label: Featured, kind: boolean, list: true, filterable: true}
+  - {id: published_on, label: Published On, kind: date, list: true, filterable: true}
+views:
+  tabs:
+    - {id: featured, label: Featured, filter: "featured=true", icon: star}
+    - {id: guides, label: Guides, filter: "category=guides", icon: book}
