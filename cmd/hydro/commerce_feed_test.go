@@ -12,7 +12,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/database"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 	commercestore "github.com/hydrohq/hydrogo/modules/commerce/repository/sqlstore"
 	"github.com/hydrohq/hydrogo/modules/site"
@@ -21,14 +21,13 @@ import (
 
 func TestCommerceMerchantFeedProvider(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "feed.sqlite"))
+	dbPath := filepath.Join(t.TempDir(), "feed.sqlite")
+	testdb.Copy(t, dbPath)
+	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 
 	colSvc := collections.Service{Repository: collectionstore.Store{DB: db, Dialect: database.SQLite}}
 	defs := []contenttypes.Definition{

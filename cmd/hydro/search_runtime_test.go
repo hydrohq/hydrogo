@@ -20,7 +20,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/search"
 	"github.com/hydrohq/hydrogo/internal/tenant"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	"github.com/hydrohq/hydrogo/modules/members"
 	memberstore "github.com/hydrohq/hydrogo/modules/members/sqlstore"
 )
@@ -29,15 +29,12 @@ func TestCollectionSearchEndpointAndSync(t *testing.T) {
 	ctx := context.Background()
 	tmp := t.TempDir()
 	dbPath := filepath.Join(tmp, "search_runtime.sqlite")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatalf("ApplyMigrations: %v", err)
-	}
 
 	defs := []contenttypes.Definition{
 		{
@@ -228,12 +225,9 @@ fields:
 		t.Fatal(err)
 	}
 
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		_ = db.Close()
 		t.Fatal(err)
 	}
 	defs, err := contenttypes.LoadDir(ctDir)
@@ -296,14 +290,12 @@ func TestCollectionSearchRowRulesCacheAndMultiTenant(t *testing.T) {
 	ctx := context.Background()
 	tmp := t.TempDir()
 	dbPath := filepath.Join(tmp, "search_acl.sqlite")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 
 	mStore := memberstore.Store{DB: db, Dialect: database.SQLite}
 	mSvc := members.Service{

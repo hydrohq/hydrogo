@@ -11,19 +11,18 @@ import (
 	authstore "github.com/hydrohq/hydrogo/internal/auth/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/database"
 	mailstore "github.com/hydrohq/hydrogo/internal/mailer/sqlstore"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func TestWeeklyDigestQueuesOneOptedInAdminMail(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "weekly.sqlite"))
+	dbPath := filepath.Join(t.TempDir(), "weekly.sqlite")
+	testdb.Copy(t, dbPath)
+	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 	users := authstore.NewUserStore(db, database.SQLite)
 	if err := users.Create(ctx, &auth.User{ID: "admin-1", Email: "admin@example.test", PasswordHash: "unused", Role: auth.RoleAdmin, Active: true}); err != nil {
 		t.Fatal(err)

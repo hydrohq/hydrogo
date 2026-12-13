@@ -17,7 +17,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/security"
 	"github.com/hydrohq/hydrogo/internal/server"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	sitestore "github.com/hydrohq/hydrogo/modules/site/repository/sqlstore"
 )
 
@@ -35,9 +35,7 @@ func TestConfiguredSocialOAuthZeroConfigAndProdGuard(t *testing.T) {
 	defer db.Close()
 
 	modules := enabledModuleSet([]string{"core", "auth", "site"})
-	if err := database.ApplyMigrationsForModules(context.Background(), db, database.SQLite, migrations.FS, modules); err != nil {
-		t.Fatal(err)
-	}
+	testdb.CopyWithModules(t, dbPath, modules)
 	userStore := authstore.NewUserStore(db, database.SQLite)
 	sessionStore := authstore.NewSessionStore(db, database.SQLite)
 	authSvc := auth.NewAuthService(userStore, sessionStore, nil, auth.DefaultArgon2Params)
@@ -71,9 +69,7 @@ func TestAdminOAuthListToggleAndRuntimeEnforcement(t *testing.T) {
 	defer db.Close()
 
 	modules := enabledModuleSet([]string{"core", "auth", "site"})
-	if err := database.ApplyMigrationsForModules(context.Background(), db, database.SQLite, migrations.FS, modules); err != nil {
-		t.Fatal(err)
-	}
+	testdb.CopyWithModules(t, dbPath, modules)
 	userStore := authstore.NewUserStore(db, database.SQLite)
 	sessionStore := authstore.NewSessionStore(db, database.SQLite)
 	authSvc := auth.NewAuthService(userStore, sessionStore, nil, auth.DefaultArgon2Params)

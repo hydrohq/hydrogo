@@ -674,7 +674,7 @@
       "id": "internal/database",
       "layer": "internal",
       "files": 16,
-      "fan_in": 54,
+      "fan_in": 55,
       "fan_out": 3,
       "imports": [
         "internal/storage/sqlite",
@@ -712,6 +712,7 @@
         "internal/query",
         "internal/search",
         "internal/security/sqlstore",
+        "internal/testdb",
         "internal/testmysql",
         "internal/testpostgres",
         "internal/trash",
@@ -1589,6 +1590,19 @@
       ]
     },
     {
+      "id": "internal/testdb",
+      "layer": "internal",
+      "doc": "Package testdb gives tests a SQLite database with the project's schema already in place.",
+      "files": 1,
+      "fan_in": 0,
+      "fan_out": 2,
+      "imports": [
+        "internal/database",
+        "migrations"
+      ],
+      "imported_by": []
+    },
+    {
       "id": "internal/testgen",
       "layer": "internal",
       "doc": "Package testgen turns content-type definitions into Playwright specs that prove every admin role gets exactly the read/write access its declared permissions ...",
@@ -1768,11 +1782,12 @@
       "id": "migrations",
       "layer": "other",
       "files": 1,
-      "fan_in": 3,
+      "fan_in": 4,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
         "cmd/hydro",
+        "internal/testdb",
         "internal/testmysql",
         "tools/baselinegen"
       ]
