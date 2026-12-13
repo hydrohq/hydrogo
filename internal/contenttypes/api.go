@@ -96,6 +96,10 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 	if version, ok := payload["version"].(float64); ok {
 		expectedVersion = int(version)
 	}
+	source, copyLines, err := linesCopyFrom(payload)
+	if err != nil {
+		return nil, err
+	}
 	if definition, ok := definitionByID(a.types(), schema.ID); ok {
 		if err := a.scopePayload(r, definition, id, payload); err != nil {
 			return nil, err
@@ -132,6 +136,19 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 			}
 			expectedVersion = hiddenVersion
 		}
+		lineVersion, err := a.checkLineWritePermissions(r, definition, id, payload)
+		if err != nil {
+			return nil, &saveError{err: err, data: toStorage(schema, payload)}
+		}
+		if lineVersion > 0 {
+			// The cell carry-over read the record; bind the write to that read
+			// so a concurrent update turns into a 409 instead of letting the
+			// carried hidden value overwrite a newer one.
+			if expectedVersion > 0 && expectedVersion != lineVersion {
+				return nil, &saveError{err: collections.ErrVersionConflict, data: toStorage(schema, payload)}
+			}
+			expectedVersion = lineVersion
+		}
 		if err := a.guardPeriod(r, definition, id, payload); err != nil {
 			return nil, err
 		}
@@ -154,19 +171,34 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 			}
 		}
 	}
-	data := toStorage(schema, payload)
-	if err := a.keepStatus(r, schema.ID, id, data); err != nil {
-		return nil, err
+	persist := func(service collections.Service) (collections.Record, error) {
+		if copyLines {
+			// The source read and the write share one transaction.
+			if err := a.applyLinesCopyFrom(r, service, schema, source, payload); err != nil {
+				return collections.Record{}, err
+			}
+		}
+		data := toStorage(schema, payload)
+		if err := a.keepStatusWith(service, r, schema.ID, id, data); err != nil {
+			return collections.Record{}, &saveError{err: err, data: data}
+		}
+		if id == "" {
+			return service.CreateRecord(r.Context(), schema.ID, data)
+		}
+		return service.UpdateRecordVersion(r.Context(), schema.ID, id, data, expectedVersion)
 	}
 	var record collections.Record
-	var err error
-	if id == "" {
-		record, err = a.Service.CreateRecord(r.Context(), schema.ID, data)
+	if copyLines {
+		err = a.Service.InTransaction(r.Context(), func(tx collections.Service) error {
+			saved, err := persist(tx)
+			record = saved
+			return err
+		})
 	} else {
-		record, err = a.Service.UpdateRecordVersion(r.Context(), schema.ID, id, data, expectedVersion)
+		record, err = persist(a.Service)
 	}
 	if err != nil {
-		return nil, &saveError{err: err, data: data}
+		return nil, &saveError{err: err, data: toStorage(schema, payload)}
 	}
 	return a.present(r, schema.ID, Flatten(record)), nil
 }
@@ -207,6 +239,10 @@ func (a AdminAPI) present(r *http.Request, typeID string, record map[string]any)
 			record[StatusField] = recordStatus(record)
 		}
 		for _, field := range definition.Fields {
+			if field.Kind == "lines" {
+				presentLineCells(field, record)
+				continue
+			}
 			text, ok := record[field.ID].(string)
 			if !ok {
 				continue
@@ -223,8 +259,34 @@ func (a AdminAPI) present(r *http.Request, typeID string, record map[string]any)
 		for _, field := range a.hiddenFields(r, definition) {
 			delete(record, field.ID)
 		}
+		a.filterLineCells(r, definition, record)
 	}
 	return record
+}
+
+// presentLineCells rewrites stored date and datetime cells of a lines field the
+// way a top-level field reads back, so a client round-trip keeps the value.
+func presentLineCells(field Field, record map[string]any) {
+	rows, ok := lineRows(record[field.ID])
+	if !ok {
+		return
+	}
+	for _, row := range rows {
+		for _, cell := range field.Fields {
+			text, ok := row[cell.ID].(string)
+			if !ok {
+				continue
+			}
+			switch cell.Kind {
+			case "date":
+				if parsed, err := time.Parse(time.RFC3339, text); err == nil {
+					row[cell.ID] = parsed.UTC().Format("2006-01-02")
+				}
+			case "datetime":
+				row[cell.ID] = presentDateTime(text)
+			}
+		}
+	}
 }
 
 // presentDateTime renders a stored RFC 3339 instant the way a datetime-local
@@ -263,9 +325,37 @@ func toStorage(schema collections.Schema, payload map[string]any) map[string]any
 				}
 			}
 		}
+		if field.Kind == collections.Lines {
+			value = storageLineCells(field, value)
+		}
 		data[field.ID] = value
 	}
 	return data
+}
+
+// storageLineCells converts the date and datetime cells of incoming rows to the
+// stored RFC 3339 shape, like a top-level date field. Other values are left for
+// the schema validation to check.
+func storageLineCells(field collections.Field, value any) any {
+	rows, ok := lineRows(value)
+	if !ok {
+		return value
+	}
+	for _, row := range rows {
+		for _, cell := range field.Fields {
+			text, isText := row[cell.ID].(string)
+			if !isText || cell.Kind != collections.DateTime || text == "" {
+				continue
+			}
+			for _, layout := range storageDateLayouts {
+				if parsed, err := time.Parse(layout, text); err == nil {
+					row[cell.ID] = parsed.UTC().Format(time.RFC3339)
+					break
+				}
+			}
+		}
+	}
+	return value
 }
 
 // writeServiceError maps collection errors onto API responses: 404 for
@@ -297,7 +387,7 @@ func serviceFailure(err error, schema collections.Schema) (int, string, map[stri
 		errors.Is(err, collections.ErrRevisionNotFound), errors.Is(err, collections.ErrNotLocalized),
 		errors.Is(err, errNoRevisions), errors.Is(err, errLocale):
 		return http.StatusNotFound, "not found", nil
-	case errors.Is(err, errBatchForbidden):
+	case errors.Is(err, errBatchForbidden), errors.Is(err, errCopyForbidden):
 		return http.StatusForbidden, "forbidden", nil
 	case errors.Is(err, errFieldWriteForbidden):
 		var forbidden *fieldWriteForbiddenError

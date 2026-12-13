@@ -82,6 +82,12 @@ func (a AdminAPI) Transition(r *http.Request, collection adminstudio.Collection,
 // keepStatus makes the stored status authoritative on save: new records are
 // drafts and updates keep the current status, whatever the payload says.
 func (a AdminAPI) keepStatus(r *http.Request, typeID, id string, data map[string]any) error {
+	return a.keepStatusWith(a.Service, r, typeID, id, data)
+}
+
+// keepStatusWith is keepStatus bound to a service, so a copy-from save keeps
+// the stored status in the same transaction as the write.
+func (a AdminAPI) keepStatusWith(service collections.Service, r *http.Request, typeID, id string, data map[string]any) error {
 	definition, ok := definitionByID(a.types(), typeID)
 	if !ok || !definition.Drafts {
 		return nil
@@ -90,7 +96,7 @@ func (a AdminAPI) keepStatus(r *http.Request, typeID, id string, data map[string
 		data[StatusField] = StatusDraft
 		return nil
 	}
-	stored, err := a.Service.GetRecord(r.Context(), typeID, id)
+	stored, err := service.GetRecord(r.Context(), typeID, id)
 	if err != nil {
 		return err
 	}

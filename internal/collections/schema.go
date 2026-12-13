@@ -73,6 +73,8 @@ const (
 	Attachment   FieldKind = "attachment"
 	Relation     FieldKind = "relation"
 	RelationMany FieldKind = "relation_many"
+	// Lines is an inline master-detail child table (see lines.go).
+	Lines FieldKind = "lines"
 )
 
 type Field struct {
@@ -110,6 +112,21 @@ type Field struct {
 	// Rollup makes the server total the records of another type that point
 	// at this one (see Rollup). Needs Decimals; read-only for clients.
 	Rollup *Rollup `json:"rollup,omitempty"`
+	// Fields are the nested row definitions of a lines field: simple kinds
+	// only, no relations and no further nesting (see lines.go).
+	Fields []Field `json:"fields,omitempty"`
+	// MinRows and MaxRows bound the rows of a lines field (max 500).
+	MinRows *int `json:"min_rows,omitempty"`
+	MaxRows *int `json:"max_rows,omitempty"`
+	// TotalField names the nested number field that receives the exact
+	// quantity * unit price line total. QuantityField and UnitPriceField name
+	// the nested number fields it reads; all three are set together.
+	TotalField     string `json:"total_field,omitempty"`
+	QuantityField  string `json:"quantity_field,omitempty"`
+	UnitPriceField string `json:"unit_price_field,omitempty"`
+	// RollupField names a number field on the same record that receives the
+	// exact sum of the row totals (or the row count without a total field).
+	RollupField string `json:"rollup_field,omitempty"`
 }
 
 type Schema struct {
@@ -168,6 +185,10 @@ func (s Schema) Validate() error {
 				default:
 					return ErrInvalidSchema
 				}
+			}
+		case Lines:
+			if err := s.validateLinesField(field); err != nil {
+				return err
 			}
 		default:
 			return ErrInvalidSchema
@@ -230,10 +251,16 @@ func (s Schema) ValidateRecord(data map[string]any) (map[string]any, error) {
 		}
 	}
 	clean := make(map[string]any, len(data))
+	linesRollup := s.lineRollupFields()
 	for _, field := range s.Fields {
-		if field.Sequence != nil || field.Computed != "" || field.Rollup != nil || (s.States != nil && s.States.Field == field.ID) {
+		if field.Sequence != nil || field.Computed != "" || field.Rollup != nil || linesRollup[field.ID] || (s.States != nil && s.States.Field == field.ID) {
 			// Numbered by the server on create (Service.saveRecord) or
 			// calculated below.
+			continue
+		}
+		if field.Kind == Lines {
+			// Validated and calculated after the scalar fields so a computed
+			// expression can read the rollup (see applyLines).
 			continue
 		}
 		value, present := data[field.ID]
@@ -247,6 +274,9 @@ func (s Schema) ValidateRecord(data map[string]any) (map[string]any, error) {
 			return nil, fieldError(field.ID)
 		}
 		clean[field.ID] = storedValue(field, value)
+	}
+	if err := s.applyLines(clean, data); err != nil {
+		return nil, err
 	}
 	if err := s.applyComputed(clean); err != nil {
 		return nil, err

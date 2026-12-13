@@ -23,6 +23,8 @@
   import { resolveLinkActions } from './actionLinks';
   import PrintDocumentButton from './PrintDocumentButton.svelte';
   import { isFieldReadOnly, isFieldVisible } from './fieldConditions';
+  import LinesField from './LinesField.svelte';
+  import { emptyLineRow, sanitizeLinesRows } from './lines';
   import SelectOptionsModal from './SelectOptionsModal.svelte';
   import ContentRevisionsModal from './ContentRevisionsModal.svelte';
   import { isManyRelation, isRelation, relationTarget, relationValueField } from './relations';
@@ -84,6 +86,7 @@
 
   function isJsonField(field: Field, key: string, val: any): boolean {
     const kind = field?.kind as string;
+    if (field?.widget === 'lines' || kind === 'lines') return false;
     if (kind === 'json' || field?.widget === 'json' || kind === 'map' || kind === 'object') return true;
     if (key.includes('json') || key === 'votes_data' || key.endsWith('_data') || key.endsWith('_map')) return true;
     if (field?.label && field.label.toLowerCase().includes('json')) return true;
@@ -111,6 +114,9 @@
         initialized[key] = false;
       } else if (field.kind === 'number') {
         initialized[key] = '';
+      } else if (field.widget === 'lines' || field.kind === 'lines') {
+        const count = forNew && field.min_rows ? Math.min(field.min_rows, 5) : 0;
+        initialized[key] = Array.from({ length: count }, () => emptyLineRow(field));
       } else if (isManyRelation(field) && relationValueField(field) === 'id') {
         initialized[key] = [];
       } else if (forNew && key === 'published_on' && field.kind === 'date') {
@@ -213,6 +219,8 @@
           payload[key] = Boolean(payload[key]);
         } else if (f.kind === 'relation') {
           if (payload[key] === '' || payload[key] === null || payload[key] === undefined) delete payload[key];
+        } else if (f.widget === 'lines' || f.kind === 'lines') {
+          payload[key] = sanitizeLinesRows(payload[key], f);
         } else if (typeof payload[key] === 'object' && payload[key] !== null) {
           payload[key] = JSON.stringify(payload[key]);
         }
@@ -441,7 +449,9 @@
   {@const err = fieldErrors[key]}
   {@const readOnly = isFieldReadOnly(field, formData)}
   <div class="flex flex-col gap-1.5 {useSettingsGrid && (key === collection?.title_field || field.kind === 'textarea' || field.widget === 'textarea') ? 'md:col-span-2' : ''}">
-    {#if readOnly}
+    {#if field.widget === 'lines' || field.kind === 'lines'}
+      <LinesField {field} bind:value={formData[key]} {readOnly} error={err} />
+    {:else if readOnly}
       <span class="text-xs font-medium text-foreground">{field.label || key}</span>
       <div class="flex items-center gap-2">
         <div class="h-9 flex-1 flex items-center rounded-md border border-input bg-muted/40 px-3 text-xs text-muted-foreground font-mono" data-readonly-field={key}>

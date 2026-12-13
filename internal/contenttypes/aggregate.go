@@ -291,7 +291,7 @@ func (a AdminAPI) parseAdminMetrics(r *http.Request, definition Definition, valu
 		for _, id := range strings.FieldsFunc(rawSum, func(c rune) bool { return c == ',' }) {
 			id = strings.TrimSpace(id)
 			field, found := fieldByID(definition, id)
-			if !found || field.Kind != "number" || len(metrics) >= maxAggregateSums || !a.fieldReadable(r, field) {
+			if !found || field.Kind != "number" || len(metrics) >= maxAggregateSums || !a.fieldReadable(r, field) || a.lineRollupHidden(r, definition, field.ID) {
 				return nil, errors.New("sum needs number fields of this type")
 			}
 			metrics = append(metrics, adminMetric{fn: collections.AggSum, field: field})
@@ -309,7 +309,7 @@ func (a AdminAPI) parseAdminMetrics(r *http.Request, definition Definition, valu
 				continue
 			}
 			field, found := fieldByID(definition, spec.Field)
-			if !found || field.Kind != "number" || !a.fieldReadable(r, field) {
+			if !found || field.Kind != "number" || !a.fieldReadable(r, field) || a.lineRollupHidden(r, definition, field.ID) {
 				return nil, fmt.Errorf("%s needs number fields of this type", spec.Func)
 			}
 			metrics = append(metrics, adminMetric{fn: spec.Func, field: field})
@@ -353,7 +353,7 @@ func (a AdminAPI) parseAdminGroupBy(r *http.Request, definition Definition, valu
 			continue
 		}
 		field, found := fieldByID(definition, spec.Field)
-		if !found || field.Many || !field.Filterable || !a.fieldReadable(r, field) || !groupable(field.Kind) {
+		if !found || field.Many || !field.Filterable || !a.fieldReadable(r, field) || a.lineRollupHidden(r, definition, field.ID) || !groupable(field.Kind) {
 			return nil, errors.New("group_by needs a filterable text, select, boolean, date or single relation field of this type")
 		}
 		if spec.DateTrunc != "" && field.Kind != "date" && field.Kind != "datetime" {

@@ -64,6 +64,19 @@ func HideUnreadableFields(collections []adminstudio.Collection, definitions []De
 			if writePerm != "" && !canHold(writePerm) {
 				field.ReadOnly = true
 			}
+			if len(field.Fields) > 0 {
+				keptCells := make([]adminstudio.Field, 0, len(field.Fields))
+				for _, cell := range field.Fields {
+					if cell.ReadPermission != "" && !canHold(cell.ReadPermission) {
+						continue
+					}
+					if cell.WritePermission != "" && !canHold(cell.WritePermission) {
+						cell.ReadOnly = true
+					}
+					keptCells = append(keptCells, cell)
+				}
+				field.Fields = keptCells
+			}
 			kept = append(kept, field)
 		}
 		collections[index].Fields = kept

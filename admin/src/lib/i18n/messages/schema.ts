@@ -152,6 +152,13 @@ export const en = {
   'schema.print.openPreview': 'Open print view',
   'schema.print.downloadPdf': 'Download PDF',
   'schema.print.errLoad': 'Failed to load print templates.',
+  'schema.lines.addRow': 'Add row',
+  'schema.lines.removeRow': 'Remove row',
+  'schema.lines.moveUp': 'Move up',
+  'schema.lines.moveDown': 'Move down',
+  'schema.lines.empty': 'No line items yet.',
+  'schema.lines.computed': 'Computed on save',
+  'schema.lines.rowCount': '{count} rows',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -308,4 +315,11 @@ export const tr: Record<keyof typeof en, string> = {
   'schema.print.openPreview': 'Yazdırma görünümünü aç',
   'schema.print.downloadPdf': 'PDF indir',
   'schema.print.errLoad': 'Yazdırma şablonları yüklenemedi.',
+  'schema.lines.addRow': 'Satır ekle',
+  'schema.lines.removeRow': 'Satırı sil',
+  'schema.lines.moveUp': 'Yukarı taşı',
+  'schema.lines.moveDown': 'Aşağı taşı',
+  'schema.lines.empty': 'Henüz satır yok.',
+  'schema.lines.computed': 'Kayıtta hesaplanır',
+  'schema.lines.rowCount': '{count} satır',
 };

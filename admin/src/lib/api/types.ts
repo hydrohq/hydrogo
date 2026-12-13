@@ -54,7 +54,9 @@ export type FieldKind =
   | 'select'
   | 'media'
   | 'attachment'
-  | 'relation';
+  | 'relation'
+  | 'array'
+  | 'lines';
 
 export interface SelectOption {
   label: string;
@@ -112,6 +114,13 @@ export interface Field {
   write_permission?: string;
   conditional_field?: string;
   conditional_value?: unknown;
+  fields?: Field[];
+  min_rows?: number;
+  max_rows?: number;
+  total_field?: string;
+  quantity_field?: string;
+  unit_price_field?: string;
+  rollup_field?: string;
   options?: (SelectOption | string)[];
   relation?: FieldRelation;
   default?: unknown;

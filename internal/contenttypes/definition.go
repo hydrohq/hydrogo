@@ -322,6 +322,22 @@ type Field struct {
 	// Sequence numbers new records on the server (text fields only): see
 	// collections.Sequence. The field is read-only in the admin.
 	Sequence *collections.Sequence `json:"sequence,omitempty" yaml:"sequence,omitempty"`
+	// Lines declares an inline master-detail child table (see the package
+	// documentation and collections.Lines): the rows are stored on the parent
+	// record, so a parent and its lines are saved in one transaction.
+	Fields []Field `json:"fields,omitempty" yaml:"fields,omitempty"`
+	// MinRows and MaxRows bound the rows of a lines field (max 500).
+	MinRows *int `json:"min_rows,omitempty" yaml:"min_rows,omitempty"`
+	MaxRows *int `json:"max_rows,omitempty" yaml:"max_rows,omitempty"`
+	// TotalField, QuantityField and UnitPriceField make the server keep an
+	// exact line total per row: quantity * unit price, rounded half away from
+	// zero to the total field's decimals. Set all three or none.
+	TotalField     string `json:"total_field,omitempty" yaml:"total_field,omitempty"`
+	QuantityField  string `json:"quantity_field,omitempty" yaml:"quantity_field,omitempty"`
+	UnitPriceField string `json:"unit_price_field,omitempty" yaml:"unit_price_field,omitempty"`
+	// RollupField names a number field on the same record that receives the
+	// exact sum of the row totals (or the row count), read-only for clients.
+	RollupField string `json:"rollup_field,omitempty" yaml:"rollup_field,omitempty"`
 }
 
 // LoadDir reads every *.yaml file in dir. A missing directory yields no
@@ -442,6 +458,11 @@ func (d Definition) Validate() error {
 		}
 		if field.Widget != "" && (field.Kind != "text" || !oneOf(field.Widget, "media", "relation", "textarea")) {
 			return fmt.Errorf("%w: widget %q is only supported as media, relation or textarea on a text field (field %q)", ErrInvalidDefinition, field.Widget, field.ID)
+		}
+		if field.Kind == "lines" {
+			if err := d.validateLinesField(field); err != nil {
+				return err
+			}
 		}
 		if field.Kind == "attachment" {
 			vis := strings.ToLower(strings.TrimSpace(field.Visibility))
@@ -582,12 +603,31 @@ func (d Definition) Schema() (collections.Schema, error) {
 		if field.Kind == "relation" {
 			relation = field.To
 		}
-		schema.Fields = append(schema.Fields, collections.Field{
+		storage := collections.Field{
 			ID: field.ID, Label: field.Label, Kind: kind, Required: field.Required, Unique: field.Unique,
 			Min: field.Min, Max: field.Max, Options: append([]string(nil), field.Options...), Relation: relation,
 			Localized: field.Localized, Indexed: field.Filterable, Sequence: field.Sequence, Decimals: field.Decimals, Computed: field.Computed, Rollup: field.Rollup,
 			OnDelete: strings.ToLower(field.OnDelete),
-		})
+		}
+		if kind == collections.Lines {
+			// The nested row shape drives validation, the exact line total and
+			// the rollup in the collections layer.
+			storage.MinRows, storage.MaxRows = field.MinRows, field.MaxRows
+			storage.TotalField, storage.QuantityField, storage.UnitPriceField = field.TotalField, field.QuantityField, field.UnitPriceField
+			storage.RollupField = field.RollupField
+			for _, cell := range field.Fields {
+				cellKind, err := storageKind(cell)
+				if err != nil {
+					return collections.Schema{}, err
+				}
+				storage.Fields = append(storage.Fields, collections.Field{
+					ID: cell.ID, Label: cell.Label, Kind: cellKind, Required: cell.Required,
+					Options: append([]string(nil), cell.Options...), Decimals: cell.Decimals,
+					Min: cell.Min, Max: cell.Max,
+				})
+			}
+		}
+		schema.Fields = append(schema.Fields, storage)
 	}
 	if d.Drafts {
 		// Not required: records written before drafts were enabled have no
@@ -601,15 +641,6 @@ func (d Definition) Schema() (collections.Schema, error) {
 func (d Definition) Localized() bool {
 	for _, field := range d.Fields {
 		if field.Localized {
-			return true
-		}
-	}
-	return false
-}
-
-func oneOf(value string, allowed ...string) bool {
-	for _, candidate := range allowed {
-		if value == candidate {
 			return true
 		}
 	}
@@ -634,6 +665,8 @@ func storageKind(field Field) (collections.FieldKind, error) {
 		return collections.Media, nil
 	case "attachment":
 		return collections.Attachment, nil
+	case "lines":
+		return collections.Lines, nil
 	case "relation":
 		if field.Many {
 			return collections.RelationMany, nil
@@ -642,131 +675,4 @@ func storageKind(field Field) (collections.FieldKind, error) {
 	default:
 		return "", fmt.Errorf("%w: field %q has unknown kind %q", ErrInvalidDefinition, field.ID, field.Kind)
 	}
-}
-
-// AdminCollection returns the metadata the admin renders its generic
-// screens from.
-func (d Definition) AdminCollection() adminstudio.Collection {
-	recordActions, bulkActions := d.adminActions()
-	collection := adminstudio.Collection{
-		ID: d.ID, Label: d.Label, Labels: d.Labels, Description: d.Description, Group: d.Group, Icon: d.Icon,
-		TitleField: d.TitleField, Versioned: true, Revisions: d.Revisions, Localization: d.Localized(),
-		Source: adminstudio.SourceContentType, APIPath: AdminAPIPath + "/" + d.ID,
-		Actions:     recordActions,
-		BulkActions: bulkActions,
-	}
-	if d.Singleton {
-		collection.Type = "global"
-	}
-	if collection.Group == "" {
-		collection.Group = "Content"
-	}
-	if d.States != nil {
-		machine := &adminstudio.StateMachine{Field: d.States.Field, Initial: d.States.Initial}
-		for _, step := range d.States.Transitions {
-			machine.Transitions = append(machine.Transitions, adminstudio.StateTransition{
-				From:       step.From,
-				To:         step.To,
-				Permission: step.Permission,
-				Inputs:     toAdminActionInputs(step.Inputs),
-			})
-		}
-		if d.States.Amend != nil {
-			machine.Amend = &adminstudio.AmendPolicy{
-				CancelState: d.States.Amend.CancelState,
-				Permission:  d.States.Amend.Permission,
-			}
-		}
-		collection.StateMachine = machine
-	}
-	var amendedFromField string
-	if d.States != nil && d.States.Amend != nil {
-		amendedFromField = d.States.Amend.AmendedFromField
-		if amendedFromField == "" {
-			amendedFromField = "amended_from"
-		}
-	}
-	for _, field := range d.Fields {
-		readPerm := field.ReadPermission
-		if readPerm == "" {
-			readPerm = field.Permission
-		}
-		writePerm := field.WritePermission
-		if writePerm == "" {
-			writePerm = field.Permission
-		}
-		admin := adminstudio.Field{
-			ID: field.ID, Label: field.Label, Labels: field.Labels, Required: field.Required, VisibleInList: field.List,
-			Searchable: field.Searchable, Filterable: field.Filterable, Private: field.Private, Options: append([]string(nil), field.Options...),
-			Localized:        field.Localized,
-			ReadOnly:         field.ReadOnly || field.Sequence != nil || field.Computed != "" || field.Rollup != nil || (d.States != nil && d.States.Field == field.ID) || (amendedFromField != "" && field.ID == amendedFromField),
-			ReadOnlyWhen:     field.ReadOnlyWhen,
-			ReadPermission:   readPerm,
-			WritePermission:  writePerm,
-			ConditionalField: field.ConditionalField,
-			ConditionalValue: field.ConditionalValue,
-		}
-		switch field.Kind {
-		case "text":
-			admin.Kind = adminstudio.FieldText
-			switch field.Widget {
-			case "media", "textarea":
-				admin.Widget = field.Widget
-			case "relation":
-				admin.Widget = "relation"
-				cardinality := "one"
-				if field.Many {
-					cardinality = "many"
-				}
-				valueField := strings.TrimSpace(field.ValueField)
-				if valueField == "" {
-					valueField = "slug"
-				}
-				admin.Relation = &adminstudio.RelationRef{Collection: field.To, Cardinality: cardinality, ValueField: valueField}
-			}
-		case "textarea":
-			admin.Kind, admin.Widget = adminstudio.FieldText, "textarea"
-		case "richtext":
-			admin.Kind = adminstudio.FieldRichText
-		case "number":
-			admin.Kind = adminstudio.FieldNumber
-		case "boolean":
-			admin.Kind = adminstudio.FieldBoolean
-		case "date":
-			admin.Kind = adminstudio.FieldDate
-		case "datetime":
-			admin.Kind, admin.Widget = adminstudio.FieldDate, "datetime-local"
-		case "select":
-			admin.Kind = adminstudio.FieldSelect
-		case "media":
-			admin.Kind = adminstudio.FieldMedia
-		case "attachment":
-			admin.Kind = adminstudio.FieldAttachment
-		case "relation":
-			admin.Kind = adminstudio.FieldRelation
-			cardinality := "one"
-			if field.Many {
-				cardinality = "many"
-			}
-			admin.Relation = &adminstudio.RelationRef{Collection: field.To, Cardinality: cardinality}
-		default:
-			admin.Kind = adminstudio.FieldKind(field.Kind)
-		}
-		collection.Fields = append(collection.Fields, admin)
-	}
-	if d.Drafts {
-		collection.Fields = append(collection.Fields, adminstudio.Field{
-			ID: StatusField, Label: "Status", Kind: adminstudio.FieldSelect, VisibleInList: true, Filterable: true,
-			Options: []string{StatusDraft, StatusPublished},
-		})
-		collection.Workflow = &adminstudio.Workflow{
-			StateField: StatusField,
-			States:     []adminstudio.PublicationState{adminstudio.StateDraft, adminstudio.StatePublished},
-			Transitions: map[adminstudio.PublicationState][]adminstudio.PublicationState{
-				adminstudio.StateDraft:     {adminstudio.StatePublished},
-				adminstudio.StatePublished: {adminstudio.StateDraft},
-			},
-		}
-	}
-	return collection
 }

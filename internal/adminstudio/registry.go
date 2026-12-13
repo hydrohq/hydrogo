@@ -66,6 +66,13 @@ type Field struct {
 	WritePermission  string            `json:"write_permission,omitempty"`
 	ConditionalField string            `json:"conditional_field,omitempty"`
 	ConditionalValue any               `json:"conditional_value,omitempty"`
+	Fields           []Field           `json:"fields,omitempty"`
+	MinRows          *int              `json:"min_rows,omitempty"`
+	MaxRows          *int              `json:"max_rows,omitempty"`
+	TotalField       string            `json:"total_field,omitempty"`
+	QuantityField    string            `json:"quantity_field,omitempty"`
+	UnitPriceField   string            `json:"unit_price_field,omitempty"`
+	RollupField      string            `json:"rollup_field,omitempty"`
 }
 
 type RelationRef struct {
@@ -309,7 +316,7 @@ func validateCollection(collection Collection) error {
 
 func supportedWidget(widget string) bool {
 	switch widget {
-	case "text", "textarea", "number", "boolean", "date", "datetime", "datetime-local", "select", "media", "attachment", "richtext", "block-editor", "relation", "array", "blocks", "currency", "checkbox", "hidden", "list":
+	case "text", "textarea", "number", "boolean", "date", "datetime", "datetime-local", "select", "media", "attachment", "richtext", "block-editor", "relation", "array", "blocks", "currency", "checkbox", "hidden", "list", "lines":
 		return true
 	default:
 		return false
