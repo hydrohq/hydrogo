@@ -63,6 +63,14 @@ type Config struct {
 	Storefront        StorefrontConfig     `yaml:"storefront"`
 	Sandbox           SandboxConfig        `yaml:"sandbox"`
 	Residency         ResidencyConfig      `yaml:"residency"`
+	Update            UpdateConfig         `yaml:"update"`
+}
+
+// UpdateConfig declares an optional internal or air-gapped signed update mirror.
+type UpdateConfig struct {
+	ManifestURL      string `yaml:"manifest_url" json:"manifest_url,omitempty"`
+	PublicKey        string `yaml:"public_key" json:"public_key,omitempty"`
+	AllowPrivateHost bool   `yaml:"allow_private_host" json:"allow_private_host,omitempty"`
 }
 
 // ResidencyConfig declares formal data-residency metadata for compliance audits.

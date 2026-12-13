@@ -323,6 +323,19 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 	if result.Residency.CountryCode != "" {
 		result.Residency.CountryCode = strings.ToUpper(strings.TrimSpace(result.Residency.CountryCode))
 	}
+	if value, ok := lookup("HYDRO_UPDATE_MANIFEST_URL"); ok && strings.TrimSpace(value) != "" {
+		result.Update.ManifestURL = strings.TrimSpace(value)
+	}
+	if value, ok := lookup("HYDRO_UPDATE_PUBLIC_KEY"); ok && strings.TrimSpace(value) != "" {
+		result.Update.PublicKey = strings.TrimSpace(value)
+	}
+	if value, ok := lookup("HYDRO_UPDATE_ALLOW_PRIVATE_HOST"); ok && strings.TrimSpace(value) != "" {
+		allowed, err := strconv.ParseBool(strings.TrimSpace(value))
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid HYDRO_UPDATE_ALLOW_PRIVATE_HOST: %w", err)
+		}
+		result.Update.AllowPrivateHost = allowed
+	}
 	if value, ok := lookup("HYDRO_REDIS_URL"); ok && value != "" {
 		result.Redis.URL = value
 	}

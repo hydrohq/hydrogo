@@ -1393,7 +1393,7 @@
       "id": "internal/security",
       "layer": "internal",
       "files": 26,
-      "fan_in": 18,
+      "fan_in": 19,
       "fan_out": 3,
       "imports": [
         "internal/guards",
@@ -1412,6 +1412,7 @@
         "internal/push",
         "internal/security/sqlstore",
         "internal/server",
+        "internal/updater",
         "internal/webhooks",
         "internal/workflows",
         "modules/commerce/transport",
@@ -1724,11 +1725,12 @@
       "id": "internal/updater",
       "layer": "internal",
       "doc": "Package updater implements signed, runtime-aware self-update checks, atomic binary replacement, and rollback for HydroGo.",
-      "files": 2,
+      "files": 3,
       "fan_in": 2,
-      "fan_out": 1,
+      "fan_out": 2,
       "imports": [
-        "internal/pathguard"
+        "internal/pathguard",
+        "internal/security"
       ],
       "imported_by": [
         "cmd/hydro",
