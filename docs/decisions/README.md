@@ -38,6 +38,7 @@
 | [0038](0038-telemetry-opt-out.md) | Installation telemetry is on by default and opt-out | Accepted |
 | [0039](0039-go-extensibility-api.md) | Public Go extensibility API (`github.com/hydrohq/hydrogo`) | Accepted |
 | [0040](0040-durable-workflows.md) | Declarative durable workflows engine | Accepted |
+| [0041](0041-admin-extension-integrity.md) | Optional SHA-256 pinning for Admin extension assets | Accepted |
 
 Write a record only when a change moves a module boundary, changes a public
 contract (routes, API, config, migrations), or reverses a decision listed here.
