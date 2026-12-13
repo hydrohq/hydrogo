@@ -16,13 +16,13 @@ func TestSearchConfigValidationAndEnv(t *testing.T) {
 		"HYDRO_SEARCH_DRIVER":  "meilisearch",
 		"HYDRO_SEARCH_URL":     "https://search.example.com",
 		"HYDRO_SEARCH_API_KEY": "secret-key",
-		"HYDRO_SEARCH_INDEX":   "beyond_prod",
+		"HYDRO_SEARCH_INDEX":   "catalog_prod",
 	}
 	cfg, err := Load(cfgPath, func(k string) (string, bool) { v, ok := env[k]; return v, ok }, Overrides{SkipDeliverySecrets: true})
 	if err != nil {
 		t.Fatalf("expected valid meilisearch config, got %v", err)
 	}
-	if cfg.Search.Driver != "meilisearch" || cfg.Search.URL != "https://search.example.com" || cfg.Search.Index != "beyond_prod" {
+	if cfg.Search.Driver != "meilisearch" || cfg.Search.URL != "https://search.example.com" || cfg.Search.Index != "catalog_prod" {
 		t.Fatalf("unexpected search config: %+v", cfg.Search)
 	}
 

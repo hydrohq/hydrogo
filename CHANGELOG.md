@@ -6,6 +6,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-14
+
+HydroGo `0.15.0` transforms the single-binary CMS into a full-stack **declarative CMS, CRM, ERP, and Commerce engine** with strict security boundaries, air-gapped operations, and compliance tooling. Every SQL addition uses expand-and-contract migrations so existing `0.7.x`–`0.14.x` instances upgrade cleanly with `hydro migrate`.
+
+### Admin Studio & App Shell
+- **Customizable Shell, Themes & App Mode (#72, #151):** Added `admin_theme` presets (`default`, `soft-app`, `minimal-rail`), CSS token overrides (`force_light`, colors, radius), `app_mode` to hide CMS chrome for pure operational apps, and hybrid `admin_app.workspaces[]` so a single binary can serve separate CMS, CRM, and ERP navigation surfaces.
+- **Pluggable Extension Views & Live Queues (#72, #158):** Added extension route registration, sandboxed `ctx.ui` component primitives, `hydro dev` watch-reload for extension bundles, live sidebar queue counters/badges, and Extension SRI/CSP integrity hardening with raw HTML sink removal (#103 / #143).
+- **Config-Pinned Settings Indicators (#102 / #144):** Environment/YAML-pinned settings are surfaced clearly as locked in Admin Studio and never overwritten via API edits.
+
+### Declarative ERP, CRM & App Primitives
+- **Master-Detail Lines & Exact Decimal Rollups (#85 / #155):** Nested `kind: lines` child tables with server-computed line totals and parent rollups (`sum`, `count`, `min`, `max`) using exact fixed-point decimal arithmetic alongside an inline Admin table editor.
+- **Kanban Board, Saved Filter Tabs & View Counts (#88 / #156):** Declarative `views.tabs` and drag-and-drop `views.kanban` boards with live badge counts.
+- **Resource Calendar & Double-Booking Prevention (#89 / #157):** Declarative `views.calendar` resource scheduling backed by atomic slot overlap guards and `Idempotency-Key` enforcement on Admin mutation actions.
+- **Immutable Cancel & Amend Workflow (#87 / #127, #149):** `rules` `immutable: true` records block direct edits/deletes and support transactional revisioning (`-v2`, `-v3` via `POST /_.../amend` + `amended_from`) with audit linkage.
+- **Declarative Record/Bulk Actions, Related Lists & Activity Timeline (#90, #91 / #128, #129, #147, #153):** Schema-driven parameterized buttons with confirm/input modals, backlink `related_lists` tabs, and a permission-filtered unified revision + audit activity feed.
+- **Generic Exact-Decimal Aggregate API (#92 / #124):** Safe `GET /api/v1/content/{type}/aggregate` and Admin aggregate endpoint supporting whitelisted `count`/`sum`/`avg`/`min`/`max`, bounded `group_by` / `date_trunc`, and exact rational math (`*big.Rat`, zero `float64` drift).
+- **Server-Enforced Field Permissions & Conditional UI (#86 / #123, #152):** Per-field `read_permission` / `write_permission` fail-closed masking/rejection, declarative `conditional_field` visibility, and `read_only_when` locking without accidental hidden-field erasure.
+- **Mandatory Optimistic Locking (#118):** Enforced explicit `expectedVersion` (`version >= 1`) on state transitions and `require_version: true` collections (`409 Conflict` + `request_id`).
+
+### Documents, Import, Commerce & Search
+- **Atomic Delta Stock Adjustments & Movement Ledger (#75, #76, #77 / #119):** Delta stock endpoint/service (`available = available + delta`) with `idempotency_key` deduplication, append-only `commerce_stock_movements` audit ledger, CAS physical count reconciliation (`expected_available`), and a two-mode Admin `StockView` UI.
+- **Server-Side Print Engine & Optional PDF Sidecar (#93 / #125, #150):** `html/template` + `@media print` rendering (`A4`, `A5`, `80mm`) with path-traversal/symlink guards, strict CSP, Admin live preview modal, and optional opt-in external PDF sidecar (`print.pdf_sidecar`).
+- **Dry-Run CSV/XLSX Import & Templates (#94 / #126, #148, #154):** Bounded zero-dependency XLSX/CSV parser, non-mutating `/_import/dry-run` validation report, downloadable `/_template` sheets, and idempotent `/_import/commit` without double-firing hooks.
+- **Search Synonyms Dictionary (`search_synonyms`) (#111 / #167):** Global `search.synonyms` and per-collection `search_synonyms` supporting bidirectional groups, one-way typo/alias rules, and canonical `locale` filtering across SQLite FTS5, PostgreSQL `tsvector`, MySQL `FULLTEXT` (`BOOLEAN MODE`), and Meilisearch (`PUT /settings/synonyms` + `/multi-search`).
+
+### Enterprise Security, Privacy, Compliance, AI & Air-Gapped Operations
+- **Outbound Egress Firewall & Admin Network Fencing (#104 / #160):** Default-fail/allowlist SSRF/egress guard (`security.egress`), Admin CIDR allowlist + optional GeoIP country restriction, and location provenance recording in audit events.
+- **AES-256-GCM Field Encryption, Blind Index & Key Rotation (#107 / #163):** Per-field `encrypted: true` encryption at rest, domain-separated (`tenant + field + key_version`) HMAC-SHA256 `blind_index` exact lookup, and re-keying rotation tooling.
+- **Data Retention, Legal Holds, DSAR Bundles & Non-Prod Masking (#112 / #162):** Configurable collection `retention_days`, `legal_hold` / `legal_hold_field` exemptions, single-command GDPR/KVKK DSAR export, and staging/dev PII masking.
+- **Data Residency Metadata & Compliance Reports (#105 / #165):** `residency` configuration (`region`, `country`, `classification`, `data_controller`, `dpo_contact`), `GET /api/v1/admin/compliance`, and `hydro compliance report --format json|html`.
+- **On-Premise AI Adapters & Token Budget Ledger (#110 / #161):** OpenAI-compatible local/private LLM `AIProvider` integration honoring egress policy with per-tenant/user token budget accounting and audit logging.
+- **Air-Gapped & Internal Signed Update Mirror (#109 / #166):** Configurable `update.manifest_url`, custom `update.public_key`, `file://` mirror verification, and `allow_private_host` internal gateway support preserving Ed25519 + SHA-256 + `.prev` safety.
+- **Release Tracks, Custom Build Lock & Split-Brain Protection (#78, #79, #80 / #130):** Support for `stable`, `beta`, and `alpha` update tracks, `min_go_version` / stepping-stone checks, pre-migration DB snapshots across dialects, and custom-build binary overwrite locks.
+- **Public Auto-Resetting Sandbox Blueprint (#98 / #164):** Scheduled sandbox reset guard (`SandboxConfig`, air-gapped egress default) and `deploy/sandbox/` Caddy/systemd blueprint.
+
+### Extensibility, Tooling & Quality
+- **Plugin SQL Migrations & Private Attachments (#81, #82 / #131):** `App.RegisterMigration` with shared unit-of-work transaction support alongside role/permission-gated `attachment` fields (`visibility: private`).
+- **App Packs, Starter Blueprints & Restore Drills (#100, #106 / #158, #159):** `hydro pack` management CLI, runnable commerce/search/plugin starter blueprints (`examples/starters/`), and documented single-VPS restore drills.
+- **Notification Providers & Fail-Closed Consent (#95 / #120):** Pluggable `NotificationProvider` channels, `ConsentChecker` opt-in enforcement before dispatch, and outbox dead-letter recovery.
+- **Zero-Dependency TypeScript SDK & Benchmark Suite (#96, #99 / #121, #122):** Updated `hydro sdk generate` TypeScript fetch client (`request_id`, typed field errors, `Idempotency-Key`, SSE helpers) and single-command reproducible `benchmarks/` tool producing JSON + Markdown reports.
+- **Master Architecture Brief & Tiered CI (#73, #74 / #116, #117, #132, #145):** Added `docs/architecture/MASTER_BRIEF.md`, split CI into fast PR + Nightly PostgreSQL/MySQL/E2E + Release gates, sped up `-race` `contenttypes` tests from 302s to 20s, and resolved static audit warnings.
+
 ## [0.14.1] - 2026-12-12
 
 - **TypeScript Client SDK (`@hydrohq/client@0.14.1`):** Added `client.search(query)` for `/api/v1/search` (`q`, `collections`, `locale`, `limit`, `offset`, `includeDrafts`, bearer token support) and `client.realtime.subscribe(channels, cb, { transport: "sse" | "ws" })` for `/api/v1/realtime/events` (SSE + `Last-Event-ID`) and `/api/v1/realtime/ws` (WebSocket + `last_event_id`) with automatic exponential-backoff reconnects.
