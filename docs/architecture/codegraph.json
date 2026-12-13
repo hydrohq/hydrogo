@@ -33,7 +33,7 @@
       "layer": "cmd",
       "files": 95,
       "fan_in": 0,
-      "fan_out": 89,
+      "fan_out": 90,
       "imports": [
         ".",
         "content-types",
@@ -46,6 +46,7 @@
         "internal/analytics",
         "internal/analytics/sqlstore",
         "internal/api",
+        "internal/assetintegrity",
         "internal/audit",
         "internal/audit/sqlstore",
         "internal/auth",
@@ -334,6 +335,19 @@
       ]
     },
     {
+      "id": "internal/assetintegrity",
+      "layer": "internal",
+      "doc": "Package assetintegrity verifies the SHA-256 digest of an Admin extension asset against a configured Subresource Integrity value.",
+      "files": 1,
+      "fan_in": 2,
+      "fan_out": 0,
+      "imports": [],
+      "imported_by": [
+        "cmd/hydro",
+        "internal/config"
+      ]
+    },
+    {
       "id": "internal/audit",
       "layer": "internal",
       "files": 3,
@@ -555,10 +569,11 @@
     {
       "id": "internal/config",
       "layer": "internal",
-      "files": 9,
+      "files": 10,
       "fan_in": 2,
-      "fan_out": 5,
+      "fan_out": 6,
       "imports": [
+        "internal/assetintegrity",
         "internal/capacity",
         "internal/cron",
         "internal/database",
@@ -2216,6 +2231,16 @@
       "id": "tools/e2egen",
       "layer": "tools",
       "doc": "Command e2egen generates deterministic Playwright tests from explicit Admin Studio and frontend manifests.",
+      "files": 1,
+      "fan_in": 0,
+      "fan_out": 0,
+      "imports": [],
+      "imported_by": []
+    },
+    {
+      "id": "tools/htmlguard",
+      "layer": "tools",
+      "doc": "Command htmlguard keeps raw HTML injection points out of the admin app.",
       "files": 1,
       "fan_in": 0,
       "fan_out": 0,

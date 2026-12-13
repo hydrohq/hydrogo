@@ -28,28 +28,31 @@ type Config struct {
 	SiteSettingsEnv map[string]string `yaml:"-"`
 	Print           PrintConfig       `yaml:"print"`
 	AdminExtensions AdminExtensions   `yaml:"admin_extensions"`
-	AdminSupport    AdminSupport      `yaml:"admin_support"`
-	AdminTheme      AdminTheme        `yaml:"admin_theme"`
-	AdminApp        AdminApp          `yaml:"admin_app"`
-	Tenancy         Tenancy           `yaml:"tenancy"`
-	I18N            I18N              `yaml:"i18n"`
-	Security        Security          `yaml:"security"`
-	Mail            Mail              `yaml:"mail"`
-	Forms           Forms             `yaml:"forms"`
-	SEO             SEO               `yaml:"seo"`
-	Analytics       Analytics         `yaml:"analytics"`
-	GeoIP           GeoIP             `yaml:"geoip"`
-	Observability   Observability     `yaml:"observability"`
-	Redis           Redis             `yaml:"redis"`
-	License         License           `yaml:"license"`
-	Webhooks        []Webhook         `yaml:"webhooks"`
-	Hooks           []SyncHook        `yaml:"hooks"`
-	Backup          Backup            `yaml:"backup"`
-	Audit           Audit             `yaml:"audit"`
-	Limits          Limits            `yaml:"limits"`
-	Search          Search            `yaml:"search"`
-	Commerce        Commerce          `yaml:"commerce"`
-	Notifications   Notifications     `yaml:"notifications"`
+	// AdminExtensionIntegrity pins the SHA-256 of assets served under
+	// /admin/ext/<id>/; off by default.
+	AdminExtensionIntegrity AdminExtensionIntegrity `yaml:"admin_extension_integrity"`
+	AdminSupport            AdminSupport            `yaml:"admin_support"`
+	AdminTheme              AdminTheme              `yaml:"admin_theme"`
+	AdminApp                AdminApp                `yaml:"admin_app"`
+	Tenancy                 Tenancy                 `yaml:"tenancy"`
+	I18N                    I18N                    `yaml:"i18n"`
+	Security                Security                `yaml:"security"`
+	Mail                    Mail                    `yaml:"mail"`
+	Forms                   Forms                   `yaml:"forms"`
+	SEO                     SEO                     `yaml:"seo"`
+	Analytics               Analytics               `yaml:"analytics"`
+	GeoIP                   GeoIP                   `yaml:"geoip"`
+	Observability           Observability           `yaml:"observability"`
+	Redis                   Redis                   `yaml:"redis"`
+	License                 License                 `yaml:"license"`
+	Webhooks                []Webhook               `yaml:"webhooks"`
+	Hooks                   []SyncHook              `yaml:"hooks"`
+	Backup                  Backup                  `yaml:"backup"`
+	Audit                   Audit                   `yaml:"audit"`
+	Limits                  Limits                  `yaml:"limits"`
+	Search                  Search                  `yaml:"search"`
+	Commerce                Commerce                `yaml:"commerce"`
+	Notifications           Notifications           `yaml:"notifications"`
 	// Extensions holds the decoded sections owned by optional add-on modules (see
 	// RegisterExtension). It is empty when no add-on module is built in.
 	Extensions map[string]any `yaml:"-"`
