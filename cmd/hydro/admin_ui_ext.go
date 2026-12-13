@@ -47,6 +47,19 @@ type adminAppShell struct {
 	ShowCollections []string                 `json:"show_collections,omitempty"`
 	Extensions      []adminExtensionManifest `json:"extensions,omitempty"`
 	HasSidebarData  bool                     `json:"has_sidebar_data,omitempty"`
+	Workspaces      []adminAppWorkspace      `json:"workspaces,omitempty"`
+}
+
+type adminAppWorkspace struct {
+	ID              string                 `json:"id"`
+	Label           string                 `json:"label"`
+	Icon            string                 `json:"icon,omitempty"`
+	AppMode         bool                   `json:"app_mode"`
+	DefaultRoute    string                 `json:"default_route,omitempty"`
+	HideQuickCreate bool                   `json:"hide_quick_create,omitempty"`
+	ShowSystem      bool                   `json:"show_system"`
+	SidebarGroups   []adminAppSidebarGroup `json:"sidebar_groups,omitempty"`
+	ShowCollections []string               `json:"show_collections,omitempty"`
 }
 
 type adminAppSidebarGroup struct {
@@ -355,7 +368,8 @@ func (a *serveApp) resolveAdminAppShell(user *auth.User) *adminAppShell {
 		}
 	}
 
-	if !appMode && defaultRoute == "" && len(groups) == 0 && len(showCols) == 0 && len(extensions) == 0 && !hasSidebarData {
+	workspaces := resolveAdminAppWorkspaces(cfg.Workspaces, user)
+	if !appMode && defaultRoute == "" && len(groups) == 0 && len(showCols) == 0 && len(extensions) == 0 && !hasSidebarData && len(workspaces) == 0 {
 		return nil
 	}
 
@@ -368,7 +382,79 @@ func (a *serveApp) resolveAdminAppShell(user *auth.User) *adminAppShell {
 		ShowCollections: showCols,
 		Extensions:      extensions,
 		HasSidebarData:  hasSidebarData,
+		Workspaces:      workspaces,
 	}
+}
+
+func resolveAdminAppWorkspaces(configured []config.AdminWorkspace, user *auth.User) []adminAppWorkspace {
+	if len(configured) == 0 || user == nil {
+		return nil
+	}
+	var out []adminAppWorkspace
+	for _, ws := range configured {
+		if !adminRoleMatches(user, ws.Roles) || !adminUserHasPermission(user, ws.Permission) {
+			continue
+		}
+		hideQuickCreate := ws.AppMode
+		if ws.HideQuickCreate != nil {
+			hideQuickCreate = *ws.HideQuickCreate
+		}
+		showSystem := !ws.AppMode
+		if ws.ShowSystem != nil {
+			showSystem = *ws.ShowSystem
+		}
+		var groups []adminAppSidebarGroup
+		for gi, grp := range ws.SidebarConfig.Groups {
+			var items []adminAppSidebarItem
+			for ii, it := range grp.Items {
+				if !adminRoleMatches(user, it.Roles) || !adminUserHasPermission(user, it.Permission) {
+					continue
+				}
+				itemID := strings.TrimSpace(it.ID)
+				if itemID == "" {
+					itemID = fmt.Sprintf("ws-%s-item-%d-%d", ws.ID, gi, ii)
+				}
+				items = append(items, adminAppSidebarItem{
+					ID:       itemID,
+					Label:    strings.TrimSpace(it.Label),
+					Path:     normalizeAdminSubRoute(it.Path),
+					Icon:     strings.TrimSpace(it.Icon),
+					BadgeKey: strings.TrimSpace(it.BadgeKey),
+				})
+			}
+			if len(items) == 0 {
+				continue
+			}
+			groupID := strings.TrimSpace(grp.ID)
+			if groupID == "" {
+				groupID = fmt.Sprintf("ws-%s-group-%d", ws.ID, gi)
+			}
+			groups = append(groups, adminAppSidebarGroup{
+				ID:          groupID,
+				Label:       strings.TrimSpace(grp.Label),
+				Collapsible: grp.Collapsible,
+				Items:       items,
+			})
+		}
+		var showCols []string
+		for _, c := range ws.SidebarConfig.ShowCollections {
+			if trimmed := strings.TrimSpace(c); trimmed != "" {
+				showCols = append(showCols, trimmed)
+			}
+		}
+		out = append(out, adminAppWorkspace{
+			ID:              strings.TrimSpace(ws.ID),
+			Label:           strings.TrimSpace(ws.Label),
+			Icon:            strings.TrimSpace(ws.Icon),
+			AppMode:         ws.AppMode,
+			DefaultRoute:    normalizeAdminSubRoute(ws.DefaultRoute),
+			HideQuickCreate: hideQuickCreate,
+			ShowSystem:      showSystem,
+			SidebarGroups:   groups,
+			ShowCollections: showCols,
+		})
+	}
+	return out
 }
 
 func findRoleAppOverride(roles map[string]config.AdminAppRole, role string) (config.AdminAppRole, bool) {

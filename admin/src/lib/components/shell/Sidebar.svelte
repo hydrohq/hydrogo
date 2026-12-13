@@ -9,8 +9,10 @@
   import { router } from '$lib/router.svelte';
   import { sidebar } from '$lib/stores/sidebar.svelte';
   import { sidebarData } from '$lib/stores/sidebarData.svelte';
+  import { workspaceStore } from '$lib/stores/workspace.svelte';
   import { getExtensionNavItems, mergeSidebarGroups } from '$lib/extensions/registry';
   import BrandLogo from '$lib/components/ui/BrandLogo.svelte';
+  import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
   import SidebarStoreNav from './SidebarStoreNav.svelte';
   import SidebarDocumentsNav from './SidebarDocumentsNav.svelte';
   import SidebarAppNav from './SidebarAppNav.svelte';
@@ -126,20 +128,28 @@
   });
 
   const appShell = $derived(schema.appShell);
-  const isAppMode = $derived(!isConsoleMode && Boolean(appShell?.app_mode));
-  const hideQuickCreate = $derived(Boolean(appShell?.hide_quick_create ?? isAppMode));
-  const showSystem = $derived(appShell ? appShell.show_system : true);
+  const workspaces = $derived(appShell?.workspaces ?? []);
+  const activeWorkspace = $derived(workspaceStore.resolve(workspaces));
+  const effectiveShell = $derived(activeWorkspace ?? appShell);
+  const isAppMode = $derived(!isConsoleMode && Boolean(effectiveShell?.app_mode));
+  const hideQuickCreate = $derived(Boolean(effectiveShell?.hide_quick_create ?? isAppMode));
+  const showSystem = $derived(effectiveShell ? effectiveShell.show_system : true);
   const defaultHomeRoute = $derived(
-    isConsoleMode ? '/console' : appShell?.default_route || '/dashboard',
+    isConsoleMode ? '/console' : effectiveShell?.default_route || '/dashboard',
   );
   const mergedAppGroups = $derived.by(() =>
-    mergeSidebarGroups(appShell?.sidebar_groups, getExtensionNavItems(auth.user?.role, can)),
+    mergeSidebarGroups(effectiveShell?.sidebar_groups, getExtensionNavItems(auth.user?.role, can)),
   );
   const appCollectionGroups = $derived.by(() => {
-    const allowed = new Set((appShell?.show_collections || []).map((c) => c.trim()).filter(Boolean));
+    const allowed = new Set((effectiveShell?.show_collections || []).map((c) => c.trim()).filter(Boolean));
     if (allowed.size === 0) return [];
     return groupCollections(schema.collections.filter((c) => allowed.has(c.id)));
   });
+
+  function handleWorkspaceSelect(ws: { id: string; default_route?: string }) {
+    workspaceStore.select(ws.id);
+    handleNavigate(ws.default_route || '/dashboard');
+  }
 
   $effect(() => {
     if (schema.appShell?.has_sidebar_data) {
@@ -231,6 +241,15 @@
       {/if}
     </a>
   </div>
+
+  {#if !isConsoleMode && workspaces.length > 1}
+    <WorkspaceSwitcher
+      {workspaces}
+      activeId={activeWorkspace?.id ?? ''}
+      collapsed={!sidebar.open}
+      onselect={handleWorkspaceSelect}
+    />
+  {/if}
 
   <!-- SidebarContent (Matches official NavMain, NavDocuments, NavSecondary) -->
   <div class="flex flex-1 flex-col gap-2 overflow-y-auto px-2 py-2">
