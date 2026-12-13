@@ -334,7 +334,7 @@ func TestCheckAndApplyBearerTokenSameOriginOnly(t *testing.T) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if r.Header.Get("X-Hydro-Site") != "beyond.ardalabs.dev" {
+		if r.Header.Get("X-Hydro-Site") != "demo.example.com" {
 			http.Error(w, "forbidden site", http.StatusForbidden)
 			return
 		}
@@ -389,7 +389,7 @@ func TestCheckAndApplyBearerTokenSameOriginOnly(t *testing.T) {
 			ManifestURL:      sameSrv.URL + "/manifest.json",
 			TrustedPublicKey: pub,
 			AuthToken:        wantToken,
-			SiteHost:         "https://Beyond.ArdaLabs.dev:443",
+			SiteHost:         "https://Demo.Example.com:443",
 		},
 		ExecutablePath: exePath,
 	})
@@ -413,7 +413,7 @@ func TestCheckAndApplyBearerTokenSameOriginOnly(t *testing.T) {
 			ManifestURL:      sameSrv.URL + "/manifest.json",
 			TrustedPublicKey: pub,
 			AuthToken:        wantToken,
-			SiteHost:         "https://Beyond.ArdaLabs.dev:443",
+			SiteHost:         "https://Demo.Example.com:443",
 		},
 		ExecutablePath: exePath,
 	})
