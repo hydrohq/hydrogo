@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { api, ApiClientError } from '$lib/api/client';
-  import { importCsvFile, importErrorMessage } from './csvImport';
+  import ContentImportModal from './ContentImportModal.svelte';
   import { schema } from '$lib/stores/schema.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { router } from '$lib/router.svelte';
@@ -139,24 +139,15 @@
   }
 
   const csvBase = $derived(collection?.api_path || `/api/v1/admin/content/${type}`);
-  let importInput = $state<HTMLInputElement | null>(null);
+  let importModalOpen = $state(false);
   let importMessage = $state('');
   let importFailed = $state(false);
 
-  async function importCsv(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    importMessage = '';
+  async function handleImported(count: number) {
+    importModalOpen = false;
     importFailed = false;
-    try {
-      importMessage = t('schema.importDone', { count: await importCsvFile(csvBase, file) });
-      await loadItems();
-    } catch (err) {
-      importFailed = true;
-      importMessage = importErrorMessage(err, t('schema.requestId'), t('schema.importFailed'));
-    }
+    importMessage = t('schema.importDone', { count });
+    await loadItems();
   }
 
   let loadedKey = '';
@@ -505,9 +496,8 @@
           <button
             type="button"
             class="inline-flex items-center h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium shadow-xs cursor-pointer shrink-0"
-            onclick={() => importInput?.click()}
+            onclick={() => { importModalOpen = true; }}
           >{t('schema.importCsv')}</button>
-          <input bind:this={importInput} type="file" accept=".csv,text/csv" class="hidden" onchange={importCsv} />
         {/if}
 
         <button
@@ -715,4 +705,14 @@
       {/if}
     </div>
   </div>
+
+  {#if bulkEnabled}
+    <ContentImportModal
+      bind:open={importModalOpen}
+      base={csvBase}
+      label={collection?.plural || collection?.label || type}
+      onclose={() => { importModalOpen = false; }}
+      onimported={handleImported}
+    />
+  {/if}
 {/if}
