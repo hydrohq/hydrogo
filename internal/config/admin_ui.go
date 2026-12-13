@@ -42,6 +42,22 @@ type AdminApp struct {
 	ShowSystem      *bool                   `yaml:"show_system"`
 	SidebarConfig   AdminSidebarConfig      `yaml:"sidebar_config"`
 	Roles           map[string]AdminAppRole `yaml:"roles"`
+	Workspaces      []AdminWorkspace        `yaml:"workspaces"`
+}
+
+// AdminWorkspace configures one switchable workspace (e.g. CMS, CRM, ERP) inside
+// the same Admin Studio shell.
+type AdminWorkspace struct {
+	ID              string             `yaml:"id"`
+	Label           string             `yaml:"label"`
+	Icon            string             `yaml:"icon"`
+	AppMode         bool               `yaml:"app_mode"`
+	DefaultRoute    string             `yaml:"default_route"`
+	HideQuickCreate *bool              `yaml:"hide_quick_create"`
+	ShowSystem      *bool              `yaml:"show_system"`
+	Permission      string             `yaml:"permission"`
+	Roles           []string           `yaml:"roles"`
+	SidebarConfig   AdminSidebarConfig `yaml:"sidebar_config"`
 }
 
 // AdminAppRole overrides AdminApp settings for a specific role name.
@@ -162,6 +178,32 @@ func validateAdminApp(a AdminApp) error {
 			if err := validateAdminSidebarConfig("admin_app.roles."+roleName+".sidebar_config", *roleCfg.SidebarConfig); err != nil {
 				return err
 			}
+		}
+	}
+	if len(a.Workspaces) > 16 {
+		return errors.New("admin_app.workspaces allows at most 16 workspaces")
+	}
+	seenWS := make(map[string]struct{}, len(a.Workspaces))
+	for i, ws := range a.Workspaces {
+		wsID := strings.TrimSpace(ws.ID)
+		if wsID == "" || strings.ContainsAny(wsID, " \t\r\n/\\") {
+			return fmt.Errorf("admin_app.workspaces[%d].id must be a non-empty slug without spaces or slashes", i)
+		}
+		key := strings.ToLower(wsID)
+		if _, dup := seenWS[key]; dup {
+			return fmt.Errorf("admin_app.workspaces[%d].id %q is duplicated", i, wsID)
+		}
+		seenWS[key] = struct{}{}
+		if strings.TrimSpace(ws.Label) == "" {
+			return fmt.Errorf("admin_app.workspaces[%d].label must not be empty", i)
+		}
+		if strings.TrimSpace(ws.DefaultRoute) != "" {
+			if err := validateAdminRoutePath(fmt.Sprintf("admin_app.workspaces[%d].default_route", i), ws.DefaultRoute); err != nil {
+				return err
+			}
+		}
+		if err := validateAdminSidebarConfig(fmt.Sprintf("admin_app.workspaces[%d].sidebar_config", i), ws.SidebarConfig); err != nil {
+			return err
 		}
 	}
 	return nil
