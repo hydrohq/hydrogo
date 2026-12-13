@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/hydrohq/hydrogo/internal/database"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 	"github.com/hydrohq/hydrogo/modules/commerce/repository/sqlstore"
 )
@@ -47,14 +46,7 @@ func (r *recordingStore) ClaimCart(ctx context.Context, db database.Executor, ca
 
 func TestCheckoutDeterministicReserveStockOrderAndMerging(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "commerce-stock-ordering.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 
 	recStore := &recordingStore{Store: sqlstore.Store{Dialect: database.SQLite}}
 	svc := commerce.Service{
@@ -83,7 +75,7 @@ func TestCheckoutDeterministicReserveStockOrderAndMerging(t *testing.T) {
 	}
 	recStore.mockItemsOn = true
 
-	_, err = svc.Checkout(ctx, commerce.CheckoutRequest{
+	_, err := svc.Checkout(ctx, commerce.CheckoutRequest{
 		CartID:         "cart-mock",
 		GuestEmail:     "shopper@example.com",
 		IdempotencyKey: "idem-ordering-1",
@@ -109,14 +101,7 @@ func TestCheckoutDeterministicReserveStockOrderAndMerging(t *testing.T) {
 
 func TestCheckoutRejectsLineQuantityAboveMaximum(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "commerce-max-line.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	recStore := &recordingStore{Store: sqlstore.Store{Dialect: database.SQLite}}
 	svc := commerce.Service{
 		Transactions: database.NewTransactor(db),

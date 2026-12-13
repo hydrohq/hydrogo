@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/database"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	"github.com/hydrohq/hydrogo/internal/workflows"
 	workflowstore "github.com/hydrohq/hydrogo/internal/workflows/sqlstore"
-	"github.com/hydrohq/hydrogo/migrations"
 )
 
 func TestWorkflowCommandValidateListAndRuns(t *testing.T) {
@@ -100,14 +100,12 @@ steps:
 
 	// runs subcommand against migrated SQLite database
 	dbPath := filepath.Join(root, "cli-wf.sqlite")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(context.Background(), database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := database.ApplyMigrations(context.Background(), db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 	now := time.Now().UTC()
 	store := workflowstore.Store{DB: db, Dialect: database.SQLite}
 	if _, _, err := store.CreateRun(context.Background(), workflows.Run{

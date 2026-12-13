@@ -15,7 +15,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/collections/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/database"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func TestSDKGenerateWithContentTypes(t *testing.T) {
@@ -95,14 +95,15 @@ fields:
 		t.Fatal(err)
 	}
 
-	db, err := database.Open(context.Background(), database.SQLite, filepath.Join(t.TempDir(), "openapi.sqlite"))
+	dbPath := filepath.Join(t.TempDir(), "openapi.sqlite")
+
+	testdb.Copy(t, dbPath)
+
+	db, err := database.Open(context.Background(), database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := database.ApplyMigrations(context.Background(), db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 
 	colService := collections.Service{Repository: sqlstore.Store{DB: db, Dialect: database.SQLite}}
 	_, routes, err := contentTypeRoutes(context.Background(), contentTypesDir, colService, nil, contenttypes.Locales{}, nil, nil, nil, nil, nil)

@@ -17,7 +17,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/tenant"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func TestRuntimeSchemaDefinitionAPI(t *testing.T) {
@@ -28,15 +28,12 @@ func TestRuntimeSchemaDefinitionAPI(t *testing.T) {
 	}
 
 	dbPath := filepath.Join(tempDir, "runtime_schema.sqlite")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(context.Background(), database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-
-	if err := database.ApplyMigrations(context.Background(), db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 
 	colService := collections.Service{Repository: sqlstore.Store{DB: db, Dialect: database.SQLite}}
 
@@ -186,15 +183,12 @@ func TestRuntimeSchemaTenantIsolationAndDynamicRegistration(t *testing.T) {
 	}
 
 	dbPath := filepath.Join(tempDir, "tenant_runtime_schema.sqlite")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(context.Background(), database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-
-	if err := database.ApplyMigrations(context.Background(), db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 
 	colService := collections.Service{Repository: sqlstore.Store{DB: db, Dialect: database.SQLite, RequireTenantScope: true}}
 	resolver := tenant.NewHostResolver(nil, true)
@@ -273,15 +267,12 @@ func TestTenantBlueprintHydrationAndContentTypeMutation(t *testing.T) {
 	}
 
 	dbPath := filepath.Join(tempDir, "blueprint_hydration.sqlite")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(context.Background(), database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-
-	if err := database.ApplyMigrations(context.Background(), db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 
 	colService := collections.Service{Repository: sqlstore.Store{DB: db, Dialect: database.SQLite, RequireTenantScope: true}}
 	resolver := tenant.NewHostResolver(nil, false)

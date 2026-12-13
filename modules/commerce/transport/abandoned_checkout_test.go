@@ -15,7 +15,7 @@ import (
 
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/security"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 	commercestore "github.com/hydrohq/hydrogo/modules/commerce/repository/sqlstore"
 	commercetransport "github.com/hydrohq/hydrogo/modules/commerce/transport"
@@ -25,15 +25,7 @@ func setupTestCommerceHandler(t *testing.T) (commercetransport.Handler, commerce
 	t.Helper()
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "test_abandoned.sqlite")
-	db, err := database.Open(ctx, database.SQLite, dbPath)
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
+	db := testdb.SQLiteAt(t, dbPath)
 
 	store := commercestore.Store{Dialect: database.SQLite}
 	if err := store.EnsureStock(ctx, db, "var-item-1", 100); err != nil {

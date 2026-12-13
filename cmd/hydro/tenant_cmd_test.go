@@ -9,22 +9,19 @@ import (
 	"testing"
 
 	"github.com/hydrohq/hydrogo/internal/database"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func TestTenantCLIValidateAndList(t *testing.T) {
 	ctx := context.Background()
 	tempDir := t.TempDir()
 	dbPath := filepath.Join(tempDir, "tenant_cli_test.db")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 
 	var stdout, stderr bytes.Buffer
 
@@ -108,11 +105,9 @@ tenancy:
 func TestTenantCLIProvisionReadsPasswordFromStandardInput(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "tenant_provision_cli.db")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
 		t.Fatal(err)
 	}
 	_ = db.Close()
