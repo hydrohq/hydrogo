@@ -276,14 +276,14 @@ func Apply(srcDir, targetDir string, opts ApplyOptions) (ApplyReport, error) {
 		if err := checkSubpathNoSymlink(absDst, dst); err != nil {
 			return ApplyReport{}, err
 		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil { // #nosec G304,G703 -- validated destination under absDst via checkSubpathNoSymlink
 			return ApplyReport{}, err
 		}
 		data, err := os.ReadFile(src) // #nosec G304 -- validated pack file under absSrc
 		if err != nil {
 			return ApplyReport{}, err
 		}
-		if err := os.WriteFile(dst, data, 0o600); err != nil { // #nosec G304 -- validated destination under absDst
+		if err := os.WriteFile(dst, data, 0o600); err != nil { // #nosec G304,G703 -- validated destination under absDst via checkSubpathNoSymlink
 			return ApplyReport{}, err
 		}
 	}
