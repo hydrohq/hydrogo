@@ -1,8 +1,6 @@
 <script lang="ts">
   import PageSpinner from '$lib/components/ui/PageSpinner.svelte';
-  import Badge from '$lib/components/ui/Badge.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { statusLabel } from '$lib/i18n/labels';
   import { onDestroy } from 'svelte';
   import { hiddenStatusField, setPublication, usesDrafts } from './publication';
   import { api, ApiClientError } from '$lib/api/client';
@@ -19,6 +17,9 @@
   import RelationField from './RelationField.svelte';
   import AttachmentField from './AttachmentField.svelte';
   import FormActionsCard from './FormActionsCard.svelte';
+  import FormWorkflowCard from './FormWorkflowCard.svelte';
+  import RecordRelatedPanel from './RecordRelatedPanel.svelte';
+  import RecordActivityPanel from './RecordActivityPanel.svelte';
   import SelectOptionsModal from './SelectOptionsModal.svelte';
   import ContentRevisionsModal from './ContentRevisionsModal.svelte';
   import { isManyRelation, isRelation, relationTarget, relationValueField } from './relations';
@@ -739,44 +740,17 @@
         </div>
 
         <div class="lg:col-span-1 space-y-4">
-          {#if (collection.workflow?.enabled || usesDrafts(collection) || (collection.revisions && !isNew) || stateSteps.length > 0)}
-            <div class="rounded-xl border border-border bg-card p-5 shadow-xs space-y-3">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-medium text-muted-foreground">{t('common.status')}</span>
-                <div class="flex items-center gap-2">
-                  {#if formData.version}
-                    <span class="font-mono text-[11px] text-muted-foreground tabular-nums">v{formData.version}</span>
-                  {/if}
-                  {#if collection.workflow?.enabled || usesDrafts(collection)}
-                    <Badge variant={formData.status === 'published' ? 'success' : 'warning'} size="sm">
-                      {statusLabel(formData.status || 'draft')}
-                    </Badge>
-                  {:else if currentState}
-                    <Badge variant="outline" size="sm">{currentState}</Badge>
-                  {/if}
-                </div>
-              </div>
-              {#if stateSteps.length > 0}
-                <div class="flex flex-wrap gap-2 pt-1">
-                  {#each stateSteps as step (step.to)}
-                    <button
-                      type="button"
-                      disabled={saving}
-                      class="h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium cursor-pointer"
-                      onclick={() => changeState(step.to)}
-                    >{t('schema.moveTo', { state: step.to })}</button>
-                  {/each}
-                </div>
-              {/if}
-              {#if collection.revisions && !isNew}
-                <button
-                  type="button"
-                  class="w-full h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium text-foreground transition-colors cursor-pointer"
-                  onclick={() => { revisionsOpen = true; }}
-                >{t('schema.revisions')}</button>
-              {/if}
-            </div>
-          {/if}
+          <FormWorkflowCard
+            {collection}
+            {isNew}
+            {saving}
+            version={formData.version}
+            status={formData.status}
+            {currentState}
+            {stateSteps}
+            onChangeState={changeState}
+            onOpenRevisions={() => { revisionsOpen = true; }}
+          />
 
           <FormActionsCard actions={resolvedActions} />
 
@@ -787,14 +761,29 @@
               {/each}
             </div>
           {/if}
+
+          {#if !isNew && collection.source === 'content_type'}
+            <RecordActivityPanel {endpoint} {recordId} />
+          {/if}
         </div>
       </div>
+      {#if !isNew && collection.source === 'content_type'}
+        <div class="mt-6">
+          <RecordRelatedPanel {endpoint} {recordId} />
+        </div>
+      {/if}
     {:else}
       <div class="rounded-xl border border-border bg-card p-6 shadow-xs space-y-5 max-w-3xl">
         {#each visibleFields as field (getFieldKey(field))}
           {@render renderField(field)}
         {/each}
       </div>
+      {#if !isNew && collection.source === 'content_type'}
+        <div class="mt-6 max-w-3xl space-y-6">
+          <RecordRelatedPanel {endpoint} {recordId} />
+          <RecordActivityPanel {endpoint} {recordId} />
+        </div>
+      {/if}
     {/if}
   </div>
 {/if}

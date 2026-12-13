@@ -16,14 +16,14 @@
     "@tiptap/extension-placeholder": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
     "clsx": "^2.1.1",
-    "tailwind-merge": "^3.0.1"
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/svelte": "^5.2.8",
     "jsdom": "^31.0.1",
-    "svelte": "^5.60.0",
+    "svelte": "^5.60.2",
     "svelte-check": "^4.7.9",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
