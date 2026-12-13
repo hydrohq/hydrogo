@@ -1,0 +1,18 @@
+id: notes
+label: Notes
+plural: Notes
+singular: Note
+title_field: title
+fields:
+  - id: title
+    label: Title
+    kind: text
+    required: true
+    searchable: true
+  - id: body
+    label: Body
+    kind: textarea
+  - id: archived
+    label: Archived
+    kind: boolean
+    filterable: true

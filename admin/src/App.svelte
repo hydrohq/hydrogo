@@ -322,7 +322,11 @@
       {:else if matchedLocalExtension}
         <LazyView
           load={matchedLocalExtension.loader}
-          props={{ params: matchedLocalExtension.params, routePath: matchedLocalExtension.route.path }}
+          withExtensionContext={true}
+          props={{
+            params: matchedLocalExtension.params,
+            routePath: matchedLocalExtension.route.path,
+          }}
         />
       {:else if matchedRemoteExtension}
         <RemoteExtensionHost

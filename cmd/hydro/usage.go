@@ -19,6 +19,8 @@ Usage:
   hydro dev [--service NAME=COMMAND ...] [--no-build] [serve options]  (in a project: auto-builds hydro.build.yaml + server + side services; in a checkout: alias for hydro run)
   hydro plugin new NAME [--dir PATH] [--module PATH] [--core VERSION]
   hydro plugin list
+  hydro pack validate <dir>
+  hydro pack apply [--target DIR] [--dry-run] [--force] <dir-or-https-url>
   hydro build [--manifest hydro.build.yaml] [--with MODULE_OR_DIR ...] [--core VERSION] [--goos OS] [--goarch ARCH] [--output PATH] [--core-dir PATH] [--go-bin PATH]
   hydro mcp [--config PATH] [--content-types-dir DIR] [runtime flags]
   hydro mcp config [--config PATH]
