@@ -66,6 +66,7 @@ func (a *serveApp) adminRoutes() []router.Route {
 		protected("GET /api/v1/admin/i18n/{locale}", a.adminI18nHandler),
 		protected("GET /api/v1/admin/system", a.adminSystemInfoHandler),
 		protected("GET /api/v1/admin/system/info", a.adminSystemInfoHandler),
+		protected("GET /api/v1/admin/compliance", a.adminComplianceReportHandler),
 		protected("GET /api/v1/admin/system/metrics", a.adminSystemMetricsHandler),
 		protected("GET /api/v1/admin/system/health", a.adminSystemHealthHandler(a.readiness)),
 		protected("GET /api/v1/admin/system/updates", a.adminSystemUpdatesHandler),

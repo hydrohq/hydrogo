@@ -302,6 +302,27 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 		}
 		result.Sandbox.Enabled = enabled
 	}
+	if value, ok := lookup("HYDRO_RESIDENCY_COUNTRY_CODE"); ok && strings.TrimSpace(value) != "" {
+		result.Residency.CountryCode = strings.ToUpper(strings.TrimSpace(value))
+	}
+	if value, ok := lookup("HYDRO_RESIDENCY_REGION"); ok && strings.TrimSpace(value) != "" {
+		result.Residency.Region = strings.TrimSpace(value)
+	}
+	if value, ok := lookup("HYDRO_RESIDENCY_DATACENTER"); ok && strings.TrimSpace(value) != "" {
+		result.Residency.Datacenter = strings.TrimSpace(value)
+	}
+	if value, ok := lookup("HYDRO_RESIDENCY_NODE_ID"); ok && strings.TrimSpace(value) != "" {
+		result.Residency.NodeID = strings.TrimSpace(value)
+	}
+	if value, ok := lookup("HYDRO_RESIDENCY_STORAGE_REGION"); ok && strings.TrimSpace(value) != "" {
+		result.Residency.StorageRegion = strings.TrimSpace(value)
+	}
+	if value, ok := lookup("HYDRO_RESIDENCY_BACKUP_REGION"); ok && strings.TrimSpace(value) != "" {
+		result.Residency.BackupRegion = strings.TrimSpace(value)
+	}
+	if result.Residency.CountryCode != "" {
+		result.Residency.CountryCode = strings.ToUpper(strings.TrimSpace(result.Residency.CountryCode))
+	}
 	if value, ok := lookup("HYDRO_REDIS_URL"); ok && value != "" {
 		result.Redis.URL = value
 	}

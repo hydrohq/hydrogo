@@ -54,6 +54,9 @@ func (c Config) Validate() error {
 	if err := validateSandboxConfig(c.Sandbox); err != nil {
 		return err
 	}
+	if err := validateResidencyConfig(c.Residency); err != nil {
+		return err
+	}
 	if err := validateExtensions(c); err != nil {
 		return err
 	}
@@ -516,6 +519,28 @@ func validatePrintConfig(p PrintConfig) error {
 	}
 	if p.PDFSidecar.TimeoutSeconds < 0 || p.PDFSidecar.TimeoutSeconds > 120 {
 		return errors.New("print.pdf_sidecar.timeout_seconds must be between 0 and 120")
+	}
+	return nil
+}
+
+func validateResidencyConfig(r ResidencyConfig) error {
+	code := strings.TrimSpace(r.CountryCode)
+	if code != "" && (len(code) != 2 || code[0] < 'A' || (code[0] > 'Z' && code[0] < 'a') || code[0] > 'z' || code[1] < 'A' || (code[1] > 'Z' && code[1] < 'a') || code[1] > 'z') {
+		return fmt.Errorf("invalid residency.country_code %q (expected 2-letter ISO code)", r.CountryCode)
+	}
+	for _, field := range []struct {
+		name string
+		val  string
+	}{
+		{"residency.region", r.Region},
+		{"residency.datacenter", r.Datacenter},
+		{"residency.node_id", r.NodeID},
+		{"residency.storage_region", r.StorageRegion},
+		{"residency.backup_region", r.BackupRegion},
+	} {
+		if len(field.val) > 64 || strings.ContainsAny(field.val, "\x00\r\n") {
+			return fmt.Errorf("%s contains invalid characters or exceeds 64 bytes", field.name)
+		}
 	}
 	return nil
 }
