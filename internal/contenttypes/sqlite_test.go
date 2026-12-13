@@ -21,15 +21,25 @@ import (
 // template file and each test gets its own copy of the result.
 var (
 	sqliteTemplateOnce sync.Once
+	sqliteTemplateDir  string
 	sqliteTemplatePath string
 	sqliteTemplateErr  error
 )
+
+// TestMain removes the shared migration template once this test binary exits.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if sqliteTemplateDir != "" {
+		_ = os.RemoveAll(sqliteTemplateDir)
+	}
+	os.Exit(code)
+}
 
 // migratedSQLite returns a SQLite database of this test's own, with every
 // migration already applied.
 func migratedSQLite(t *testing.T) *sql.DB {
 	t.Helper()
-	template := migratedSQLiteTemplate()
+	template := migratedSQLiteTemplate(t)
 	dest := filepath.Join(t.TempDir(), "content.sqlite")
 	if err := copyFile(template, dest); err != nil {
 		t.Fatalf("copy migrated database template: %v", err)
@@ -45,13 +55,15 @@ func migratedSQLite(t *testing.T) *sql.DB {
 // migratedSQLiteTemplate builds (once) a single-file database with every
 // migration applied. VACUUM INTO writes a standalone copy, so no -wal or -shm
 // sidecar has to travel with it.
-func migratedSQLiteTemplate() string {
+func migratedSQLiteTemplate(t *testing.T) string {
+	t.Helper()
 	sqliteTemplateOnce.Do(func() {
 		dir, err := os.MkdirTemp("", "hydro-contenttypes-template-")
 		if err != nil {
 			sqliteTemplateErr = err
 			return
 		}
+		sqliteTemplateDir = dir
 		ctx := context.Background()
 		work := filepath.Join(dir, "work.sqlite")
 		db, err := database.Open(ctx, database.SQLite, work)
@@ -72,7 +84,7 @@ func migratedSQLiteTemplate() string {
 		sqliteTemplatePath = clean
 	})
 	if sqliteTemplateErr != nil {
-		panic(sqliteTemplateErr)
+		t.Fatalf("build migrated database template: %v", sqliteTemplateErr)
 	}
 	return sqliteTemplatePath
 }
