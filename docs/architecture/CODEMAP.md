@@ -11,12 +11,12 @@ Read this first when you are new to the code or an AI assistant asked to change 
 |---|---:|---|
 | `cmd` | 1 | Binary entry points: CLI commands, server composition, HTTP routes and admin APIs. |
 | `extension` | 2 | Public extension SDK. |
-| `internal` | 89 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
+| `internal` | 90 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
 | `other` | 5 |  |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
 | `tests` | 3 | Contract and end-to-end tests. |
-| `tools` | 13 | Repository guards and developer tooling. |
+| `tools` | 14 | Repository guards and developer tooling. |
 
 ## How layers import each other
 
@@ -24,7 +24,7 @@ The number is how many package-to-package imports cross that line.
 
 ```mermaid
 flowchart LR
-  cmd -->|68| internal
+  cmd -->|69| internal
   cmd -->|17| modules
   cmd -->|3| other
   cmd -->|1| root
@@ -68,7 +68,7 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 89 | 0 |
+| `cmd/hydro` | 90 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
 | `internal/contenttypes` | 13 | 7 |
@@ -91,7 +91,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 89)
+- `cmd/hydro`: (no package comment) (in 0, out 90)
 
 ### extension
 
@@ -108,6 +108,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/analytics`: (no package comment) (in 3, out 6)
 - `internal/analytics/sqlstore`: Package sqlstore provides the optional, aggregate-only analytics store. (in 1, out 4)
 - `internal/api`: (no package comment) (in 14, out 1)
+- `internal/assetintegrity`: Package assetintegrity verifies the SHA-256 digest of an Admin extension asset against a configured Subresource Integrity value. (in 2, out 0)
 - `internal/audit`: (no package comment) (in 7, out 5)
 - `internal/audit/sqlstore`: (no package comment) (in 3, out 4)
 - `internal/auth`: (no package comment) (in 21, out 10)
@@ -119,7 +120,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/capacity`: Package capacity defines topology profiles and their bounded local budgets. (in 2, out 0)
 - `internal/collections`: Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables. (in 6, out 2)
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
-- `internal/config`: (no package comment) (in 2, out 5)
+- `internal/config`: (no package comment) (in 2, out 6)
 - `internal/content`: (no package comment) (in 1, out 0)
 - `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 7, out 13)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
@@ -238,6 +239,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `tools/codeguard`: Command codeguard ratchets two code-shape rules for tracked Go sources: (in 0, out 0)
 - `tools/devserver`: Command devserver provides a local-only live development proxy for HydroGo. (in 0, out 1)
 - `tools/e2egen`: Command e2egen generates deterministic Playwright tests from explicit Admin Studio and frontend manifests. (in 0, out 0)
+- `tools/htmlguard`: Command htmlguard keeps raw HTML injection points out of the admin app. (in 0, out 0)
 - `tools/migrationguard`: (no package comment) (in 0, out 2)
 - `tools/moduleguard`: Command moduleguard enforces the declared direct dependency graph between HydroGo modules. (in 0, out 0)
 - `tools/openapidiff`: (no package comment) (in 0, out 0)

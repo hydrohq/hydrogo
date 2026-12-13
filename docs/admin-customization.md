@@ -108,6 +108,27 @@ export function mount(el: HTMLElement, ctx: {
 }
 ```
 
+### Pinning extension assets (optional SHA-256 / SRI)
+
+A served extension module runs with the admin session, so an operator can pin
+the exact bytes of each file. Verification is **off by default** and an
+extension without a configured hash keeps loading unchanged:
+
+```yaml
+admin_extension_integrity:
+  enabled: true
+  strict: false          # true also refuses files with no configured hash
+  hashes:
+    erp-suite/views/schedule.js: "sha256:9f2c...e1"   # or sha256-<base64 SRI>
+```
+
+Keys are `<extension id>/<file path>` relative to the extension's asset root,
+exactly as they appear after `/admin/ext/`. Get a hash with
+`sha256sum <file>` and prefix it with `sha256:`. When a file does not match its
+pinned hash the server answers `403` and logs the reason, so a tampered or
+stale asset never reaches the browser. Turn `strict` on once every file of an
+extension is pinned.
+
 ### Option B — Compile-Time Svelte Extensions (`admin/src/extensions/*/index.ts`)
 
 When building a bundled custom distribution, drop an `admin/src/extensions/<name>/index.ts` module exporting an `AdminExtension` object (`id`, `routes`, `navItems`, `widgets`). Vite discovers it automatically via `import.meta.glob`, supporting dynamic `:param` route matching (e.g. `/clients/:id`).
