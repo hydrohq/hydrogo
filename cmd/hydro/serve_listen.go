@@ -173,7 +173,11 @@ func (a *serveApp) serverConfig(routes []router.Route) (server.Config, error) {
 	if err != nil {
 		return server.Config{}, err
 	}
-	egressPolicy, err := security.NewEgressPolicy(cfg.Security.Egress.Mode, cfg.Security.Egress.AllowedHosts)
+	egressMode := cfg.Security.Egress.Mode
+	if cfg.Sandbox.Enabled && strings.TrimSpace(egressMode) == "" {
+		egressMode = string(security.EgressAirgapped)
+	}
+	egressPolicy, err := security.NewEgressPolicy(egressMode, cfg.Security.Egress.AllowedHosts)
 	if err != nil {
 		return server.Config{}, fmt.Errorf("egress security policy: %w", err)
 	}
@@ -194,6 +198,7 @@ func (a *serveApp) serverConfig(routes []router.Route) (server.Config, error) {
 	return server.Config{
 		ClientIP:        clientIP,
 		AdminFence:      adminFence,
+		SandboxGuard:    security.NewSandboxGuard(cfg.Sandbox.Enabled, cfg.Sandbox.BlockDestructive),
 		NodeID:          cfg.Security.NodeID,
 		Region:          cfg.Security.Region,
 		CountryLookup:   countryLookup,
