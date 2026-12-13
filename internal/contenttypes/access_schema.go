@@ -129,7 +129,17 @@ func hideUnreadableViews(views *adminstudio.Views, definition Definition, unread
 		}
 		kept.Kanban = &board
 	}
-	if len(kept.Tabs) == 0 && kept.Kanban == nil {
+	if cal := views.Calendar; cal != nil && !unreadable[cal.StartsAt] && !unreadable[cal.EndsAt] {
+		c := *cal
+		if unreadable[c.ResourceField] {
+			c.ResourceField = ""
+		}
+		if unreadable[c.TitleField] {
+			c.TitleField = ""
+		}
+		kept.Calendar = &c
+	}
+	if len(kept.Tabs) == 0 && kept.Kanban == nil && kept.Calendar == nil {
 		return nil
 	}
 	return kept

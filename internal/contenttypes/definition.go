@@ -91,12 +91,14 @@
 // record. Readonly rules do not block transitions, so a locked record can
 // still be voided.
 //
-// Views (optional) declare the admin list's saved filters and a Kanban board:
+// Views (optional) declare the admin list's saved filters, Kanban board and
+// calendar grid:
 //
 //	views:
 //	  tabs:
 //	    - {id: mine, label: Mine, filter: "owner=@auth.id&status=open"}
 //	  kanban: {id: board, label: Board, field: status, title_field: subject}
+//	  calendar: {id: bookings, label: Bookings, starts_at: starts_at, ends_at: ends_at, resource_field: room}
 //
 // A tab filter is a list query the client runs; it is validated when the type
 // loads and its @auth.id, @today, @this_week and @this_month macros expand per
@@ -104,6 +106,11 @@
 // one query. A Kanban field needs states or require_version: true, and a card
 // move goes through the state endpoint, so transitions, permissions and the
 // expected version still apply.
+//
+// A calendar view shows the records on a time grid at
+// GET /api/v1/admin/content/{type}/calendar?from=&to=[&resource=] and guards
+// writes against overlapping slots per resource with version CAS and
+// Idempotency-Key support (see calendar.go and idempotency.go).
 //
 // The public API also accepts ?sort=field or ?sort=-field on any field and
 // on created_at and updated_at.
@@ -243,8 +250,8 @@ type Definition struct {
 	Permissions  Permissions               `json:"permissions,omitempty" yaml:"permissions,omitempty"`
 	Rules        []collections.Rule        `json:"rules,omitempty" yaml:"rules,omitempty"`
 	States       *collections.StateMachine `json:"states,omitempty" yaml:"states,omitempty"`
-	// Views declares saved list filter tabs and an optional Kanban board (see
-	// the Views type and views.go).
+	// Views declares saved list filter tabs, Kanban board and calendar view
+	// (see views.go and calendar.go).
 	Views  *Views  `json:"views,omitempty" yaml:"views,omitempty"`
 	Fields []Field `json:"fields" yaml:"fields"`
 }
@@ -527,6 +534,9 @@ func (d Definition) Validate() error {
 	if err := d.validateRelatedLists(); err != nil {
 		return err
 	}
+	if err := d.validateCalendarView(); err != nil {
+		return err
+	}
 	if err := d.validateActions(); err != nil {
 		return err
 	}
@@ -614,6 +624,11 @@ func (d Definition) validateConditionalFields(schema collections.Schema) error {
 // Schema returns the storage schema.
 func (d Definition) Schema() (collections.Schema, error) {
 	schema := collections.Schema{ID: d.ID, Label: d.Label, Description: d.Description, Revisions: d.Revisions, RequireVersion: d.RequireVersion, Rules: d.Rules, States: d.States, Actions: d.declarativeActions()}
+	if view := d.calendarView(); view != nil {
+		// The slot guard runs in the one collections save path, so every writer
+		// (admin, batch, public, revisions) is protected.
+		schema.Calendar = &collections.CalendarGuard{StartsAt: view.StartsAt, EndsAt: view.EndsAt, ResourceField: view.ResourceField, ReleasedStates: view.ReleasedStates}
+	}
 	for _, field := range d.Fields {
 		kind, err := storageKind(field)
 		if err != nil {

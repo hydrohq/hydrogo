@@ -13,6 +13,7 @@
   import SelectOptionsModal from './SelectOptionsModal.svelte';
   import ViewTabsBar from './ViewTabsBar.svelte';
   import KanbanBoardView from './KanbanBoardView.svelte';
+  import CalendarGridView from './CalendarGridView.svelte';
   import { applyTabFilter } from './views';
   import {
     expandParam,
@@ -44,7 +45,7 @@
   let fieldFilters = $state<Record<string, string>>({});
   let sortField = $state('');
   let activeTabId = $state<string | null>(null);
-  let viewMode = $state<'list' | 'kanban'>('list');
+  let viewMode = $state<'list' | 'kanban' | 'calendar'>('list');
   let tabCountsRefresh = $state(0);
   const activeTab = $derived(
     (collection?.views?.tabs ?? []).find((tb) => tb.id === activeTabId) ?? null
@@ -513,18 +514,27 @@
           {/if}
         {/if}
 
-        {#if collection.views?.kanban}
+        {#if collection.views?.kanban || collection.views?.calendar}
           <div class="inline-flex h-8 items-center rounded-md border border-input bg-muted p-0.5 text-muted-foreground">
             <button
               type="button"
               onclick={() => { viewMode = 'list'; }}
               class="h-7 px-2.5 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'list' ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
             >{t('schema.views.listMode')}</button>
-            <button
-              type="button"
-              onclick={() => { viewMode = 'kanban'; }}
-              class="h-7 px-2.5 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'kanban' ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
-            >{collection.views.kanban.label || t('schema.views.kanbanMode')}</button>
+            {#if collection.views?.kanban}
+              <button
+                type="button"
+                onclick={() => { viewMode = 'kanban'; }}
+                class="h-7 px-2.5 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'kanban' ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
+              >{collection.views.kanban.label || t('schema.views.kanbanMode')}</button>
+            {/if}
+            {#if collection.views?.calendar}
+              <button
+                type="button"
+                onclick={() => { viewMode = 'calendar'; }}
+                class="h-7 px-2.5 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'calendar' ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
+              >{collection.views.calendar.label || t('schema.views.calendarMode')}</button>
+            {/if}
           </div>
         {/if}
 
@@ -573,7 +583,19 @@
 
     <!-- Table Container -->
     <div class="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-      {#if loading}
+      {#if viewMode === 'calendar' && collection.views?.calendar}
+        <div class="p-4">
+          <CalendarGridView
+            {collection}
+            endpoint={csvBase}
+            onOpenRecord={(id) => openEdit(id)}
+            onChanged={() => {
+              tabCountsRefresh++;
+              void loadItems();
+            }}
+          />
+        </div>
+      {:else if loading}
         <div class="p-12 text-center text-xs text-muted-foreground">
           {t('schema.loadingItems', { name: (collection.plural || collection.label || type).toLowerCase() })}
         </div>

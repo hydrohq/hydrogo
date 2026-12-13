@@ -64,6 +64,10 @@ func (a AdminAPI) batch(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, http.StatusBadRequest, fmt.Sprintf("a batch needs 1 to %d operations", MaxBatchOperations), nil)
 		return
 	}
+	if err := a.requireBatchCalendarKeys(r, input.Operations); err != nil {
+		writeCalendarKeyError(w, r, err)
+		return
+	}
 	r = a.withActor(r)
 	hookRequest, cancelHooks := a.hookBudget(r)
 	defer cancelHooks()
@@ -115,6 +119,31 @@ func (a AdminAPI) batch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	api.WriteData(w, http.StatusOK, map[string]any{"results": results}, nil)
+}
+
+// requireBatchCalendarKeys enforces the reservation contract on a batch: a
+// create or update of a calendar type must carry a key, like the single-record
+// route. A retried batch is refused by the slot guard rather than replaying
+// per-operation results, because results can depend on the $ref chain of the
+// same request.
+func (a AdminAPI) requireBatchCalendarKeys(r *http.Request, operations []batchOperation) error {
+	for _, operation := range operations {
+		if operation.Op != "create" && operation.Op != "update" {
+			continue
+		}
+		definition, ok := definitionByID(a.types(), operation.Type)
+		if !ok || definition.calendarView() == nil {
+			continue
+		}
+		key, err := idempotencyKey(r, operation.Fields)
+		if err != nil {
+			return err
+		}
+		if key == "" {
+			return errCalendarKeyRequired
+		}
+	}
+	return nil
 }
 
 type batchError struct {

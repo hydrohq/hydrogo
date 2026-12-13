@@ -2378,5 +2378,22 @@
   "schema.views.kanbanMode": "Board",
   "schema.kanban.empty": "No items",
   "schema.kanban.moveTo": "Move to…",
-  "schema.kanban.moveFailed": "Could not move card."
+  "schema.kanban.moveFailed": "Could not move card.",
+  "schema.views.calendarMode": "Calendar",
+  "schema.calendar.day": "Day",
+  "schema.calendar.week": "Week",
+  "schema.calendar.month": "Month",
+  "schema.calendar.today": "Today",
+  "schema.calendar.prev": "Previous",
+  "schema.calendar.next": "Next",
+  "schema.calendar.allResources": "All resources",
+  "schema.calendar.newEvent": "New booking",
+  "schema.calendar.startsAt": "Starts at",
+  "schema.calendar.endsAt": "Ends at",
+  "schema.calendar.resource": "Resource",
+  "schema.calendar.title": "Title",
+  "schema.calendar.create": "Create booking",
+  "schema.calendar.conflict": "Time slot overlaps another booking.",
+  "schema.calendar.empty": "No bookings in this range.",
+  "schema.calendar.rescheduleFailed": "Could not reschedule booking."
 }

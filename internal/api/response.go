@@ -49,10 +49,17 @@ func WriteList(w http.ResponseWriter, items any, page PaginationMeta) {
 
 // WriteError writes a structured API error, allowing for field-level validation errors.
 func WriteError(w http.ResponseWriter, r *http.Request, status int, message string, fields map[string]string) {
+	WriteErrorCode(w, r, status, security.ErrorCode(status), message, fields)
+}
+
+// WriteErrorCode is WriteError with an explicit machine-readable code, for a
+// status that carries more than one meaning (a 409 that names its conflict
+// kind, say). The response shape and request id stay the same.
+func WriteErrorCode(w http.ResponseWriter, r *http.Request, status int, code string, message string, fields map[string]string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(security.ErrorResponse{
-		Code:      security.ErrorCode(status),
+		Code:      code,
 		Message:   message,
 		Fields:    fields,
 		RequestID: security.RequestIDFromContext(r.Context()),

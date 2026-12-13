@@ -149,6 +149,10 @@ type Schema struct {
 	// RollupParents lists the types that total this type's records; set by
 	// the loader of the types (contenttypes.Schemas), not written by hand.
 	RollupParents []string `json:"rollup_parents,omitempty"`
+	// Calendar, when set, books records into half-open time slots per resource
+	// and refuses a write that overlaps another record (see calendar.go). Set
+	// by the loader of the types (contenttypes.Schemas), not written by hand.
+	Calendar *CalendarGuard `json:"calendar,omitempty"`
 }
 
 var identifier = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)

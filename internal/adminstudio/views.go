@@ -4,8 +4,20 @@ package adminstudio
 // list and an optional Kanban board. It changes no API behaviour; the admin
 // turns a tab into a list query and a Kanban column into a state step.
 type Views struct {
-	Tabs   []ViewTab   `json:"tabs,omitempty"`
-	Kanban *KanbanView `json:"kanban,omitempty"`
+	Tabs     []ViewTab     `json:"tabs,omitempty"`
+	Kanban   *KanbanView   `json:"kanban,omitempty"`
+	Calendar *CalendarView `json:"calendar,omitempty"`
+}
+
+// CalendarView declares a resource/time calendar projection on a collection.
+type CalendarView struct {
+	ID             string   `json:"id,omitempty"`
+	Label          string   `json:"label,omitempty"`
+	StartsAt       string   `json:"starts_at"`
+	EndsAt         string   `json:"ends_at"`
+	ResourceField  string   `json:"resource_field,omitempty"`
+	TitleField     string   `json:"title_field,omitempty"`
+	ReleasedStates []string `json:"released_states,omitempty"`
 }
 
 // ViewTab is one saved list filter. Filter is the raw query-string fragment

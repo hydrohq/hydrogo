@@ -24,6 +24,7 @@ const AdminAPIPath = "/api/v1/admin/content"
 //
 //	POST   /api/v1/admin/content-bulk-actions/{type}/{action} {ids, inputs, version|versions} bulk action
 //	GET    /api/v1/admin/content/{type}?limit&offset&sort&search&filter[f]=&status=&locale=&expand=
+//	GET    /api/v1/admin/content/{type}/calendar?from=&to=[&resource=][&limit=][&offset=]
 //	POST   /api/v1/admin/content/{type}                     -> 201 record
 //	GET    /api/v1/admin/content/{type}/{id}?locale=
 //	PUT    /api/v1/admin/content/{type}/{id}   {version, fields...}
@@ -72,6 +73,7 @@ func (a AdminAPI) Routes() []router.Route {
 	}{
 		{"GET " + base, AdminAPI.list},
 		{"GET " + base + ViewCountsPath, AdminAPI.viewCounts},
+		{"GET " + base + "/calendar", AdminAPI.calendar},
 		{"GET " + base + AdminAggregatePath, AdminAPI.aggregate},
 		{"GET " + base + AggregatePath, AdminAPI.aggregate},
 		{"GET " + base + "/_export", AdminAPI.export},
@@ -374,12 +376,69 @@ func (a AdminAPI) write(w http.ResponseWriter, r *http.Request, id string, statu
 		writeServiceError(w, r, err, schema)
 		return
 	}
-	record, err := a.save(r, schema, id, payload)
+	key, err := idempotencyKey(r, payload)
 	if err != nil {
-		writeServiceError(w, r, err, schema)
+		api.WriteError(w, r, http.StatusBadRequest, "invalid idempotency key", nil)
 		return
 	}
+	if key == "" && definition.calendarView() != nil {
+		// A reservation write must carry a key: a retried create would otherwise
+		// collide with its own first attempt (409) instead of replaying it.
+		api.WriteErrorCode(w, r, http.StatusBadRequest, "idempotency_key_required", "a calendar write requires an Idempotency-Key header or a payload idempotency_key", nil)
+		return
+	}
+	if key == "" {
+		record, err := a.writeRecord(r, definition, schema, id, payload)
+		if err != nil {
+			a.writeRecordError(w, r, err, schema)
+			return
+		}
+		api.WriteData(w, status, record, nil)
+		return
+	}
+	// One request at a time per key, so two deliveries of the same key cannot
+	// both find the store empty and write twice.
+	tenantID := requestTenant(r)
+	unlock := a.locks().Lock("idempotency:" + tenantID + ":" + definition.ID + ":" + key)
+	defer unlock()
+	fingerprint := idempotencyFingerprint(id, payload)
+	if record, storedStatus, storedFingerprint, ok := a.idempotency().Get(tenantID, definition.ID, key); ok {
+		if storedFingerprint != fingerprint {
+			// The same key with a different operation, record or payload is a
+			// client mistake, not a replay: answering the first result would
+			// hide that the second write never happened.
+			api.WriteErrorCode(w, r, http.StatusConflict, "idempotency_conflict", "this Idempotency-Key was used for a different request", nil)
+			return
+		}
+		// The stored record is presented again for this request, so a replay
+		// gets exactly the response shape (and field hiding) of a fresh read.
+		api.WriteData(w, storedStatus, a.present(r, definition.ID, record), nil)
+		return
+	}
+	record, err := a.writeRecord(r, definition, schema, id, payload)
+	if err != nil {
+		// Failures are not remembered: a retried key may succeed once the
+		// conflict or validation error is fixed.
+		a.writeRecordError(w, r, err, schema)
+		return
+	}
+	a.idempotency().Put(tenantID, definition.ID, key, fingerprint, record, status)
 	api.WriteData(w, status, record, nil)
+}
+
+// writeRecord saves a create or update. The calendar slot guard lives in the
+// collections save path, so this route and every other writer share it.
+func (a AdminAPI) writeRecord(r *http.Request, definition Definition, schema collections.Schema, id string, payload map[string]any) (map[string]any, error) {
+	return a.save(r, schema, id, payload)
+}
+
+// writeRecordError answers a failed create or update, naming calendar
+// conflicts before falling back to the generic service error mapping.
+func (a AdminAPI) writeRecordError(w http.ResponseWriter, r *http.Request, err error, schema collections.Schema) {
+	if calendarWriteError(w, r, err) {
+		return
+	}
+	writeServiceError(w, r, err, schema)
 }
 
 func (a AdminAPI) delete(w http.ResponseWriter, r *http.Request) {
