@@ -53,6 +53,9 @@ func (c Config) Validate() error {
 	if err := validateAdminTheme(c.AdminTheme); err != nil {
 		return err
 	}
+	if err := validateAdminExtensionIntegrity(c.AdminExtensionIntegrity); err != nil {
+		return err
+	}
 	if err := validateAdminApp(c.AdminApp); err != nil {
 		return err
 	}
