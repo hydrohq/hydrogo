@@ -3,6 +3,7 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { confirmAction } from '$lib/confirm';
   import { t } from '$lib/i18n/index.svelte';
+  import { openPrintDocument } from '$lib/security/html';
   import Button from '$lib/components/ui/Button.svelte';
 
   interface Item { sku: string; title: string; quantity: number }
@@ -93,24 +94,58 @@
     ...(order.invoiced_at && !order.invoiced_at.startsWith('0001') ? [{ label: t('commerce.extras.invoiced'), at: order.invoiced_at }] : [])
   ]);
 
-  const esc = (s = '') => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
   const addressLines = () => [order.guest_name, order.guest_address, [order.guest_district, order.guest_city].filter(Boolean).join(' / '), [order.guest_postal_code, order.guest_country].filter(Boolean).join(' '), order.guest_phone].filter(Boolean) as string[];
 
+  // The sheet is built as DOM nodes, so customer-typed values reach the page as
+  // text and can never be parsed as markup. See $lib/security/html.
+  const SHEET_CSS = `body{font:15px/1.5 system-ui,sans-serif;margin:32px;color:#111}h1{font-size:22px}
+    h2{font-size:13px;text-transform:uppercase;letter-spacing:.1em;margin:22px 0 6px;color:#555}
+    table{width:100%;border-collapse:collapse}td{padding:8px 6px;border-bottom:1px solid #ddd}.q{text-align:right;white-space:nowrap}
+    .label{border:2px solid #111;padding:24px;max-width:420px;font-size:20px;line-height:1.4}
+    .to{font-size:12px;letter-spacing:.2em;margin-bottom:8px}.ref{margin-top:16px;font-size:12px;color:#555}
+    @media print{body{margin:12mm}}`;
+
+  function el(doc: Document, tag: string, text?: string, cls?: string): HTMLElement {
+    const node = doc.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (cls) node.className = cls;
+    return node;
+  }
+
   function printSheet(kind: 'slip' | 'label') {
-    const w = window.open('', '_blank', 'width=800,height=900');
-    if (!w) return;
-    const addr = addressLines().map((l) => `<div>${esc(l)}</div>`).join('');
-    const body = kind === 'label'
-      ? `<div class="label"><div class="to">${esc(t('commerce.extras.recipientUpper'))}</div>${addr}<div class="ref">${esc(t('commerce.extras.orderRef'))} ${esc(displayCode)}</div></div>`
-      : `<h1>${esc(t('commerce.extras.slipTitle'))}</h1><p>${esc(t('commerce.extras.orderRef'))} ${esc(displayCode)} · ${esc(when(order.created_at))}</p>
-         <h2>${esc(t('commerce.extras.recipient'))}</h2>${addr}
-         <h2>${esc(t('commerce.extras.items'))}</h2><table>${order.items.map((i) => `<tr><td>☐</td><td>${esc(i.title)}<br><small>${esc(i.sku)}</small></td><td class="q">× ${esc(String(i.quantity))}</td></tr>`).join('')}</table>`;
-    w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(kind === 'label' ? t('commerce.extras.labelTitle') : t('commerce.extras.slipTitle'))}</title>
-      <style>body{font:15px/1.5 system-ui,sans-serif;margin:32px;color:#111}h1{font-size:22px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.1em;margin:22px 0 6px;color:#555}
-      table{width:100%;border-collapse:collapse}td{padding:8px 6px;border-bottom:1px solid #ddd}.q{text-align:right;white-space:nowrap}
-      .label{border:2px solid #111;padding:24px;max-width:420px;font-size:20px;line-height:1.4}.to{font-size:12px;letter-spacing:.2em;margin-bottom:8px}.ref{margin-top:16px;font-size:12px;color:#555}
-      @media print{body{margin:12mm}}</style>${body}<script>window.onload=()=>setTimeout(()=>window.print(),150)<\/script>`);
-    w.document.close();
+    const title = kind === 'label' ? t('commerce.extras.labelTitle') : t('commerce.extras.slipTitle');
+    openPrintDocument(title, SHEET_CSS, (doc) => {
+      const body = doc.body;
+      const addr = () => addressLines().forEach((line) => body.appendChild(el(doc, 'div', line)));
+      if (kind === 'label') {
+        const label = el(doc, 'div', undefined, 'label');
+        label.appendChild(el(doc, 'div', t('commerce.extras.recipientUpper'), 'to'));
+        addressLines().forEach((line) => label.appendChild(el(doc, 'div', line)));
+        label.appendChild(el(doc, 'div', `${t('commerce.extras.orderRef')} ${displayCode}`, 'ref'));
+        body.appendChild(label);
+        return;
+      }
+      body.appendChild(el(doc, 'h1', t('commerce.extras.slipTitle')));
+      body.appendChild(el(doc, 'p', `${t('commerce.extras.orderRef')} ${displayCode} · ${when(order.created_at)}`));
+      body.appendChild(el(doc, 'h2', t('commerce.extras.recipient')));
+      addr();
+      body.appendChild(el(doc, 'h2', t('commerce.extras.items')));
+      const table = el(doc, 'table');
+      const tbody = el(doc, 'tbody');
+      order.items.forEach((item) => {
+        const row = el(doc, 'tr');
+        row.appendChild(el(doc, 'td', '☐'));
+        const name = el(doc, 'td');
+        name.appendChild(el(doc, 'span', item.title));
+        name.appendChild(el(doc, 'br'));
+        name.appendChild(el(doc, 'small', item.sku));
+        row.appendChild(name);
+        row.appendChild(el(doc, 'td', `× ${item.quantity}`, 'q'));
+        tbody.appendChild(row);
+      });
+      table.appendChild(tbody);
+      body.appendChild(table);
+    });
   }
 </script>
 

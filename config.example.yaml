@@ -70,6 +70,15 @@ admin_support:
 #   font_family: "Inter, system-ui, sans-serif"
 #   force_light: true
 #   custom_css: "theme/admin.css"
+# Optional: pin the SHA-256 of Admin extension assets served under
+# /admin/ext/<id>/. Off by default; an unpinned extension loads as before.
+# Keys are "<extension id>/<file path>"; values are "sha256:<hex>" or the
+# browser's "sha256-<base64>". strict also refuses files with no pinned hash.
+# admin_extension_integrity:
+#   enabled: true
+#   strict: false
+#   hashes:
+#     erp-suite/views/schedule.js: "sha256:0000...0000"
 # Optional: turn the admin workspace into a focused vertical / ERP app shell
 # by hiding stock CMS menus and configuring role-scoped navigation & landing routes.
 # admin_app:
