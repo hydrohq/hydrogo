@@ -258,8 +258,10 @@ type Definition struct {
 	// LegalHold blocks automated retention anonymization or deletion across the entire collection.
 	LegalHold bool `json:"legal_hold,omitempty" yaml:"legal_hold,omitempty"`
 	// LegalHoldField names a boolean field that exempts individual records from retention purges when true.
-	LegalHoldField string  `json:"legal_hold_field,omitempty" yaml:"legal_hold_field,omitempty"`
-	Fields         []Field `json:"fields" yaml:"fields"`
+	LegalHoldField string `json:"legal_hold_field,omitempty" yaml:"legal_hold_field,omitempty"`
+	// SearchSynonyms declares collection-scoped synonym groups and one-way typo/alias expansions.
+	SearchSynonyms []SearchSynonym `json:"search_synonyms,omitempty" yaml:"search_synonyms,omitempty"`
+	Fields         []Field         `json:"fields" yaml:"fields"`
 }
 
 // Permissions guards one content type: Read for lists and reads, Write for
@@ -601,6 +603,9 @@ func (d Definition) Validate() error {
 		if !holdFound {
 			return fmt.Errorf("%w: legal_hold_field %q must reference a boolean field", ErrInvalidDefinition, d.LegalHoldField)
 		}
+	}
+	if err := validateSearchSynonyms(d.SearchSynonyms); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidDefinition, err)
 	}
 	if _, err := adminstudio.NewRegistry([]adminstudio.Collection{d.AdminCollection()}); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidDefinition, err)

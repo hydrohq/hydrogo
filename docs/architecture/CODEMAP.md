@@ -51,11 +51,11 @@ Changing one of these touches the most code.
 | `internal/auth` | 21 | 10 |
 | `internal/security` | 19 | 3 |
 | `internal/api` | 14 | 1 |
+| `internal/canonical` | 14 | 0 |
 | `internal/guards` | 14 | 0 |
 | `internal/requestmeta` | 13 | 0 |
-| `internal/canonical` | 12 | 0 |
 | `internal/router` | 9 | 2 |
-| `internal/contenttypes` | 8 | 13 |
+| `internal/contenttypes` | 8 | 14 |
 | `internal/pathguard` | 8 | 0 |
 | `internal/realtime` | 8 | 2 |
 | `internal/audit` | 7 | 5 |
@@ -71,7 +71,7 @@ Usually composition code: the place to look when wiring changes.
 | `cmd/hydro` | 92 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
-| `internal/contenttypes` | 13 | 8 |
+| `internal/contenttypes` | 14 | 8 |
 | `modules/news` | 13 | 3 |
 | `modules/news/transport` | 12 | 1 |
 | `internal/auth` | 10 | 21 |
@@ -116,13 +116,13 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/backup`: Package backup contains bounded, staging-first recovery primitives. (in 1, out 3)
 - `internal/blueprints`: (no package comment) (in 1, out 3)
 - `internal/cache`: (no package comment) (in 3, out 3)
-- `internal/canonical`: (no package comment) (in 12, out 0)
+- `internal/canonical`: (no package comment) (in 14, out 0)
 - `internal/capacity`: Package capacity defines topology profiles and their bounded local budgets. (in 2, out 0)
 - `internal/collections`: Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables. (in 6, out 3)
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
-- `internal/config`: (no package comment) (in 2, out 6)
+- `internal/config`: (no package comment) (in 2, out 7)
 - `internal/content`: (no package comment) (in 1, out 0)
-- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 8, out 13)
+- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 8, out 14)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)

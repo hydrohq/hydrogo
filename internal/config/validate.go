@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hydrohq/hydrogo/internal/canonical"
 	"github.com/hydrohq/hydrogo/internal/cron"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/eventcatalog"
@@ -642,6 +643,9 @@ func validateSecurityFenceConfig(s Security) error {
 }
 
 func validateSearchConfig(s Search) error {
+	if err := validateSearchSynonymsConfig(s.Synonyms); err != nil {
+		return err
+	}
 	driver := strings.ToLower(strings.TrimSpace(s.Driver))
 	switch driver {
 	case "", "sql":
@@ -664,6 +668,45 @@ func validateSearchConfig(s Search) error {
 	default:
 		return fmt.Errorf("unsupported search.driver %q (expected sql or meilisearch)", s.Driver)
 	}
+}
+
+func validateSearchSynonymsConfig(rules []SearchSynonym) error {
+	if len(rules) > 256 {
+		return errors.New("search.synonyms exceeds maximum of 256 rules")
+	}
+	for i, rule := range rules {
+		if strings.ContainsAny(rule.Locale, "\r\n\x00") || strings.ContainsAny(rule.Term, "\r\n\x00") {
+			return fmt.Errorf("search.synonyms[%d] contains invalid control characters", i)
+		}
+		if trimmedLocale := strings.TrimSpace(rule.Locale); trimmedLocale != "" {
+			loc := canonical.Locale(trimmedLocale)
+			if len(loc) < 2 || len(loc) > 16 || strings.ContainsAny(loc, "_ ") {
+				return fmt.Errorf("search.synonyms[%d] has invalid locale %q", i, rule.Locale)
+			}
+		}
+		if len(rule.Synonyms) > 16 {
+			return fmt.Errorf("search.synonyms[%d] exceeds maximum of 16 synonyms", i)
+		}
+		seen := make(map[string]bool, len(rule.Synonyms))
+		for _, syn := range rule.Synonyms {
+			if strings.ContainsAny(syn, "\r\n\x00") {
+				return fmt.Errorf("search.synonyms[%d] contains invalid control characters", i)
+			}
+			norm := strings.ToLower(strings.TrimSpace(syn))
+			if norm == "" {
+				return fmt.Errorf("search.synonyms[%d] contains an empty synonym", i)
+			}
+			seen[norm] = true
+		}
+		if strings.TrimSpace(rule.Term) != "" {
+			if len(seen) < 1 {
+				return fmt.Errorf("search.synonyms[%d] requires at least 1 synonym for term %q", i, rule.Term)
+			}
+		} else if len(seen) < 2 {
+			return fmt.Errorf("search.synonyms[%d] equivalence group requires at least 2 distinct synonyms", i)
+		}
+	}
+	return nil
 }
 
 // IsPlaceholderText reports whether a config value still holds a template or TODO marker.

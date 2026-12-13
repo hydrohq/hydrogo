@@ -32,4 +32,19 @@ func TestSearchConfigValidationAndEnv(t *testing.T) {
 	if err := (Config{Profile: "compact", Security: Security{PasswordResetTTL: "1h", InvitationTTL: "24h"}, I18N: I18N{DefaultLocale: "tr", Locales: []string{"tr"}}, Commerce: Commerce{MaxLineQuantity: 10}, Search: Search{Driver: "meilisearch"}}).Validate(); err == nil {
 		t.Fatal("expected missing search.url for meilisearch to fail validation")
 	}
+	if err := validateSearchConfig(Search{
+		Driver:   "sql",
+		Synonyms: []SearchSynonym{{Synonyms: []string{"only_one"}}},
+	}); err == nil {
+		t.Fatal("expected single-entry search.synonyms equivalence group to fail validation")
+	}
+	if err := validateSearchConfig(Search{
+		Driver: "sql",
+		Synonyms: []SearchSynonym{
+			{Synonyms: []string{"couch", "sofa"}},
+			{Locale: "tr", Term: "koltuk", Synonyms: []string{"kanepe"}},
+		},
+	}); err != nil {
+		t.Fatalf("expected valid search.synonyms config to pass, got %v", err)
+	}
 }

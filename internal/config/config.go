@@ -436,10 +436,18 @@ type License struct {
 // Search configures the collection full-text search backend (SQL by default,
 // or an external engine such as Meilisearch).
 type Search struct {
-	Driver string `yaml:"driver"`
-	URL    string `yaml:"url"`
-	APIKey string `yaml:"api_key"`
-	Index  string `yaml:"index"`
+	Driver   string          `yaml:"driver"`
+	URL      string          `yaml:"url"`
+	APIKey   string          `yaml:"api_key"`
+	Index    string          `yaml:"index"`
+	Synonyms []SearchSynonym `yaml:"synonyms,omitempty"`
+}
+
+// SearchSynonym configures an instance-wide search synonym group or one-way alias.
+type SearchSynonym struct {
+	Locale   string   `yaml:"locale,omitempty"`
+	Term     string   `yaml:"term,omitempty"`
+	Synonyms []string `yaml:"synonyms,omitempty"`
 }
 
 // PrintConfig configures server-side html/template print rendering and the

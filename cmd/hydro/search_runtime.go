@@ -21,18 +21,36 @@ import (
 )
 
 func newCollectionSearchDriver(cfg config.Config, db database.QueryExecutor) search.IndexDriver {
+	synonyms := synonymsFromConfig(cfg.Search.Synonyms)
 	if strings.EqualFold(strings.TrimSpace(cfg.Search.Driver), "meilisearch") {
 		return search.MeilisearchDriver{
-			BaseURL: cfg.Search.URL,
-			APIKey:  cfg.Search.APIKey,
-			Index:   cfg.Search.Index,
+			BaseURL:  cfg.Search.URL,
+			APIKey:   cfg.Search.APIKey,
+			Index:    cfg.Search.Index,
+			Synonyms: synonyms,
 		}
 	}
 	return search.SQLIndexDriver{
 		DB:                 db,
 		Dialect:            cfg.Database.Dialect,
 		RequireTenantScope: cfg.Tenancy.Enabled,
+		Synonyms:           synonyms,
 	}
+}
+
+func synonymsFromConfig(items []config.SearchSynonym) []search.SynonymRule {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]search.SynonymRule, 0, len(items))
+	for _, item := range items {
+		out = append(out, search.SynonymRule{
+			Locale:   item.Locale,
+			Term:     item.Term,
+			Synonyms: append([]string(nil), item.Synonyms...),
+		})
+	}
+	return out
 }
 
 func (a *serveApp) initCollectionSearch() {
@@ -40,6 +58,14 @@ func (a *serveApp) initCollectionSearch() {
 		return
 	}
 	a.searchDriver = newCollectionSearchDriver(a.cfg, a.db)
+	if syncer, ok := a.searchDriver.(search.SynonymSyncer); ok {
+		merged := search.MergeSynonymRules(synonymsFromConfig(a.cfg.Search.Synonyms), search.SynonymsFromDefinitions(a.contentTypes...))
+		if len(merged) > 0 {
+			if err := syncer.SyncSynonyms(context.Background(), merged); err != nil && a.logger != nil {
+				a.logger.Warn("collection search synonym sync failed", "error", err)
+			}
+		}
+	}
 }
 
 func (a *serveApp) syncCollectionSearchUpsert(ctx context.Context, rec collections.Record) {
@@ -177,6 +203,10 @@ func (a *serveApp) handlePublicCollectionSearch(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	querySynonyms := search.MergeSynonymRules(
+		synonymsFromConfig(a.cfg.Search.Synonyms),
+		search.SynonymsFromDefinitions(selectDefinitionsByID(definitions, allowedIDs)...),
+	)
 	resp, err := a.searchDriver.Search(r.Context(), search.CollectionQuery{
 		TenantID:      tenantID,
 		CollectionIDs: allowedIDs,
@@ -185,6 +215,7 @@ func (a *serveApp) handlePublicCollectionSearch(w http.ResponseWriter, r *http.R
 		IncludeDrafts: includeDrafts,
 		Limit:         limit,
 		Offset:        offset,
+		Synonyms:      querySynonyms,
 	})
 	if err != nil {
 		api.WriteError(w, r, http.StatusServiceUnavailable, "collection search failed", nil)
@@ -338,11 +369,36 @@ func parseTruthyFlag(v string) bool {
 	}
 }
 
+func selectDefinitionsByID(defs []contenttypes.Definition, ids []string) []contenttypes.Definition {
+	if len(ids) == 0 || len(defs) == 0 {
+		return nil
+	}
+	idSet := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		idSet[id] = true
+	}
+	out := make([]contenttypes.Definition, 0, len(ids))
+	for _, def := range defs {
+		if idSet[def.ID] {
+			out = append(out, def)
+		}
+	}
+	return out
+}
+
 func reindexCollections(ctx context.Context, db *sql.DB, cfg config.Config, definitions []contenttypes.Definition, collectionFilter string, tenantIDs []string) (int, error) {
 	if db == nil {
 		return 0, errors.New("database handle is required")
 	}
 	driver := newCollectionSearchDriver(cfg, db)
+	if syncer, ok := driver.(search.SynonymSyncer); ok {
+		merged := search.MergeSynonymRules(synonymsFromConfig(cfg.Search.Synonyms), search.SynonymsFromDefinitions(definitions...))
+		if len(merged) > 0 {
+			if err := syncer.SyncSynonyms(ctx, merged); err != nil {
+				return 0, err
+			}
+		}
+	}
 	store := collectionstore.Store{DB: db, Dialect: cfg.Database.Dialect, RequireTenantScope: cfg.Tenancy.Enabled, MaxRecords: cfg.Limits.RecordsPerType}
 
 	if len(tenantIDs) == 0 {

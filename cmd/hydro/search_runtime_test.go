@@ -423,3 +423,118 @@ func TestCollectionSearchRowRulesCacheAndMultiTenant(t *testing.T) {
 		t.Fatalf("tenant t1 should not see default scope docs: code=%d body=%s", scopedRec.Code, scopedRec.Body.String())
 	}
 }
+
+func TestPublicCollectionSearch_SynonymsEndToEnd(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "synonym-search.sqlite")
+	testdb.Copy(t, dbPath)
+	db, err := database.Open(ctx, database.SQLite, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	defs := []contenttypes.Definition{
+		{
+			ID:         "catalog",
+			Label:      "Catalog",
+			TitleField: "title",
+			Public:     true,
+			SearchSynonyms: []contenttypes.SearchSynonym{
+				{Synonyms: []string{"rucksack", "backpack"}},
+			},
+			Fields: []contenttypes.Field{
+				{ID: "title", Label: "Title", Kind: "text", Required: true, Searchable: true, SearchWeight: 6},
+				{ID: "details", Label: "Details", Kind: "textarea", Searchable: true},
+			},
+		},
+		{
+			ID:         "glossary",
+			Label:      "Glossary",
+			TitleField: "title",
+			Public:     true,
+			Fields: []contenttypes.Field{
+				{ID: "title", Label: "Title", Kind: "text", Required: true, Searchable: true},
+			},
+		},
+	}
+
+	schemas := make([]collections.Schema, 0, len(defs))
+	for _, def := range defs {
+		schema, err := def.Schema()
+		if err != nil {
+			t.Fatal(err)
+		}
+		schemas = append(schemas, schema)
+	}
+
+	app := &serveApp{
+		db: db,
+		cfg: config.Config{
+			Database: config.Database{Dialect: database.SQLite, DSN: dbPath},
+			I18N:     config.I18N{DefaultLocale: "en", Locales: []string{"en"}},
+			Search: config.Search{
+				Driver: "sql",
+				Synonyms: []config.SearchSynonym{
+					{Term: "bakpack", Synonyms: []string{"backpack"}},
+				},
+			},
+		},
+		modules:      map[string]bool{"collections": true},
+		contentTypes: defs,
+	}
+	colSvc := collections.Service{
+		Repository: collectionstore.Store{DB: db, Dialect: database.SQLite},
+		Hooks:      app.collectionRecordHooks(),
+	}
+	if err := colSvc.SyncSchemas(ctx, schemas); err != nil {
+		t.Fatal(err)
+	}
+	app.collectionService = colSvc
+	app.initCollectionSearch()
+
+	if _, err := colSvc.CreateRecord(ctx, "catalog", map[string]any{
+		"title":   "Trail Rucksack 30L",
+		"details": "Durable daypack for mountain trails",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := colSvc.CreateRecord(ctx, "glossary", map[string]any{
+		"title": "Rucksack Definition",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Collection-scoped synonym matches "backpack" -> "Rucksack" inside catalog.
+	rec := httptest.NewRecorder()
+	app.handlePublicCollectionSearch(rec, httptest.NewRequest(http.MethodGet, "/api/v1/search?q=backpack&collections=catalog", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Trail Rucksack 30L") {
+		t.Fatalf("expected catalog synonym hit for backpack->rucksack, status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Querying unrelated collection "glossary" alone must not inherit catalog's local synonyms.
+	otherRec := httptest.NewRecorder()
+	app.handlePublicCollectionSearch(otherRec, httptest.NewRequest(http.MethodGet, "/api/v1/search?q=backpack&collections=glossary", nil))
+	if otherRec.Code != http.StatusOK || strings.Contains(otherRec.Body.String(), "Rucksack Definition") {
+		t.Fatalf("expected catalog synonym not to apply to glossary-only search, body=%s", otherRec.Body.String())
+	}
+
+	// Global typo synonym in config matches across search.
+	typoRec := httptest.NewRecorder()
+	app.handlePublicCollectionSearch(typoRec, httptest.NewRequest(http.MethodGet, "/api/v1/search?q=bakpack&collections=catalog", nil))
+	if typoRec.Code != http.StatusOK {
+		t.Fatalf("unexpected typo query status=%d body=%s", typoRec.Code, typoRec.Body.String())
+	}
+	// Note: "bakpack" expands via one-way config synonym to "backpack", matching if "backpack" appears in catalog.
+	if _, err := colSvc.CreateRecord(ctx, "catalog", map[string]any{
+		"title":   "Urban Backpack 20L",
+		"details": "Commuter backpack",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	typoRec2 := httptest.NewRecorder()
+	app.handlePublicCollectionSearch(typoRec2, httptest.NewRequest(http.MethodGet, "/api/v1/search?q=bakpack&collections=catalog", nil))
+	if typoRec2.Code != http.StatusOK || !strings.Contains(typoRec2.Body.String(), "Urban Backpack 20L") {
+		t.Fatalf("expected global typo synonym bakpack->backpack to match, status=%d body=%s", typoRec2.Code, typoRec2.Body.String())
+	}
+}

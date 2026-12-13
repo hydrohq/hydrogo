@@ -24,10 +24,12 @@ const (
 // MeilisearchDriver connects collection search indexing and querying to an
 // operator-configured Meilisearch instance using only stdlib net/http.
 type MeilisearchDriver struct {
-	BaseURL    string
-	APIKey     string
-	Index      string
-	HTTPClient *http.Client
+	BaseURL        string
+	APIKey         string
+	Index          string
+	HTTPClient     *http.Client
+	Synonyms       []SynonymRule
+	NativeSynonyms bool
 }
 
 type meiliDocPayload struct {
@@ -106,6 +108,17 @@ func (m MeilisearchDriver) ResetCollection(ctx context.Context, tenantID, collec
 	return m.doJSON(ctx, http.MethodPost, endpoint, map[string]string{"filter": filter}, nil)
 }
 
+// SyncSynonyms updates the Meilisearch index's native synonym dictionary via
+// PUT /indexes/{index}/settings/synonyms for locale-neutral global/collection rules.
+func (m MeilisearchDriver) SyncSynonyms(ctx context.Context, rules []SynonymRule) error {
+	synMap := MeilisearchSynonymsMap(MergeSynonymRules(m.Synonyms, rules), "")
+	if synMap == nil {
+		synMap = map[string][]string{}
+	}
+	endpoint := fmt.Sprintf("%s/indexes/%s/settings/synonyms", strings.TrimRight(m.BaseURL, "/"), url.PathEscape(m.indexName()))
+	return m.doJSON(ctx, http.MethodPut, endpoint, synMap, nil)
+}
+
 func (m MeilisearchDriver) Search(ctx context.Context, q CollectionQuery) (CollectionResponse, error) {
 	text := strings.TrimSpace(q.Text)
 	if text == "" || len(text) > MaxQueryLength {
@@ -143,38 +156,49 @@ func (m MeilisearchDriver) Search(ctx context.Context, q CollectionQuery) (Colle
 	if locale := canonical.Locale(q.Locale); locale != "" {
 		filters = append(filters, fmt.Sprintf("locale = %q", locale))
 	}
+	filterExpr := strings.Join(filters, " AND ")
+
+	dict := CompileSynonymDictionary(MergeSynonymRules(m.Synonyms, q.Synonyms), q.Locale)
+	variants, localeMatched := ExpandQueryStrings(text, dict, MaxExpandedQueryStrings)
+	if len(variants) > 1 && (!m.NativeSynonyms || localeMatched) {
+		return m.searchMultiVariants(ctx, variants, filterExpr, limit, offset, text)
+	}
 
 	body := map[string]any{
 		"q":                    text,
-		"filter":               strings.Join(filters, " AND "),
+		"filter":               filterExpr,
 		"limit":                limit,
 		"offset":               offset,
 		"showRankingScore":     true,
 		"attributesToRetrieve": []string{"collection_id", "record_id", "locale", "status", "title", "body", "updated_at"},
 	}
 
-	var decoded struct {
-		Hits []struct {
-			CollectionID string  `json:"collection_id"`
-			RecordID     string  `json:"record_id"`
-			Locale       string  `json:"locale"`
-			Status       string  `json:"status"`
-			Title        string  `json:"title"`
-			Body         string  `json:"body"`
-			UpdatedAt    string  `json:"updated_at"`
-			RankingScore float64 `json:"_rankingScore"`
-		} `json:"hits"`
-		EstimatedTotalHits int `json:"estimatedTotalHits"`
-		TotalHits          int `json:"totalHits"`
-	}
+	var decoded meiliSearchResult
 	endpoint := fmt.Sprintf("%s/indexes/%s/search", strings.TrimRight(m.BaseURL, "/"), url.PathEscape(m.indexName()))
 	if err := m.doJSON(ctx, http.MethodPost, endpoint, body, &decoded); err != nil {
 		return CollectionResponse{}, err
 	}
+	return decoded.toCollectionResponse(tokenize(text)), nil
+}
 
-	terms := tokenize(text)
-	hits := make([]CollectionHit, 0, len(decoded.Hits))
-	for _, h := range decoded.Hits {
+type meiliSearchResult struct {
+	Hits []struct {
+		CollectionID string  `json:"collection_id"`
+		RecordID     string  `json:"record_id"`
+		Locale       string  `json:"locale"`
+		Status       string  `json:"status"`
+		Title        string  `json:"title"`
+		Body         string  `json:"body"`
+		UpdatedAt    string  `json:"updated_at"`
+		RankingScore float64 `json:"_rankingScore"`
+	} `json:"hits"`
+	EstimatedTotalHits int `json:"estimatedTotalHits"`
+	TotalHits          int `json:"totalHits"`
+}
+
+func (r meiliSearchResult) toCollectionResponse(terms []string) CollectionResponse {
+	hits := make([]CollectionHit, 0, len(r.Hits))
+	for _, h := range r.Hits {
 		parsedTime, _ := time.Parse(time.RFC3339, h.UpdatedAt)
 		hits = append(hits, CollectionHit{
 			CollectionID: h.CollectionID,
@@ -187,14 +211,66 @@ func (m MeilisearchDriver) Search(ctx context.Context, q CollectionQuery) (Colle
 			UpdatedAt:    parsedTime,
 		})
 	}
-	total := decoded.TotalHits
+	total := r.TotalHits
 	if total == 0 {
-		total = decoded.EstimatedTotalHits
+		total = r.EstimatedTotalHits
 	}
 	if total < len(hits) {
 		total = len(hits)
 	}
-	return CollectionResponse{Items: hits, Total: total}, nil
+	return CollectionResponse{Items: hits, Total: total}
+}
+
+func (m MeilisearchDriver) searchMultiVariants(ctx context.Context, variants []string, filterExpr string, limit, offset int, originalText string) (CollectionResponse, error) {
+	fetchLimit := limit + offset
+	if fetchLimit > MaxLimit {
+		fetchLimit = MaxLimit
+	}
+	queries := make([]map[string]any, 0, len(variants))
+	for _, variant := range variants {
+		queries = append(queries, map[string]any{
+			"indexUid":             m.indexName(),
+			"q":                    variant,
+			"filter":               filterExpr,
+			"limit":                fetchLimit,
+			"offset":               0,
+			"showRankingScore":     true,
+			"attributesToRetrieve": []string{"collection_id", "record_id", "locale", "status", "title", "body", "updated_at"},
+		})
+	}
+	var multiResp struct {
+		Results []meiliSearchResult `json:"results"`
+	}
+	endpoint := fmt.Sprintf("%s/multi-search", strings.TrimRight(m.BaseURL, "/"))
+	if err := m.doJSON(ctx, http.MethodPost, endpoint, map[string]any{"queries": queries}, &multiResp); err != nil {
+		return CollectionResponse{}, err
+	}
+
+	terms := tokenize(originalText)
+	byKey := make(map[string]CollectionHit)
+	for _, res := range multiResp.Results {
+		for _, hit := range res.toCollectionResponse(terms).Items {
+			key := hit.CollectionID + "\x00" + hit.RecordID + "\x00" + hit.Locale
+			prev, exists := byKey[key]
+			if !exists || hit.Score > prev.Score {
+				byKey[key] = hit
+			}
+		}
+	}
+	merged := make([]CollectionHit, 0, len(byKey))
+	for _, hit := range byKey {
+		merged = append(merged, hit)
+	}
+	sortCollectionHits(merged)
+	total := len(merged)
+	if offset >= len(merged) {
+		return CollectionResponse{Items: []CollectionHit{}, Total: total}, nil
+	}
+	end := offset + limit
+	if end > len(merged) {
+		end = len(merged)
+	}
+	return CollectionResponse{Items: merged[offset:end], Total: total}, nil
 }
 
 func (m MeilisearchDriver) doJSON(ctx context.Context, method, endpoint string, body any, out any) error {
