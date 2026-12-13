@@ -23,9 +23,9 @@ import (
 	"github.com/hydrohq/hydrogo/internal/realtime"
 	"github.com/hydrohq/hydrogo/internal/server"
 	"github.com/hydrohq/hydrogo/internal/tenant"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	"github.com/hydrohq/hydrogo/internal/workflows"
 	workflowstore "github.com/hydrohq/hydrogo/internal/workflows/sqlstore"
-	"github.com/hydrohq/hydrogo/migrations"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 	"github.com/hydrohq/hydrogo/modules/members"
 	memberstore "github.com/hydrohq/hydrogo/modules/members/sqlstore"
@@ -203,14 +203,12 @@ func TestRealtimeRoutesAuthorizationAndLiveDelivery(t *testing.T) {
 func TestRealtimeMemberStaffTenantAndWorkflowFailureBroadcast(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "rt_auth.sqlite")
+	testdb.Copy(t, dbPath)
 	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 
 	mStore := memberstore.Store{DB: db, Dialect: database.SQLite}
 	mSvc := members.Service{

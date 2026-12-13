@@ -21,7 +21,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/security"
 	"github.com/hydrohq/hydrogo/internal/server"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func TestParseServeArgsZeroConfigMode(t *testing.T) {
@@ -158,9 +158,7 @@ func newTestSetupApp(t *testing.T, withExistingAdmin bool) (*serveApp, http.Hand
 	t.Cleanup(func() { _ = db.Close() })
 
 	modules := enabledModuleSet([]string{"core", "auth", "pages", "media", "site", "collections"})
-	if err := database.ApplyMigrationsForModules(context.Background(), db, database.SQLite, migrations.FS, modules); err != nil {
-		t.Fatal(err)
-	}
+	testdb.CopyWithModules(t, dbPath, modules)
 
 	userStore := authstore.NewUserStore(db, database.SQLite)
 	sessionStore := authstore.NewSessionStore(db, database.SQLite)

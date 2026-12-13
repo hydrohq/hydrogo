@@ -15,19 +15,18 @@ import (
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/router"
 	"github.com/hydrohq/hydrogo/internal/security"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func TestContentTypeRoutesRegisterNextToPublicLocaleRoutes(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "content.sqlite"))
+	dbPath := filepath.Join(t.TempDir(), "content.sqlite")
+	testdb.Copy(t, dbPath)
+	db, err := database.Open(ctx, database.SQLite, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
 	service := collections.Service{Repository: sqlstore.Store{DB: db, Dialect: database.SQLite}}
 	types, routes, err := contentTypeRoutes(ctx, filepath.Join("..", "..", "content-types"), service, nil, contenttypes.NewLocales(true, "en", []string{"en", "de"}), nil, nil, nil, nil, nil)
 	if err != nil {
