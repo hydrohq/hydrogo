@@ -19,10 +19,11 @@ import (
 	"bufio"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -72,23 +73,31 @@ func scan(root string) ([]string, error) {
 	return problems, nil
 }
 
-// sourceFiles lists the scripts and templates that make up the admin app,
-// including files that are not committed yet so a new file is checked first.
+// sourceFiles lists the scripts and templates that make up the admin app. It
+// walks the tree rather than asking git, so a file is checked the moment it is
+// written, and no subprocess is spawned with a caller-supplied path.
 func sourceFiles(root string) ([]string, error) {
-	out, err := exec.Command("git", "ls-files", "--cached", "--others", "--exclude-standard", root).Output()
-	if err != nil {
-		return nil, fmt.Errorf("git ls-files: %w", err)
-	}
 	var files []string
-	for _, name := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		if name == "" {
-			continue
+	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			if entry.Name() == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		switch filepath.Ext(name) {
 		case ".svelte", ".ts", ".js", ".mjs":
 			files = append(files, filepath.ToSlash(name))
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("walk %s: %w", root, err)
 	}
+	sort.Strings(files)
 	return files, nil
 }
 
