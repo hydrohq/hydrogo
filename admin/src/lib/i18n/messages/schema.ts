@@ -143,6 +143,15 @@ export const en = {
   'schema.amend.desc': 'This cancels the current locked record and creates a linked draft revision.',
   'schema.amend.confirm': 'Create revision',
   'schema.amend.failed': 'Failed to amend record.',
+  'schema.print.button': 'Print',
+  'schema.print.title': 'Print document',
+  'schema.print.description': 'Choose a template and paper profile to open a print-ready view.',
+  'schema.print.loading': 'Loading templates...',
+  'schema.print.template': 'Template',
+  'schema.print.profile': 'Paper profile',
+  'schema.print.openPreview': 'Open print view',
+  'schema.print.downloadPdf': 'Download PDF',
+  'schema.print.errLoad': 'Failed to load print templates.',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -290,4 +299,13 @@ export const tr: Record<keyof typeof en, string> = {
   'schema.amend.desc': 'Mevcut kilitli kayıt iptal edilir ve buna bağlı yeni bir taslak revizyon açılır.',
   'schema.amend.confirm': 'Revizyon oluştur',
   'schema.amend.failed': 'Revizyon oluşturulamadı.',
+  'schema.print.button': 'Yazdır',
+  'schema.print.title': 'Belgeyi yazdır',
+  'schema.print.description': 'Yazdırmaya hazır görünümü açmak için şablon ve kağıt profili seçin.',
+  'schema.print.loading': 'Şablonlar yükleniyor...',
+  'schema.print.template': 'Şablon',
+  'schema.print.profile': 'Kağıt profili',
+  'schema.print.openPreview': 'Yazdırma görünümünü aç',
+  'schema.print.downloadPdf': 'PDF indir',
+  'schema.print.errLoad': 'Yazdırma şablonları yüklenemedi.',
 };

@@ -21,6 +21,7 @@
   import RecordRelatedPanel from './RecordRelatedPanel.svelte';
   import RecordActivityPanel from './RecordActivityPanel.svelte';
   import { resolveLinkActions } from './actionLinks';
+  import PrintDocumentButton from './PrintDocumentButton.svelte';
   import SelectOptionsModal from './SelectOptionsModal.svelte';
   import ContentRevisionsModal from './ContentRevisionsModal.svelte';
   import { isManyRelation, isRelation, relationTarget, relationValueField } from './relations';
@@ -655,6 +656,7 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
+        {#if !isNew && recordId && collection.source === 'content_type'}<PrintDocumentButton {endpoint} {recordId} />{/if}
         {#if !singleton && !isNew && recordId && auth.hasPermission('admin.content.write')}
           <button
             type="button"
@@ -687,10 +689,7 @@
       </div>
     </div>
 
-    {#if !isNew}
-      <DocumentPresence {presence} mode="banner" />
-    {/if}
-
+    {#if !isNew}<DocumentPresence {presence} mode="banner" />{/if}
     {#if errorMessage}
       <div class="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs" role="alert">
         {errorMessage}
