@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -60,6 +62,27 @@ func resolveSiteSetting(ctx context.Context, pins map[string]config.SettingPin, 
 	return store.GetSetting(ctx, db, key)
 }
 
+// resolveMaintenanceSetting parses site.maintenance from a config pin. An
+// invalid pin is an operator typo, not a deliberate "off": log it and use the
+// database row so a broken value cannot silently take the site out of (or
+// keep it in) maintenance mode.
+func resolveMaintenanceSetting(ctx context.Context, pins map[string]config.SettingPin, store sitestore.Store, db *sql.DB, logger *slog.Logger) (site.MaintenanceSettings, bool, error) {
+	if setting, pinned := pinnedSiteSetting(pins, site.MaintenanceSettingKey); pinned {
+		var maintenance site.MaintenanceSettings
+		if err := json.Unmarshal([]byte(setting.Value), &maintenance); err == nil && maintenance.Validate() {
+			return maintenance, true, nil
+		}
+		if logger != nil {
+			logger.WarnContext(ctx, "invalid pinned site.maintenance; using the database value", "source", string(pins[site.MaintenanceSettingKey].Source))
+		}
+	}
+	setting, found, err := store.GetSetting(ctx, db, site.MaintenanceSettingKey)
+	if err != nil || !found {
+		return site.MaintenanceSettings{}, found, err
+	}
+	return site.MaintenanceFromSetting(setting), true, nil
+}
+
 // resolveSiteSettings is the list variant of resolveSiteSetting. Internal
 // readers (SEO, feeds, studio, translation overrides) use it so a pinned value
 // is never served from a stale database row. The result is not an API payload.
@@ -82,9 +105,9 @@ func resolveSiteSettings(ctx context.Context, pins map[string]config.SettingPin,
 		if _, ok := seen[key]; ok {
 			continue
 		}
-		// Structured public settings (business profile, social links) are only
-		// parsed when Public is set; this list is internal readers, not an API.
-		settings = append(settings, site.Setting{Key: key, Value: pin.Value, Public: true, UpdatedAt: time.Now().UTC()})
+		// Pin-only entries stay private, matching transport.settingsWithPins:
+		// this list is for internal readers, never an API payload.
+		settings = append(settings, site.Setting{Key: key, Value: pin.Value, UpdatedAt: time.Now().UTC()})
 	}
 	return settings, nil
 }

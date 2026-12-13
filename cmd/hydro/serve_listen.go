@@ -200,7 +200,7 @@ func (a *serveApp) serverConfig(routes []router.Route) (server.Config, error) {
 			if !modules["site"] {
 				return adminstudio.SupportConfig{}
 			}
-			setting, found, err := siteStore.GetSetting(r.Context(), db, site.StaffNoticeSettingKey)
+			setting, found, err := resolveSiteSetting(r.Context(), sitePins, siteStore, db, site.StaffNoticeSettingKey)
 			if err != nil || !found {
 				return adminstudio.SupportConfig{}
 			}
@@ -249,25 +249,25 @@ func (a *serveApp) serverConfig(routes []router.Route) (server.Config, error) {
 				if !modules["site"] {
 					return false
 				}
-				setting, found, err := resolveSiteSetting(r.Context(), sitePins, siteStore, db, site.MaintenanceSettingKey)
-				return err == nil && found && site.MaintenanceFromSetting(setting).ActiveAt(time.Now().UTC())
+				maintenance, found, err := resolveMaintenanceSetting(r.Context(), sitePins, siteStore, db, a.logger)
+				return err == nil && found && maintenance.ActiveAt(time.Now().UTC())
 			},
 			Allowlist: func(r *http.Request) []string {
 				if !modules["site"] {
 					return nil
 				}
-				setting, found, err := resolveSiteSetting(r.Context(), sitePins, siteStore, db, site.MaintenanceSettingKey)
+				maintenance, found, err := resolveMaintenanceSetting(r.Context(), sitePins, siteStore, db, a.logger)
 				if err != nil || !found {
 					return nil
 				}
-				return site.MaintenanceFromSetting(setting).Allowlist
+				return maintenance.Allowlist
 			},
 			PreviewKey: func(r *http.Request, key string) bool {
 				if !modules["site"] || len(key) < 16 || len(key) > 128 {
 					return false
 				}
-				setting, found, err := resolveSiteSetting(r.Context(), sitePins, siteStore, db, site.MaintenanceSettingKey)
-				return err == nil && found && site.MaintenanceFromSetting(setting).AllowsPreviewKey(key)
+				maintenance, found, err := resolveMaintenanceSetting(r.Context(), sitePins, siteStore, db, a.logger)
+				return err == nil && found && maintenance.AllowsPreviewKey(key)
 			},
 			SecureCookie: cfg.Security.SecureCookies,
 		},

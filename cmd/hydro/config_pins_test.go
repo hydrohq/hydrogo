@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/database"
@@ -110,13 +111,61 @@ func TestPinnedSiteSettingsReachListReaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	values := make(map[string]string, len(settings))
+	public := make(map[string]bool, len(settings))
 	for _, setting := range settings {
 		values[setting.Key] = setting.Value
+		public[setting.Key] = setting.Public
 	}
 	if values["site.name"] != "Pinned Name" || values["appearance.favicon_url"] != "/pinned.ico" {
 		t.Fatalf("existing rows not overlaid: %v", values)
 	}
 	if values["site.description"] != "Pinned Description" {
 		t.Fatalf("pin-only setting missing from list: %v", values)
+	}
+	if public["site.description"] {
+		t.Fatal("pin-only entries must stay private, matching the transport overlay")
+	}
+}
+
+// TestPinnedStaffNoticeWins covers the admin support banner: the pinned notice
+// must be what staff see, not the stale database row.
+func TestPinnedStaffNoticeWins(t *testing.T) {
+	ctx := context.Background()
+	app, store := pinTestStore(t)
+	expires := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	dbNotice := `{"active":true,"message":"Database notice","severity":"info","expires_at":"` + expires + `"}`
+	pinnedNotice := `{"active":true,"message":"Pinned notice","severity":"warning","expires_at":"` + expires + `"}`
+	if err := store.UpsertSetting(ctx, app.db, site.Setting{Key: site.StaffNoticeSettingKey, Value: dbNotice}); err != nil {
+		t.Fatal(err)
+	}
+	app.cfg = config.Config{SiteSettings: map[string]string{site.StaffNoticeSettingKey: pinnedNotice}}
+
+	setting, found, err := resolveSiteSetting(ctx, app.cfg.SiteSettingPins(), app.siteStore, app.db, site.StaffNoticeSettingKey)
+	if err != nil || !found {
+		t.Fatalf("resolve staff notice: found=%v err=%v", found, err)
+	}
+	notice := site.StaffBroadcastNoticeFromSetting(setting)
+	if notice.Message != "Pinned notice" || notice.Severity != "warning" {
+		t.Fatalf("staff notice = %+v, want the pinned value", notice)
+	}
+}
+
+// TestInvalidMaintenancePinFallsBackToDatabase keeps a typo from silently
+// disabling maintenance mode.
+func TestInvalidMaintenancePinFallsBackToDatabase(t *testing.T) {
+	ctx := context.Background()
+	app, store := pinTestStore(t)
+	if err := store.UpsertSetting(ctx, app.db, site.Setting{Key: site.MaintenanceSettingKey, Value: `{"enabled":true,"headline":"Upgrades"}`}); err != nil {
+		t.Fatal(err)
+	}
+	app.cfg = config.Config{SiteSettings: map[string]string{
+		site.MaintenanceSettingKey: `{"enabled":"true","starts_at":"2026-12-14 09:00"}`,
+	}}
+	maintenance, found, err := resolveMaintenanceSetting(ctx, app.cfg.SiteSettingPins(), app.siteStore, app.db, nil)
+	if err != nil || !found {
+		t.Fatalf("resolve maintenance: found=%v err=%v", found, err)
+	}
+	if !maintenance.Enabled || maintenance.Headline != "Upgrades" {
+		t.Fatalf("invalid pin must fall back to the database row, got %+v", maintenance)
 	}
 }
