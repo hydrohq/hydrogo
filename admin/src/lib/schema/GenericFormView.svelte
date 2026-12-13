@@ -20,6 +20,7 @@
   import FormWorkflowCard from './FormWorkflowCard.svelte';
   import RecordRelatedPanel from './RecordRelatedPanel.svelte';
   import RecordActivityPanel from './RecordActivityPanel.svelte';
+  import { resolveLinkActions } from './actionLinks';
   import SelectOptionsModal from './SelectOptionsModal.svelte';
   import ContentRevisionsModal from './ContentRevisionsModal.svelte';
   import { isManyRelation, isRelation, relationTarget, relationValueField } from './relations';
@@ -323,29 +324,7 @@
   const primaryFields = $derived(visibleFields.filter((f) => !isSideField(f)));
   const sideFields = $derived(visibleFields.filter((f) => isSideField(f)));
 
-  const resolvedActions = $derived.by(() => {
-    if (!collection?.actions?.length) return [];
-    const base = (schema.siteUrl || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
-    return collection.actions
-      .map((act) => {
-        let href = act.href || '';
-        if (!href) return null;
-        let missingToken = false;
-        href = href.replace(/\{([a-zA-Z0-9_]+)\}/g, (_match, token: string) => {
-          const rawVal = token === 'id' ? recordId : formData[token];
-          const val = String(rawVal ?? '').trim();
-          if (!val) {
-            missingToken = true;
-            return '';
-          }
-          return encodeURIComponent(val);
-        });
-        if (missingToken) return null;
-        const fullHref = href.startsWith('/') ? `${base}${href}` : href;
-        return { label: act.label, href: fullHref, isSvg: href.toLowerCase().endsWith('.svg') };
-      })
-      .filter((a): a is { label: string; href: string; isSvg: boolean } => a !== null);
-  });
+  const resolvedActions = $derived(resolveLinkActions(collection?.actions, schema.siteUrl, recordId, formData));
 
   async function handleDelete() {
     if (!collection || !recordId || singleton) return;
@@ -752,7 +731,16 @@
             onOpenRevisions={() => { revisionsOpen = true; }}
           />
 
-          <FormActionsCard actions={resolvedActions} />
+          <FormActionsCard
+            actions={resolvedActions}
+            declarativeActions={(collection.actions ?? []).filter((a) => Boolean(a.id && a.scope !== 'bulk'))}
+            canAmend={Boolean(machine?.amend && !isNew && currentState !== machine.amend.cancel_state && currentState !== machine.initial)}
+            {endpoint}
+            {recordId}
+            version={Number(formData.version) || 0}
+            onactiondone={(msg) => { successMessage = msg; void loadData(recordId, singleton); }}
+            onamended={(nextId) => router.navigate(`/content/${type}/${nextId}`)}
+          />
 
           {#if sideFields.length > 0}
             <div class="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">

@@ -414,3 +414,49 @@ func (a AdminAPI) actor(r *http.Request) string {
 	}
 	return ""
 }
+
+func (d Definition) adminActions() (recordActions, bulkActions []adminstudio.Action) {
+	for _, action := range d.Actions {
+		if !action.declarative() {
+			recordActions = append(recordActions, adminstudio.Action{
+				Label:    action.Label,
+				Href:     action.Href,
+				CopyText: action.CopyText,
+			})
+			continue
+		}
+		mapped := adminstudio.Action{
+			ID:         action.ID,
+			Label:      action.Label,
+			Scope:      string(action.Scope),
+			Permission: action.Permission,
+			Inputs:     toAdminActionInputs(action.Inputs),
+		}
+		if action.Scope == collections.ActionScopeBulk {
+			bulkActions = append(bulkActions, mapped)
+		} else {
+			recordActions = append(recordActions, mapped)
+		}
+	}
+	return recordActions, bulkActions
+}
+
+func toAdminActionInputs(inputs []collections.ActionInput) []adminstudio.ActionInput {
+	if len(inputs) == 0 {
+		return nil
+	}
+	out := make([]adminstudio.ActionInput, 0, len(inputs))
+	for _, inp := range inputs {
+		out = append(out, adminstudio.ActionInput{
+			ID:        inp.ID,
+			Label:     inp.Label,
+			Kind:      string(inp.Kind),
+			Required:  inp.Required,
+			Options:   append([]string(nil), inp.Options...),
+			Min:       inp.Min,
+			Max:       inp.Max,
+			MaxLength: inp.MaxLength,
+		})
+	}
+	return out
+}
