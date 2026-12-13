@@ -320,6 +320,13 @@ func TestConditionalAndFieldPermissionValidation(t *testing.T) {
 			}},
 		},
 		{
+			name: "required and conditional together",
+			def: Definition{ID: "x", Label: "X", Fields: []Field{
+				{ID: "a", Label: "A", Kind: "text"},
+				{ID: "b", Label: "B", Kind: "text", Required: true, ConditionalField: "a", ConditionalValue: "yes"},
+			}},
+		},
+		{
 			name: "write_permission on required field",
 			def: Definition{ID: "x", Label: "X", Fields: []Field{
 				{ID: "a", Label: "A", Kind: "text", Required: true, WritePermission: "x.a.write"},
@@ -460,5 +467,40 @@ func TestHiddenFieldReadIsBoundToVersionCAS(t *testing.T) {
 	}
 	if stored.Data["title"] != "Concurrent edit" {
 		t.Fatalf("concurrent change was overwritten: %v", stored.Data)
+	}
+}
+
+// read_only_when has to hold for API callers too, not only for the Admin UI:
+// once the condition is true, changing the field is a 422.
+func TestReadOnlyWhenIsEnforcedOnWrite(t *testing.T) {
+	service, types := newServiceFor(t, fieldPermsYAML)
+	admin := adminMux(AdminAPI{Service: service, Types: types, Authorize: allowAll})
+	base := AdminAPIPath + "/orders"
+
+	blocked, _ := call(t, admin, http.MethodPost, base, `{"title":"Locked","kind":"standard","locked_ref":"A"}`)
+	if blocked.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("create with a locked field: %d %s", blocked.Code, blocked.Body)
+	}
+	if !strings.Contains(blocked.Body.String(), "locked_ref is read-only") {
+		t.Fatalf("error should name the field and condition: %s", blocked.Body)
+	}
+
+	created, body := call(t, admin, http.MethodPost, base, `{"title":"Open","kind":"custom","locked_ref":"A"}`)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create while editable: %d %s", created.Code, created.Body)
+	}
+	id, _ := data(t, body)["id"].(string)
+
+	kept, _ := call(t, admin, http.MethodPut, base+"/"+id, `{"title":"Open","kind":"standard","locked_ref":"A"}`)
+	if kept.Code != http.StatusOK {
+		t.Fatalf("unchanged locked value should save: %d %s", kept.Code, kept.Body)
+	}
+	changed, _ := call(t, admin, http.MethodPut, base+"/"+id, `{"title":"Open","kind":"standard","locked_ref":"B"}`)
+	if changed.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("update of a locked field: %d %s", changed.Code, changed.Body)
+	}
+	editable, _ := call(t, admin, http.MethodPut, base+"/"+id, `{"title":"Open","kind":"custom","locked_ref":"B"}`)
+	if editable.Code != http.StatusOK {
+		t.Fatalf("update while editable: %d %s", editable.Code, editable.Body)
 	}
 }

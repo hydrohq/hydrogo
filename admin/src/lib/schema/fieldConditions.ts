@@ -35,7 +35,7 @@ export function isFieldReadOnly(
 /**
  * Lightweight, side-effect-free evaluator for `read_only_when` expressions
  * (`a == 'x'`, `a != 'y'`, `!flag`, `a == true`, `&&`, `||`).
- * Fails closed to `false` (editable; server still enforces write rules).
+ * Fails closed to `false` (editable); the server also enforces read_only_when on write.
  */
 export function evalConditionExpr(expr: string, values: Record<string, unknown>): boolean {
   const trimmed = expr.trim();

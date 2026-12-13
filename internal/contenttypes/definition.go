@@ -533,6 +533,9 @@ func (d Definition) validateConditionalFields(schema collections.Schema) error {
 	condMap := make(map[string]string)
 	for _, field := range d.Fields {
 		if field.ConditionalField != "" {
+			if field.Required {
+				return fmt.Errorf("%w: field %q cannot be required and conditional: a hidden field must not fail validation", ErrInvalidDefinition, field.ID)
+			}
 			if field.ConditionalField == field.ID {
 				return fmt.Errorf("%w: field %q conditional_field cannot reference itself", ErrInvalidDefinition, field.ID)
 			}
