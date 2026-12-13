@@ -107,6 +107,11 @@ export interface Field {
   private?: boolean;
   localized?: boolean;
   read_only?: boolean;
+  read_only_when?: string;
+  read_permission?: string;
+  write_permission?: string;
+  conditional_field?: string;
+  conditional_value?: unknown;
   options?: (SelectOption | string)[];
   relation?: FieldRelation;
   default?: unknown;
