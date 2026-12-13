@@ -1,0 +1,129 @@
+// Command htmlguard keeps raw HTML injection points out of the admin app.
+//
+// The admin renders everything through Svelte interpolation, which escapes on
+// its own. A hand-written sink is the way an XSS gets back in, so this guard
+// fails on any of them under admin/src:
+//
+//   - {@html ...}                       (raw markup in a Svelte template)
+//   - element.innerHTML = <not empty>   (parsed markup assignment)
+//   - element.outerHTML = <not empty>
+//   - element.insertAdjacentHTML(...)
+//   - document.write(...)               (parsed markup, blocks the parser)
+//
+// Clearing a container with `el.innerHTML = ”` is allowed: no markup goes in.
+// The one exception is admin/src/lib/security/html.ts, which owns the single
+// supported route to a hand-built document and is the allowlist itself.
+package main
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// sanitizerFile is the one file allowed to write a document by hand.
+const sanitizerFile = "admin/src/lib/security/html.ts"
+
+var (
+	rawMarkup       = regexp.MustCompile(`\{@html[\s}]`)
+	markupAssign    = regexp.MustCompile(`\.(?:inner|outer)HTML\s*=\s*(.*)$`)
+	adjacentHTML    = regexp.MustCompile(`\.insertAdjacentHTML\s*\(`)
+	documentWrite   = regexp.MustCompile(`\bdocument\.write(?:ln)?\s*\(`)
+	emptyAssignment = regexp.MustCompile("^(?:''|\"\"|``|null|undefined)?\\s*;?\\s*$")
+)
+
+func main() {
+	root := flag.String("root", "admin/src", "directory to scan")
+	flag.Parse()
+
+	problems, err := scan(*root)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "htmlguard:", err)
+		os.Exit(1)
+	}
+	for _, problem := range problems {
+		fmt.Fprintln(os.Stderr, "htmlguard:", problem)
+	}
+	if len(problems) != 0 {
+		os.Exit(1)
+	}
+	fmt.Println("htmlguard: OK (no raw HTML sinks in admin/src)")
+}
+
+// scan reports every raw markup sink found under root.
+func scan(root string) ([]string, error) {
+	files, err := sourceFiles(root)
+	if err != nil {
+		return nil, err
+	}
+	var problems []string
+	for _, name := range files {
+		data, err := os.ReadFile(name) // #nosec G304 -- developer tool reading the repository paths it listed
+		if err != nil {
+			return nil, err
+		}
+		problems = append(problems, inspect(name, string(data))...)
+	}
+	return problems, nil
+}
+
+// sourceFiles lists the scripts and templates that make up the admin app,
+// including files that are not committed yet so a new file is checked first.
+func sourceFiles(root string) ([]string, error) {
+	out, err := exec.Command("git", "ls-files", "--cached", "--others", "--exclude-standard", root).Output()
+	if err != nil {
+		return nil, fmt.Errorf("git ls-files: %w", err)
+	}
+	var files []string
+	for _, name := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if name == "" {
+			continue
+		}
+		switch filepath.Ext(name) {
+		case ".svelte", ".ts", ".js", ".mjs":
+			files = append(files, filepath.ToSlash(name))
+		}
+	}
+	return files, nil
+}
+
+// inspect returns the violations in one file's source.
+func inspect(name string, source string) []string {
+	if name == sanitizerFile {
+		return nil
+	}
+	var problems []string
+	scanner := bufio.NewScanner(strings.NewReader(source))
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	line := 0
+	for scanner.Scan() {
+		line++
+		text := scanner.Text()
+		trimmed := strings.TrimSpace(text)
+		if strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "<!--") {
+			continue
+		}
+		switch {
+		case rawMarkup.MatchString(text):
+			problems = append(problems, fmt.Sprintf("%s:%d: {@html} renders raw markup; build nodes in $lib/security/html instead", name, line))
+		case adjacentHTML.MatchString(text):
+			problems = append(problems, fmt.Sprintf("%s:%d: insertAdjacentHTML parses markup; build nodes in $lib/security/html instead", name, line))
+		case documentWrite.MatchString(text):
+			problems = append(problems, fmt.Sprintf("%s:%d: document.write parses markup; use openPrintDocument from $lib/security/html", name, line))
+		case markupAssign.MatchString(text):
+			if rest := markupAssign.FindStringSubmatch(text); len(rest) == 2 && emptyAssignment.MatchString(rest[1]) {
+				continue // clearing a container is not injection
+			}
+			problems = append(problems, fmt.Sprintf("%s:%d: innerHTML/outerHTML assignment parses markup; build nodes in $lib/security/html instead", name, line))
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		problems = append(problems, fmt.Sprintf("%s: %v", name, err))
+	}
+	return problems
+}
