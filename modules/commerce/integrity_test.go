@@ -4,12 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/database"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 	"github.com/hydrohq/hydrogo/modules/commerce/repository/sqlstore"
 )
@@ -340,14 +339,7 @@ func (p dbPrices) UnitPrice(ctx context.Context, _ string) (commerce.Price, erro
 func TestPricingNeverDeadlocksOnAOneConnectionPool(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "one-conn.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	db.SetMaxOpenConns(1)
 	store := sqlstore.Store{Dialect: database.SQLite}
 	svc := commerce.Service{Transactions: database.NewTransactor(db), Repository: store, Prices: dbPrices{db: db, price: 1234}}

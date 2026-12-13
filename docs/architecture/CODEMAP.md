@@ -11,7 +11,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 |---|---:|---|
 | `cmd` | 1 | Binary entry points: CLI commands, server composition, HTTP routes and admin APIs. |
 | `extension` | 2 | Public extension SDK. |
-| `internal` | 90 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
+| `internal` | 91 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
 | `other` | 5 |  |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
@@ -30,7 +30,7 @@ flowchart LR
   cmd -->|1| root
   extension -->|1| internal
   internal -->|3| extension
-  internal -->|2| other
+  internal -->|3| other
   modules -->|3| extension
   modules -->|100| internal
   other -->|1| root
@@ -46,7 +46,7 @@ Changing one of these touches the most code.
 
 | Package | Imported by | Imports |
 |---|---:|---:|
-| `internal/database` | 54 | 3 |
+| `internal/database` | 55 | 3 |
 | `internal/tenant` | 41 | 0 |
 | `internal/auth` | 21 | 10 |
 | `internal/security` | 18 | 3 |
@@ -126,7 +126,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
-- `internal/database`: (no package comment) (in 54, out 3)
+- `internal/database`: (no package comment) (in 55, out 3)
 - `internal/database/baselinegen`: Package baselinegen builds and verifies the schema baseline (ADR 0009). (in 2, out 1)
 - `internal/erasure`: Package erasure stores durable, replayable deletion intents outside the application DB. (in 1, out 2)
 - `internal/eventcatalog`: Package eventcatalog defines the stable event names that may cross the HydroGo Core boundary through the durable outbox and signed webhook layer. (in 4, out 0)
@@ -178,6 +178,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/taxonomy`: Package taxonomy contains the provider-neutral taxonomy contract. (in 0, out 1)
 - `internal/telemetry`: Package telemetry contains dependency-light tracing primitives usable by low-level packages without importing HTTP/auth observability middleware. (in 2, out 0)
 - `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 41, out 0)
+- `internal/testdb`: Package testdb gives tests a SQLite database with the project's schema already in place. (in 0, out 2)
 - `internal/testgen`: Package testgen turns content-type definitions into Playwright specs that prove every admin role gets exactly the read/write access its declared permissions ... (in 1, out 1)
 - `internal/testhttp`: Package testhttp contains in-memory HTTP transports for tests that do not need to exercise socket behavior. (in 0, out 0)
 - `internal/testmysql`: Package testmysql creates isolated databases for opt-in MySQL integration contracts. (in 0, out 2)
@@ -217,7 +218,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `content-types`: Package contenttypedata embeds the stock content type definitions so the hydro binary can scaffold new projects without the source tree. (in 2, out 0)
 - `docs/api`: Package apidocs embeds the hand-written API specifications so the binary can serve and extend them without the repository checkout. (in 1, out 0)
 - `hydrotest`: Package hydrotest provides an isolated, in-memory test harness and subsystem fakes (RecordStore, WorkflowTriggerer, HTTP route & hook test helpers) for testi... (in 0, out 1)
-- `migrations`: (no package comment) (in 3, out 0)
+- `migrations`: (no package comment) (in 4, out 0)
 
 ### root
 

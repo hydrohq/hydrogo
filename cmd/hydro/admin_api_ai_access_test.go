@@ -16,7 +16,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/capacity"
 	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/database"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 )
 
 func TestAdminAIAccessOverviewAndTokenRevoke(t *testing.T) {
@@ -29,9 +29,7 @@ func TestAdminAIAccessOverviewAndTokenRevoke(t *testing.T) {
 	defer db.Close()
 
 	modules := enabledModuleSet([]string{"core", "auth", "workflows"})
-	if err := database.ApplyMigrationsForModules(ctx, db, database.SQLite, migrations.FS, modules); err != nil {
-		t.Fatal(err)
-	}
+	testdb.CopyWithModules(t, dbPath, modules)
 
 	userStore := authstore.NewUserStore(db, database.SQLite)
 	sessionStore := authstore.NewSessionStore(db, database.SQLite)

@@ -56,12 +56,16 @@
     else loading = true;
     error = null;
     try {
-      const res = await api.get<{ data: ActivityEntryItem[]; meta?: { has_more?: boolean } }>(url, {
-        params: { limit: 20, offset },
-      });
+      const res = await api.get<{
+        data: ActivityEntryItem[];
+        metadata?: { has_more?: boolean };
+        meta?: { has_more?: boolean };
+      }>(url, { params: { limit: 20, offset } });
       const batch = Array.isArray(res?.data) ? res.data : [];
       entries = append ? [...entries, ...batch] : batch;
-      hasMore = Boolean(res?.meta?.has_more);
+      // The API envelope is `metadata`; `meta` stays as a fallback for older
+      // responses so a page would never stop paging.
+      hasMore = Boolean(res?.metadata?.has_more ?? res?.meta?.has_more);
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 404) {
         entries = [];

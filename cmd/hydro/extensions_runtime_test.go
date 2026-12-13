@@ -20,7 +20,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/security"
 	"github.com/hydrohq/hydrogo/internal/server"
-	"github.com/hydrohq/hydrogo/migrations"
+	"github.com/hydrohq/hydrogo/internal/testdb"
 	"github.com/hydrohq/hydrogo/modules/members"
 )
 
@@ -74,9 +74,7 @@ fields:
 	}
 	t.Cleanup(func() { _ = app.close() })
 
-	if err := database.ApplyMigrations(ctx, mustOpenSQLite(t, cfg.Database.DSN), database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	testdb.Copy(t, cfg.Database.DSN)
 	for _, step := range []func() error{
 		app.openDatabase,
 		app.initAuth,
