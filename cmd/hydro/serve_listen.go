@@ -155,6 +155,7 @@ func (a *serveApp) readiness(checkCtx context.Context) error {
 func (a *serveApp) serverConfig(routes []router.Route) (server.Config, error) {
 	cfg, db, modules := a.cfg, a.db, a.modules
 	siteStore, authHTTP, budget := a.siteStore, a.authHTTP, a.budget
+	sitePins := cfg.SiteSettingPins()
 	var panicReporter *observability.SentryReporter
 	if cfg.Observability.SentryDSN != "" {
 		var err error
@@ -248,14 +249,14 @@ func (a *serveApp) serverConfig(routes []router.Route) (server.Config, error) {
 				if !modules["site"] {
 					return false
 				}
-				setting, found, err := siteStore.GetSetting(r.Context(), db, site.MaintenanceSettingKey)
+				setting, found, err := resolveSiteSetting(r.Context(), sitePins, siteStore, db, site.MaintenanceSettingKey)
 				return err == nil && found && site.MaintenanceFromSetting(setting).ActiveAt(time.Now().UTC())
 			},
 			Allowlist: func(r *http.Request) []string {
 				if !modules["site"] {
 					return nil
 				}
-				setting, found, err := siteStore.GetSetting(r.Context(), db, site.MaintenanceSettingKey)
+				setting, found, err := resolveSiteSetting(r.Context(), sitePins, siteStore, db, site.MaintenanceSettingKey)
 				if err != nil || !found {
 					return nil
 				}
@@ -265,7 +266,7 @@ func (a *serveApp) serverConfig(routes []router.Route) (server.Config, error) {
 				if !modules["site"] || len(key) < 16 || len(key) > 128 {
 					return false
 				}
-				setting, found, err := siteStore.GetSetting(r.Context(), db, site.MaintenanceSettingKey)
+				setting, found, err := resolveSiteSetting(r.Context(), sitePins, siteStore, db, site.MaintenanceSettingKey)
 				return err == nil && found && site.MaintenanceFromSetting(setting).AllowsPreviewKey(key)
 			},
 			SecureCookie: cfg.Security.SecureCookies,

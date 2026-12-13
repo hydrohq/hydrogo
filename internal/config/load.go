@@ -1,7 +1,6 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -457,9 +456,9 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 		return Config{}, err
 	}
 	if value, ok := lookup("HYDRO_SITE_SETTINGS"); ok && strings.TrimSpace(value) != "" {
-		pins := map[string]string{}
-		if err := json.Unmarshal([]byte(value), &pins); err != nil {
-			return Config{}, fmt.Errorf("invalid HYDRO_SITE_SETTINGS: %w", errSiteSettingsNotObject)
+		pins, err := decodeSiteSettingPins(value)
+		if err != nil {
+			return Config{}, fmt.Errorf("invalid HYDRO_SITE_SETTINGS: %w", err)
 		}
 		result.SiteSettingsEnv = pins
 	}

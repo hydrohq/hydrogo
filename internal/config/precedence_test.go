@@ -64,3 +64,34 @@ func TestSiteSettingPinsRejectInvalidInput(t *testing.T) {
 		t.Fatal("oversized pinned value accepted")
 	}
 }
+
+func TestSiteSettingEnvAcceptsScalarValues(t *testing.T) {
+	env := map[string]string{
+		"HYDRO_DATABASE_DSN":  "file:test.sqlite",
+		"HYDRO_SITE_SETTINGS": `{"commerce.shipping_flat_rate_cents":250,"storefront.popup_enabled":true,"site.name":"Scalar Store"}`,
+	}
+	cfg, err := Load(writeConfig(t, "{}\n"), lookup(env), Overrides{})
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	pins := cfg.SiteSettingPins()
+	if pins["commerce.shipping_flat_rate_cents"].Value != "250" {
+		t.Fatalf("number pin = %q, want 250", pins["commerce.shipping_flat_rate_cents"].Value)
+	}
+	if pins["storefront.popup_enabled"].Value != "true" {
+		t.Fatalf("bool pin = %q, want true", pins["storefront.popup_enabled"].Value)
+	}
+	if pins["site.name"].Value != "Scalar Store" {
+		t.Fatalf("string pin = %q", pins["site.name"].Value)
+	}
+}
+
+func TestSiteSettingEnvRejectsNestedValues(t *testing.T) {
+	env := map[string]string{
+		"HYDRO_DATABASE_DSN":  "file:test.sqlite",
+		"HYDRO_SITE_SETTINGS": `{"site.name":{"nested":true}}`,
+	}
+	if _, err := Load(writeConfig(t, "{}\n"), lookup(env), Overrides{}); err == nil {
+		t.Fatal("nested HYDRO_SITE_SETTINGS value accepted")
+	}
+}

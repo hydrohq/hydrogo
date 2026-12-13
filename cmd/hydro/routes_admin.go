@@ -183,7 +183,7 @@ func (a *serveApp) adminDefaultLocale(ctx context.Context) string {
 	if !a.modules["site"] {
 		return ""
 	}
-	setting, found, err := a.siteStore.GetSetting(ctx, a.db, "admin.default_locale")
+	setting, found, err := resolveSiteSetting(ctx, a.cfg.SiteSettingPins(), a.siteStore, a.db, "admin.default_locale")
 	if err != nil || !found || !i18n.IsSupportedCatalogLocale(setting.Value) {
 		return ""
 	}
@@ -206,11 +206,12 @@ func (a *serveApp) adminBranding(ctx context.Context) adminBranding {
 	if !a.modules["site"] {
 		return adminBranding{Theme: theme}
 	}
+	pins := a.cfg.SiteSettingPins()
 	get := func(key string) string {
 		if a.db == nil {
 			return ""
 		}
-		setting, found, err := a.siteStore.GetSetting(ctx, a.db, key)
+		setting, found, err := resolveSiteSetting(ctx, pins, a.siteStore, a.db, key)
 		if err != nil || !found {
 			return ""
 		}

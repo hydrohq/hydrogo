@@ -133,6 +133,7 @@ func (a *serveApp) initSite() error {
 	if modules["forms"] && noCookieHasher != nil {
 		siteService.FormMetrics = analyticsStore
 	}
+	sitePins := cfg.SiteSettingPins()
 	redirectRegistry := &site.RedirectRegistry{RequireTenantScope: requireTenantScope}
 	a.redirectRegistry = redirectRegistry
 	redirectScopes := tenantScopes
@@ -146,7 +147,7 @@ func (a *serveApp) initSite() error {
 			if requireTenantScope {
 				redirectCtx = tenant.WithScope(redirectCtx, scope)
 			}
-			settings, settingsErr := siteStore.ListPublicSettings(redirectCtx, db)
+			settings, settingsErr := resolveSiteSettings(redirectCtx, sitePins, siteStore, db)
 			if settingsErr != nil {
 				return fmt.Errorf("load site translation overrides: %w", settingsErr)
 			}

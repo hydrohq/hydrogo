@@ -130,19 +130,20 @@ func (a *serveApp) commerceNotifier() notify.Sender {
 }
 
 func (a *serveApp) resolveCommercePricing(base commerce.PricingConfig) func(context.Context) commerce.PricingConfig {
+	pins := a.cfg.SiteSettingPins()
 	return func(ctx context.Context) commerce.PricingConfig {
 		out := base
 		if a.db == nil {
 			return out
 		}
-		if setting, found, err := a.siteStore.GetSetting(ctx, a.db, "commerce.shipping_flat_rate_cents"); err == nil && found {
+		if setting, found, err := resolveSiteSetting(ctx, pins, a.siteStore, a.db, "commerce.shipping_flat_rate_cents"); err == nil && found {
 			if v := strings.TrimSpace(setting.Value); v != "" {
 				if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
 					out.ShippingFlatRateCents = n
 				}
 			}
 		}
-		if setting, found, err := a.siteStore.GetSetting(ctx, a.db, "commerce.shipping_free_above_cents"); err == nil && found {
+		if setting, found, err := resolveSiteSetting(ctx, pins, a.siteStore, a.db, "commerce.shipping_free_above_cents"); err == nil && found {
 			if v := strings.TrimSpace(setting.Value); v != "" {
 				if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
 					out.ShippingFreeAboveCents = n

@@ -1,8 +1,10 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -97,3 +99,29 @@ func validSettingKey(key string) bool {
 }
 
 var errSiteSettingsNotObject = errors.New("HYDRO_SITE_SETTINGS must be a JSON object of string values")
+
+// decodeSiteSettingPins parses HYDRO_SITE_SETTINGS. Operators naturally write
+// JSON numbers and booleans for numeric or flag-like settings, so scalars are
+// accepted and rendered as their text form; nested values are rejected.
+func decodeSiteSettingPins(raw string) (map[string]string, error) {
+	var decoded map[string]any
+	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+		return nil, errSiteSettingsNotObject
+	}
+	pins := make(map[string]string, len(decoded))
+	for key, value := range decoded {
+		switch v := value.(type) {
+		case nil:
+			pins[key] = ""
+		case string:
+			pins[key] = v
+		case bool:
+			pins[key] = strconv.FormatBool(v)
+		case float64:
+			pins[key] = strconv.FormatFloat(v, 'f', -1, 64)
+		default:
+			return nil, fmt.Errorf("%w: %q must be a string, number or boolean", errSiteSettingsNotObject, key)
+		}
+	}
+	return pins, nil
+}

@@ -25,7 +25,7 @@ import (
 func TestConfigPinsOnPostgres(t *testing.T) {
 	dsn := os.Getenv("HYDRO_TEST_POSTGRES_URL")
 	if dsn == "" {
-		t.Skip("HYDRO_TEST_POSTGRES_URL is not set")
+		t.Skip("SKIP: real PostgreSQL pin contract; set HYDRO_TEST_POSTGRES_URL to run it. CI runs this in the PostgreSQL contract matrix job.")
 	}
 	ctx := context.Background()
 	admin, err := database.Open(ctx, database.Postgres, dsn)

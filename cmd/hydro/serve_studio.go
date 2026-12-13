@@ -60,6 +60,7 @@ func newPreviewSigner(configured string) (*preview.Signer, error) {
 
 func (a *serveApp) initPagesHTTP(previewSigner *preview.Signer) error {
 	cfg, db, modules := a.cfg, a.db, a.modules
+	sitePins := cfg.SiteSettingPins()
 	requireTenantScope := a.requireTenantScope
 	pageStore, siteStore, newsRouteStore := a.pageStore, a.siteStore, a.newsRouteStore
 	redirectRegistry, siteService := a.redirectRegistry, &a.siteService
@@ -107,7 +108,7 @@ func (a *serveApp) initPagesHTTP(previewSigner *preview.Signer) error {
 		if !modules["site"] {
 			return result
 		}
-		settings, err := siteStore.ListPublicSettings(seoCtx, db)
+		settings, err := resolveSiteSettings(seoCtx, sitePins, siteStore, db)
 		if err != nil {
 			return result
 		}
@@ -135,7 +136,7 @@ func (a *serveApp) initPagesHTTP(previewSigner *preview.Signer) error {
 		}
 		discovery := seo.Discovery{Origin: cfg.HTTP.PublicOrigin, Name: "Website", Pages: make([]seo.DiscoveryPage, 0, len(published))}
 		if modules["site"] {
-			if settings, err := siteStore.ListPublicSettings(providerCtx, db); err == nil {
+			if settings, err := resolveSiteSettings(providerCtx, sitePins, siteStore, db); err == nil {
 				for _, setting := range settings {
 					switch setting.Key {
 					case "site.name", "site.title":
