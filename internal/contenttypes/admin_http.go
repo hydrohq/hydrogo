@@ -42,6 +42,7 @@ const AdminAPIPath = "/api/v1/admin/content"
 //	GET    .../{id}/presence                   active editors
 //	DELETE .../{id}/presence                   leave
 //	GET    .../aggregate?group_by=&metrics=    counts and exact aggregates, per group
+//	GET    .../views/counts                    badge counts of the saved tabs and Kanban columns
 //	GET    .../_aggregate?group_by=&sum=       counts and exact sums, per group
 //	GET    .../_export                         CSV of the matching records
 //	GET    .../_template                       CSV/XLSX import template (empty or with examples)
@@ -70,6 +71,7 @@ func (a AdminAPI) Routes() []router.Route {
 		handler func(AdminAPI, http.ResponseWriter, *http.Request)
 	}{
 		{"GET " + base, AdminAPI.list},
+		{"GET " + base + ViewCountsPath, AdminAPI.viewCounts},
 		{"GET " + base + AdminAggregatePath, AdminAPI.aggregate},
 		{"GET " + base + AggregatePath, AdminAPI.aggregate},
 		{"GET " + base + "/_export", AdminAPI.export},

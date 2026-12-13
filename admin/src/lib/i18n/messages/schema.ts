@@ -159,6 +159,12 @@ export const en = {
   'schema.lines.empty': 'No line items yet.',
   'schema.lines.computed': 'Computed on save',
   'schema.lines.rowCount': '{count} rows',
+  'schema.views.all': 'All',
+  'schema.views.listMode': 'List',
+  'schema.views.kanbanMode': 'Board',
+  'schema.kanban.empty': 'No items',
+  'schema.kanban.moveTo': 'Move to…',
+  'schema.kanban.moveFailed': 'Could not move card.',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -322,4 +328,10 @@ export const tr: Record<keyof typeof en, string> = {
   'schema.lines.empty': 'Henüz satır yok.',
   'schema.lines.computed': 'Kayıtta hesaplanır',
   'schema.lines.rowCount': '{count} satır',
+  'schema.views.all': 'Tümü',
+  'schema.views.listMode': 'Liste',
+  'schema.views.kanbanMode': 'Pano',
+  'schema.kanban.empty': 'Kayıt yok',
+  'schema.kanban.moveTo': 'Şuraya taşı…',
+  'schema.kanban.moveFailed': 'Kart taşınamadı.',
 };

@@ -84,6 +84,10 @@ func (m *mockRepo) AggregateRecords(_ context.Context, _ string, _ collections.A
 	return nil, nil
 }
 
+func (m *mockRepo) CountMatches(_ context.Context, _ string, _ collections.Query, _ []collections.MatchCountGroup) ([]int, error) {
+	return nil, nil
+}
+
 func (m *mockRepo) GetRecord(_ context.Context, collectionID, id string) (collections.Record, error) {
 	for _, r := range m.records[collectionID] {
 		if r.ID == id {

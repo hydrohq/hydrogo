@@ -2372,5 +2372,11 @@
   "schema.lines.moveDown": "Move down",
   "schema.lines.empty": "No line items yet.",
   "schema.lines.computed": "Computed on save",
-  "schema.lines.rowCount": "{count} rows"
+  "schema.lines.rowCount": "{count} rows",
+  "schema.views.all": "All",
+  "schema.views.listMode": "List",
+  "schema.views.kanbanMode": "Board",
+  "schema.kanban.empty": "No items",
+  "schema.kanban.moveTo": "Move to…",
+  "schema.kanban.moveFailed": "Could not move card."
 }

@@ -91,6 +91,20 @@
 // record. Readonly rules do not block transitions, so a locked record can
 // still be voided.
 //
+// Views (optional) declare the admin list's saved filters and a Kanban board:
+//
+//	views:
+//	  tabs:
+//	    - {id: mine, label: Mine, filter: "owner=@auth.id&status=open"}
+//	  kanban: {id: board, label: Board, field: status, title_field: subject}
+//
+// A tab filter is a list query the client runs; it is validated when the type
+// loads and its @auth.id, @today, @this_week and @this_month macros expand per
+// caller. The tab and column badges are counted server-side (views/counts) in
+// one query. A Kanban field needs states or require_version: true, and a card
+// move goes through the state endpoint, so transitions, permissions and the
+// expected version still apply.
+//
 // The public API also accepts ?sort=field or ?sort=-field on any field and
 // on created_at and updated_at.
 //
@@ -229,7 +243,10 @@ type Definition struct {
 	Permissions  Permissions               `json:"permissions,omitempty" yaml:"permissions,omitempty"`
 	Rules        []collections.Rule        `json:"rules,omitempty" yaml:"rules,omitempty"`
 	States       *collections.StateMachine `json:"states,omitempty" yaml:"states,omitempty"`
-	Fields       []Field                   `json:"fields" yaml:"fields"`
+	// Views declares saved list filter tabs and an optional Kanban board (see
+	// the Views type and views.go).
+	Views  *Views  `json:"views,omitempty" yaml:"views,omitempty"`
+	Fields []Field `json:"fields" yaml:"fields"`
 }
 
 // Permissions guards one content type: Read for lists and reads, Write for
@@ -524,6 +541,9 @@ func (d Definition) Validate() error {
 		return fmt.Errorf("%w: %v", ErrInvalidDefinition, err)
 	}
 	if err := d.validateConditionalFields(schema); err != nil {
+		return err
+	}
+	if err := d.validateViews(schema); err != nil {
 		return err
 	}
 	if d.AccessRules != nil {
