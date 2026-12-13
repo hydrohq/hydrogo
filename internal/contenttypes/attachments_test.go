@@ -17,7 +17,6 @@ import (
 	collectionstore "github.com/hydrohq/hydrogo/internal/collections/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/tenant"
-	"github.com/hydrohq/hydrogo/migrations"
 )
 
 type memAttachmentBlobs struct {
@@ -81,14 +80,7 @@ func newMultipartUploadRequest(t *testing.T, url, fieldID, filename string, cont
 
 func TestRecordScopedPrivateAttachmentsRBACAndTenantIsolation(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, database.SQLite, ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	db := migratedSQLite(t)
 
 	def := Definition{
 		ID:         "intake_forms",
