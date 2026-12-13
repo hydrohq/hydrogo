@@ -1,0 +1,5 @@
+id: starter-minimal
+name: Minimal Notes App Pack
+version: 0.1.0
+min_hydro_version: v0.15.0
+description: Minimal reference App Pack keeping Core clean while demonstrating external vertical packaging.

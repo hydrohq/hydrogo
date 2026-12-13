@@ -31,9 +31,9 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 95,
+      "files": 96,
       "fan_in": 0,
-      "fan_out": 90,
+      "fan_out": 91,
       "imports": [
         ".",
         "content-types",
@@ -78,6 +78,7 @@
         "internal/observability",
         "internal/openapi",
         "internal/outbox/sqlstore",
+        "internal/pack",
         "internal/pathguard",
         "internal/portable",
         "internal/preview",
@@ -602,7 +603,7 @@
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
       "files": 41,
-      "fan_in": 7,
+      "fan_in": 8,
       "fan_out": 13,
       "imports": [
         "internal/adminstudio",
@@ -625,6 +626,7 @@
         "internal/blueprints",
         "internal/mcp",
         "internal/openapi",
+        "internal/pack",
         "internal/search",
         "internal/testgen"
       ]
@@ -1116,6 +1118,20 @@
         "internal/eventcatalog",
         "internal/outbox",
         "internal/tenant"
+      ],
+      "imported_by": [
+        "cmd/hydro"
+      ]
+    },
+    {
+      "id": "internal/pack",
+      "layer": "internal",
+      "doc": "Package pack validates, fetches, and applies external HydroGo App Packs (hydro-pack.yaml + content-types/templates/workflows/theme overlays) into a project d...",
+      "files": 1,
+      "fan_in": 1,
+      "fan_out": 1,
+      "imports": [
+        "internal/contenttypes"
       ],
       "imported_by": [
         "cmd/hydro"
@@ -2321,7 +2337,7 @@
   "external": [
     {
       "path": "gopkg.in/yaml.v3",
-      "packages": 10
+      "packages": 11
     },
     {
       "path": "golang.org/x/net",

@@ -140,7 +140,7 @@
       {/each}
 
       {#each localWidgets as lw (`${lw.extensionId}:${lw.widget.id}`)}
-        <LazyView load={lw.loader} />
+        <LazyView load={lw.loader} withExtensionContext={true} />
       {/each}
 
       {#each remoteWidgets as rw (rw.id)}
@@ -183,7 +183,7 @@
     {/each}
 
     {#each localWidgets as lw (`${lw.extensionId}:${lw.widget.id}`)}
-      <LazyView load={lw.loader} />
+      <LazyView load={lw.loader} withExtensionContext={true} />
     {/each}
 
     {#each remoteWidgets as rw (rw.id)}

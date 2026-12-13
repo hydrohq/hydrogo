@@ -7,16 +7,29 @@
   type Props = {
     load: () => Promise<{ default: unknown }>;
     props?: Record<string, unknown>;
+    withExtensionContext?: boolean;
   };
 
-  let { load, props = {} }: Props = $props();
+  let { load, props = {}, withExtensionContext = false }: Props = $props();
+
+  async function resolveView() {
+    if (!withExtensionContext) {
+      const mod = await load();
+      return { Component: mod.default as any, resolvedProps: props };
+    }
+    const [mod, kit] = await Promise.all([load(), import('$lib/extensions/kit')]);
+    return {
+      Component: mod.default as any,
+      resolvedProps: { ...props, ctx: kit.createExtensionContext() },
+    };
+  }
 </script>
 
-{#await load()}
+{#await resolveView()}
   <PageSpinner />
-{:then mod}
-  {@const Component = mod.default as any}
-  <Component {...props} />
+{:then view}
+  {@const Component = view.Component}
+  <Component {...view.resolvedProps} />
 {:catch error}
   <div class="p-8 max-w-2xl mx-auto rounded-xl border border-destructive/30 bg-destructive/5 text-center space-y-2">
     <p class="text-sm font-medium text-destructive">{t('error.failedToLoadView')}</p>

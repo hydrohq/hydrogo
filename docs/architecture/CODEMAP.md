@@ -11,7 +11,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 |---|---:|---|
 | `cmd` | 1 | Binary entry points: CLI commands, server composition, HTTP routes and admin APIs. |
 | `extension` | 2 | Public extension SDK. |
-| `internal` | 91 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
+| `internal` | 92 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
 | `other` | 5 |  |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
@@ -24,7 +24,7 @@ The number is how many package-to-package imports cross that line.
 
 ```mermaid
 flowchart LR
-  cmd -->|69| internal
+  cmd -->|70| internal
   cmd -->|17| modules
   cmd -->|3| other
   cmd -->|1| root
@@ -55,10 +55,10 @@ Changing one of these touches the most code.
 | `internal/canonical` | 12 | 0 |
 | `internal/requestmeta` | 12 | 0 |
 | `internal/router` | 9 | 2 |
+| `internal/contenttypes` | 8 | 13 |
 | `internal/pathguard` | 8 | 0 |
 | `internal/realtime` | 8 | 2 |
 | `internal/audit` | 7 | 5 |
-| `internal/contenttypes` | 7 | 13 |
 | `internal/collections` | 6 | 3 |
 | `internal/observability` | 6 | 2 |
 
@@ -68,10 +68,10 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 90 | 0 |
+| `cmd/hydro` | 91 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
-| `internal/contenttypes` | 13 | 7 |
+| `internal/contenttypes` | 13 | 8 |
 | `modules/news` | 13 | 3 |
 | `modules/news/transport` | 12 | 1 |
 | `internal/auth` | 10 | 21 |
@@ -91,7 +91,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 90)
+- `cmd/hydro`: (no package comment) (in 0, out 91)
 
 ### extension
 
@@ -122,7 +122,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
 - `internal/config`: (no package comment) (in 2, out 6)
 - `internal/content`: (no package comment) (in 1, out 0)
-- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 7, out 13)
+- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 8, out 13)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
@@ -151,6 +151,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/ops`: Package ops contains deterministic operational alarm evaluation. (in 0, out 0)
 - `internal/outbox`: (no package comment) (in 2, out 0)
 - `internal/outbox/sqlstore`: (no package comment) (in 1, out 4)
+- `internal/pack`: Package pack validates, fetches, and applies external HydroGo App Packs (hydro-pack.yaml + content-types/templates/workflows/theme overlays) into a project d... (in 1, out 1)
 - `internal/pathguard`: Package pathguard contains filesystem path checks shared by destructive and release-sensitive workflows. (in 8, out 0)
 - `internal/portable`: Package portable defines the allowlisted, secret-free content export format. (in 1, out 1)
 - `internal/preview`: (no package comment) (in 3, out 0)
@@ -253,7 +254,7 @@ By import path prefix, with the number of repository packages that import them.
 
 | Module | Packages |
 |---|---:|
-| `gopkg.in/yaml.v3` | 10 |
+| `gopkg.in/yaml.v3` | 11 |
 | `golang.org/x/net` | 6 |
 | `github.com/redis/go-redis` | 5 |
 | `github.com/go-sql-driver/mysql` | 4 |

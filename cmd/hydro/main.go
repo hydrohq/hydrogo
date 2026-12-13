@@ -144,6 +144,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return newCommand(args[0], args[1:], stdin, stdout, stderr)
 	case "plugin":
 		return pluginCommand(args[1:], stdout, stderr)
+	case "pack":
+		return packCommand(args[1:], stdout, stderr)
 	case "build":
 		return buildCommand(args[1:], stdout, stderr)
 	case "serve":
