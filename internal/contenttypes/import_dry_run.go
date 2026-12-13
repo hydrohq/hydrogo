@@ -53,13 +53,6 @@ func (a AdminAPI) simulateImport(r *http.Request, definition Definition, schema 
 		}
 	}
 
-	var hookRequest *http.Request
-	var cancelHooks func()
-	if len(definition.Hooks) > 0 {
-		hookRequest, cancelHooks = a.hookBudget(r)
-		defer cancelHooks()
-	}
-
 	invalidRowSet := make(map[int]bool)
 	recordError := func(rowIndex int, fieldID, code, message string) {
 		invalidRowSet[rowIndex] = true
@@ -199,14 +192,6 @@ func (a AdminAPI) simulateImport(r *http.Request, definition Definition, schema 
 			if qErr == nil && len(existing) > 0 {
 				rowHasError = true
 				recordError(rowIndex, fieldID, "taken", fmt.Sprintf("value for unique field %q already exists", fieldID))
-			}
-		}
-
-		if !rowHasError && len(definition.Hooks) > 0 {
-			if err := a.runHooks(hookRequest, definition, HookEvent{On: "create", Fields: storagePayload}); err != nil {
-				rowHasError = true
-				_, message, _ := serviceFailure(err, schema)
-				recordError(rowIndex, "", "hook_rejected", message)
 			}
 		}
 

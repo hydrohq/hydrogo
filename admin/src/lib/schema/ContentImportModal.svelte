@@ -4,6 +4,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import {
     commitDryRunImport,
+    downloadImportTemplate,
     dryRunImportFile,
     importErrorMessage,
     type ImportDryRunReport,
@@ -36,6 +37,15 @@
   function close() {
     resetState();
     onclose();
+  }
+
+  async function downloadTemplate(format: 'csv' | 'xlsx', examples: boolean) {
+    error = null;
+    try {
+      await downloadImportTemplate(base, format, examples);
+    } catch (err) {
+      error = importErrorMessage(err, t('schema.requestId'), t('schema.importFailed'));
+    }
   }
 
   function handleFileChange(event: Event) {
@@ -86,10 +96,10 @@
     <div class="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
       <div class="font-medium text-foreground">{t('schema.import.templates')}</div>
       <div class="flex flex-wrap gap-2">
-        <a href={`${base}/_template?format=csv`} download class="rounded border border-input bg-background px-2.5 py-1 hover:bg-accent transition-colors">{t('schema.import.csvEmpty')}</a>
-        <a href={`${base}/_template?format=csv&examples=1`} download class="rounded border border-input bg-background px-2.5 py-1 hover:bg-accent transition-colors">{t('schema.import.csvExamples')}</a>
-        <a href={`${base}/_template?format=xlsx`} download class="rounded border border-input bg-background px-2.5 py-1 hover:bg-accent transition-colors">{t('schema.import.xlsxEmpty')}</a>
-        <a href={`${base}/_template?format=xlsx&examples=1`} download class="rounded border border-input bg-background px-2.5 py-1 hover:bg-accent transition-colors">{t('schema.import.xlsxExamples')}</a>
+        <button type="button" onclick={() => downloadTemplate('csv', false)} class="rounded border border-input bg-background px-2.5 py-1 hover:bg-accent transition-colors cursor-pointer">{t('schema.import.csvEmpty')}</button>
+        <button type="button" onclick={() => downloadTemplate('csv', true)} class="rounded border border-input bg-background px-2.5 py-1 hover:bg-accent transition-colors cursor-pointer">{t('schema.import.csvExamples')}</button>
+        <button type="button" onclick={() => downloadTemplate('xlsx', false)} class="rounded border border-input bg-background px-2.5 py-1 hover:bg-accent transition-colors cursor-pointer">{t('schema.import.xlsxEmpty')}</button>
+        <button type="button" onclick={() => downloadTemplate('xlsx', true)} class="rounded border border-input bg-background px-2.5 py-1 hover:bg-accent transition-colors cursor-pointer">{t('schema.import.xlsxExamples')}</button>
       </div>
     </div>
 
