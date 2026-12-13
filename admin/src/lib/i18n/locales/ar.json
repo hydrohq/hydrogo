@@ -2345,5 +2345,14 @@
   "schema.import.errors": "Errors ({count})",
   "schema.import.rowCol": "Row",
   "schema.import.fieldCol": "Field",
-  "schema.import.messageCol": "Message"
+  "schema.import.messageCol": "Message",
+  "schema.action.run": "Run",
+  "schema.action.running": "Running...",
+  "schema.action.done": "{label} completed.",
+  "schema.action.failed": "Action failed.",
+  "schema.amend.button": "Cancel & amend",
+  "schema.amend.title": "Cancel and create amended revision?",
+  "schema.amend.desc": "This cancels the current locked record and creates a linked draft revision.",
+  "schema.amend.confirm": "Create revision",
+  "schema.amend.failed": "Failed to amend record."
 }

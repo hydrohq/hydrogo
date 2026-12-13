@@ -644,11 +644,13 @@ func storageKind(field Field) (collections.FieldKind, error) {
 // AdminCollection returns the metadata the admin renders its generic
 // screens from.
 func (d Definition) AdminCollection() adminstudio.Collection {
+	recordActions, bulkActions := d.adminActions()
 	collection := adminstudio.Collection{
 		ID: d.ID, Label: d.Label, Labels: d.Labels, Description: d.Description, Group: d.Group, Icon: d.Icon,
 		TitleField: d.TitleField, Versioned: true, Revisions: d.Revisions, Localization: d.Localized(),
 		Source: adminstudio.SourceContentType, APIPath: AdminAPIPath + "/" + d.ID,
-		Actions: d.linkActions(),
+		Actions:     recordActions,
+		BulkActions: bulkActions,
 	}
 	if d.Singleton {
 		collection.Type = "global"
@@ -659,7 +661,18 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 	if d.States != nil {
 		machine := &adminstudio.StateMachine{Field: d.States.Field, Initial: d.States.Initial}
 		for _, step := range d.States.Transitions {
-			machine.Transitions = append(machine.Transitions, adminstudio.StateTransition{From: step.From, To: step.To, Permission: step.Permission})
+			machine.Transitions = append(machine.Transitions, adminstudio.StateTransition{
+				From:       step.From,
+				To:         step.To,
+				Permission: step.Permission,
+				Inputs:     toAdminActionInputs(step.Inputs),
+			})
+		}
+		if d.States.Amend != nil {
+			machine.Amend = &adminstudio.AmendPolicy{
+				CancelState: d.States.Amend.CancelState,
+				Permission:  d.States.Amend.Permission,
+			}
 		}
 		collection.StateMachine = machine
 	}

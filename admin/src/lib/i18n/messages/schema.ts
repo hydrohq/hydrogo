@@ -134,6 +134,15 @@ export const en = {
   'schema.import.rowCol': 'Row',
   'schema.import.fieldCol': 'Field',
   'schema.import.messageCol': 'Message',
+  'schema.action.run': 'Run',
+  'schema.action.running': 'Running...',
+  'schema.action.done': '{label} completed.',
+  'schema.action.failed': 'Action failed.',
+  'schema.amend.button': 'Cancel & amend',
+  'schema.amend.title': 'Cancel and create amended revision?',
+  'schema.amend.desc': 'This cancels the current locked record and creates a linked draft revision.',
+  'schema.amend.confirm': 'Create revision',
+  'schema.amend.failed': 'Failed to amend record.',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -272,4 +281,13 @@ export const tr: Record<keyof typeof en, string> = {
   'schema.import.rowCol': 'Satır',
   'schema.import.fieldCol': 'Alan',
   'schema.import.messageCol': 'Mesaj',
+  'schema.action.run': 'Çalıştır',
+  'schema.action.running': 'Çalıştırılıyor...',
+  'schema.action.done': '{label} tamamlandı.',
+  'schema.action.failed': 'İşlem başarısız oldu.',
+  'schema.amend.button': 'İptal et ve revize et',
+  'schema.amend.title': 'Kayıt iptal edilip yeni revizyon oluşturulsun mu?',
+  'schema.amend.desc': 'Mevcut kilitli kayıt iptal edilir ve buna bağlı yeni bir taslak revizyon açılır.',
+  'schema.amend.confirm': 'Revizyon oluştur',
+  'schema.amend.failed': 'Revizyon oluşturulamadı.',
 };
