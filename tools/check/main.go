@@ -45,6 +45,7 @@ func main() {
 			return nil
 		}},
 		{name: "code shape (HTML in Go strings, file size)", args: []string{"go", "run", "./tools/codeguard"}},
+		{name: "admin markup sinks (raw HTML, injected markup)", args: []string{"go", "run", "./tools/htmlguard"}},
 		{name: "migrations", args: []string{"go", "run", "./tools/migrationguard", "-root", "migrations"}},
 		{name: "code map is current", args: []string{"go", "run", "./tools/codegraph", "-check"}},
 		{name: "module boundaries", args: []string{"go", "run", "./tools/moduleguard", "-root", "modules", "-allow", "modules/api", "-dependencies", "modules/dependencies.json", "-optional", "modules/payments,modules/shipping,modules/invoicing",
