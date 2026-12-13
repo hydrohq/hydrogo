@@ -252,8 +252,14 @@ type Definition struct {
 	States       *collections.StateMachine `json:"states,omitempty" yaml:"states,omitempty"`
 	// Views declares saved list filter tabs, Kanban board and calendar view
 	// (see views.go and calendar.go).
-	Views  *Views  `json:"views,omitempty" yaml:"views,omitempty"`
-	Fields []Field `json:"fields" yaml:"fields"`
+	Views *Views `json:"views,omitempty" yaml:"views,omitempty"`
+	// RetentionDays sets automated GDPR/KVKK expiration age for collection records (0 disables).
+	RetentionDays int `json:"retention_days,omitempty" yaml:"retention_days,omitempty"`
+	// LegalHold blocks automated retention anonymization or deletion across the entire collection.
+	LegalHold bool `json:"legal_hold,omitempty" yaml:"legal_hold,omitempty"`
+	// LegalHoldField names a boolean field that exempts individual records from retention purges when true.
+	LegalHoldField string  `json:"legal_hold_field,omitempty" yaml:"legal_hold_field,omitempty"`
+	Fields         []Field `json:"fields" yaml:"fields"`
 }
 
 // Permissions guards one content type: Read for lists and reads, Write for
@@ -362,6 +368,8 @@ type Field struct {
 	// RollupField names a number field on the same record that receives the
 	// exact sum of the row totals (or the row count), read-only for clients.
 	RollupField string `json:"rollup_field,omitempty" yaml:"rollup_field,omitempty"`
+	// PII marks personally identifiable fields subject to retention redaction, DSAR bundles, and non-prod masking.
+	PII bool `json:"pii,omitempty" yaml:"pii,omitempty"`
 }
 
 // LoadDir reads every *.yaml file in dir. A missing directory yields no
@@ -559,6 +567,21 @@ func (d Definition) Validate() error {
 	if d.AccessRules != nil {
 		if err := d.validateAccessRules(schema); err != nil {
 			return err
+		}
+	}
+	if d.RetentionDays < 0 || d.RetentionDays > 36500 {
+		return fmt.Errorf("%w: retention_days must be between 0 and 36500", ErrInvalidDefinition)
+	}
+	if strings.TrimSpace(d.LegalHoldField) != "" {
+		var holdFound bool
+		for _, f := range d.Fields {
+			if f.ID == d.LegalHoldField && f.Kind == "boolean" {
+				holdFound = true
+				break
+			}
+		}
+		if !holdFound {
+			return fmt.Errorf("%w: legal_hold_field %q must reference a boolean field", ErrInvalidDefinition, d.LegalHoldField)
 		}
 	}
 	if _, err := adminstudio.NewRegistry([]adminstudio.Collection{d.AdminCollection()}); err != nil {
