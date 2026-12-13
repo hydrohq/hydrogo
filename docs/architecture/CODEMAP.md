@@ -24,7 +24,7 @@ The number is how many package-to-package imports cross that line.
 
 ```mermaid
 flowchart LR
-  cmd -->|70| internal
+  cmd -->|71| internal
   cmd -->|17| modules
   cmd -->|3| other
   cmd -->|1| root
@@ -68,7 +68,7 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 91 | 0 |
+| `cmd/hydro` | 92 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
 | `internal/contenttypes` | 13 | 8 |
@@ -91,7 +91,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 91)
+- `cmd/hydro`: (no package comment) (in 0, out 92)
 
 ### extension
 
@@ -128,7 +128,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
 - `internal/database`: (no package comment) (in 55, out 3)
 - `internal/database/baselinegen`: Package baselinegen builds and verifies the schema baseline (ADR 0009). (in 2, out 1)
-- `internal/erasure`: Package erasure stores durable, replayable deletion intents outside the application DB. (in 1, out 2)
+- `internal/erasure`: Package erasure stores durable, replayable deletion intents outside the application DB. (in 2, out 2)
 - `internal/eventcatalog`: Package eventcatalog defines the stable event names that may cross the HydroGo Core boundary through the durable outbox and signed webhook layer. (in 4, out 0)
 - `internal/forms`: Package forms defines a bounded, provider-neutral form contract. (in 4, out 0)
 - `internal/forms/sqlstore`: (no package comment) (in 2, out 3)

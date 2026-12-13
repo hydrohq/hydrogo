@@ -31,9 +31,9 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 96,
+      "files": 97,
       "fan_in": 0,
-      "fan_out": 91,
+      "fan_out": 92,
       "imports": [
         ".",
         "content-types",
@@ -61,6 +61,7 @@
         "internal/contenttypes",
         "internal/cron",
         "internal/database",
+        "internal/erasure",
         "internal/eventcatalog",
         "internal/forms",
         "internal/forms/sqlstore",
@@ -762,14 +763,15 @@
       "id": "internal/erasure",
       "layer": "internal",
       "doc": "Package erasure stores durable, replayable deletion intents outside the application DB.",
-      "files": 2,
-      "fan_in": 1,
+      "files": 5,
+      "fan_in": 2,
       "fan_out": 2,
       "imports": [
         "internal/database",
         "internal/pathguard"
       ],
       "imported_by": [
+        "cmd/hydro",
         "internal/auth"
       ]
     },

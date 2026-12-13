@@ -200,6 +200,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return restoreCommand(args[1:], stdout, stderr)
 	case "portable":
 		return portableCommand(args[1:], stdout, stderr)
+	case "privacy":
+		return privacyCommand(args[1:], stdout, stderr)
 	case "release":
 		return releaseCommand(args[1:], stdout, stderr)
 	case "mcp":
