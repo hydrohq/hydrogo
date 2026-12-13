@@ -3,6 +3,7 @@ package contenttypes
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/hydrohq/hydrogo/internal/adminstudio"
 	"github.com/hydrohq/hydrogo/internal/collections"
@@ -79,4 +80,139 @@ func AdminCollections(definitions []Definition, localize bool) []adminstudio.Col
 		result = append(result, collection)
 	}
 	return result
+}
+
+// AdminCollection returns the metadata the admin renders its generic
+// screens from.
+func (d Definition) AdminCollection() adminstudio.Collection {
+	recordActions, bulkActions := d.adminActions()
+	collection := adminstudio.Collection{
+		ID: d.ID, Label: d.Label, Labels: d.Labels, Description: d.Description, Group: d.Group, Icon: d.Icon,
+		TitleField: d.TitleField, Versioned: true, Revisions: d.Revisions, Localization: d.Localized(),
+		Source: adminstudio.SourceContentType, APIPath: AdminAPIPath + "/" + d.ID,
+		Actions:     recordActions,
+		BulkActions: bulkActions,
+	}
+	if d.Singleton {
+		collection.Type = "global"
+	}
+	if collection.Group == "" {
+		collection.Group = "Content"
+	}
+	if d.States != nil {
+		machine := &adminstudio.StateMachine{Field: d.States.Field, Initial: d.States.Initial}
+		for _, step := range d.States.Transitions {
+			machine.Transitions = append(machine.Transitions, adminstudio.StateTransition{
+				From:       step.From,
+				To:         step.To,
+				Permission: step.Permission,
+				Inputs:     toAdminActionInputs(step.Inputs),
+			})
+		}
+		if d.States.Amend != nil {
+			machine.Amend = &adminstudio.AmendPolicy{
+				CancelState: d.States.Amend.CancelState,
+				Permission:  d.States.Amend.Permission,
+			}
+		}
+		collection.StateMachine = machine
+	}
+	var amendedFromField string
+	if d.States != nil && d.States.Amend != nil {
+		amendedFromField = d.States.Amend.AmendedFromField
+		if amendedFromField == "" {
+			amendedFromField = "amended_from"
+		}
+	}
+	lineRollups := map[string]bool{}
+	for _, field := range d.Fields {
+		if field.Kind == "lines" && field.RollupField != "" {
+			lineRollups[field.RollupField] = true
+		}
+	}
+	for _, field := range d.Fields {
+		readPerm := field.ReadPermission
+		if readPerm == "" {
+			readPerm = field.Permission
+		}
+		writePerm := field.WritePermission
+		if writePerm == "" {
+			writePerm = field.Permission
+		}
+		admin := adminstudio.Field{
+			ID: field.ID, Label: field.Label, Labels: field.Labels, Required: field.Required, VisibleInList: field.List,
+			Searchable: field.Searchable, Filterable: field.Filterable, Private: field.Private, Options: append([]string(nil), field.Options...),
+			Localized:        field.Localized,
+			ReadOnly:         field.ReadOnly || field.Sequence != nil || field.Computed != "" || field.Rollup != nil || lineRollups[field.ID] || (d.States != nil && d.States.Field == field.ID) || (amendedFromField != "" && field.ID == amendedFromField),
+			ReadOnlyWhen:     field.ReadOnlyWhen,
+			ReadPermission:   readPerm,
+			WritePermission:  writePerm,
+			ConditionalField: field.ConditionalField,
+			ConditionalValue: field.ConditionalValue,
+		}
+		switch field.Kind {
+		case "text":
+			admin.Kind = adminstudio.FieldText
+			switch field.Widget {
+			case "media", "textarea":
+				admin.Widget = field.Widget
+			case "relation":
+				admin.Widget = "relation"
+				cardinality := "one"
+				if field.Many {
+					cardinality = "many"
+				}
+				valueField := strings.TrimSpace(field.ValueField)
+				if valueField == "" {
+					valueField = "slug"
+				}
+				admin.Relation = &adminstudio.RelationRef{Collection: field.To, Cardinality: cardinality, ValueField: valueField}
+			}
+		case "textarea":
+			admin.Kind, admin.Widget = adminstudio.FieldText, "textarea"
+		case "richtext":
+			admin.Kind = adminstudio.FieldRichText
+		case "number":
+			admin.Kind = adminstudio.FieldNumber
+		case "boolean":
+			admin.Kind = adminstudio.FieldBoolean
+		case "date":
+			admin.Kind = adminstudio.FieldDate
+		case "datetime":
+			admin.Kind, admin.Widget = adminstudio.FieldDate, "datetime-local"
+		case "select":
+			admin.Kind = adminstudio.FieldSelect
+		case "media":
+			admin.Kind = adminstudio.FieldMedia
+		case "attachment":
+			admin.Kind = adminstudio.FieldAttachment
+		case "lines":
+			applyLinesAdminMetadata(field, &admin)
+		case "relation":
+			admin.Kind = adminstudio.FieldRelation
+			cardinality := "one"
+			if field.Many {
+				cardinality = "many"
+			}
+			admin.Relation = &adminstudio.RelationRef{Collection: field.To, Cardinality: cardinality}
+		default:
+			admin.Kind = adminstudio.FieldKind(field.Kind)
+		}
+		collection.Fields = append(collection.Fields, admin)
+	}
+	if d.Drafts {
+		collection.Fields = append(collection.Fields, adminstudio.Field{
+			ID: StatusField, Label: "Status", Kind: adminstudio.FieldSelect, VisibleInList: true, Filterable: true,
+			Options: []string{StatusDraft, StatusPublished},
+		})
+		collection.Workflow = &adminstudio.Workflow{
+			StateField: StatusField,
+			States:     []adminstudio.PublicationState{adminstudio.StateDraft, adminstudio.StatePublished},
+			Transitions: map[adminstudio.PublicationState][]adminstudio.PublicationState{
+				adminstudio.StateDraft:     {adminstudio.StatePublished},
+				adminstudio.StatePublished: {adminstudio.StateDraft},
+			},
+		}
+	}
+	return collection
 }

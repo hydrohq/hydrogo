@@ -244,16 +244,13 @@ func (a AdminAPI) checkFilters(r *http.Request, definition Definition, query col
 	for _, field := range a.hiddenFields(r, definition) {
 		hidden[field.ID] = true
 	}
-	if len(hidden) == 0 {
-		return nil
-	}
 	conditions := append(append([]collections.Condition{}, query.Where...), query.AnyOf...)
 	for _, condition := range conditions {
-		if hidden[condition.Field] {
+		if hidden[condition.Field] || a.lineRollupHidden(r, definition, condition.Field) {
 			return collections.ErrInvalidQuery
 		}
 	}
-	if query.Sort != nil && hidden[query.Sort.Field] {
+	if query.Sort != nil && (hidden[query.Sort.Field] || a.lineRollupHidden(r, definition, query.Sort.Field)) {
 		return collections.ErrInvalidQuery
 	}
 	return nil

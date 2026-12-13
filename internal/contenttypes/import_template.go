@@ -16,7 +16,9 @@ import (
 var errUnsupportedTemplateFormat = errors.New("unsupported template format")
 
 func isImportableField(definition Definition, field Field) bool {
-	if field.Computed != "" || field.Sequence != nil || field.Rollup != nil {
+	if field.Kind == "lines" || field.Computed != "" || field.Sequence != nil || field.Rollup != nil {
+		// A lines field is a nested row set, which a flat CSV/XLSX cell cannot
+		// carry.
 		return false
 	}
 	if definition.States != nil && definition.States.Field == field.ID {

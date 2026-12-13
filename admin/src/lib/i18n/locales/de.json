@@ -2365,5 +2365,12 @@
   "schema.print.profile": "Paper profile",
   "schema.print.openPreview": "Open print view",
   "schema.print.downloadPdf": "Download PDF",
-  "schema.print.errLoad": "Failed to load print templates."
+  "schema.print.errLoad": "Failed to load print templates.",
+  "schema.lines.addRow": "Add row",
+  "schema.lines.removeRow": "Remove row",
+  "schema.lines.moveUp": "Move up",
+  "schema.lines.moveDown": "Move down",
+  "schema.lines.empty": "No line items yet.",
+  "schema.lines.computed": "Computed on save",
+  "schema.lines.rowCount": "{count} rows"
 }
