@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
+  import { i18n, t } from '$lib/i18n/index.svelte';
+  import { collectionLabel } from '$lib/i18n/labels';
   import { tick } from 'svelte';
   import { router } from '$lib/router.svelte';
   import { schema } from '$lib/stores/schema.svelte';
@@ -24,42 +25,71 @@
   const mediaEnabled = $derived(schema.modules?.media !== false);
   const membersEnabled = $derived(schema.modules?.members !== false);
   const commerceEnabled = $derived(schema.modules?.commerce === true);
+  const siteEnabled = $derived(!schema.schema || schema.modules?.site === true);
+  const productsEnabled = $derived(
+    commerceEnabled && ((schema.schema?.resources?.length ?? 0) === 0 || Boolean(schema.getCollection('products')))
+  );
+  const workflowsEnabled = $derived(schema.modules?.workflows === true);
+  const ledgerEnabled = $derived(schema.modules?.ledger === true);
+
+  const dashboardNavItems = $derived(
+    (schema.appShell?.dashboards ?? []).map((dash) => ({
+      title: dash.titles?.[i18n.locale] || dash.title,
+      category: t('search.cat.navigation'),
+      path: dash.path || `/dashboards/${dash.id}`,
+      icon: 'dashboard',
+      desc: dash.description || dash.titles?.[i18n.locale] || dash.title,
+    }))
+  );
 
   const baseNavItems = $derived([
     { title: t('nav.dashboard'), category: t('search.cat.navigation'), path: '/dashboard', icon: 'dashboard', desc: t('search.desc.dashboard') },
+    ...dashboardNavItems,
+    ...(workflowsEnabled
+      ? [
+          { title: t('nav.approvals'), category: t('search.cat.navigation'), path: '/approvals', icon: 'dashboard', desc: t('approvals.subtitle') },
+          { title: t('nav.workflows'), category: t('search.cat.settings'), path: '/workflows', icon: 'system', desc: t('workflows.subtitle') },
+        ]
+      : []),
+    ...(ledgerEnabled
+      ? [{ title: t('nav.ledger'), category: t('search.cat.navigation'), path: '/ledger', icon: 'collection', desc: t('ledger.subtitle') }]
+      : []),
     ...(commerceEnabled
       ? [
-          { title: t('nav.products'), category: t('nav.store'), path: '/commerce/products', icon: 'collection', desc: t('products.search') },
+          ...(productsEnabled ? [{ title: t('nav.products'), category: t('nav.store'), path: '/commerce/products', icon: 'collection', desc: t('products.search') }] : []),
           { title: t('nav.orders'), category: t('nav.store'), path: '/commerce', icon: 'collection', desc: t('commerce.orders.search') },
-          { title: t('nav.stock'), category: t('nav.store'), path: '/commerce/stock', icon: 'collection', desc: t('stock.title') },
-          { title: t('nav.discountCodes'), category: t('nav.store'), path: '/commerce/discounts', icon: 'collection', desc: t('commerce.discounts.title') },
+          ...(productsEnabled ? [{ title: t('nav.stock'), category: t('nav.store'), path: '/commerce/stock', icon: 'collection', desc: t('stock.title') }] : []),
+          { title: t('nav.discountCodes'), category: t('nav.store'), path: '/commerce/discount-codes', icon: 'collection', desc: t('commerce.discounts.title') },
         ]
       : []),
     ...(pagesEnabled ? [{ title: t('nav.pages'), category: t('search.cat.navigation'), path: '/pages', icon: 'pages', desc: t('search.desc.pages') }] : []),
     ...(newsEnabled ? [{ title: t('nav.news'), category: t('search.cat.navigation'), path: '/news', icon: 'news', desc: t('search.desc.news') }] : []),
     ...(mediaEnabled ? [{ title: t('nav.media'), category: t('search.cat.navigation'), path: '/media', icon: 'media', desc: t('search.desc.media') }] : []),
     ...(membersEnabled ? [{ title: t('nav.members'), category: t('search.cat.navigation'), path: '/members', icon: 'members', desc: t('search.desc.members') }] : []),
-    { title: t('title.siteSettings'), category: t('search.cat.settings'), path: '/site', icon: 'site', desc: t('search.desc.site') },
+    ...(siteEnabled ? [{ title: t('title.siteSettings'), category: t('search.cat.settings'), path: '/site', icon: 'site', desc: t('search.desc.site') }] : []),
     { title: t('nav.users'), category: t('search.cat.settings'), path: '/users', icon: 'users', desc: t('search.desc.users') },
     { title: t('search.systemTelemetry'), category: t('search.cat.settings'), path: '/system', icon: 'system', desc: t('search.desc.system') },
     { title: t('title.account'), category: t('search.cat.account'), path: '/account', icon: 'account', desc: t('search.desc.account') },
   ]);
 
   const quickActions = $derived([
-    ...(commerceEnabled ? [{ title: t('products.new'), category: t('search.cat.quick'), path: '/commerce/products/new', icon: 'add', desc: t('products.editor.titleNew') }] : []),
+    ...(productsEnabled ? [{ title: t('products.new'), category: t('search.cat.quick'), path: '/commerce/products/new', icon: 'add', desc: t('products.editor.titleNew') }] : []),
     ...(pagesEnabled ? [{ title: t('search.newPage'), category: t('search.cat.quick'), path: '/pages/new', icon: 'add', desc: t('search.desc.newPage') }] : []),
     ...(newsEnabled ? [{ title: t('search.newArticle'), category: t('search.cat.quick'), path: '/news/new', icon: 'add', desc: t('search.desc.newArticle') }] : []),
     ...(mediaEnabled ? [{ title: t('nav.uploadMedia'), category: t('search.cat.quick'), path: '/media', icon: 'upload', desc: t('search.desc.upload') }] : []),
   ]);
 
   const collectionItems = $derived.by(() => {
-    return schema.collections.map((col) => ({
-      title: col.plural || col.label || col.id,
-      category: t('search.cat.collections'),
-      path: `/content/${col.id}`,
-      icon: 'collection',
-      desc: col.description || t('search.manage', { name: col.plural || col.id }),
-    }));
+    return schema.collections.map((col) => {
+      const title = collectionLabel(col.id, col.plural || col.label || col.id, col.labels);
+      return {
+        title,
+        category: t('search.cat.collections'),
+        path: `/content/${col.id}`,
+        icon: 'collection',
+        desc: col.description || t('search.manage', { name: title }),
+      };
+    });
   });
 
   const filteredItems = $derived.by(() => {
@@ -96,8 +126,8 @@
         try {
           const results: Array<{ title: string; subtitle: string; path: string; icon: string }> = [];
 
-          // Search commerce products & orders when commerce is enabled
-          if (commerceEnabled) {
+          // Search commerce products & orders when enabled
+          if (productsEnabled) {
             try {
               const prodRes = await api.get<ApiResponse<any[]>>(`/api/v1/admin/content/products?q=${encodeURIComponent(q)}&limit=5`);
               if (prodRes?.data && Array.isArray(prodRes.data)) {
@@ -111,6 +141,9 @@
                 }
               }
             } catch {}
+          }
+
+          if (commerceEnabled) {
 
             try {
               const ordRes = await api.get<ApiResponse<any[]>>(`/api/v1/admin/commerce/orders?q=${encodeURIComponent(q)}&limit=5`);

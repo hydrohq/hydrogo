@@ -53,6 +53,8 @@
           {@const x = Math.round(8 + idx * step + (step - barW) / 2)}
           {@const y = height - barH}
           <g
+            role="group"
+            aria-label={row.label}
             onmouseenter={() => { hoveredIdx = idx; }}
             onmouseleave={() => { hoveredIdx = null; }}
           >

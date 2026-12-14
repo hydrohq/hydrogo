@@ -68,6 +68,8 @@
       {/if}
       {#each points as pt, idx (pt.row.label + '-' + idx)}
         <g
+          role="group"
+          aria-label={pt.row.label}
           onmouseenter={() => { hoveredIdx = idx; }}
           onmouseleave={() => { hoveredIdx = null; }}
         >

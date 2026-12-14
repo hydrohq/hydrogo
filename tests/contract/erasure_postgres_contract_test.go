@@ -63,7 +63,11 @@ func TestPostgresSQLAdapterReplayIsIdempotentForPagesAndMedia(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	log, err := erasure.New(filepath.Join(t.TempDir(), "erasure.jsonl"))
+	tmpDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := erasure.New(filepath.Join(tmpDir, "erasure.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
