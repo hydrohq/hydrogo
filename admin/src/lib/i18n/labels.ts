@@ -56,7 +56,15 @@ export const statusLabel = (value: string) => label(STATUS_KEYS, value);
 export const roleLabel = (value: string) => label(ROLE_KEYS, value);
 export const kindLabel = (value: string) => label(KIND_KEYS, value);
 
-export function collectionLabel(id: string, fallback: string): string {
+export function collectionLabel(
+  id: string,
+  fallback: string,
+  labels?: Record<string, string>,
+): string {
+  const localized = labels?.[i18n.locale];
+  if (typeof localized === 'string' && localized.trim()) {
+    return localized;
+  }
   const entry = COLLECTION_I18N[id];
   if (!entry) return fallback;
   return i18n.locale === 'tr' ? entry.tr : entry.en;

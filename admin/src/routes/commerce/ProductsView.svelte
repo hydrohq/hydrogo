@@ -269,7 +269,15 @@
       total = metaTotal;
     } catch (err) {
       if (reqId !== requestIdCounter) return;
-      error = err instanceof ApiClientError ? `${err.message}${err.requestId ? ` (${err.requestId})` : ''}` : t('products.error');
+      if (err instanceof ApiClientError && err.status === 404) {
+        products = [];
+        variants = [];
+        stock = {};
+        hasMore = false;
+        total = undefined;
+      } else {
+        error = err instanceof ApiClientError ? `${err.message}${err.requestId ? ` (${err.requestId})` : ''}` : t('products.error');
+      }
     } finally {
       if (reqId === requestIdCounter) {
         initialLoading = false;
@@ -310,7 +318,15 @@
       total = metaTotal;
     } catch (err) {
       if (reqId !== requestIdCounter) return;
-      error = err instanceof ApiClientError ? `${err.message}${err.requestId ? ` (${err.requestId})` : ''}` : t('products.error');
+      if (err instanceof ApiClientError && err.status === 404) {
+        products = [];
+        variants = [];
+        stock = {};
+        hasMore = false;
+        total = undefined;
+      } else {
+        error = err instanceof ApiClientError ? `${err.message}${err.requestId ? ` (${err.requestId})` : ''}` : t('products.error');
+      }
     } finally {
       if (reqId === requestIdCounter) {
         pageChanging = false;

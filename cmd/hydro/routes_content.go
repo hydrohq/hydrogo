@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -38,7 +39,11 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 	}
 	collectionDB := collectionstore.Store{DB: db, Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope, MaxRecords: cfg.Limits.RecordsPerType}
 	collectionDB.Events = contentEvents(cfg, outboxstore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope})
-	collectionService := collections.Service{Repository: collectionDB, Hooks: a.collectionRecordHooks()}
+	keyProvider, err := fieldEncryptionKeyProvider()
+	if err != nil {
+		return nil, fmt.Errorf("field encryption keys: %w", err)
+	}
+	collectionService := collections.Service{Repository: collectionDB, Hooks: a.collectionRecordHooks(), KeyProvider: keyProvider}
 	a.collectionService = collectionService
 	a.initCollectionSearch()
 	a.contentLocales = contenttypes.NewLocales(cfg.I18N.Enabled, cfg.I18N.DefaultLocale, cfg.I18N.Locales)
@@ -325,4 +330,32 @@ func publicContentRate(configured int) int {
 		return configured
 	}
 	return 120
+}
+
+func fieldEncryptionKeyProvider() (collections.KeyProvider, error) {
+	activeSecret := strings.TrimSpace(os.Getenv("HYDRO_FIELD_ENCRYPTION_KEY"))
+	if activeSecret == "" {
+		return nil, nil
+	}
+	activeID := strings.TrimSpace(os.Getenv("HYDRO_FIELD_ENCRYPTION_KEY_ID"))
+	if activeID == "" {
+		activeID = "v1"
+	}
+	keys := map[string]string{activeID: activeSecret}
+	if prevRaw := strings.TrimSpace(os.Getenv("HYDRO_FIELD_ENCRYPTION_PREVIOUS_KEYS")); prevRaw != "" {
+		for _, pair := range strings.Split(prevRaw, ",") {
+			pair = strings.TrimSpace(pair)
+			if pair == "" {
+				continue
+			}
+			id, secret, ok := strings.Cut(pair, "=")
+			id = strings.TrimSpace(id)
+			secret = strings.TrimSpace(secret)
+			if !ok || id == "" || secret == "" {
+				return nil, fmt.Errorf("HYDRO_FIELD_ENCRYPTION_PREVIOUS_KEYS entries must be id=secret")
+			}
+			keys[id] = secret
+		}
+	}
+	return collections.NewStaticKeyProvider(activeID, keys)
 }

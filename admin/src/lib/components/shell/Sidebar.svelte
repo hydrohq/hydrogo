@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { api } from '$lib/api/client';
   import type { RefundsRequiredCount } from '$lib/api/types';
-  import { t } from '$lib/i18n/index.svelte';
+  import { i18n, t } from '$lib/i18n/index.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { schema } from '$lib/stores/schema.svelte';
   import { router } from '$lib/router.svelte';
@@ -495,7 +495,7 @@
         href="/admin{dash.path}"
         onclick={() => handleNavigate(dash.path)}
         class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors duration-150 {isActive(dash.path) ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-xs' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground'}"
-        title={dash.title}
+        title={dash.titles?.[i18n.locale] || dash.title}
       >
         <svg class="size-4 shrink-0 text-sidebar-foreground/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <line x1="18" y1="20" x2="18" y2="10"></line>
@@ -503,7 +503,7 @@
           <line x1="6" y1="20" x2="6" y2="14"></line>
         </svg>
         {#if sidebar.open}
-          <span class="truncate">{dash.title}</span>
+          <span class="truncate">{dash.titles?.[i18n.locale] || dash.title}</span>
         {/if}
       </a>
       {/each}

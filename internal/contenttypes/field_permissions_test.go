@@ -3,6 +3,7 @@ package contenttypes
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -537,5 +538,38 @@ func TestLockedFieldOmittedKeepsStoredValue(t *testing.T) {
 	changed, _ := call(t, admin, http.MethodPut, base+"/"+id, `{"title":"Open","kind":"standard","locked_ref":"B"}`)
 	if changed.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("update of a locked field: %d %s", changed.Code, changed.Body)
+	}
+}
+
+func TestReadOnlyWhenRespectsInitialStateOnCreate(t *testing.T) {
+	const statePermsYAML = `id: invoices
+label: Invoices
+states:
+  field: status
+  initial: draft
+  transitions:
+    - {from: draft, to: approved}
+fields:
+  - {id: number, label: Number, kind: text, required: true}
+  - {id: status, label: Status, kind: select, options: [draft, approved]}
+  - {id: locked_code, label: Locked Code, kind: text, read_only_when: "status != 'draft'"}
+`
+	service, types := newServiceFor(t, statePermsYAML)
+	admin := adminMux(AdminAPI{Service: service, Types: types, Authorize: allowAll})
+	base := AdminAPIPath + "/invoices"
+
+	created, body := call(t, admin, http.MethodPost, base, `{"number":"INV-1","locked_code":"KOD-1"}`)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("expected 201 when initial state draft unlocks field, got %d %s", created.Code, created.Body)
+	}
+	rec := data(t, body)
+	id, _ := rec["id"].(string)
+	ver := int(rec["version"].(float64))
+
+	if tr, _ := call(t, admin, http.MethodPost, base+"/"+id+"/state", fmt.Sprintf(`{"to":"approved","version":%d}`, ver)); tr.Code != http.StatusOK {
+		t.Fatalf("transition approved: %d %s", tr.Code, tr.Body)
+	}
+	if locked, _ := call(t, admin, http.MethodPut, base+"/"+id, `{"number":"INV-1","locked_code":"KOD-2"}`); locked.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 modifying locked field in approved state, got %d %s", locked.Code, locked.Body)
 	}
 }

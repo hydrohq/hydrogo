@@ -52,12 +52,13 @@ type adminAppShell struct {
 }
 
 type adminDashboardSummary struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Description string `json:"description,omitempty"`
-	Icon        string `json:"icon,omitempty"`
-	Path        string `json:"path"`
-	WidgetCount int    `json:"widget_count"`
+	ID          string            `json:"id"`
+	Title       string            `json:"title"`
+	Titles      map[string]string `json:"titles,omitempty"`
+	Description string            `json:"description,omitempty"`
+	Icon        string            `json:"icon,omitempty"`
+	Path        string            `json:"path"`
+	WidgetCount int               `json:"widget_count"`
 }
 
 type adminAppWorkspace struct {
