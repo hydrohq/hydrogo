@@ -14,6 +14,26 @@
   } = $props();
 </script>
 
+{#if schema.schema && schema.modules['ledger'] === true && can('admin.commerce.read')}
+<div class="mt-2 flex flex-col gap-0.5">
+  <a
+    href="/admin/ledger"
+    onclick={() => handleNavigate('/ledger')}
+    class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors duration-150 {isActive('/ledger') ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-xs' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground'}"
+    title={t('nav.ledger')}
+  >
+    <svg class="size-4 shrink-0 text-sidebar-foreground/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path>
+      <path d="M8 7h8"></path>
+      <path d="M8 11h6"></path>
+    </svg>
+    {#if sidebar.open}
+      <span class="truncate">{t('nav.ledger')}</span>
+    {/if}
+  </a>
+</div>
+{/if}
+
 <!-- Store Navigation -->
 {#if moduleOn('commerce') && can('admin.commerce.read')}
 <div class="mt-4 flex flex-col gap-0.5">

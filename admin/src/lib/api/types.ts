@@ -833,3 +833,85 @@ export interface AIAccessOverview {
   audit_entries: AIAccessAuditEntry[];
 }
 
+export type LedgerAccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'expense' | string;
+
+export interface LedgerAccount {
+  id: string;
+  tenant_id?: string;
+  code: string;
+  name: string;
+  type: LedgerAccountType;
+  currency: string;
+  entity_type?: string;
+  entity_id?: string;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LedgerAccountSummary extends LedgerAccount {
+  debit_total_minor: number;
+  credit_total_minor: number;
+  balance_minor: number;
+}
+
+export interface LedgerJournalLine {
+  id: string;
+  journal_id: string;
+  account_id: string;
+  debit_minor: number;
+  credit_minor: number;
+  memo?: string;
+  created_at: string;
+}
+
+export interface LedgerJournal {
+  id: string;
+  tenant_id?: string;
+  posted_at: string;
+  reference_type?: string;
+  reference_id?: string;
+  memo: string;
+  reversed_by?: string;
+  reverses_id?: string;
+  created_by?: string;
+  created_at: string;
+  lines?: LedgerJournalLine[];
+}
+
+export interface LedgerStatementEntry {
+  line_id: string;
+  journal_id: string;
+  posted_at: string;
+  reference_type?: string;
+  reference_id?: string;
+  journal_memo: string;
+  line_memo?: string;
+  reversed_by?: string;
+  reverses_id?: string;
+  debit_minor: number;
+  credit_minor: number;
+  balance_after_minor: number;
+}
+
+export interface LedgerStatementPage {
+  account: LedgerAccount;
+  opening_balance_minor: number;
+  entries: LedgerStatementEntry[];
+  total_count: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
+export interface LedgerDailyReconciliation {
+  account: LedgerAccount;
+  date: string;
+  opening_balance_minor: number;
+  day_debit_minor: number;
+  day_credit_minor: number;
+  closing_balance_minor: number;
+  journal_count: number;
+}
+
+

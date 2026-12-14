@@ -68,6 +68,9 @@ var expectedRLSTables = []string{
 	"workflow_steps",
 	"workflow_approvals",
 	"workflow_approval_decisions",
+	"ledger_accounts",
+	"ledger_journals",
+	"ledger_lines",
 	"collection_search_documents",
 }
 

@@ -22,6 +22,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/router"
 	"github.com/hydrohq/hydrogo/internal/tenant"
 	"github.com/hydrohq/hydrogo/modules/commerce"
+	"github.com/hydrohq/hydrogo/modules/ledger"
 	"github.com/hydrohq/hydrogo/modules/members"
 )
 
@@ -50,7 +51,87 @@ func (a *serveApp) extensionRuntime() *hydrogo.Runtime {
 	if a != nil && a.realtimeHub != nil {
 		rt.WithRealtime(extensionRealtimePublisher{app: a})
 	}
+	if a != nil && a.modules["ledger"] {
+		rt.WithLedger(extensionLedgerService{app: a})
+	}
 	return rt
+}
+
+type extensionLedgerService struct {
+	app *serveApp
+}
+
+func (l extensionLedgerService) PostJournal(ctx context.Context, in hydrogo.LedgerPostInput) (hydrogo.LedgerJournal, bool, error) {
+	if l.app == nil || !l.app.modules["ledger"] {
+		return hydrogo.LedgerJournal{}, false, hydrogo.ErrLedgerDisabled
+	}
+	lines := make([]ledger.JournalLineInput, len(in.Lines))
+	for i, line := range in.Lines {
+		lines[i] = ledger.JournalLineInput{
+			AccountID:   line.AccountID,
+			DebitMinor:  line.DebitMinor,
+			CreditMinor: line.CreditMinor,
+			Memo:        line.Memo,
+		}
+	}
+	j, created, err := l.app.ledgerService().PostJournal(ctx, ledger.PostJournalInput{
+		PostedAt:       in.PostedAt,
+		Currency:       in.Currency,
+		ReferenceType:  in.ReferenceType,
+		ReferenceID:    in.ReferenceID,
+		IdempotencyKey: in.IdempotencyKey,
+		Memo:           in.Memo,
+		CreatedBy:      in.CreatedBy,
+		Lines:          lines,
+	})
+	if err != nil {
+		return hydrogo.LedgerJournal{}, false, err
+	}
+	return toHydroLedgerJournal(j), created, nil
+}
+
+func (l extensionLedgerService) ReverseJournal(ctx context.Context, journalID, actorID, reason string) (hydrogo.LedgerJournal, error) {
+	if l.app == nil || !l.app.modules["ledger"] {
+		return hydrogo.LedgerJournal{}, hydrogo.ErrLedgerDisabled
+	}
+	j, err := l.app.ledgerService().ReverseJournal(ctx, journalID, actorID, reason)
+	if err != nil {
+		return hydrogo.LedgerJournal{}, err
+	}
+	return toHydroLedgerJournal(j), nil
+}
+
+func (l extensionLedgerService) GetBalance(ctx context.Context, accountID string) (hydrogo.LedgerAccountBalance, error) {
+	if l.app == nil || !l.app.modules["ledger"] {
+		return hydrogo.LedgerAccountBalance{}, hydrogo.ErrLedgerDisabled
+	}
+	b, err := l.app.ledgerService().GetBalance(ctx, accountID)
+	if err != nil {
+		return hydrogo.LedgerAccountBalance{}, err
+	}
+	return hydrogo.LedgerAccountBalance{
+		AccountID:        b.Account.ID,
+		Code:             b.Account.Code,
+		Name:             b.Account.Name,
+		Type:             string(b.Account.Type),
+		Currency:         b.Account.Currency,
+		DebitTotalMinor:  b.DebitTotalMinor,
+		CreditTotalMinor: b.CreditTotalMinor,
+		BalanceMinor:     b.BalanceMinor,
+	}, nil
+}
+
+func toHydroLedgerJournal(j ledger.Journal) hydrogo.LedgerJournal {
+	return hydrogo.LedgerJournal{
+		ID:            j.ID,
+		PostedAt:      j.PostedAt,
+		ReferenceType: j.ReferenceType,
+		ReferenceID:   j.ReferenceID,
+		Memo:          j.Memo,
+		ReversedBy:    j.ReversedBy,
+		ReversesID:    j.ReversesID,
+		CreatedBy:     j.CreatedBy,
+	}
 }
 
 type extensionWorkflowTriggerer struct {

@@ -41,6 +41,7 @@
   const loadAccountView = () => import('./routes/account/AccountView.svelte');
   const loadWorkflowsView = () => import('./routes/workflows/WorkflowsView.svelte');
   const loadApprovalsView = () => import('./routes/approvals/ApprovalsView.svelte');
+  const loadLedgerView = () => import('./routes/ledger/LedgerView.svelte');
   const loadAiAccessView = () => import('./routes/aiaccess/AiAccessView.svelte');
   const loadContentTypesView = () => import('./routes/contenttypes/ContentTypesView.svelte');
   // Hosted-platform screens are optional extensions; without them the globs are empty
@@ -322,6 +323,8 @@
         <LazyView load={loadWorkflowsView} />
       {:else if routeInfo.module === 'approvals'}
         <LazyView load={loadApprovalsView} />
+      {:else if routeInfo.module === 'ledger'}
+        <LazyView load={loadLedgerView} />
       {:else if routeInfo.module === 'ai-access'}
         <LazyView load={loadAiAccessView} />
       {:else if loadSubscriptionView && (routeInfo.module === 'subscription' || routeInfo.module === 'billing')}

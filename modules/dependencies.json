@@ -2,6 +2,7 @@
   "modules/invoicing": [
     "modules/commerce"
   ],
+  "modules/ledger": [],
   "modules/members": [],
   "modules/news": [],
   "modules/pages": [
