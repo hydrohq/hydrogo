@@ -38,6 +38,9 @@ func (h MobileHTTPHandler) RouterRoutes() []router.Route {
 		{"GET /api/v1/mobile/auth/devices", h.devices},
 		{"POST /api/v1/mobile/auth/revoke", h.revoke},
 		{"POST /api/v1/mobile/auth/revoke-all", h.revokeAll},
+		{"POST /api/v1/auth/mobile/login", h.login},
+		{"POST /api/v1/auth/mobile/refresh", h.refresh},
+		{"POST /api/v1/auth/mobile/logout", h.logout},
 	}
 	result := make([]router.Route, 0, len(routes))
 	for _, route := range routes {
@@ -133,7 +136,12 @@ func (h MobileHTTPHandler) refresh(w http.ResponseWriter, r *http.Request) {
 	}
 	pair, err := h.Mobile.RefreshTokenPair(r.Context(), input.RefreshToken)
 	if err != nil {
-		if errors.Is(err, ErrInvalidToken) || errors.Is(err, ErrTokenReused) || errors.Is(err, ErrDeviceRevoked) || errors.Is(err, ErrUserInactive) {
+		if errors.Is(err, ErrTokenReused) {
+			h.record(r, "mobile_auth.token_reused", hashToken(input.RefreshToken))
+			writeMobileError(w, http.StatusUnauthorized, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token.")
+			return
+		}
+		if errors.Is(err, ErrInvalidToken) || errors.Is(err, ErrDeviceRevoked) || errors.Is(err, ErrUserInactive) {
 			writeMobileError(w, http.StatusUnauthorized, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token.")
 			return
 		}
@@ -186,6 +194,37 @@ func (h MobileHTTPHandler) revokeAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.record(r, "mobile_auth.all_devices_revoked", userID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h MobileHTTPHandler) logout(w http.ResponseWriter, r *http.Request) {
+	userID, currentDeviceID, ok := h.mobilePrincipal(w, r)
+	if !ok {
+		return
+	}
+	deviceID := currentDeviceID
+	if r.ContentLength > 0 {
+		var input mobileRevokeRequest
+		if !decodeMobileJSON(w, r, &input) {
+			return
+		}
+		if trimmed := strings.TrimSpace(input.DeviceID); trimmed != "" {
+			if len(trimmed) > 256 {
+				writeMobileError(w, http.StatusBadRequest, "INVALID_REQUEST", "Invalid device metadata.")
+				return
+			}
+			deviceID = trimmed
+		}
+	}
+	if strings.TrimSpace(deviceID) == "" {
+		writeMobileError(w, http.StatusBadRequest, "INVALID_REQUEST", "Invalid request.")
+		return
+	}
+	if err := h.Mobile.RevokeDevice(r.Context(), userID, deviceID); err != nil {
+		writeMobileError(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "Authentication is unavailable.")
+		return
+	}
+	h.record(r, "mobile_auth.device_revoked", userID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

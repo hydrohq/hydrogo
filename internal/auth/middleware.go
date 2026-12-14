@@ -2,15 +2,28 @@ package auth
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/hydrohq/hydrogo/internal/api"
 	"github.com/hydrohq/hydrogo/internal/router"
 )
 
+// MobileAccessTokenFromRequest extracts an explicit mobile Bearer access
+// token (mat_...) from Authorization: Bearer. The second result is true
+// whenever the prefix is present (valid or not) so Middleware refuses to fall
+// back to ambient browser cookies.
+func MobileAccessTokenFromRequest(r *http.Request) (string, bool) {
+	parts := strings.Fields(r.Header.Get("Authorization"))
+	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && strings.HasPrefix(parts[1], "mat_") {
+		return parts[1], true
+	}
+	return "", false
+}
+
 // Middleware authenticates the request and attaches the user and principal
 // to the context. A HydroGo token header (Authorization: Bearer hyd_… or
-// X-API-Key) is authoritative: the session cookie is ignored whether or not
-// the token validates, so a stolen cookie can never widen a key's scope.
+// mat_… or X-API-Key) is authoritative: the session cookie is ignored whether
+// or not the token validates, so a stolen cookie can never widen a key's scope.
 // Read-only keys are refused on mutating methods here, before routing.
 func Middleware(authSvc *AuthService, secure bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -34,6 +47,18 @@ func Middleware(authSvc *AuthService, secure bool) func(http.Handler) http.Handl
 				}
 				ctx := WithUser(r.Context(), user)
 				ctx = WithPrincipal(ctx, principal)
+				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
+
+			if mobileCred, isMobile := MobileAccessTokenFromRequest(r); isMobile {
+				user, deviceID, err := authSvc.ValidateMobileToken(r.Context(), mobileCred)
+				if err != nil {
+					next.ServeHTTP(w, r)
+					return
+				}
+				ctx := WithUser(r.Context(), user)
+				ctx = WithPrincipal(ctx, Principal{Kind: PrincipalMobile, TokenID: deviceID})
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}

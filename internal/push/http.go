@@ -19,6 +19,7 @@ import (
 
 type Handler struct {
 	Dispatcher Dispatcher
+	Devices    DeviceRepository
 	Limiter    security.RateLimiter
 	Audit      auth.AuditRecorder
 	// Logger is optional. When set, a failed audit write for a broadcast is
@@ -41,6 +42,9 @@ func (h Handler) Routes() []router.Route {
 		{Pattern: "DELETE /api/v1/push/web/subscription", Access: router.Protected, Handler: http.HandlerFunc(h.unsubscribeWeb)},
 		{Pattern: "POST /api/v1/push/mobile/subscription", Access: router.Protected, Handler: http.HandlerFunc(h.subscribeMobile)},
 		{Pattern: "DELETE /api/v1/push/mobile/subscription", Access: router.Protected, Handler: http.HandlerFunc(h.unsubscribeMobile)},
+		{Pattern: "POST /api/v1/push/devices", Access: router.Protected, Handler: http.HandlerFunc(h.registerDevice)},
+		{Pattern: "GET /api/v1/push/devices", Access: router.Protected, Handler: http.HandlerFunc(h.listDevices)},
+		{Pattern: "DELETE /api/v1/push/devices/{id}", Access: router.Protected, Handler: http.HandlerFunc(h.unregisterDevice)},
 		{Pattern: "POST " + AdminBroadcastPath, Access: router.Protected, Handler: http.HandlerFunc(h.broadcast)},
 	}
 }
@@ -226,4 +230,101 @@ func decodePushJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 		return false
 	}
 	return decoder.Decode(&struct{}{}) == io.EOF
+}
+
+func (h Handler) deviceRepo() DeviceRepository {
+	if h.Devices != nil {
+		return h.Devices
+	}
+	return h.Dispatcher.Devices
+}
+
+func (h Handler) registerDevice(w http.ResponseWriter, r *http.Request) {
+	user := activeUser(w, r)
+	if user == nil {
+		return
+	}
+	repo := h.deviceRepo()
+	if repo == nil {
+		api.WriteError(w, r, http.StatusServiceUnavailable, "push device registry is unavailable", nil)
+		return
+	}
+	var req struct {
+		Platform   DevicePlatform  `json:"platform"`
+		Token      string          `json:"token"`
+		DeviceName string          `json:"device_name"`
+		Keys       json.RawMessage `json:"keys"`
+	}
+	if !decodePushJSON(w, r, &req) {
+		api.WriteError(w, r, http.StatusBadRequest, "invalid device registration payload", nil)
+		return
+	}
+	dev := Device{
+		ID:            newDeviceID(),
+		PrincipalType: PrincipalStaff,
+		PrincipalID:   user.ID,
+		Platform:      req.Platform,
+		Token:         req.Token,
+		DeviceName:    req.DeviceName,
+		Keys:          req.Keys,
+	}
+	saved, err := repo.UpsertDevice(r.Context(), dev)
+	if err != nil {
+		if errors.Is(err, ErrInvalidDevice) {
+			api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
+			return
+		}
+		api.WriteInternalError(w, r, "could not register push device", err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusCreated, map[string]any{"device": saved}, nil)
+}
+
+func (h Handler) listDevices(w http.ResponseWriter, r *http.Request) {
+	user := activeUser(w, r)
+	if user == nil {
+		return
+	}
+	repo := h.deviceRepo()
+	if repo == nil {
+		api.WriteError(w, r, http.StatusServiceUnavailable, "push device registry is unavailable", nil)
+		return
+	}
+	items, err := repo.ListDevices(r.Context(), PrincipalStaff, user.ID)
+	if err != nil {
+		api.WriteInternalError(w, r, "could not list push devices", err)
+		return
+	}
+	if items == nil {
+		items = []Device{}
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	api.WriteData(w, http.StatusOK, map[string]any{"devices": items}, nil)
+}
+
+func (h Handler) unregisterDevice(w http.ResponseWriter, r *http.Request) {
+	user := activeUser(w, r)
+	if user == nil {
+		return
+	}
+	repo := h.deviceRepo()
+	if repo == nil {
+		api.WriteError(w, r, http.StatusServiceUnavailable, "push device registry is unavailable", nil)
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		api.WriteError(w, r, http.StatusBadRequest, "device id is required", nil)
+		return
+	}
+	if err := repo.DeleteDevice(r.Context(), PrincipalStaff, user.ID, id); err != nil {
+		if errors.Is(err, ErrDeviceNotFound) {
+			api.WriteError(w, r, http.StatusNotFound, err.Error(), nil)
+			return
+		}
+		api.WriteInternalError(w, r, "could not remove push device", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

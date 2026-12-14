@@ -642,3 +642,26 @@ func (s *MobileAuthService) ListDeviceSessions(ctx context.Context, userID, curr
 
 	return summaries, nil
 }
+
+// ValidateMobileToken verifies a mobile Bearer access token (mat_...) and
+// returns its active user with explicit permission overrides attached.
+func (s *AuthService) ValidateMobileToken(ctx context.Context, rawToken string) (*User, string, error) {
+	if s == nil || s.mobileAuth == nil || s.userRepo == nil {
+		return nil, "", ErrInvalidToken
+	}
+	userID, deviceID, err := s.mobileAuth.ValidateAccessToken(ctx, rawToken)
+	if err != nil {
+		return nil, "", err
+	}
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, "", err
+	}
+	if user == nil || !user.Active {
+		return nil, "", ErrUserInactive
+	}
+	if err := s.attachPermissionOverrides(ctx, user); err != nil {
+		return nil, "", err
+	}
+	return user, deviceID, nil
+}

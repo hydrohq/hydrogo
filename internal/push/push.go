@@ -99,7 +99,9 @@ type Sender interface {
 }
 type Dispatcher struct {
 	Repository  Repository
+	Devices     DeviceRepository
 	Web, Mobile Sender
+	APNS        Sender
 }
 
 func (d Dispatcher) Subscribe(ctx context.Context, s Subscription) error {
