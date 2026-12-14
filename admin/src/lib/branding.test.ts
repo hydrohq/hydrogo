@@ -63,3 +63,35 @@ describe('applyAdminTheme', () => {
     expect(document.querySelector('link[data-hydro-custom-css="true"]')).toBeNull();
   });
 });
+
+describe('app.css dark mode & theme preset specificity', async () => {
+  const fsModuleId: string = 'node:fs';
+  const fs = await import(/* @vite-ignore */ fsModuleId);
+  const cssPath = fs.existsSync('src/app.css') ? 'src/app.css' : 'admin/src/app.css';
+  const css: string = fs.readFileSync(cssPath, 'utf8');
+
+  it('binds Tailwind dark: variant to .dark class and sets color-scheme tokens', () => {
+    expect(css).toContain('@custom-variant dark (&:where(.dark, .dark *));');
+    expect(css).toContain(':root.dark {');
+    expect(css).toContain('color-scheme: dark;');
+  });
+
+  it('scopes light preset palette rules with :not(.dark) so .dark tokens are never overridden', () => {
+    expect(css).toContain(':root:not(.dark)[data-admin-theme="soft-app"]');
+    expect(css).toContain(':root.dark[data-admin-theme="soft-app"]');
+    expect(css).toContain(':root:not(.dark)[data-admin-theme="minimal-rail"]');
+    expect(css).toContain(':root.dark[data-admin-theme="minimal-rail"]');
+
+    for (const preset of ['soft-app', 'minimal-rail']) {
+      const unscopedRe = new RegExp(`:root\\[data-admin-theme="${preset}"\\]\\s*\\{([^}]*)\\}`, 'g');
+      const matches = [...css.matchAll(unscopedRe)];
+      expect(matches.length).toBeGreaterThan(0);
+      for (const m of matches) {
+        const body = m[1];
+        for (const token of ['--foreground', '--background', '--card', '--muted', '--accent', '--sidebar-foreground']) {
+          expect(body).not.toContain(token);
+        }
+      }
+    }
+  });
+});
