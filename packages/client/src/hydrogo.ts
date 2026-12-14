@@ -1,3 +1,10 @@
+import {
+  createMobileAuthService,
+  createPushService,
+  type MobileLoginInput,
+  type PushDeviceRegistrationInput,
+} from "./mobile_push.js";
+
 export type Block = { type: string; payload: Record<string, unknown> };
 export type Page = { id: string; locale: string; slug: string; title: string; body: string; blocks: Block[]; status: "draft" | "published"; revision: number; published_revision?: number };
 export type PageSummary = { id: string; locale: string; slug: string; title: string; revision: number; publication_generation: number; updated_at: string };
@@ -314,12 +321,41 @@ export class HydroGoClient {
     }
   }
 
+  private mobileService() {
+    return createMobileAuthService((path, init, signal) =>
+      this.request(path, init, signal ? { signal } : undefined),
+    );
+  }
+
+  get push() {
+    const svc = createPushService((path, init, signal) =>
+      this.request(path, init, signal ? { signal } : undefined),
+    );
+    return {
+      registerDevice: (
+        accessToken: string,
+        input: PushDeviceRegistrationInput,
+        options?: HydroGoRequestOptions,
+      ) => svc.registerDevice(accessToken, input, options?.signal),
+      listDevices: (accessToken: string, options?: HydroGoRequestOptions) =>
+        svc.listDevices(accessToken, options?.signal),
+      unregisterDevice: (accessToken: string, deviceId: string, options?: HydroGoRequestOptions) =>
+        svc.unregisterDevice(accessToken, deviceId, options?.signal),
+    };
+  }
+
   get auth() {
     return {
       store: this.authStore,
       get token(): string { return this.store.token; },
       get model(): MemberProfile | null { return this.store.model; },
       get isValid(): boolean { return this.store.isValid; },
+      loginMobile: (input: MobileLoginInput, options?: HydroGoRequestOptions) =>
+        this.mobileService().loginMobile(input, options?.signal),
+      refresh: (refreshToken: string, options?: HydroGoRequestOptions) =>
+        this.mobileService().refresh(refreshToken, options?.signal),
+      logoutMobile: (accessToken: string, deviceId?: string, options?: HydroGoRequestOptions) =>
+        this.mobileService().logoutMobile(accessToken, deviceId, options?.signal),
       loginMember: async (input: MemberLoginInput, options?: HydroGoRequestOptions): Promise<{ tokens: MemberTokenPair; profile: MemberProfile }> => {
         const tokens = await this.memberLogin(input, options);
         const profile = await this.memberMe(tokens.access_token, options);

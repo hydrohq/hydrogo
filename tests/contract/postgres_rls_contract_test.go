@@ -71,6 +71,7 @@ var expectedRLSTables = []string{
 	"ledger_accounts",
 	"ledger_journals",
 	"ledger_lines",
+	"push_devices",
 	"collection_search_documents",
 }
 

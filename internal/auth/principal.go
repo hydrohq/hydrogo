@@ -11,6 +11,7 @@ const (
 	PrincipalSession PrincipalKind = "session"
 	PrincipalToken   PrincipalKind = "token"
 	PrincipalAPIKey  PrincipalKind = "api_key"
+	PrincipalMobile  PrincipalKind = "mobile"
 )
 
 // Principal records how the request authenticated. Handlers that need the

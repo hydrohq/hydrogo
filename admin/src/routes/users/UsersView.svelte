@@ -10,6 +10,7 @@
   import Badge from '$lib/components/ui/Badge.svelte';
   import Modal from '$lib/components/ui/Modal.svelte';
   import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
+  import ActiveDevicesPanel from '../account/ActiveDevicesPanel.svelte';
 
   interface StaffUser {
     id: string;
@@ -55,6 +56,7 @@
 
   // Password Reset Link Modal
   let resetLinkModalUser = $state<StaffUser | null>(null);
+  let devicesModalUser = $state<StaffUser | null>(null);
   // The same dialog shows an invitation link when no e-mail could be sent.
   let linkIsInvite = $state(false);
   let generatedResetLink = $state<string | null>(null);
@@ -391,6 +393,13 @@
                       {t('users.resetLink')}
                     </Button>
                     <Button
+                      variant="outline"
+                      onclick={() => (devicesModalUser = u)}
+                      title={t('users.devices')}
+                    >
+                      {t('users.devices')}
+                    </Button>
+                    <Button
                       variant="danger"
                       onclick={() => (toggleActiveTarget = u)}
                       title={u.active ? t('users.disableAccount') : t('users.reactivateAccount')}
@@ -614,3 +623,13 @@
   onconfirm={handleToggleUserActive}
   oncancel={() => (toggleActiveTarget = null)}
 />
+
+<Modal
+  open={!!devicesModalUser}
+  onclose={() => (devicesModalUser = null)}
+  title={devicesModalUser ? t('users.devicesTitle', { email: devicesModalUser.email }) : ''}
+>
+  {#if devicesModalUser}
+    <ActiveDevicesPanel userId={devicesModalUser.id} />
+  {/if}
+</Modal>

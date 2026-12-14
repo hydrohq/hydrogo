@@ -10,6 +10,7 @@
   import Badge from '$lib/components/ui/Badge.svelte';
   import Modal from '$lib/components/ui/Modal.svelte';
   import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
+  import ActiveDevicesPanel from './ActiveDevicesPanel.svelte';
 
   interface SessionItem {
     id: string;
@@ -602,6 +603,8 @@
           {/if}
         </div>
       </div>
+
+      <ActiveDevicesPanel />
 
     <!-- Tab 5: Personal Tokens -->
     {:else if activeTab === 'tokens'}

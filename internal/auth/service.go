@@ -41,6 +41,7 @@ type AuthService struct {
 	userRepo          UserRepository
 	sessionRepo       SessionRepository
 	mobileSessions    MobileSessionRevoker
+	mobileAuth        *MobileAuthService
 	argonParams       Argon2Params
 	dummyHash         string
 	idleTTL           time.Duration
@@ -73,6 +74,22 @@ func (s *AuthService) SetPermissionStore(store PermissionStore) {
 	if s != nil {
 		s.permissions = store
 	}
+}
+
+// SetMobileService attaches MobileAuthService so Middleware can authenticate
+// mobile Bearer tokens (mat_...) and admin endpoints can manage active devices.
+func (s *AuthService) SetMobileService(m *MobileAuthService) {
+	if s != nil {
+		s.mobileAuth = m
+	}
+}
+
+// MobileService returns the attached MobileAuthService, if any.
+func (s *AuthService) MobileService() *MobileAuthService {
+	if s == nil {
+		return nil
+	}
+	return s.mobileAuth
 }
 
 // SetPermissionCatalog installs the active Edition's explicit permission

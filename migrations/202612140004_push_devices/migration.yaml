@@ -1,0 +1,28 @@
+id: "202612140004_push_devices"
+module: "push"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "03517e1d749c2b0b6d42fce781d3dfcfe8bcc67dee93e95851c4f1de391aa18f"
+  postgres: "61fdaaf85f896d72b77dbe13b50ad804cc46f563b8a208d64abeb893f8ee7d75"
+  mysql: "970aa95e1e18b17d28ebf0e3717c7ed51e92526f1bfec112d66d8ebe85f965ab"
+dependencies:
+  - "202612140003_ledger"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "optional push module enabled"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Creates empty push_devices table with fail-closed PostgreSQL RLS"
+compatibility: "Additive expand-only migration; preserves legacy push_subscriptions"
+smoke:
+  - "Native FCM/APNs and Web Push devices register and isolate strictly by tenant."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; drop or ignore unused table only on restore."

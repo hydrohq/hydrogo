@@ -27,11 +27,17 @@ func GenerateCSRFToken() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// apiTokenPrefix mirrors auth.APITokenPrefix; security cannot import auth.
-const apiTokenPrefix = "hyd_"
+// apiTokenPrefix and mobileTokenPrefix mirror auth token prefixes; security cannot import auth.
+const (
+	apiTokenPrefix          = "hyd_"
+	mobileAccessTokenPrefix = "mat_"
+)
 
-func isValidTokenShape(tok string, allowHex64 bool) bool {
+func isValidTokenShape(tok string, allowHex64 bool, allowMobile bool) bool {
 	if strings.HasPrefix(tok, apiTokenPrefix) && len(tok) > 12 {
+		return true
+	}
+	if allowMobile && strings.HasPrefix(tok, mobileAccessTokenPrefix) && len(tok) > 12 {
 		return true
 	}
 	if allowHex64 && len(tok) == 64 {
@@ -51,11 +57,11 @@ func isValidTokenShape(tok string, allowHex64 bool) bool {
 // Stateless API requests carrying explicit bearer tokens or API keys bypass cookie-based
 // double-submit CSRF checks.
 func carriesAPIToken(r *http.Request) bool {
-	if key := strings.TrimSpace(r.Header.Get("X-API-Key")); isValidTokenShape(key, false) {
+	if key := strings.TrimSpace(r.Header.Get("X-API-Key")); isValidTokenShape(key, false, false) {
 		return true
 	}
 	parts := strings.Fields(r.Header.Get("Authorization"))
-	return len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && isValidTokenShape(strings.TrimSpace(parts[1]), true)
+	return len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && isValidTokenShape(strings.TrimSpace(parts[1]), true, true)
 }
 
 func isSafeCSRFMethod(method string) bool {
@@ -99,7 +105,7 @@ func CSRFMiddleware(secure bool, skipCookieFor func(*http.Request) bool, exemptP
 			// Mobile credentials are bearer tokens carried outside browser cookies.
 			// This dedicated surface authenticates every mutation in its handlers;
 			// applying double-submit CSRF here would make native clients unusable.
-			if strings.HasPrefix(r.URL.Path, "/api/v1/mobile/") {
+			if strings.HasPrefix(r.URL.Path, "/api/v1/mobile/") || strings.HasPrefix(r.URL.Path, "/api/v1/auth/mobile/") {
 				next.ServeHTTP(w, r)
 				return
 			}

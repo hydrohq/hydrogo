@@ -398,7 +398,7 @@
     {
       "id": "internal/auth",
       "layer": "internal",
-      "files": 26,
+      "files": 27,
       "fan_in": 21,
       "fan_out": 10,
       "imports": [
@@ -1051,7 +1051,7 @@
       "layer": "internal",
       "doc": "Package notify sends short operational alerts (a new order, a reconciliation drift finding) to wherever an operator actually watches -- a chat app, not email...",
       "files": 9,
-      "fan_in": 3,
+      "fan_in": 4,
       "fan_out": 2,
       "imports": [
         "internal/database",
@@ -1059,6 +1059,7 @@
       ],
       "imported_by": [
         "cmd/hydro",
+        "internal/push",
         "modules/commerce",
         "modules/commerce/transport"
       ]
@@ -1214,12 +1215,13 @@
       "id": "internal/push",
       "layer": "internal",
       "doc": "Package push delivers bounded, opt-in notifications to registered Web Push and FCM devices.",
-      "files": 5,
+      "files": 8,
       "fan_in": 3,
-      "fan_out": 4,
+      "fan_out": 5,
       "imports": [
         "internal/api",
         "internal/auth",
+        "internal/notify",
         "internal/router",
         "internal/security"
       ],
@@ -1232,7 +1234,7 @@
     {
       "id": "internal/push/sqlstore",
       "layer": "internal",
-      "files": 1,
+      "files": 2,
       "fan_in": 1,
       "fan_out": 3,
       "imports": [

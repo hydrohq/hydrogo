@@ -385,6 +385,50 @@ assert.equal(authClient.auth.isValid, false);
 assert.equal(authClient.auth.token, "");
 assert.equal(authClient.auth.model, null);
 
+// 4. Unified mobile auth + push device registry endpoints (#173)
+const mobileCalls = [];
+const mobileClient = createHydroGoClient({
+  origin: "https://hydrogo.example",
+  fetch: async (url, init) => {
+    mobileCalls.push({ url: String(url), method: init?.method || "GET", headers: init?.headers || {} });
+    if (String(url).endsWith("/api/v1/auth/mobile/login")) {
+      return new Response(JSON.stringify({ access_token: "mat_test123", refresh_token: "mrt_test123", token_type: "Bearer", expires_in: 900, expires_at: "2026-12-14T18:00:00Z" }));
+    }
+    if (String(url).endsWith("/api/v1/auth/mobile/refresh")) {
+      return new Response(JSON.stringify({ access_token: "mat_test456", refresh_token: "mrt_test456", token_type: "Bearer", expires_in: 900, expires_at: "2026-12-14T18:15:00Z" }));
+    }
+    if (String(url).endsWith("/api/v1/auth/mobile/logout")) {
+      return new Response(null, { status: 204 });
+    }
+    if (String(url).endsWith("/api/v1/push/devices") && init?.method === "POST") {
+      return new Response(JSON.stringify({ data: { device: { id: "pdev_1", principal_type: "staff", principal_id: "u1", platform: "apns", device_name: "iPhone", last_seen_at: "2026-12-14T17:00:00Z", created_at: "2026-12-14T17:00:00Z" } } }), { status: 201 });
+    }
+    if (String(url).endsWith("/api/v1/push/devices/pdev_1") && init?.method === "DELETE") {
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 404 });
+  },
+});
+
+const mobPair = await mobileClient.auth.loginMobile({
+  email: "staff@example.test",
+  password: "secret",
+  device_id: "ios-1",
+  platform: "ios",
+});
+assert.equal(mobPair.access_token, "mat_test123");
+const mobRotated = await mobileClient.auth.refresh(mobPair.refresh_token);
+assert.equal(mobRotated.access_token, "mat_test456");
+const pushDev = await mobileClient.push.registerDevice(mobRotated.access_token, {
+  platform: "apns",
+  token: "apns-token-1234567890123456",
+  device_name: "iPhone",
+});
+assert.equal(pushDev.id, "pdev_1");
+await mobileClient.push.unregisterDevice(mobRotated.access_token, pushDev.id);
+await mobileClient.auth.logoutMobile(mobRotated.access_token, "ios-1");
+assert.equal(mobileCalls.length, 5);
+
 // -------------------------------------------------------------
 // Issue #409: TanStack Query Hooks & Auto-Invalidation Tests
 // -------------------------------------------------------------

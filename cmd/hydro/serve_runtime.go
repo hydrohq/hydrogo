@@ -157,7 +157,9 @@ func (a *serveApp) initAuth() error {
 	userStore.RequireTenantScope = requireTenantScope
 	sessionStore.RequireTenantScope = requireTenantScope
 	mobileAuth := auth.NewMobileAuthService(db, cfg.Database.Dialect)
+	mobileAuth.RequireTenantScope = requireTenantScope
 	authSvc := auth.NewAuthService(userStore, sessionStore, mobileAuth, auth.DefaultArgon2Params)
+	authSvc.SetMobileService(mobileAuth)
 	authSvc.SetPermissionStore(userStore)
 	apiTokenStore := authstore.NewAPITokenStore(db, cfg.Database.Dialect)
 	apiTokenStore.RequireTenantScope = requireTenantScope
@@ -236,7 +238,7 @@ func (a *serveApp) initOptionalModules() error {
 	var pushDispatcher *pushservice.Dispatcher
 	if modules["push"] && !cfg.SafeMode {
 		repository := pushstore.Store{DB: db, Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope}
-		dispatcher := &pushservice.Dispatcher{Repository: repository}
+		dispatcher := &pushservice.Dispatcher{Repository: repository, Devices: repository}
 		vapidPublic, vapidPrivate, vapidSubject := os.Getenv("HYDRO_PUSH_VAPID_PUBLIC_KEY"), os.Getenv("HYDRO_PUSH_VAPID_PRIVATE_KEY"), os.Getenv("HYDRO_PUSH_VAPID_SUBJECT")
 		if vapidPublic != "" || vapidPrivate != "" || vapidSubject != "" {
 			if vapidPublic == "" || vapidPrivate == "" || vapidSubject == "" {
@@ -255,8 +257,29 @@ func (a *serveApp) initOptionalModules() error {
 			}
 			dispatcher.Mobile = fcm
 		}
-		if dispatcher.Web == nil && dispatcher.Mobile == nil {
-			return fmt.Errorf("the push module requires VAPID settings or HYDRO_PUSH_FCM_CREDENTIALS")
+		apnsKeyID := strings.TrimSpace(os.Getenv("HYDRO_PUSH_APNS_KEY_ID"))
+		apnsTeamID := strings.TrimSpace(os.Getenv("HYDRO_PUSH_APNS_TEAM_ID"))
+		apnsBundleID := strings.TrimSpace(os.Getenv("HYDRO_PUSH_APNS_BUNDLE_ID"))
+		apnsKeyPath := strings.TrimSpace(os.Getenv("HYDRO_PUSH_APNS_KEY_PATH"))
+		if apnsKeyID != "" || apnsTeamID != "" || apnsBundleID != "" || apnsKeyPath != "" {
+			keyBytes, readErr := os.ReadFile(apnsKeyPath) // #nosec G304 ,G703-- operator-configured credentials path (HYDRO_PUSH_APNS_KEY_PATH)
+			if readErr != nil {
+				return fmt.Errorf("read APNs private key: %w", readErr)
+			}
+			apnsSender, apnsErr := pushservice.NewAPNSSender(pushservice.APNSConfig{
+				KeyID:         apnsKeyID,
+				TeamID:        apnsTeamID,
+				BundleID:      apnsBundleID,
+				PrivateKeyPEM: keyBytes,
+				Sandbox:       strings.EqualFold(strings.TrimSpace(os.Getenv("HYDRO_PUSH_APNS_SANDBOX")), "true"),
+			}, nil)
+			if apnsErr != nil {
+				return fmt.Errorf("configure APNs sender: %w", apnsErr)
+			}
+			dispatcher.APNS = apnsSender
+		}
+		if dispatcher.Web == nil && dispatcher.Mobile == nil && dispatcher.APNS == nil {
+			return fmt.Errorf("the push module requires VAPID settings, HYDRO_PUSH_FCM_CREDENTIALS, or APNs configuration")
 		}
 		pushDispatcher = dispatcher
 	}
