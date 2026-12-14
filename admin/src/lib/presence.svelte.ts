@@ -28,6 +28,10 @@ export function createPresence(
     const endpoint = getEndpoint();
     const id = getId();
     if (!endpoint || !id || id === 'new') return;
+    if (import.meta.env.VITE_DEMO_MODE === 'true') {
+      void api.post(`${endpoint}/leave`, {}).catch(() => {});
+      return;
+    }
     try {
       const token = getCsrfToken();
       fetch(`${endpoint}/leave`, {

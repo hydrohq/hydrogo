@@ -1,6 +1,7 @@
 import { createInitialDemoState, buildDashboardPayload, type DemoState } from './seedData';
+import { handleErpDemoRequest } from './erpMockHandlers';
 
-const STORAGE_KEY = 'hydrogo_admin_demo_v4';
+const STORAGE_KEY = 'hydrogo_admin_demo_v5';
 
 function loadState(): DemoState {
   if (typeof window === 'undefined') return createInitialDemoState();
@@ -68,6 +69,29 @@ function recordAudit(state: DemoState, action: string, target: string, method: s
   if (state.audit.length > 50) state.audit.length = 50;
 }
 
+function filterRecords(items: Array<Record<string, any>>, params: URLSearchParams): Array<Record<string, any>> {
+  const status = (params.get('status') || '').trim();
+  const q = (params.get('search') || params.get('q') || '').trim().toLowerCase();
+  return items.filter((item) => {
+    if (status && String(item.status ?? '') !== status) return false;
+    for (const [k, val] of params.entries()) {
+      const mIn = /^filter\[([^\]]+)\]\[in\]$/.exec(k);
+      if (mIn) {
+        const set = new Set(val.split(',').map((s) => s.trim()));
+        if (!set.has(String(item[mIn[1]] ?? ''))) return false;
+        continue;
+      }
+      const mEq = /^filter\[([^\]]+)\]$/.exec(k);
+      if (mEq && val !== '' && String(item[mEq[1]] ?? '') !== val) return false;
+    }
+    if (q) {
+      const haystack = JSON.stringify(item).toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
 function crudList(
   items: Array<Record<string, any>>,
   method: string,
@@ -75,7 +99,8 @@ function crudList(
   payload: any,
   state: DemoState,
   prefix: string,
-  entityName: string
+  entityName: string,
+  params?: URLSearchParams,
 ): any {
   if (method === 'GET') {
     if (subId) {
@@ -87,7 +112,17 @@ function crudList(
       }
       return { data: found };
     }
-    return { data: items, items, total: items.length };
+    const filtered = params ? filterRecords(items, params) : items;
+    const limit = Number(params?.get('limit') || 0);
+    const offset = Number(params?.get('offset') || 0);
+    const slice = limit > 0 ? filtered.slice(offset, offset + limit) : filtered;
+    const hasMore = limit > 0 && offset + slice.length < filtered.length;
+    return {
+      data: slice,
+      items: slice,
+      total: filtered.length,
+      metadata: { total: filtered.length, limit: limit || filtered.length, offset, has_more: hasMore },
+    };
   }
 
   if (method === 'POST' && !subId) {
@@ -136,7 +171,9 @@ export async function handleDemoRequest<T>(
   options: { method?: string; body?: BodyInit | null; noAuthRedirect?: boolean } = {}
 ): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
-  const path = endpoint.split('?')[0].replace(/\/+$/, '') || '/';
+  const [rawPath, rawQuery = ''] = endpoint.split('?');
+  const path = rawPath.replace(/\/+$/, '') || '/';
+  const params = new URLSearchParams(rawQuery);
   const state = loadState();
   const payload = parseBody(options.body);
 
@@ -276,12 +313,21 @@ export async function handleDemoRequest<T>(
     return crudList(state.news, method, subId, payload, state, 'nw', 'news') as T;
   }
 
+  const erpHandled = handleErpDemoRequest(state, path, method, params, payload, {
+    save: saveState,
+    audit: recordAudit,
+    newId,
+  });
+  if (erpHandled.handled) {
+    return erpHandled.response as T;
+  }
+
   if (path.startsWith('/api/v1/admin/content/')) {
     const parts = path.split('/');
     const typeId = parts[5];
     const subId = parts[6];
     if (!state.content[typeId]) state.content[typeId] = [];
-    return crudList(state.content[typeId], method, subId, payload, state, typeId.slice(0, 3), typeId) as T;
+    return crudList(state.content[typeId], method, subId, payload, state, typeId.slice(0, 3), typeId, params) as T;
   }
 
   if (path.startsWith('/api/v1/admin/users')) {
@@ -349,7 +395,7 @@ export async function handleDemoRequest<T>(
       window_end_hour: 5,
       env_locked: false,
       last_outcome: 'applied',
-      last_applied_version: '0.7.3',
+      last_applied_version: '0.15.1',
     };
     if (method === 'POST' || method === 'PUT') {
       const next = {
@@ -369,15 +415,15 @@ export async function handleDemoRequest<T>(
   if (path.startsWith('/api/v1/admin/system/updates')) {
     return {
       data: {
-        current_version: '0.7.3',
-        latest_version: '0.7.3',
+        current_version: '0.15.1',
+        latest_version: '0.15.1',
         update_available: false,
         edition: 'core',
         runtime_mode: 'standalone',
         can_self_update: true,
         auto_update_allowed: false,
         change_type: 'none',
-        notes: '### HydroGo v0.7.3\n- Ed25519-signed updates with min_upgrade_from stepping-stone protection\n- Opt-in auto-updates (patch/minor) with pre-update SQLite snapshot & 60s health-check rollback\n- Schema-driven ProductRelationTab for products -> products many-relations\n- RichTextEditor untouched-open dirty-state fix',
+        notes: '### HydroGo v0.15.1\n- Workflow approval inbox (`action: approval`) & live approval badges\n- Declarative exact-decimal dashboards (`views.dashboard`) via Aggregate API\n- Double-entry general ledger & end-of-day cash reconciliation\n- Atomic `+N/-N` stock delta adjustments & movement audit trail\n- Collection Kanban board, Room Calendar, Master-Detail lines, and Amend revisions',
         checked_at: new Date().toISOString(),
       },
     } as T;
@@ -387,7 +433,7 @@ export async function handleDemoRequest<T>(
     const cur = state.telemetryState ?? { state: 'enabled', enabled: true, env_locked: false };
     const preview_payload = {
       install_id: 'demo-00000000-0000-4000-8000-000000000001',
-      version: '0.7.3',
+      version: '0.15.1',
       edition: 'core',
       os: 'linux',
       arch: 'arm64',
@@ -449,11 +495,15 @@ export async function handleDemoRequest<T>(
     } as T;
   }
 
+  if (path === '/api/v1/admin/system/services') {
+    return { data: { services: [] } } as T;
+  }
+
   if (path.startsWith('/api/v1/admin/system')) {
     return {
       data: {
-        version: '0.7.3',
-        go_version: 'go1.27',
+        version: '0.15.1',
+        go_version: 'go1.27.5',
         dialect: 'sqlite',
         capacity_profile: 'standard',
         dev_mode: false,

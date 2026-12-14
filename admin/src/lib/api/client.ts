@@ -79,7 +79,8 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
       if (err?.status === 401 && !options.noAuthRedirect && typeof window !== 'undefined') {
         if (!isSignedOutPage(window.location.pathname, window.location.hash)) {
           const currentPath = window.location.pathname + window.location.search + window.location.hash;
-          window.location.href = `${BASE_PREFIX}/login?redirect=${encodeURIComponent(currentPath)}`;
+          const { router } = await import('$lib/router.svelte');
+          router.navigate(`/login?redirect=${encodeURIComponent(currentPath)}`, true);
         }
       }
       throw new ApiClientError({

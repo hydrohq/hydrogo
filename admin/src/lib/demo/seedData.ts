@@ -1,4 +1,21 @@
-import type { AdminSchema, User } from '$lib/api/types';
+import type {
+  AIAccessOverview,
+  AdminDashboardConfig,
+  AdminSchema,
+  DiscountCode,
+  LedgerAccountSummary,
+  LedgerJournal,
+  RefundRequired,
+  User,
+  WorkflowApproval,
+  WorkflowDefinition,
+  WorkflowRun,
+} from '$lib/api/types';
+import {
+  ERP_COMMERCE_RESOURCES,
+  ERP_DASHBOARD_SUMMARIES,
+  createErpDemoData,
+} from './erpSeedData';
 
 export interface DemoState {
   authenticated: boolean;
@@ -13,6 +30,22 @@ export interface DemoState {
   audit: Array<Record<string, any>>;
   notifications: Array<Record<string, any>>;
   site: Record<string, any>;
+  dashboards: AdminDashboardConfig[];
+  workflows: WorkflowDefinition[];
+  workflowRuns: WorkflowRun[];
+  approvals: WorkflowApproval[];
+  ledgerAccounts: LedgerAccountSummary[];
+  ledgerJournals: LedgerJournal[];
+  orders: Array<Record<string, any>>;
+  discountCodes: DiscountCode[];
+  refundsRequired: RefundRequired[];
+  stock: Record<string, { available: number; reserved: number }>;
+  stockMovements: Record<string, Array<Record<string, any>>>;
+  sessions: Array<Record<string, any>>;
+  devices: Array<Record<string, any>>;
+  tokens: Array<Record<string, any>>;
+  contentActivity: Record<string, Array<Record<string, any>>>;
+  aiAccess: AIAccessOverview;
   autoUpdatePolicy?: {
     channel: 'off' | 'patch' | 'minor';
     window_start_hour: number;
@@ -55,6 +88,8 @@ export function createInitialDemoState(): DemoState {
     mfa_enabled: false,
   };
 
+  const erp = createErpDemoData(daysAgoIso);
+
   return {
     authenticated: false,
     user: adminUser,
@@ -65,11 +100,32 @@ export function createInitialDemoState(): DemoState {
       locales: { enabled: true, default: 'en', all: ['en', 'tr'] },
       content_types: [],
       permissions: ['*'],
+      branding: {
+        name: 'HydroGo Sandbox',
+        logo_url: '',
+        color: '',
+        theme: { preset: 'soft-app' },
+      },
+      app_shell: {
+        app_mode: false,
+        show_system: true,
+        has_sidebar_data: true,
+        dashboards: ERP_DASHBOARD_SUMMARIES,
+      },
       modules: {
+        core: true,
+        auth: true,
         pages: true,
         news: true,
+        media: true,
         members: true,
-        commerce: false,
+        site: true,
+        collections: true,
+        commerce: true,
+        workflows: true,
+        ledger: true,
+        realtime: false,
+        push: true,
         ai: true,
       },
       resources: [
@@ -100,10 +156,13 @@ export function createInitialDemoState(): DemoState {
             { name: 'status', label: 'Status', kind: 'select', options: ['draft', 'published'] },
           ],
         },
+        ...ERP_COMMERCE_RESOURCES,
         {
           id: 'changelog',
           label: 'Changelog',
+          labels: { en: 'Changelog', tr: 'Sürüm Notları' },
           singular: 'Release',
+          group: 'Advanced',
           source: 'content_type',
           type: 'collection',
           permissions: { view: 'content:read', create: 'content:write', edit: 'content:write', delete: 'content:write' },
@@ -116,7 +175,9 @@ export function createInitialDemoState(): DemoState {
         {
           id: 'testimonials',
           label: 'Testimonials',
+          labels: { en: 'Testimonials', tr: 'Referanslar' },
           singular: 'Testimonial',
+          group: 'Advanced',
           source: 'content_type',
           type: 'collection',
           permissions: { view: 'content:read', create: 'content:write', edit: 'content:write', delete: 'content:write' },
@@ -192,15 +253,15 @@ export function createInitialDemoState(): DemoState {
     ],
     news: [
       {
-        id: 'nw_073',
-        title: 'HydroGo v0.7.3 Signed Auto-Updates & Product Relation Tabs',
-        slug: 'hydrogo-v073-release',
+        id: 'nw_015',
+        title: 'HydroGo v0.15.1 — Approvals, Dashboards, Ledger & Atomic Stock',
+        slug: 'hydrogo-v015-release',
         category: 'Release',
         status: 'published',
         featured: true,
         author_name: 'admin@example.com',
-        summary: 'Ed25519-signed updates with opt-in patch/minor auto-updates, 60s health watchdog, and schema-driven product tabs.',
-        body: 'v0.7.3 delivers Ed25519-signed self-updates, safe maintenance-window auto-updates with 60s health rollback, transparent opt-in telemetry, and schema-driven product relation tabs.',
+        summary: 'Human-in-the-loop workflow approvals, declarative dashboards, double-entry ledger, mobile auth + APNs/FCM push, and atomic +N/-N stock delta.',
+        body: 'v0.15.1 turns HydroGo into a full operational engine for CMS, Commerce, and ERP/CRM apps in one embedded binary.',
         published_at: daysAgoIso(0),
         created_at: daysAgoIso(1),
         updated_at: daysAgoIso(0),
@@ -263,11 +324,12 @@ export function createInitialDemoState(): DemoState {
       },
     ],
     content: {
+      ...erp.content,
       changelog: [
         {
-          id: 'chg_073',
-          version: 'v0.7.3',
-          summary: 'Schema-driven ProductRelationTab, opt-in patch/minor auto-updates with 60s health rollback, and transparent telemetry.',
+          id: 'chg_015',
+          version: 'v0.15.1',
+          summary: 'Workflow approval inbox, declarative exact-decimal dashboards, double-entry ledger, mobile auth rotation, and atomic +N/-N stock adjustments.',
           status: 'published',
           updated_at: daysAgoIso(0),
         },
@@ -379,16 +441,32 @@ export function createInitialDemoState(): DemoState {
       { id: 'aud_06', at: daysAgoIso(4), action: 'schema.update', resource: 'content_types', actor: 'admin@example.com', target: 'changelog', request_id: 'req_3e1099cc8877', after_json: JSON.stringify({ ip: '127.0.0.1', method: 'PATCH', email: 'admin@example.com' }) },
     ],
     notifications: [
-      { id: 'ntf_01', title: 'v0.7.3 Live Demo Active', message: 'Changes are stored locally in your browser localStorage.', read: false, created_at: daysAgoIso(0) },
+      { id: 'ntf_01', title: 'v0.15.1 Live Sandbox Ready', message: 'Try Workflows, Approvals, Ledger, Dashboards, Stock Delta, Kanban & Calendar locally in browser storage.', read: false, created_at: daysAgoIso(0) },
       { id: 'ntf_02', title: 'Security Check Passed', message: 'Signed update manifest verified and system health checks passed.', read: true, created_at: daysAgoIso(1) },
     ],
+    dashboards: erp.dashboards,
+    workflows: erp.workflows,
+    workflowRuns: erp.workflowRuns,
+    approvals: erp.approvals,
+    ledgerAccounts: erp.ledgerAccounts,
+    ledgerJournals: erp.ledgerJournals,
+    orders: erp.orders,
+    discountCodes: erp.discountCodes,
+    refundsRequired: erp.refundsRequired,
+    stock: erp.stock,
+    stockMovements: erp.stockMovements,
+    sessions: erp.sessions,
+    devices: erp.devices,
+    tokens: erp.tokens,
+    contentActivity: erp.contentActivity,
+    aiAccess: erp.aiAccess,
     autoUpdatePolicy: {
       channel: 'off',
       window_start_hour: 3,
       window_end_hour: 5,
       env_locked: false,
       last_outcome: 'applied',
-      last_applied_version: '0.7.3',
+      last_applied_version: '0.15.1',
     },
     telemetryState: {
       state: 'enabled',
