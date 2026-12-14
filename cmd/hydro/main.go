@@ -51,7 +51,7 @@ func clearPublicCaches(page pageCache, newsItems newsCache, html *server.PublicH
 
 var (
 	// version, edition, customBuild, builtPlugins, builtGoVersion, sdkVersion, and default update coordinates are overridden at release/build time via -ldflags.
-	version                  = "0.15.1"
+	version                  = "0.16.0"
 	edition                  = "core"
 	customBuild              = ""
 	builtPlugins             = ""

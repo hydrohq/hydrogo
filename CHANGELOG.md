@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-14
+
+### New ERP/CRM & Mobile Modules
+- **Human-in-the-Loop Workflow Approval Inbox (`#174`):** Added `action: approval` steps inside `internal/workflows`, 3-dialect RLS `workflow_approvals` migrations, approve/reject endpoints with `Idempotency-Key` protection, SSE/WebSocket updates, and the Admin Studio `/admin/approvals` Approval Inbox.
+- **Declarative YAML Dashboards & Charts (`#175`):** Added `views.dashboard` / `admin_app.dashboards` powered by the exact-decimal Aggregate API, rendering KPI summary cards plus bar, line, and donut SVG charts with `admin_theme` support and field/role permission filtering.
+- **Opt-In Double-Entry Ledger & Daily Cash Reconciliation (`#176`):** Added the opt-in ledger module (`ledger_accounts`, `ledger_journals`, `ledger_lines`) with exact integer/decimal balances, immutable `ReverseJournal` compensating entries, account statements, and daily cash close reconciliation.
+- **Mobile-First Auth & Push Device Registry (`#177`):** Added short-lived JWT + rotating reuse-detected refresh tokens (`/api/v1/auth/mobile/*`), CSRF-free Bearer authentication paths, unified `push_devices` registration (FCM, APNs, and Web Push with `privacy_mode`), and Admin active-device session revocation.
+
+### Admin Studio & Reliability Fixes
+- **Navigation, Localization & Dark Mode Craft (`#178`–`#181`):** Fixed stale component reuse when switching collections (`LazyView`), localized bilingual collection/dashboard/header/Quick-Create labels, fixed Dark Mode CSS specificity across `soft-app` and `minimal-rail` theme presets, gated Store/Settings sidebar & command-palette routes on active modules to eliminate unnecessary 404 fetches, cleared all `svelte-check` warnings, and resolved macOS `/var` symlink handling in contract tests.
+- **v0.16.0 Client-Side Live Sandbox Showcase (`#182`):** Upgraded the in-browser Admin Studio demo sandbox to showcase dashboards, approvals, double-entry ledger, `+N/-N` atomic stock adjustments, Kanban/Calendar appointments, Master-Detail invoices, and mobile/AI access screens cleanly in SPA mode.
+
 ## [0.15.1] - 2026-12-14
 
 ### Developer Experience Fixes
