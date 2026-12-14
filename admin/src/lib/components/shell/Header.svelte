@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
+  import { i18n, t } from '$lib/i18n/index.svelte';
+  import { collectionLabel } from '$lib/i18n/labels';
   import { router } from '$lib/router.svelte';
   import { schema } from '$lib/stores/schema.svelte';
   import { sidebar } from '$lib/stores/sidebar.svelte';
@@ -23,10 +24,19 @@
       const parts = path.split('/');
       const type = parts[2];
       const collection = schema.getCollection(type);
-      const name = collection?.label || collection?.plural || type;
+      const name = collection
+        ? collectionLabel(collection.id, collection.label || collection.plural || type, collection.labels)
+        : type;
       if (parts[3] === 'new') return t('title.newItem', { name });
       if (parts[3]) return t('title.editItem', { name });
-      return collection?.plural || collection?.label || name;
+      return collection
+        ? collectionLabel(collection.id, collection.plural || collection.label || type, collection.labels)
+        : name;
+    }
+    if (path.startsWith('/dashboards/')) {
+      const id = path.split('/')[2];
+      const dash = schema.appShell?.dashboards?.find((item) => item.id === id);
+      if (dash) return dash.titles?.[i18n.locale] || dash.title;
     }
     if (path.startsWith('/pages/new')) return t('nav.newPage');
     if (path.startsWith('/pages/')) return t('title.editPage');
