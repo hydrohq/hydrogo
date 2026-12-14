@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { t } from '$lib/i18n/index.svelte';
 import { api } from '$lib/api/client';
 import { auth } from '$lib/stores/auth.svelte';
+import { schema } from '$lib/stores/schema.svelte';
 import { router } from '$lib/router.svelte';
 import ProductsView from './ProductsView.svelte';
 
@@ -92,6 +93,7 @@ describe('ProductsView', () => {
   });
 
   afterEach(() => {
+    schema.schema = null as any;
     auth.user = null;
     auth.permissions = [];
   });
@@ -194,5 +196,18 @@ describe('ProductsView', () => {
 
     await fireEvent.click(newBtn);
     expect(router.navigate).toHaveBeenCalledWith('/commerce/products/new');
+  });
+
+  it('skips products and categories requests when schema resources omit products', async () => {
+    schema.schema = {
+      modules: { commerce: true },
+      resources: [{ id: 'clients', label: 'Clients', source: 'content_type' }],
+    } as any;
+
+    render(ProductsView);
+
+    expect(await screen.findByText(t('products.empty'))).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.get).not.toHaveBeenCalled();
   });
 });

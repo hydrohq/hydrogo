@@ -627,7 +627,7 @@
     {#if showSystem}
     <!-- NavSecondary (Matches official nav-secondary.tsx - pinned to mt-auto) -->
     <div class="mt-auto flex flex-col gap-0.5 pt-4">
-      {#if can('admin.site.manage')}
+      {#if moduleOn('site') && can('admin.site.manage')}
       <a
         href="/admin/site"
         onclick={() => handleNavigate('/site')}

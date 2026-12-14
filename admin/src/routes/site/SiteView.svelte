@@ -449,6 +449,10 @@
   }
 
   onMount(async () => {
+    if (schema.schema && schema.modules['site'] !== true) {
+      loading = false;
+      return;
+    }
     loading = true;
     try {
       await Promise.allSettled([

@@ -3,6 +3,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { api, ApiClientError } from '$lib/api/client';
   import { auth } from '$lib/stores/auth.svelte';
+  import { schema } from '$lib/stores/schema.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import PageSpinner from '$lib/components/ui/PageSpinner.svelte';
@@ -161,6 +162,17 @@
     }
     error = '';
     const reqId = ++requestIdCounter;
+    const resourcesLoaded = (schema.schema?.resources?.length ?? 0) > 0;
+    if (resourcesLoaded && !schema.getCollection('products')) {
+      products = [];
+      variants = [];
+      stock = {};
+      hasMore = false;
+      total = undefined;
+      initialLoading = false;
+      pageChanging = false;
+      return;
+    }
 
     try {
       const prodRes = await api.get<ProductsResponse>(buildProductsUrl(page, search));
@@ -182,7 +194,15 @@
       total = metaTotal;
     } catch (err) {
       if (reqId !== requestIdCounter) return;
-      error = err instanceof ApiClientError ? `${err.message}${err.requestId ? ` (${err.requestId})` : ''}` : t('stock.error');
+      if (err instanceof ApiClientError && err.status === 404) {
+        products = [];
+        variants = [];
+        stock = {};
+        hasMore = false;
+        total = undefined;
+      } else {
+        error = err instanceof ApiClientError ? `${err.message}${err.requestId ? ` (${err.requestId})` : ''}` : t('stock.error');
+      }
     } finally {
       if (reqId === requestIdCounter) {
         if (isInitial) {

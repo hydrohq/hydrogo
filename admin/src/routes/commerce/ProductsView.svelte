@@ -3,6 +3,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { api, ApiClientError } from '$lib/api/client';
   import { auth } from '$lib/stores/auth.svelte';
+  import { schema } from '$lib/stores/schema.svelte';
   import { router } from '$lib/router.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import Button from '$lib/components/ui/Button.svelte';
@@ -240,10 +241,26 @@
     initialLoading = true;
     error = '';
     const reqId = ++requestIdCounter;
+    const resourcesLoaded = (schema.schema?.resources?.length ?? 0) > 0;
+    if (resourcesLoaded && !schema.getCollection('products')) {
+      categories = [];
+      categoriesLoaded = true;
+      products = [];
+      variants = [];
+      stock = {};
+      hasMore = false;
+      total = undefined;
+      initialLoading = false;
+      return;
+    }
+
+    const shouldLoadCategories = !resourcesLoaded || Boolean(schema.getCollection('categories'));
 
     try {
       const [catRes, prodRes] = await Promise.all([
-        api.get<{ data: Category[] }>('/api/v1/admin/content/categories?limit=100').catch(() => ({ data: [] })),
+        shouldLoadCategories
+          ? api.get<{ data: Category[] }>('/api/v1/admin/content/categories?limit=100').catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] as Category[] }),
         api.get<ProductsResponse>(buildProductsUrl(0, search, categoryFilter, statusFilter)),
       ]);
 
@@ -293,6 +310,16 @@
     pageChanging = true;
     error = '';
     const reqId = ++requestIdCounter;
+    const resourcesLoaded = (schema.schema?.resources?.length ?? 0) > 0;
+    if (resourcesLoaded && !schema.getCollection('products')) {
+      products = [];
+      variants = [];
+      stock = {};
+      hasMore = false;
+      total = undefined;
+      pageChanging = false;
+      return;
+    }
 
     try {
       const prodRes = await api.get<ProductsResponse>(
