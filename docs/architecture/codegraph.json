@@ -544,7 +544,7 @@
       "layer": "internal",
       "doc": "Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables.",
       "files": 22,
-      "fan_in": 6,
+      "fan_in": 7,
       "fan_out": 3,
       "imports": [
         "internal/database",
@@ -556,6 +556,7 @@
         "internal/blueprints",
         "internal/collections/sqlstore",
         "internal/contenttypes",
+        "internal/erasure",
         "internal/mcp",
         "internal/search"
       ]
@@ -774,8 +775,9 @@
       "doc": "Package erasure stores durable, replayable deletion intents outside the application DB.",
       "files": 5,
       "fan_in": 2,
-      "fan_out": 2,
+      "fan_out": 3,
       "imports": [
+        "internal/collections",
         "internal/database",
         "internal/pathguard"
       ],

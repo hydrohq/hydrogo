@@ -2,10 +2,13 @@ package contract_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -53,6 +56,17 @@ func runMobileAuthContract(t *testing.T, db *sql.DB, dialect database.Dialect) {
 	rotated, err := mobile.RefreshTokenPair(ctx, pair.RefreshToken)
 	if err != nil {
 		t.Fatalf("refresh: %v", err)
+	}
+	// Age the rotated session past the short retry grace window so replay is
+	// treated as real token reuse.
+	staleAt := time.Now().UTC().Add(-2 * time.Minute)
+	if dialect == database.Postgres {
+		_, err = db.ExecContext(ctx, `UPDATE mobile_device_sessions SET revoked_at = $1 WHERE refresh_token_hash = $2`, staleAt, tokenHashForMobileContract(pair.RefreshToken))
+	} else {
+		_, err = db.ExecContext(ctx, `UPDATE mobile_device_sessions SET revoked_at = ? WHERE refresh_token_hash = ?`, staleAt.Format(time.RFC3339), tokenHashForMobileContract(pair.RefreshToken))
+	}
+	if err != nil {
+		t.Fatalf("age rotated session: %v", err)
 	}
 	if _, err := mobile.RefreshTokenPair(ctx, pair.RefreshToken); !errors.Is(err, auth.ErrTokenReused) {
 		t.Fatalf("reused refresh error = %v, want ErrTokenReused", err)
@@ -194,15 +208,17 @@ func testConcurrentPostgresRefresh(t *testing.T, mobile *auth.MobileAuthService,
 
 	successes := 0
 	for refreshErr := range results {
-		if refreshErr == nil {
-			successes++
-			continue
+		if refreshErr != nil {
+			t.Fatalf("concurrent refresh retry must succeed within grace window, got %v", refreshErr)
 		}
-		if !errors.Is(refreshErr, auth.ErrTokenReused) {
-			t.Fatalf("concurrent refresh error = %v, want ErrTokenReused", refreshErr)
-		}
+		successes++
 	}
-	if successes != 1 {
-		t.Fatalf("concurrent refresh successes = %d, want exactly 1", successes)
+	if successes != 2 {
+		t.Fatalf("concurrent refresh successes = %d, want both retries to succeed", successes)
 	}
+}
+
+func tokenHashForMobileContract(raw string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(raw)))
+	return hex.EncodeToString(sum[:])
 }

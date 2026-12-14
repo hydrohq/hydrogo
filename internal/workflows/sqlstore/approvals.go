@@ -152,13 +152,17 @@ func (s Store) ListApprovals(ctx context.Context, filter workflows.ListApprovals
 			args = append(args, strings.TrimSpace(filter.RunID))
 			idx++
 		}
-		args = append(args, limit)
+		offset := filter.Offset
+		if offset < 0 {
+			offset = 0
+		}
+		args = append(args, limit, offset)
 		q := `SELECT id, tenant_id, run_id, workflow_id, step_index, step_id, title, summary_json,
 			approver_roles_json, approver_permissions_json, approver_users_json,
 			min_approvals, approved_count, status, require_comment_on_reject,
 			on_timeout, escalate_roles_json, decided_by, decided_at, comment, expires_at,
 			version, created_at, updated_at
-			FROM workflow_approvals WHERE ` + where + ` ORDER BY created_at DESC, id DESC LIMIT ` + s.p(idx)
+			FROM workflow_approvals WHERE ` + where + ` ORDER BY created_at DESC, id DESC LIMIT ` + s.p(idx) + ` OFFSET ` + s.p(idx+1)
 		rows, err := qExec.QueryContext(ctx, q, args...)
 		if err != nil {
 			return err

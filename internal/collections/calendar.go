@@ -195,7 +195,7 @@ func (s Service) calendarLocks() *KeyedMutex {
 // records, and saves in that same transaction.
 func (s Service) saveCalendar(ctx context.Context, schema Schema, id string, data map[string]any, expectedVersion int, save func(Service) (Record, error)) (Record, error) {
 	guard := schema.Calendar
-	start, end, resource, err := guard.slot(data)
+	_, _, resource, err := guard.slot(data)
 	if err != nil {
 		return Record{}, err
 	}
@@ -214,15 +214,6 @@ func (s Service) saveCalendar(ctx context.Context, schema Schema, id string, dat
 				return err
 			}
 			defer release()
-		}
-		// Only parameterized conditions: field ids come from the validated
-		// schema and values are bound by the store.
-		query := Query{Limit: calendarScan, Where: []Condition{
-			{Field: guard.StartsAt, Op: LessThan, Value: end.Format(time.RFC3339)},
-			{Field: guard.EndsAt, Op: GreaterThan, Value: start.Format(time.RFC3339)},
-		}}
-		if guard.ResourceField != "" {
-			query.Where = append(query.Where, Condition{Field: guard.ResourceField, Op: Equals, Value: resource})
 		}
 		if err := tx.checkCalendarSlot(ctx, schema, id, data); err != nil {
 			return err
@@ -252,8 +243,8 @@ func (s Service) checkCalendarSlot(ctx context.Context, schema Schema, id string
 	// Only parameterized conditions: field ids come from the validated schema
 	// and values are bound by the store.
 	query := Query{Limit: calendarScan, Where: []Condition{
-		{Field: guard.StartsAt, Op: LessThan, Value: end.Format(time.RFC3339)},
-		{Field: guard.EndsAt, Op: GreaterThan, Value: start.Format(time.RFC3339)},
+		{Field: guard.StartsAt, Op: LessThan, Value: end.UTC().Format(time.RFC3339Nano)},
+		{Field: guard.EndsAt, Op: GreaterThan, Value: start.UTC().Format(time.RFC3339Nano)},
 	}}
 	if guard.ResourceField != "" {
 		query.Where = append(query.Where, Condition{Field: guard.ResourceField, Op: Equals, Value: resource})

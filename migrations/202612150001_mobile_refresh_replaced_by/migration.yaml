@@ -1,0 +1,28 @@
+id: "202612150001_mobile_refresh_replaced_by"
+module: "auth"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "d5348bd1817cb76a80fe13d34dab0b02a03fffe2bd99ca71fce943c155ae1aed"
+  postgres: "d5348bd1817cb76a80fe13d34dab0b02a03fffe2bd99ca71fce943c155ae1aed"
+  mysql: "36c6a0961e46c0d3093eb2d095920de599f125e67be1f9ae4f74bb34c250f525"
+dependencies:
+  - "202609190001_mobile_device_sessions"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "auth module mobile device sessions table exists"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Adds one defaulted 128-byte replaced_by column to mobile_device_sessions"
+compatibility: "Additive expand-only migration; existing mobile sessions keep empty replacement marker"
+smoke:
+  - "Concurrent mobile refresh retries within the grace window keep the token family alive."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; drop replaced_by only on restore if unused."

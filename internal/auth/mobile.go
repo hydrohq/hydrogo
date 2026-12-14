@@ -26,6 +26,10 @@ var (
 const (
 	AccessTokenTTL  = 15 * time.Minute
 	RefreshTokenTTL = 30 * 24 * time.Hour
+	// MobileRefreshRetryGrace is the short idempotent retry window for a
+	// just-rotated refresh token (for example after a client network timeout).
+	// Reuse outside this window is treated as token theft and revokes the family.
+	MobileRefreshRetryGrace = 30 * time.Second
 )
 
 type TokenPair struct {
@@ -241,6 +245,9 @@ func parseMobileBool(v any) bool {
 }
 
 // RefreshTokenPair implements single-use Refresh Token Rotation with Token Family reuse detection.
+// A revoked token that was just rotated (replaced_by set) may be retried within
+// MobileRefreshRetryGrace without killing the family; older or manually revoked
+// tokens still trigger full-family reuse revocation.
 func (s *MobileAuthService) RefreshTokenPair(ctx context.Context, rawRefreshToken string) (*TokenPair, error) {
 	tenantID, err := s.tenant(ctx)
 	if err != nil {
@@ -255,6 +262,7 @@ func (s *MobileAuthService) RefreshTokenPair(ctx context.Context, rawRefreshToke
 		deviceName          string
 		platform            string
 		familyID            string
+		replacedBy          string
 		revokedAtVal        any
 		refreshExpiresAtVal any
 		userActiveVal       any
@@ -266,14 +274,14 @@ func (s *MobileAuthService) RefreshTokenPair(ctx context.Context, rawRefreshToke
 		args = append(args, tenantID)
 	}
 	if s.dialect == database.Postgres {
-		query = `SELECT m.id, m.user_id, m.device_id, m.device_name, m.platform, m.family_id, m.revoked_at, m.refresh_expires_at, u.active
+		query = `SELECT m.id, m.user_id, m.device_id, m.device_name, m.platform, m.family_id, m.revoked_at, m.replaced_by, m.refresh_expires_at, u.active
 			FROM mobile_device_sessions m JOIN users u ON u.id = m.user_id WHERE m.refresh_token_hash = $1`
 		if s.RequireTenantScope {
 			query += ` AND u.tenant_id = $2`
 		}
 		query += ` FOR UPDATE`
 	} else {
-		query = `SELECT m.id, m.user_id, m.device_id, m.device_name, m.platform, m.family_id, m.revoked_at, m.refresh_expires_at, u.active
+		query = `SELECT m.id, m.user_id, m.device_id, m.device_name, m.platform, m.family_id, m.revoked_at, m.replaced_by, m.refresh_expires_at, u.active
 			FROM mobile_device_sessions m JOIN users u ON u.id = m.user_id WHERE m.refresh_token_hash = ?`
 		if s.RequireTenantScope {
 			query += ` AND u.tenant_id = ?`
@@ -286,7 +294,7 @@ func (s *MobileAuthService) RefreshTokenPair(ctx context.Context, rawRefreshToke
 	)
 	err = s.within(ctx, func(tx database.Executor) error {
 		row := tx.QueryRowContext(ctx, query, args...)
-		if err := row.Scan(&sessionID, &userID, &deviceID, &deviceName, &platform, &familyID, &revokedAtVal, &refreshExpiresAtVal, &userActiveVal); err != nil {
+		if err := row.Scan(&sessionID, &userID, &deviceID, &deviceName, &platform, &familyID, &revokedAtVal, &replacedBy, &refreshExpiresAtVal, &userActiveVal); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ErrInvalidToken
 			}
@@ -297,15 +305,19 @@ func (s *MobileAuthService) RefreshTokenPair(ctx context.Context, rawRefreshToke
 		revokedAt := parseMobileTime(revokedAtVal)
 		refreshExpiresAt := parseMobileTime(refreshExpiresAtVal)
 
-		// Token Family Reuse Detection:
-		// If a revoked/already-used refresh token is presented again, someone might have intercepted it!
-		// Invalidate the ENTIRE token family immediately.
+		graceRetry := false
 		if !revokedAt.IsZero() {
-			if err := revokeMobileFamily(ctx, tx, s.dialect, familyID, now); err != nil {
-				return err
+			age := now.Sub(revokedAt)
+			if strings.TrimSpace(replacedBy) == "" || age < 0 || age > MobileRefreshRetryGrace {
+				// Token Family Reuse Detection: a token outside the short retry
+				// window (or revoked manually) means someone may have intercepted it.
+				if err := revokeMobileFamily(ctx, tx, s.dialect, familyID, now); err != nil {
+					return err
+				}
+				securityErr = ErrTokenReused
+				return nil
 			}
-			securityErr = ErrTokenReused
-			return nil
+			graceRetry = true
 		}
 
 		if !now.Before(refreshExpiresAt) {
@@ -319,31 +331,7 @@ func (s *MobileAuthService) RefreshTokenPair(ctx context.Context, rawRefreshToke
 			return nil
 		}
 
-		// Invalidate the current session token (single-use rotation)
-		var revokeQuery string
-		var revokeArg any = now.Format(time.RFC3339)
-		if s.dialect == database.Postgres {
-			revokeQuery = `UPDATE mobile_device_sessions SET revoked_at = $1 WHERE id = $2`
-			revokeArg = now
-		} else {
-			revokeQuery = `UPDATE mobile_device_sessions SET revoked_at = ? WHERE id = ?`
-			if s.dialect == database.MySQL {
-				revokeArg = now
-			}
-		}
-		result, updateErr := tx.ExecContext(ctx, revokeQuery+` AND revoked_at IS NULL`, revokeArg, sessionID)
-		if updateErr != nil {
-			return updateErr
-		}
-		changed, updateErr := result.RowsAffected()
-		if updateErr != nil || changed != 1 {
-			if updateErr != nil {
-				return updateErr
-			}
-			return ErrTokenReused
-		}
-
-		// Issue replacement token pair within the same Family
+		// Issue replacement token pair within the same Family.
 		rawAccessToken, err := generateSecureToken("mat", 32)
 		if err != nil {
 			return err
@@ -352,7 +340,6 @@ func (s *MobileAuthService) RefreshTokenPair(ctx context.Context, rawRefreshToke
 		if err != nil {
 			return err
 		}
-
 		newSessionID, err := generateSecureToken("mds", 16)
 		if err != nil {
 			return err
@@ -360,9 +347,37 @@ func (s *MobileAuthService) RefreshTokenPair(ctx context.Context, rawRefreshToke
 
 		accessExpiry := now.Add(AccessTokenTTL)
 		refreshExpiry := now.Add(RefreshTokenTTL)
-
 		newAccessHash := hashToken(rawAccessToken)
 		newRefreshHash := hashToken(rawRefreshToken)
+
+		if !graceRetry {
+			// Invalidate the current session token (single-use rotation) and record
+			// which session replaced it for the idempotent retry window.
+			var revokeQuery string
+			var revokeArgs []any
+			if s.dialect == database.Postgres {
+				revokeQuery = `UPDATE mobile_device_sessions SET revoked_at = $1, replaced_by = $2 WHERE id = $3 AND revoked_at IS NULL`
+				revokeArgs = []any{now, newSessionID, sessionID}
+			} else {
+				revokeQuery = `UPDATE mobile_device_sessions SET revoked_at = ?, replaced_by = ? WHERE id = ? AND revoked_at IS NULL`
+				revokedValue := any(now.Format(time.RFC3339))
+				if s.dialect == database.MySQL {
+					revokedValue = now
+				}
+				revokeArgs = []any{revokedValue, newSessionID, sessionID}
+			}
+			result, updateErr := tx.ExecContext(ctx, revokeQuery, revokeArgs...)
+			if updateErr != nil {
+				return updateErr
+			}
+			changed, updateErr := result.RowsAffected()
+			if updateErr != nil || changed != 1 {
+				if updateErr != nil {
+					return updateErr
+				}
+				return ErrTokenReused
+			}
+		}
 
 		var insertQuery string
 		if s.dialect == database.Postgres {

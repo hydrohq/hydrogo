@@ -88,6 +88,11 @@ jobs:
             -c "CREATE ROLE hydro_contract_test LOGIN PASSWORD 'hydro-contract-test-password' NOSUPERUSER CREATEDB NOCREATEROLE NOBYPASSRLS" \
             -c "GRANT CONNECT, CREATE ON DATABASE hydro_contract TO hydro_contract_test" \
             -c "GRANT USAGE, CREATE ON SCHEMA public TO hydro_contract_test"
+      - name: Configure MySQL contract privileges
+        run: |
+          container="$(docker ps --filter 'ancestor=mysql:8.4' --format '{{.ID}}' | head -n 1)"
+          test -n "$container"
+          docker exec "$container" mysql -uroot -phydro-root-password -e "GRANT ALL PRIVILEGES ON *.* TO 'hydro'@'%'; FLUSH PRIVILEGES;"
       - name: Scan dependencies for reachable vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
       - name: Run GoSec security scanner

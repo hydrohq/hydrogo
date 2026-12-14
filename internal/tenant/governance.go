@@ -34,33 +34,42 @@ var (
 	ErrAIDisabled        = errors.New("tenant AI assistant is disabled")
 )
 
+// AIBudget mirrors the AI metering caps (daily/monthly tokens and monthly micro-USD)
+// without importing the AI package into tenant governance.
+type AIBudget struct {
+	MaxDailyTokens     int64 `json:"max_daily_tokens,omitempty"`
+	MaxMonthlyTokens   int64 `json:"max_monthly_tokens,omitempty"`
+	MaxMonthlyMicroUSD int64 `json:"max_monthly_micro_usd,omitempty"`
+}
+
 // Governance holds the platform orchestrator's resource, lifecycle, domain, and AI controls for a tenant workspace.
 type Governance struct {
-	TenantID            string `json:"tenant_id"`
-	DisplayName         string `json:"display_name"`
-	Subdomain           string `json:"subdomain"`
-	CustomDomain        string `json:"custom_domain"`
-	DNSVerified         bool   `json:"dns_verified"`
-	Slug                string `json:"slug,omitempty"`
-	Status              string `json:"status,omitempty"`
-	Blueprint           string `json:"blueprint"`
-	Plan                string `json:"plan"`
-	LifecycleState      string `json:"lifecycle_state"`
-	EffectiveState      string `json:"effective_state"`
-	TrialEndsAt         string `json:"trial_ends_at,omitempty"`
-	SubscriptionEndsAt  string `json:"subscription_ends_at,omitempty"`
-	MaxStorageBytes     int64  `json:"max_storage_bytes"`
-	MaxRecords          int    `json:"max_records"`
-	RateLimitRPS        int    `json:"rate_limit_rps"`
-	MaxConcurrentReqs   int    `json:"max_concurrent_reqs"`
-	MaxUploadBytes      int64  `json:"max_upload_bytes"`
-	AIEnabled           bool   `json:"ai_enabled"`
-	AIProvider          string `json:"ai_provider"`
-	AIModel             string `json:"ai_model"`
-	AIEncryptedAPIKey   string `json:"-"`
-	HasCustomAPIKey     bool   `json:"has_custom_api_key"`
-	AIMonthlyTokenLimit int64  `json:"ai_monthly_token_limit"`
-	AITokensUsed        int64  `json:"ai_tokens_used"`
+	TenantID            string   `json:"tenant_id"`
+	DisplayName         string   `json:"display_name"`
+	Subdomain           string   `json:"subdomain"`
+	CustomDomain        string   `json:"custom_domain"`
+	DNSVerified         bool     `json:"dns_verified"`
+	Slug                string   `json:"slug,omitempty"`
+	Status              string   `json:"status,omitempty"`
+	Blueprint           string   `json:"blueprint"`
+	Plan                string   `json:"plan"`
+	LifecycleState      string   `json:"lifecycle_state"`
+	EffectiveState      string   `json:"effective_state"`
+	TrialEndsAt         string   `json:"trial_ends_at,omitempty"`
+	SubscriptionEndsAt  string   `json:"subscription_ends_at,omitempty"`
+	MaxStorageBytes     int64    `json:"max_storage_bytes"`
+	MaxRecords          int      `json:"max_records"`
+	RateLimitRPS        int      `json:"rate_limit_rps"`
+	MaxConcurrentReqs   int      `json:"max_concurrent_reqs"`
+	MaxUploadBytes      int64    `json:"max_upload_bytes"`
+	AIEnabled           bool     `json:"ai_enabled"`
+	AIProvider          string   `json:"ai_provider"`
+	AIModel             string   `json:"ai_model"`
+	AIEncryptedAPIKey   string   `json:"-"`
+	HasCustomAPIKey     bool     `json:"has_custom_api_key"`
+	AIMonthlyTokenLimit int64    `json:"ai_monthly_token_limit"`
+	AITokensUsed        int64    `json:"ai_tokens_used"`
+	AIBudget            AIBudget `json:"ai_budget,omitempty"`
 	// AITokenPeriod is the "YYYY-MM" bucket AITokensUsed belongs to; crossing
 	// into a new calendar month resets the counter instead of requiring a job.
 	AITokenPeriod string    `json:"ai_token_period"`

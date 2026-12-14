@@ -42,6 +42,8 @@ type RetentionReport struct {
 
 // ApplyRetention scans expired records in hydro_collection_records for tenantID and either
 // anonymizes PII fields or deletes rows unless exempted by a collection or record-level legal hold.
+// The matching hydro_collection_revisions rows are redacted or deleted in the same scope so
+// old PII versions cannot survive a retention sweep.
 func ApplyRetention(ctx context.Context, db *sql.DB, dialect database.Dialect, tenantID string, policy RetentionPolicy, now time.Time, dryRun bool) (RetentionReport, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -125,6 +127,13 @@ func ApplyRetention(ctx context.Context, db *sql.DB, dialect database.Dialect, t
 	for _, rec := range candidates {
 		if mode == RetentionDelete {
 			if !dryRun {
+				delRevisions := `DELETE FROM hydro_collection_revisions WHERE tenant_id = ? AND collection_id = ? AND record_id = ?`
+				if dialect == database.Postgres {
+					delRevisions = `DELETE FROM hydro_collection_revisions WHERE tenant_id = $1 AND collection_id = $2 AND record_id = $3`
+				}
+				if _, err := db.ExecContext(ctx, delRevisions, tenantID, collectionID, rec.id); err != nil {
+					return RetentionReport{}, err
+				}
 				delQuery := `DELETE FROM hydro_collection_records WHERE tenant_id = ? AND collection_id = ? AND id = ?`
 				if dialect == database.Postgres {
 					delQuery = `DELETE FROM hydro_collection_records WHERE tenant_id = $1 AND collection_id = $2 AND id = $3`
@@ -154,10 +163,77 @@ func ApplyRetention(ctx context.Context, db *sql.DB, dialect database.Dialect, t
 			if _, err := db.ExecContext(ctx, updQuery, string(encoded), stamp, tenantID, collectionID, rec.id); err != nil {
 				return RetentionReport{}, err
 			}
+			if err := redactRetentionRevisions(ctx, db, dialect, tenantID, collectionID, rec.id, policy.PIIFields); err != nil {
+				return RetentionReport{}, err
+			}
 		}
 		report.Anonymized++
 	}
 	return report, nil
+}
+
+// redactRetentionRevisions applies the same PII redaction to every stored
+// revision of one record, scoped to the tenant and collection.
+func redactRetentionRevisions(ctx context.Context, db *sql.DB, dialect database.Dialect, tenantID, collectionID, recordID string, fields []string) error {
+	if len(fields) == 0 {
+		return nil
+	}
+	query := `SELECT version, data_json FROM hydro_collection_revisions WHERE tenant_id = ? AND collection_id = ? AND record_id = ?`
+	if dialect == database.Postgres {
+		query = `SELECT version, data_json FROM hydro_collection_revisions WHERE tenant_id = $1 AND collection_id = $2 AND record_id = $3`
+	}
+	rows, err := db.QueryContext(ctx, query, tenantID, collectionID, recordID)
+	if err != nil {
+		return err
+	}
+	type revisionUpdate struct {
+		version int
+		raw     string
+	}
+	var updates []revisionUpdate
+	for rows.Next() {
+		var version int
+		var raw string
+		if err := rows.Scan(&version, &raw); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		var data map[string]any
+		if err := json.Unmarshal([]byte(raw), &data); err != nil || data == nil {
+			continue
+		}
+		changed := false
+		for _, fieldID := range fields {
+			if _, exists := data[fieldID]; exists {
+				data[fieldID] = "[redacted]"
+				changed = true
+			}
+		}
+		if !changed {
+			continue
+		}
+		encoded, err := json.Marshal(data)
+		if err != nil {
+			_ = rows.Close()
+			return err
+		}
+		updates = append(updates, revisionUpdate{version: version, raw: string(encoded)})
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	_ = rows.Close()
+	for _, upd := range updates {
+		updQuery := `UPDATE hydro_collection_revisions SET data_json = ? WHERE tenant_id = ? AND collection_id = ? AND record_id = ? AND version = ?`
+		if dialect == database.Postgres {
+			updQuery = `UPDATE hydro_collection_revisions SET data_json = $1 WHERE tenant_id = $2 AND collection_id = $3 AND record_id = $4 AND version = $5`
+		}
+		if _, err := db.ExecContext(ctx, updQuery, upd.raw, tenantID, collectionID, recordID, upd.version); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func parseRecordTimestamp(raw string) (time.Time, error) {

@@ -138,3 +138,47 @@ func TestCalendarGuardSerializesTwoProcesses(t *testing.T) {
 		t.Fatalf("created=%d conflicts=%d", created, conflicts)
 	}
 }
+
+// TestCalendarGuardRejectsConflictAcrossTimezoneOffsets covers stored datetime
+// normalization: an offset timestamp and a UTC timestamp that overlap in real
+// time must collide even though their textual forms differ.
+func TestCalendarGuardRejectsConflictAcrossTimezoneOffsets(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "calendar-tz.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+	service := collections.Service{Repository: Store{DB: db, Dialect: database.SQLite}}
+	if err := service.CreateSchema(ctx, calendarBookingSchema()); err != nil {
+		t.Fatal(err)
+	}
+	first, err := service.CreateRecord(ctx, "slot_booking", map[string]any{
+		"title": "Offset booking", "room": "r1",
+		"starts_at": "2026-12-20T10:00:00+03:00", "ends_at": "2026-12-20T11:00:00+03:00",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := first.Data["starts_at"]; got != "2026-12-20T07:00:00Z" {
+		t.Fatalf("stored starts_at = %v, want UTC 2026-12-20T07:00:00Z", got)
+	}
+	_, err = service.CreateRecord(ctx, "slot_booking", map[string]any{
+		"title": "UTC booking", "room": "r1",
+		"starts_at": "2026-12-20T07:30:00Z", "ends_at": "2026-12-20T08:30:00Z",
+	})
+	var conflict *collections.CalendarConflictError
+	if !errors.As(err, &conflict) || conflict.RecordID != first.ID {
+		t.Fatalf("overlapping UTC booking = %v, want conflict naming %s", err, first.ID)
+	}
+	// A non-overlapping UTC slot still books cleanly.
+	if _, err := service.CreateRecord(ctx, "slot_booking", map[string]any{
+		"title": "Later booking", "room": "r1",
+		"starts_at": "2026-12-20T08:30:00Z", "ends_at": "2026-12-20T09:30:00Z",
+	}); err != nil {
+		t.Fatalf("non-overlapping booking: %v", err)
+	}
+}

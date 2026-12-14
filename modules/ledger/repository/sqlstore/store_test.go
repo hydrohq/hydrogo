@@ -206,3 +206,44 @@ func TestStoreDoubleEntryLifecycleAndTenantIsolation(t *testing.T) {
 	}
 	_ = store
 }
+
+func TestStoreRejectsReversingAReversalJournal(t *testing.T) {
+	svc, _ := openTestLedgerStore(t, false)
+	ctx := context.Background()
+	cash, err := svc.CreateAccount(ctx, ledger.CreateAccountInput{Code: "100", Name: "Cash", Type: ledger.AccountAsset, Currency: "TRY"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev, err := svc.CreateAccount(ctx, ledger.CreateAccountInput{Code: "600", Name: "Revenue", Type: ledger.AccountRevenue, Currency: "TRY"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	posted, _, err := svc.PostJournal(ctx, ledger.PostJournalInput{
+		PostedAt: day,
+		Memo:     "Sale",
+		Lines: []ledger.JournalLineInput{
+			{AccountID: cash.ID, DebitMinor: 10000},
+			{AccountID: rev.ID, CreditMinor: 10000},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reversal, err := svc.ReverseJournal(ctx, posted.ID, "usr_1", "refund")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ReverseJournal(ctx, reversal.ID, "usr_1", "double reversal"); !errors.Is(err, ledger.ErrAlreadyReversed) {
+		t.Fatalf("reverse of reversal error = %v, want ErrAlreadyReversed", err)
+	}
+	bal, err := svc.GetBalance(ctx, cash.ID)
+	if err != nil || bal.BalanceMinor != 0 {
+		t.Fatalf("balance changed by rejected double reversal: %+v err=%v", bal, err)
+	}
+	// Offset opening balance in SQL must still produce the same page balance.
+	page, err := svc.GetStatement(ctx, ledger.StatementQuery{AccountID: cash.ID, Limit: 1, Offset: 1})
+	if err != nil || len(page.Entries) != 1 || page.Entries[0].BalanceAfterMinor != 0 || page.OpeningBalanceMinor != 0 {
+		t.Fatalf("statement page after offset = %+v err=%v", page, err)
+	}
+}

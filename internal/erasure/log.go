@@ -27,6 +27,7 @@ var (
 type Intent struct {
 	ID        string    `json:"id"`
 	EditionID string    `json:"edition_id"`
+	TenantID  string    `json:"tenant_id,omitempty"`
 	TargetID  string    `json:"target_id"`
 	Kind      string    `json:"kind"`
 	CreatedAt time.Time `json:"created_at"`
@@ -93,7 +94,7 @@ func (l *Log) Append(intent Intent) (Checkpoint, error) {
 	}
 	for _, existing := range records {
 		if existing.ID == intent.ID {
-			if existing.EditionID != intent.EditionID || existing.TargetID != intent.TargetID || existing.Kind != intent.Kind || (!intent.CreatedAt.IsZero() && !existing.CreatedAt.Equal(intent.CreatedAt)) {
+			if existing.EditionID != intent.EditionID || existing.TenantID != intent.TenantID || existing.TargetID != intent.TargetID || existing.Kind != intent.Kind || (!intent.CreatedAt.IsZero() && !existing.CreatedAt.Equal(intent.CreatedAt)) {
 				return Checkpoint{}, fmt.Errorf("intent id reused: %s", intent.ID)
 			}
 			return Checkpoint{Sequence: existing.Sequence, Hash: existing.Hash}, nil
