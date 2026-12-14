@@ -289,6 +289,45 @@ export interface AdminAppWorkspace {
   show_collections?: string[];
 }
 
+export interface AdminDashboardSummary {
+  id: string;
+  title: string;
+  description?: string;
+  icon?: string;
+  path: string;
+  widget_count: number;
+}
+
+export interface AdminDashboardWidget {
+  id: string;
+  type: 'kpi' | 'bar' | 'line' | 'donut' | 'table' | string;
+  title: string;
+  span?: number;
+  collection: string;
+  metric?: 'count' | 'sum' | 'avg' | 'min' | 'max' | string;
+  field?: string;
+  group_by?: string;
+  date_trunc?: string;
+  date_field?: string;
+  filters?: Record<string, string>;
+  format?: 'number' | 'currency' | 'percent' | string;
+  currency?: string;
+  decimals?: number;
+  permission?: string;
+  roles?: string[];
+  limit?: number;
+}
+
+export interface AdminDashboardConfig {
+  id: string;
+  title: string;
+  description?: string;
+  icon?: string;
+  default_range?: string;
+  date_field?: string;
+  widgets: AdminDashboardWidget[];
+}
+
 export interface AdminAppShell {
   app_mode: boolean;
   default_route?: string;
@@ -299,6 +338,7 @@ export interface AdminAppShell {
   extensions?: AdminRemoteExtension[];
   has_sidebar_data?: boolean;
   workspaces?: AdminAppWorkspace[];
+  dashboards?: AdminDashboardSummary[];
 }
 
 export interface AdminBadge {

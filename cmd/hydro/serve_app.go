@@ -188,6 +188,7 @@ type serveApp struct {
 	workflowEngine   *workflows.Engine
 	// actionIdempotency remembers declarative action results across requests.
 	actionIdempotency contenttypes.ActionIdempotency
+	dashboards        []config.DashboardConfig
 }
 
 // onClose registers a cleanup step; close runs them last-in, first-out, like

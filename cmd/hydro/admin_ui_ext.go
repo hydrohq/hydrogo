@@ -48,6 +48,16 @@ type adminAppShell struct {
 	Extensions      []adminExtensionManifest `json:"extensions,omitempty"`
 	HasSidebarData  bool                     `json:"has_sidebar_data,omitempty"`
 	Workspaces      []adminAppWorkspace      `json:"workspaces,omitempty"`
+	Dashboards      []adminDashboardSummary  `json:"dashboards,omitempty"`
+}
+
+type adminDashboardSummary struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+	Icon        string `json:"icon,omitempty"`
+	Path        string `json:"path"`
+	WidgetCount int    `json:"widget_count"`
 }
 
 type adminAppWorkspace struct {
@@ -180,6 +190,14 @@ func (a *serveApp) adminCustomCSSHandler(w http.ResponseWriter, r *http.Request)
 }
 
 func (a *serveApp) resolveAdminAppShell(user *auth.User) *adminAppShell {
+	ctx := context.Background()
+	if a != nil && a.ctx != nil {
+		ctx = a.ctx
+	}
+	return a.resolveAdminAppShellContext(ctx, user)
+}
+
+func (a *serveApp) resolveAdminAppShellContext(ctx context.Context, user *auth.User) *adminAppShell {
 	if a == nil || user == nil || !user.Active {
 		return nil
 	}
@@ -369,7 +387,8 @@ func (a *serveApp) resolveAdminAppShell(user *auth.User) *adminAppShell {
 	}
 
 	workspaces := resolveAdminAppWorkspaces(cfg.Workspaces, user)
-	if !appMode && defaultRoute == "" && len(groups) == 0 && len(showCols) == 0 && len(extensions) == 0 && !hasSidebarData && len(workspaces) == 0 {
+	dashboards := a.visibleDashboardSummaries(ctx, user)
+	if !appMode && defaultRoute == "" && len(groups) == 0 && len(showCols) == 0 && len(extensions) == 0 && !hasSidebarData && len(workspaces) == 0 && len(dashboards) == 0 {
 		return nil
 	}
 
@@ -383,6 +402,7 @@ func (a *serveApp) resolveAdminAppShell(user *auth.User) *adminAppShell {
 		Extensions:      extensions,
 		HasSidebarData:  hasSidebarData,
 		Workspaces:      workspaces,
+		Dashboards:      dashboards,
 	}
 }
 

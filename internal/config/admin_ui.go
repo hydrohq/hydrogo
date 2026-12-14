@@ -43,6 +43,7 @@ type AdminApp struct {
 	SidebarConfig   AdminSidebarConfig      `yaml:"sidebar_config"`
 	Roles           map[string]AdminAppRole `yaml:"roles"`
 	Workspaces      []AdminWorkspace        `yaml:"workspaces"`
+	Dashboards      []DashboardConfig       `yaml:"dashboards"`
 }
 
 // AdminWorkspace configures one switchable workspace (e.g. CMS, CRM, ERP) inside
@@ -205,6 +206,9 @@ func validateAdminApp(a AdminApp) error {
 		if err := validateAdminSidebarConfig(fmt.Sprintf("admin_app.workspaces[%d].sidebar_config", i), ws.SidebarConfig); err != nil {
 			return err
 		}
+	}
+	if err := ValidateDashboards(a.Dashboards); err != nil {
+		return err
 	}
 	return nil
 }

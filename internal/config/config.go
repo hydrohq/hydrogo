@@ -21,6 +21,7 @@ type Config struct {
 	Media           Media            `yaml:"media"`
 	ContentTypesDir string           `yaml:"content_types_dir"`
 	WorkflowsDir    string           `yaml:"workflows_dir"`
+	DashboardsDir   string           `yaml:"dashboards_dir"`
 	// SiteSettings pins admin-managed site settings from config.yaml; they win
 	// over the database and the Admin UI cannot edit them (see precedence.go).
 	SiteSettings map[string]string `yaml:"site_settings,omitempty"`

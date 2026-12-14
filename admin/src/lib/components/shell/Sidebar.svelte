@@ -490,6 +490,24 @@
         {/if}
       </a>
 
+      {#each schema.appShell?.dashboards ?? [] as dash (dash.id)}
+      <a
+        href="/admin{dash.path}"
+        onclick={() => handleNavigate(dash.path)}
+        class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors duration-150 {isActive(dash.path) ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-xs' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground'}"
+        title={dash.title}
+      >
+        <svg class="size-4 shrink-0 text-sidebar-foreground/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="20" x2="18" y2="10"></line>
+          <line x1="12" y1="20" x2="12" y2="4"></line>
+          <line x1="6" y1="20" x2="6" y2="14"></line>
+        </svg>
+        {#if sidebar.open}
+          <span class="truncate">{dash.title}</span>
+        {/if}
+      </a>
+      {/each}
+
       {#if schema.schema && schema.modules['workflows'] === true}
       {@const approvalsBadge = sidebarData.badgeFor('approvals')}
       <a
