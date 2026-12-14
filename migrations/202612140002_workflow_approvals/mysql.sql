@@ -1,0 +1,42 @@
+CREATE TABLE workflow_approvals (
+    id VARCHAR(128) PRIMARY KEY,
+    tenant_id VARCHAR(128) NOT NULL DEFAULT '',
+    run_id VARCHAR(128) NOT NULL,
+    workflow_id VARCHAR(128) NOT NULL,
+    step_index INT NOT NULL,
+    step_id VARCHAR(128) NOT NULL,
+    title VARCHAR(512) NOT NULL,
+    summary_json LONGTEXT NOT NULL,
+    approver_roles_json TEXT NOT NULL,
+    approver_permissions_json TEXT NOT NULL,
+    approver_users_json TEXT NOT NULL,
+    min_approvals INT NOT NULL DEFAULT 1,
+    approved_count INT NOT NULL DEFAULT 0,
+    status VARCHAR(32) NOT NULL DEFAULT 'pending',
+    require_comment_on_reject TINYINT(1) NOT NULL DEFAULT 1,
+    on_timeout VARCHAR(32) NOT NULL DEFAULT '',
+    escalate_roles_json TEXT NOT NULL,
+    decided_by VARCHAR(128) NOT NULL DEFAULT '',
+    decided_at DATETIME(6) NULL,
+    comment TEXT NOT NULL,
+    expires_at DATETIME(6) NULL,
+    version INT NOT NULL DEFAULT 1,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    UNIQUE KEY idx_workflow_approvals_run_step (tenant_id, run_id, step_id),
+    INDEX idx_workflow_approvals_status_expires (tenant_id, status, expires_at),
+    INDEX idx_workflow_approvals_run (tenant_id, run_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE workflow_approval_decisions (
+    id VARCHAR(128) PRIMARY KEY,
+    tenant_id VARCHAR(128) NOT NULL DEFAULT '',
+    approval_id VARCHAR(128) NOT NULL,
+    user_id VARCHAR(128) NOT NULL,
+    decision VARCHAR(32) NOT NULL,
+    comment TEXT NOT NULL,
+    idempotency_key VARCHAR(191) NULL,
+    created_at DATETIME(6) NOT NULL,
+    UNIQUE KEY idx_workflow_approval_decisions_user (tenant_id, approval_id, user_id),
+    UNIQUE KEY idx_workflow_approval_decisions_idempotency (tenant_id, idempotency_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

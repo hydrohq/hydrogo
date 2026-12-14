@@ -76,6 +76,7 @@
       case 'failed':
         return 'danger';
       case 'waiting':
+      case 'waiting_approval':
       case 'pending':
         return 'warning';
       case 'running':
@@ -95,6 +96,8 @@
         return t('workflows.status.running');
       case 'waiting':
         return t('workflows.status.waiting');
+      case 'waiting_approval':
+        return t('workflows.status.waiting_approval');
       case 'skipped':
         return t('workflows.status.skipped');
       case 'completed':

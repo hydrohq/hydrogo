@@ -253,3 +253,44 @@ func TestHarnessEdgeCasesAndIsolation(t *testing.T) {
 		t.Fatalf("TriggerBeforeRecordDelete deletedID=%q err=%v", deletedID, err)
 	}
 }
+
+func TestHarnessApprovalTriggerAndPluginCallback(t *testing.T) {
+	h := hydrotest.New(t)
+	h.MustRegister(t, func(app *hydrogo.App) error {
+		if err := app.Route("POST /api/v1/admin/custom/expenses/submit", hydrogo.RequireStaff("editor"), func(w http.ResponseWriter, r *http.Request) {
+			rt, _ := hydrogo.RuntimeFromContext(r.Context())
+			runID, err := rt.TriggerWorkflow(r.Context(), "expense_two_tier", map[string]any{
+				"doc":    "EXP-77",
+				"amount": "1500.00",
+			})
+			if err != nil {
+				hydrogo.WriteError(w, r, http.StatusInternalServerError, err.Error(), nil)
+				return
+			}
+			hydrogo.WriteData(w, http.StatusCreated, map[string]string{"run_id": runID}, nil)
+		}); err != nil {
+			return err
+		}
+		return app.WorkflowAction("expense.post_approved", func(ctx context.Context, rt *hydrogo.Runtime, in map[string]any) (map[string]any, error) {
+			rec, err := rt.Records().Create(ctx, "ledger_entries", map[string]any{
+				"doc":         in["doc"],
+				"approved_by": in["approved_by"],
+			})
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"entry_id": rec.ID}, nil
+		})
+	})
+
+	resp := h.DoRoute(t, http.MethodPost, "/api/v1/admin/custom/expenses/submit", nil, hydrotest.AsStaff("u1", "ed@example.com", "editor"))
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("submit status=%d body=%s", resp.Code, resp.Body.String())
+	}
+	h.Workflows.AssertTriggered(t, "expense_two_tier")
+	out, err := h.RunWorkflowAction(t, "expense.post_approved", map[string]any{"doc": "EXP-77", "approved_by": "mgr_1"})
+	if err != nil || out["entry_id"] == "" {
+		t.Fatalf("RunWorkflowAction out=%+v err=%v", out, err)
+	}
+	h.Records.AssertCount(t, "ledger_entries", 1)
+}

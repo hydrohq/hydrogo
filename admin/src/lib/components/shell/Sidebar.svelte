@@ -490,6 +490,34 @@
         {/if}
       </a>
 
+      {#if schema.schema && schema.modules['workflows'] === true}
+      {@const approvalsBadge = sidebarData.badgeFor('approvals')}
+      <a
+        href="/admin/approvals"
+        onclick={() => handleNavigate('/approvals')}
+        class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors duration-150 {isActive('/approvals') ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-xs' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground'}"
+        title={t('nav.approvals')}
+      >
+        <span class="relative shrink-0">
+          <svg class="size-4 shrink-0 text-sidebar-foreground/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 11l3 3L22 4"></path>
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+          </svg>
+          {#if !sidebar.open && approvalsBadge}
+            <span class="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-amber-500 ring-2 ring-sidebar" data-testid="sidebar-badge-dot-approvals"></span>
+          {/if}
+        </span>
+        {#if sidebar.open}
+          <span class="truncate">{t('nav.approvals')}</span>
+          {#if approvalsBadge}
+            <span class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500/15 px-1.5 py-0.2 text-[11px] font-medium text-amber-700 dark:text-amber-300 tabular-nums" data-testid="sidebar-badge-approvals">
+              {approvalsBadge.count}
+            </span>
+          {/if}
+        {/if}
+      </a>
+      {/if}
+
       {#if moduleOn('pages')}
       <!-- Pages -->
       <a

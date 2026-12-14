@@ -66,6 +66,8 @@ var expectedRLSTables = []string{
 	"admin_digest_preferences",
 	"workflow_runs",
 	"workflow_steps",
+	"workflow_approvals",
+	"workflow_approval_decisions",
 	"collection_search_documents",
 }
 

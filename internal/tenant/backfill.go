@@ -66,6 +66,8 @@ var BackfillTables = []string{
 	"api_tokens",
 	"workflow_runs",
 	"workflow_steps",
+	"workflow_approvals",
+	"workflow_approval_decisions",
 	"collection_search_documents",
 }
 

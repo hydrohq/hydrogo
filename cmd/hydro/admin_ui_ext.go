@@ -360,7 +360,7 @@ func (a *serveApp) resolveAdminAppShell(user *auth.User) *adminAppShell {
 		}
 	}
 
-	hasSidebarData := len(a.extensionApp().AdminSidebarProviders()) > 0
+	hasSidebarData := len(a.extensionApp().AdminSidebarProviders()) > 0 || a.modules["workflows"]
 	var showCols []string
 	for _, c := range sidebarCfg.ShowCollections {
 		if trimmed := strings.TrimSpace(c); trimmed != "" {
@@ -484,6 +484,14 @@ func (a *serveApp) adminSidebarDataHandler(w http.ResponseWriter, r *http.Reques
 	providers := a.extensionApp().AdminSidebarProviders()
 	result := hydrogo.AdminSidebarData{
 		Badges: make(map[string]hydrogo.AdminBadge),
+	}
+	if a.modules["workflows"] && a.workflowEngine != nil {
+		if pendingApprovals := a.countEligiblePendingApprovals(r.Context(), user); pendingApprovals > 0 {
+			result.Badges["approvals"] = hydrogo.AdminBadge{
+				Count: pendingApprovals,
+				Tone:  "warning",
+			}
+		}
 	}
 	if len(providers) == 0 {
 		api.WriteData(w, http.StatusOK, result, nil)
