@@ -152,3 +152,20 @@ fields:
 		t.Fatalf("expected content types schema validation error, got: %v", err)
 	}
 }
+
+func TestDoctorReportsFriendlyHintOnUninitializedDB(t *testing.T) {
+	tmp := t.TempDir()
+	dbPath := filepath.Join(tmp, "empty.sqlite")
+	cfgPath := filepath.Join(tmp, "config.yaml")
+	if err := os.WriteFile(cfgPath, []byte("profile: compact\ndatabase:\n  dialect: sqlite\n  dsn: \""+filepath.ToSlash(dbPath)+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	err := run([]string{"doctor", "--config", cfgPath}, strings.NewReader(""), &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected doctor to report error on uninitialized database")
+	}
+	if !strings.Contains(err.Error(), "database is not initialized yet") || !strings.Contains(err.Error(), "hydro serve") {
+		t.Fatalf("expected friendly uninitialized database hint, got: %v", err)
+	}
+}

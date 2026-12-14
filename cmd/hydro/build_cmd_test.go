@@ -214,3 +214,65 @@ func TestResolveGoBinary(t *testing.T) {
 		t.Fatalf("expected actionable missing-go error, got %v", err)
 	}
 }
+
+func TestIsPathWithinDirAndStagedBuild(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "modcache")
+	sub := filepath.Join(base, "github.com", "hydrohq", "hydrogo@v0.15.1")
+	outside := filepath.Join(t.TempDir(), "other")
+	if !isPathWithinDir(sub, base) {
+		t.Fatalf("expected %q to be within %q", sub, base)
+	}
+	if isPathWithinDir(outside, base) {
+		t.Fatalf("expected %q not to be within %q", outside, base)
+	}
+
+	coreDir, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	goBin, err := resolveGoBinary("")
+	if err != nil {
+		t.Fatalf("resolveGoBinary: %v", err)
+	}
+
+	// Simulate an immutable GOMODCACHE-like source by passing a non-empty resolved version
+	// so runCustomBinaryBuild stages a writable build copy instead of applying -overlay.
+	pluginDir := t.TempDir()
+	pluginGoMod := "module example.com/stagedplugin\n\ngo 1.27.0\n\nrequire github.com/hydrohq/hydrogo v0.15.1\n"
+	if err := os.WriteFile(filepath.Join(pluginDir, "go.mod"), []byte(pluginGoMod), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pluginGo := "package stagedplugin\nimport \"github.com/hydrohq/hydrogo\"\nfunc init() { hydrogo.Register(func(*hydrogo.App) {}) }\n"
+	if err := os.WriteFile(filepath.Join(pluginDir, "plugin.go"), []byte(pluginGo), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	binName := "staged-hydro"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	outBin := filepath.Join(t.TempDir(), binName)
+	var stderr bytes.Buffer
+	if err := runCustomBinaryBuild(customBuildOptions{
+		GoBin:  goBin,
+		Core:   buildCoreSource{Dir: coreDir, Version: "v0.15.1"},
+		Output: outBin,
+		Specs: []buildPluginSpec{
+			{ImportPath: "example.com/stagedplugin", Version: "v0.0.0", LocalDir: pluginDir},
+		},
+	}, &stderr); err != nil {
+		t.Fatalf("staged runCustomBinaryBuild failed: %v\n%s", err, stderr.String())
+	}
+
+	verOut, err := exec.Command(outBin, "version", "--json").CombinedOutput()
+	if err != nil {
+		t.Fatalf("staged binary version --json failed: %v\n%s", err, string(verOut))
+	}
+	var info versionInfo
+	if err := json.Unmarshal(verOut, &info); err != nil {
+		t.Fatalf("parse staged version --json: %v", err)
+	}
+	if !info.CustomBuild || info.Edition != "custom" || info.Version != "0.15.1" || len(info.Plugins) != 1 || info.Plugins[0] != "example.com/stagedplugin" {
+		t.Fatalf("unexpected staged custom binary versionInfo: %+v", info)
+	}
+}

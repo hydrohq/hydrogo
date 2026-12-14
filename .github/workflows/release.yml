@@ -280,7 +280,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefix packages/client
-          (cd packages/client && npm pack --pack-destination ../../assets)
+          (cd packages/client && npm run build && npm pack --pack-destination ../../assets)
           mv assets/hydrohq-client-*.tgz assets/hydrohq-client.tgz
       - name: Build signed update manifest
         env:

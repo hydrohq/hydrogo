@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-14
+
+### Developer Experience Fixes
+- **Zero-checkout `hydro build` outside repo (`cmd/hydro/build_cmd.go`):** Stage a clean writable build workspace when `core` comes from `GOMODCACHE` or a read-only path, avoiding Go's `Files beneath GOMODCACHE must not be replaced` `-overlay` error when compiling external plugins with `hydro plugin new` + `hydro build`.
+- **Actionable `hydro doctor` message on fresh DBs (`cmd/hydro/ops_cmd.go`):** Report a clear instruction to run `hydro serve` or `hydro migrate` when checking an uninitialized database without `schema_migrations`.
+- **Clean `@hydrohq/client@0.15.1` tarball installs (`packages/client`):** Removed the runtime `prepare` lifecycle script (moved build explicitly into the release packing workflow) so `npm`/`pnpm` install without spurious install-script warnings.
+
 ## [0.15.0] - 2026-12-14
 
 HydroGo `0.15.0` transforms the single-binary CMS into a full-stack **declarative CMS, CRM, ERP, and Commerce engine** with strict security boundaries, air-gapped operations, and compliance tooling. Every SQL addition uses expand-and-contract migrations so existing `0.7.x`–`0.14.x` instances upgrade cleanly with `hydro migrate`.

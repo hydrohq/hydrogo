@@ -162,6 +162,10 @@ func doctor(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	if err := database.CheckCompatibilityForModules(ctx, db, cfg.Database.Dialect, migrations.FS, enabledModuleSet(cfg.Modules)); err != nil {
+		lower := strings.ToLower(err.Error())
+		if strings.Contains(lower, "schema_migrations") && (strings.Contains(lower, "no such table") || strings.Contains(lower, "does not exist") || strings.Contains(lower, "doesn't exist")) {
+			return fmt.Errorf("database is not initialized yet (no schema_migrations table) — run 'hydro serve' (auto-migrates in development) or 'hydro migrate' first")
+		}
 		return fmt.Errorf("schema compatibility: %w", err)
 	}
 	if err := os.MkdirAll(cfg.Media.Dir, 0o750); err != nil {

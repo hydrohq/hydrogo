@@ -467,16 +467,31 @@ func runCustomBinaryBuild(opts customBuildOptions, stderr io.Writer) error {
 
 	tmpMod := filepath.Join(tmpDir, "go.mod")
 	tmpSum := filepath.Join(tmpDir, "go.sum")
-	modBytes, err := os.ReadFile(filepath.Join(opts.Core.Dir, "go.mod")) // #nosec G304 -- verified core go.mod
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(tmpMod, modBytes, 0o600); err != nil { // #nosec G703 -- private temp build directory created by os.MkdirTemp
-		return err
-	}
-	if sumBytes, err := os.ReadFile(filepath.Join(opts.Core.Dir, "go.sum")); err == nil { // #nosec G304 -- verified core go.sum
-		if err := os.WriteFile(tmpSum, sumBytes, 0o600); err != nil { // #nosec G703 -- private temp build directory created by os.MkdirTemp
+	buildDir := opts.Core.Dir
+	modFileArgs := []string{"-modfile=" + tmpMod}
+	overlayPath := ""
+
+	if needsStagedCoreCopy(opts.GoBin, opts.Core.Dir, opts.Core.Version) {
+		stagedCore := filepath.Join(tmpDir, "core")
+		if err := stageCoreBuildTree(opts.Core.Dir, stagedCore); err != nil {
+			return fmt.Errorf("stage core source: %w", err)
+		}
+		buildDir = stagedCore
+		tmpMod = filepath.Join(stagedCore, "go.mod")
+		tmpSum = filepath.Join(stagedCore, "go.sum")
+		modFileArgs = nil
+	} else {
+		modBytes, err := os.ReadFile(filepath.Join(opts.Core.Dir, "go.mod")) // #nosec G304 -- verified core go.mod
+		if err != nil {
 			return err
+		}
+		if err := os.WriteFile(tmpMod, modBytes, 0o600); err != nil { // #nosec G703 -- private temp build directory created by os.MkdirTemp
+			return err
+		}
+		if sumBytes, err := os.ReadFile(filepath.Join(opts.Core.Dir, "go.sum")); err == nil { // #nosec G304 -- verified core go.sum
+			if err := os.WriteFile(tmpSum, sumBytes, 0o600); err != nil { // #nosec G703 -- private temp build directory created by os.MkdirTemp
+				return err
+			}
 		}
 	}
 
@@ -484,9 +499,11 @@ func runCustomBinaryBuild(opts customBuildOptions, stderr io.Writer) error {
 	for _, spec := range opts.Specs {
 		imports = append(imports, spec.ImportPath)
 		if spec.LocalDir != "" {
-			if err := runGoTool(opts.GoBin, opts.Core.Dir, nil, stderr, "mod", "edit", "-modfile="+tmpMod,
+			editArgs := append([]string{"mod", "edit"}, modFileArgs...)
+			editArgs = append(editArgs,
 				"-require="+spec.ImportPath+"@"+spec.Version,
-				"-replace="+spec.ImportPath+"="+spec.LocalDir); err != nil {
+				"-replace="+spec.ImportPath+"="+spec.LocalDir)
+			if err := runGoTool(opts.GoBin, buildDir, nil, stderr, editArgs...); err != nil {
 				return err
 			}
 		} else {
@@ -494,38 +511,155 @@ func runCustomBinaryBuild(opts customBuildOptions, stderr io.Writer) error {
 			if spec.Version != "" {
 				target += "@" + spec.Version
 			}
-			if err := runGoTool(opts.GoBin, opts.Core.Dir, nil, stderr, "get", "-modfile="+tmpMod, target); err != nil {
+			getArgs := append([]string{"get"}, modFileArgs...)
+			getArgs = append(getArgs, target)
+			if err := runGoTool(opts.GoBin, buildDir, nil, stderr, getArgs...); err != nil {
 				return err
 			}
 		}
 	}
 
-	genPath := filepath.Join(tmpDir, "zz_hydro_plugins_gen.go")
-	if err := os.WriteFile(genPath, []byte(renderPluginImportsGo(imports)), 0o600); err != nil {
-		return err
-	}
-	overlay := struct {
-		Replace map[string]string `json:"Replace"`
-	}{
-		Replace: map[string]string{
-			filepath.Join(opts.Core.Dir, "cmd", "hydro", "zz_hydro_plugins_gen.go"): genPath,
-		},
-	}
-	overlayBytes, err := json.Marshal(overlay)
-	if err != nil {
-		return err
-	}
-	overlayPath := filepath.Join(tmpDir, "overlay.json")
-	if err := os.WriteFile(overlayPath, overlayBytes, 0o600); err != nil {
-		return err
+	genContent := []byte(renderPluginImportsGo(imports))
+	if buildDir != opts.Core.Dir {
+		genPath := filepath.Join(buildDir, "cmd", "hydro", "zz_hydro_plugins_gen.go")
+		if err := os.WriteFile(genPath, genContent, 0o600); err != nil { // #nosec G703 -- staged private build directory
+			return err
+		}
+	} else {
+		genPath := filepath.Join(tmpDir, "zz_hydro_plugins_gen.go")
+		if err := os.WriteFile(genPath, genContent, 0o600); err != nil {
+			return err
+		}
+		overlay := struct {
+			Replace map[string]string `json:"Replace"`
+		}{
+			Replace: map[string]string{
+				filepath.Join(opts.Core.Dir, "cmd", "hydro", "zz_hydro_plugins_gen.go"): genPath,
+			},
+		}
+		overlayBytes, err := json.Marshal(overlay)
+		if err != nil {
+			return err
+		}
+		overlayPath = filepath.Join(tmpDir, "overlay.json")
+		if err := os.WriteFile(overlayPath, overlayBytes, 0o600); err != nil {
+			return err
+		}
 	}
 
-	buildArgs := []string{"build", "-mod=mod", "-modfile=" + tmpMod, "-overlay=" + overlayPath}
+	buildArgs := []string{"build", "-mod=mod"}
+	buildArgs = append(buildArgs, modFileArgs...)
+	if overlayPath != "" {
+		buildArgs = append(buildArgs, "-overlay="+overlayPath)
+	}
 	if ld := buildLDFlags(opts.Core.Version, goVer, imports); ld != "" {
 		buildArgs = append(buildArgs, "-ldflags", ld)
 	}
 	buildArgs = append(buildArgs, "-o", opts.Output, "./cmd/hydro")
-	return runGoTool(opts.GoBin, opts.Core.Dir, targetEnv, stderr, buildArgs...)
+	return runGoTool(opts.GoBin, buildDir, targetEnv, stderr, buildArgs...)
+}
+
+func needsStagedCoreCopy(goBin, coreDir, resolvedVersion string) bool {
+	if strings.TrimSpace(resolvedVersion) != "" {
+		return true
+	}
+	out, err := runGoToolOutput(goBin, "", nil, io.Discard, "env", "GOMODCACHE")
+	if err == nil {
+		if cacheDir := strings.TrimSpace(string(out)); cacheDir != "" && isPathWithinDir(coreDir, cacheDir) {
+			return true
+		}
+	}
+	probe, err := os.CreateTemp(coreDir, ".hydro-write-check-*")
+	if err != nil {
+		return true
+	}
+	probeName := probe.Name()
+	_ = probe.Close()
+	_ = os.Remove(probeName)
+	return false
+}
+
+func isPathWithinDir(target, base string) bool {
+	absTarget, err := filepath.Abs(target)
+	if err != nil {
+		return false
+	}
+	absBase, err := filepath.Abs(base)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(absBase, absTarget)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func stageCoreBuildTree(srcDir, dstDir string) error {
+	skipTop := map[string]bool{
+		".git":       true,
+		".github":    true,
+		"admin":      true,
+		"benchmarks": true,
+		"examples":   true,
+		"packages":   true,
+		"tests":      true,
+	}
+	absSrc, err := filepath.Abs(srcDir)
+	if err != nil {
+		return err
+	}
+	return filepath.WalkDir(absSrc, func(p string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(absSrc, p)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return os.MkdirAll(dstDir, 0o750)
+		}
+		firstSeg := strings.SplitN(rel, string(filepath.Separator), 2)[0]
+		if skipTop[firstSeg] {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		target := filepath.Join(dstDir, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o750)
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		return copyBuildFile(p, target)
+	})
+}
+
+func copyBuildFile(src, dst string) error {
+	in, err := os.Open(src) // #nosec G304 -- verified walk inside core build directory
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 G703 -- private staged build directory
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 func runGoTool(goBin, dir string, env []string, stderr io.Writer, args ...string) error {
