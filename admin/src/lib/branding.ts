@@ -54,7 +54,8 @@ export function applyBrandColor(color: string | undefined, root: HTMLElement = d
   root.style.setProperty('--primary-foreground', parsed.light ? '240 6% 10%' : '0 0% 98%');
 }
 
-const DEFAULT_ADMIN_FAVICON = '/admin/favicon.svg';
+const BASE_PREFIX = (import.meta.env.BASE_URL || '/admin/').replace(/\/+$/, '') || '/admin';
+const DEFAULT_ADMIN_FAVICON = `${BASE_PREFIX}/favicon.svg`;
 
 /** Applies the storefront/custom favicon to the admin document, or restores the default. */
 export function applyBrandFavicon(faviconUrl: string | undefined, doc: Document = document) {
