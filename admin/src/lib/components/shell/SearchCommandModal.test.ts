@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
+import { api } from '$lib/api/client';
 import { router } from '$lib/router.svelte';
 import { schema } from '$lib/stores/schema.svelte';
 import SearchCommandModal from './SearchCommandModal.svelte';
@@ -11,6 +12,7 @@ vi.mock('$lib/api/client', () => ({
 
 describe('SearchCommandModal', () => {
   afterEach(() => {
+    vi.clearAllMocks();
     schema.schema = null as any;
   });
 
@@ -90,5 +92,42 @@ describe('SearchCommandModal', () => {
 
     // Assert
     expect(screen.getByText('FAQs')).toBeTruthy();
+  });
+
+  it('uses /commerce/discount-codes, skips products API when products is absent, hides disabled site, and shows localized dashboards', async () => {
+    schema.schema = {
+      modules: { commerce: true, site: false, workflows: true, ledger: true },
+      resources: [
+        { id: 'invoices', label: 'Faturalar', plural: 'Faturalar', labels: { en: 'Invoices', tr: 'Faturalar' }, source: 'content_type' },
+      ],
+      app_shell: {
+        app_mode: false,
+        show_system: true,
+        has_sidebar_data: true,
+        dashboards: [
+          { id: 'operations', title: 'Operasyon & Finans Özeti', titles: { en: 'Operations & Finance Overview', tr: 'Operasyon & Finans Özeti' }, description: 'Live metrics', path: '/dashboards/operations', widget_count: 5 },
+        ],
+      },
+    } as any;
+
+    render(SearchCommandModal, { props: { open: true, onclose: vi.fn() } });
+
+    expect(screen.queryByText('Products')).toBeNull();
+    expect(screen.queryByText('Stock')).toBeNull();
+    expect(screen.queryByText('New Product')).toBeNull();
+    expect(screen.queryByText('Site Settings')).toBeNull();
+    expect(screen.getByText('Invoices')).toBeTruthy();
+    expect(screen.getByText('Operations & Finance Overview')).toBeTruthy();
+    expect(screen.getByText('Approvals')).toBeTruthy();
+    expect(screen.getByText('Ledger')).toBeTruthy();
+
+    await fireEvent.click(screen.getAllByText('Discount Codes')[0]);
+    expect(router.path).toBe('/commerce/discount-codes');
+
+    const input = screen.getByPlaceholderText(/search/i) as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: 'Marmara' } });
+    await new Promise((r) => setTimeout(r, 320));
+    const calledUrls = vi.mocked(api.get).mock.calls.map((c) => String(c[0]));
+    expect(calledUrls.some((u) => u.includes('/api/v1/admin/content/products'))).toBe(false);
   });
 });

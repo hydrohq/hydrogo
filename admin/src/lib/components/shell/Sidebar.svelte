@@ -4,6 +4,7 @@
   import { api } from '$lib/api/client';
   import type { RefundsRequiredCount } from '$lib/api/types';
   import { i18n, t } from '$lib/i18n/index.svelte';
+  import { collectionLabel } from '$lib/i18n/labels';
   import { auth } from '$lib/stores/auth.svelte';
   import { schema } from '$lib/stores/schema.svelte';
   import { router } from '$lib/router.svelte';
@@ -421,7 +422,7 @@
             <span>{t('nav.uploadMedia')}</span>
           </button>
           {/if}
-          {#if moduleOn('commerce') && can('admin.commerce.manage')}
+          {#if moduleOn('commerce') && can('admin.commerce.write') && ((schema.schema?.resources?.length ?? 0) === 0 || schema.getCollection('products'))}
           <button
             type="button"
             class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-accent text-left transition-colors cursor-pointer"
@@ -438,7 +439,7 @@
               onclick={() => handleNavigate(`/content/${col.id}/new`)}
             >
               <svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-              <span>{t('nav.newOf', { label: col.label })}</span>
+              <span>{t('nav.newOf', { label: collectionLabel(col.id, col.label, col.labels) })}</span>
             </button>
           {/each}
         </div>

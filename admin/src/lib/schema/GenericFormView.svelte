@@ -1,6 +1,7 @@
 <script lang="ts">
   import PageSpinner from '$lib/components/ui/PageSpinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { collectionLabel } from '$lib/i18n/labels';
   import { onDestroy } from 'svelte';
   import { hiddenStatusField, setPublication, usesDrafts } from './publication';
   import { api, ApiClientError } from '$lib/api/client';
@@ -344,7 +345,7 @@
 
   async function handleDelete() {
     if (!collection || !recordId || singleton) return;
-    const itemName = collection.singular || collection.label || type;
+    const itemName = collectionLabel(collection.id, collection.singular || collection.label || type, collection.labels);
     const ok = await confirmAction({
       title: t('schema.deleteTitle', { name: itemName }),
       description: t('schema.deleteDescription'),
@@ -662,7 +663,7 @@
         {/if}
         <div>
           <h1 class="text-base font-semibold tracking-tight text-foreground">
-            {singleton ? collection.label : (isNew ? t('title.newItem', { name: collection.singular || collection.label || type }) : t('title.editItem', { name: collection.singular || collection.label || type }))}
+            {singleton ? collectionLabel(collection.id, collection.label, collection.labels) : (isNew ? t('title.newItem', { name: collectionLabel(collection.id, collection.singular || collection.label || type, collection.labels) }) : t('title.editItem', { name: collectionLabel(collection.id, collection.singular || collection.label || type, collection.labels) }))}
           </h1>
           {#if singleton && collection.description}
             <p class="text-xs text-muted-foreground mt-0.5 max-w-3xl">{collection.description}</p>
