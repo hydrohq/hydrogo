@@ -12,7 +12,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 | `cmd` | 1 | Binary entry points: CLI commands, server composition, HTTP routes and admin APIs. |
 | `extension` | 2 | Public extension SDK. |
 | `internal` | 92 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
-| `modules` | 17 | Feature modules: pages, news, members, site, seo, commerce. |
+| `modules` | 20 | Feature modules: pages, news, members, site, seo, commerce. |
 | `other` | 5 |  |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
 | `tests` | 3 | Contract and end-to-end tests. |
@@ -25,14 +25,14 @@ The number is how many package-to-package imports cross that line.
 ```mermaid
 flowchart LR
   cmd -->|71| internal
-  cmd -->|17| modules
+  cmd -->|20| modules
   cmd -->|3| other
   cmd -->|1| root
   extension -->|1| internal
   internal -->|3| extension
   internal -->|3| other
   modules -->|3| extension
-  modules -->|100| internal
+  modules -->|103| internal
   other -->|1| root
   root -->|3| internal
   tests -->|6| internal
@@ -46,11 +46,11 @@ Changing one of these touches the most code.
 
 | Package | Imported by | Imports |
 |---|---:|---:|
-| `internal/database` | 55 | 3 |
-| `internal/tenant` | 42 | 0 |
+| `internal/database` | 56 | 3 |
+| `internal/tenant` | 43 | 0 |
 | `internal/auth` | 21 | 10 |
 | `internal/security` | 19 | 3 |
-| `internal/api` | 14 | 1 |
+| `internal/api` | 15 | 1 |
 | `internal/canonical` | 14 | 0 |
 | `internal/guards` | 14 | 0 |
 | `internal/requestmeta` | 13 | 0 |
@@ -68,7 +68,7 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 92 | 0 |
+| `cmd/hydro` | 95 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
 | `internal/contenttypes` | 14 | 8 |
@@ -91,7 +91,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 92)
+- `cmd/hydro`: (no package comment) (in 0, out 95)
 
 ### extension
 
@@ -107,7 +107,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/ai/prompts`: (no package comment) (in 2, out 0)
 - `internal/analytics`: (no package comment) (in 3, out 6)
 - `internal/analytics/sqlstore`: Package sqlstore provides the optional, aggregate-only analytics store. (in 1, out 4)
-- `internal/api`: (no package comment) (in 14, out 1)
+- `internal/api`: (no package comment) (in 15, out 1)
 - `internal/assetintegrity`: Package assetintegrity verifies the SHA-256 digest of an Admin extension asset against a configured Subresource Integrity value. (in 2, out 0)
 - `internal/audit`: (no package comment) (in 7, out 5)
 - `internal/audit/sqlstore`: (no package comment) (in 3, out 5)
@@ -126,7 +126,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
-- `internal/database`: (no package comment) (in 55, out 3)
+- `internal/database`: (no package comment) (in 56, out 3)
 - `internal/database/baselinegen`: Package baselinegen builds and verifies the schema baseline (ADR 0009). (in 2, out 1)
 - `internal/erasure`: Package erasure stores durable, replayable deletion intents outside the application DB. (in 2, out 2)
 - `internal/eventcatalog`: Package eventcatalog defines the stable event names that may cross the HydroGo Core boundary through the durable outbox and signed webhook layer. (in 4, out 0)
@@ -178,7 +178,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/storefront`: (no package comment) (in 1, out 1)
 - `internal/taxonomy`: Package taxonomy contains the provider-neutral taxonomy contract. (in 0, out 1)
 - `internal/telemetry`: Package telemetry contains dependency-light tracing primitives usable by low-level packages without importing HTTP/auth observability middleware. (in 2, out 0)
-- `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 42, out 0)
+- `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 43, out 0)
 - `internal/testdb`: Package testdb gives tests a SQLite database with the project's schema already in place. (in 0, out 2)
 - `internal/testgen`: Package testgen turns content-type definitions into Playwright specs that prove every admin role gets exactly the read/write access its declared permissions ... (in 1, out 1)
 - `internal/testhttp`: Package testhttp contains in-memory HTTP transports for tests that do not need to exercise socket behavior. (in 0, out 0)
@@ -198,6 +198,9 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `modules/commerce`: Package commerce is the cart, checkout and order lifecycle module. (in 3, out 3)
 - `modules/commerce/repository/sqlstore`: Package sqlstore is modules/commerce's persistence layer: stock reservation, carts and orders. (in 1, out 3)
 - `modules/commerce/transport`: Package transport exposes modules/commerce over HTTP: a public cart and checkout API (an anonymous visitor needs no account, see identity) and protected admi... (in 1, out 6)
+- `modules/ledger`: Package ledger implements an opt-in double-entry general ledger and customer/cash-register account balance primitive using exact integer minor units. (in 3, out 0)
+- `modules/ledger/repository/sqlstore`: (no package comment) (in 1, out 3)
+- `modules/ledger/transport`: (no package comment) (in 1, out 2)
 - `modules/members`: (no package comment) (in 3, out 4)
 - `modules/members/sqlstore`: (no package comment) (in 1, out 4)
 - `modules/members/transport`: (no package comment) (in 1, out 10)

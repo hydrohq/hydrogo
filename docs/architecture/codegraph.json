@@ -31,9 +31,9 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 100,
+      "files": 101,
       "fan_in": 0,
-      "fan_out": 92,
+      "fan_out": 95,
       "imports": [
         ".",
         "content-types",
@@ -113,6 +113,9 @@
         "modules/commerce",
         "modules/commerce/repository/sqlstore",
         "modules/commerce/transport",
+        "modules/ledger",
+        "modules/ledger/repository/sqlstore",
+        "modules/ledger/transport",
         "modules/members",
         "modules/members/sqlstore",
         "modules/members/transport",
@@ -314,7 +317,7 @@
       "id": "internal/api",
       "layer": "internal",
       "files": 1,
-      "fan_in": 14,
+      "fan_in": 15,
       "fan_out": 1,
       "imports": [
         "internal/security"
@@ -330,6 +333,7 @@
         "internal/search",
         "internal/trash/transport",
         "modules/commerce/transport",
+        "modules/ledger/transport",
         "modules/members/transport",
         "modules/news/transport",
         "modules/pages/transport",
@@ -683,7 +687,7 @@
       "id": "internal/database",
       "layer": "internal",
       "files": 16,
-      "fan_in": 55,
+      "fan_in": 56,
       "fan_out": 3,
       "imports": [
         "internal/storage/sqlite",
@@ -730,6 +734,7 @@
         "internal/workflows/sqlstore",
         "modules/commerce",
         "modules/commerce/repository/sqlstore",
+        "modules/ledger/repository/sqlstore",
         "modules/members",
         "modules/members/sqlstore",
         "modules/members/transport",
@@ -1568,7 +1573,7 @@
       "layer": "internal",
       "doc": "Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters.",
       "files": 9,
-      "fan_in": 42,
+      "fan_in": 43,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
@@ -1604,6 +1609,7 @@
         "internal/webhooks",
         "internal/workflows/sqlstore",
         "modules/commerce/repository/sqlstore",
+        "modules/ledger/repository/sqlstore",
         "modules/members",
         "modules/members/sqlstore",
         "modules/news",
@@ -1868,6 +1874,49 @@
         "internal/requestmeta",
         "internal/security",
         "modules/commerce"
+      ],
+      "imported_by": [
+        "cmd/hydro"
+      ]
+    },
+    {
+      "id": "modules/ledger",
+      "layer": "modules",
+      "doc": "Package ledger implements an opt-in double-entry general ledger and customer/cash-register account balance primitive using exact integer minor units.",
+      "files": 2,
+      "fan_in": 3,
+      "fan_out": 0,
+      "imports": [],
+      "imported_by": [
+        "cmd/hydro",
+        "modules/ledger/repository/sqlstore",
+        "modules/ledger/transport"
+      ]
+    },
+    {
+      "id": "modules/ledger/repository/sqlstore",
+      "layer": "modules",
+      "files": 1,
+      "fan_in": 1,
+      "fan_out": 3,
+      "imports": [
+        "internal/database",
+        "internal/tenant",
+        "modules/ledger"
+      ],
+      "imported_by": [
+        "cmd/hydro"
+      ]
+    },
+    {
+      "id": "modules/ledger/transport",
+      "layer": "modules",
+      "files": 1,
+      "fan_in": 1,
+      "fan_out": 2,
+      "imports": [
+        "internal/api",
+        "modules/ledger"
       ],
       "imported_by": [
         "cmd/hydro"
