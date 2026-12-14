@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, ApiClientError } from '$lib/api/client';
   import { auth } from '$lib/stores/auth.svelte';
+  import { schema } from '$lib/stores/schema.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
@@ -33,6 +34,10 @@
   const fail = (err: unknown, fallback: string) => (err instanceof ApiClientError ? `${err.message}${err.requestId ? ` (${err.requestId})` : ''}` : fallback);
 
   async function loadPopupSettings() {
+    if (schema.schema && schema.modules['site'] !== true) {
+      popupAvailable = false;
+      return;
+    }
     try {
       const res = await api.get<{ data: Array<{ key: string; value: string }> }>('/api/v1/admin/site/settings');
       const map: Record<string, string> = {};

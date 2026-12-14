@@ -351,4 +351,20 @@ describe('Sidebar', () => {
     expect(api.get).not.toHaveBeenCalledWith('/api/v1/admin/system/updates');
     expect(screen.queryByTestId('sidebar-update-dot')).toBeNull();
   });
+
+  it('hides Stock, Products, and Settings when products collection or site module is absent', () => {
+    schema.schema = {
+      modules: { commerce: true, site: false },
+      resources: [{ id: 'invoices', label: 'Invoices', source: 'content_type' }],
+    } as any;
+    auth.user = { role: 'admin' } as any;
+    vi.mocked(api.get).mockResolvedValue({ data: { count: 0 } } as any);
+
+    render(Sidebar, { props: {} });
+
+    expect(screen.queryByTitle(t('nav.products'))).toBeNull();
+    expect(screen.queryByTitle(t('nav.stock'))).toBeNull();
+    expect(screen.queryByTitle(t('nav.settings'))).toBeNull();
+    expect(screen.getByTitle(t('nav.orders'))).toBeTruthy();
+  });
 });

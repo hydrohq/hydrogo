@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { t } from '$lib/i18n/index.svelte';
 import { api } from '$lib/api/client';
 import { auth } from '$lib/stores/auth.svelte';
+import { schema } from '$lib/stores/schema.svelte';
 import StockView from './StockView.svelte';
 
 vi.mock('$lib/api/client', () => ({
@@ -80,6 +81,7 @@ describe('StockView', () => {
   });
 
   afterEach(() => {
+    schema.schema = null as any;
     auth.user = null;
     auth.permissions = [];
   });
@@ -276,5 +278,24 @@ describe('StockView', () => {
 
     const submitBtn = (await screen.findByRole('button', { name: t('stock.adjust.submit') })) as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
+  });
+
+  it('shows empty state with no error alert when products collection returns 404 or is absent in schema', async () => {
+    (api.get as any).mockRejectedValueOnce(new (ApiClientError as any)('not found', undefined, 404));
+
+    const { unmount } = render(StockView);
+    expect(await screen.findByText(t('stock.empty'))).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    unmount();
+
+    vi.clearAllMocks();
+    schema.schema = {
+      modules: { commerce: true },
+      resources: [{ id: 'invoices', label: 'Invoices', source: 'content_type' }],
+    } as any;
+    render(StockView);
+    expect(await screen.findByText(t('stock.empty'))).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.get).not.toHaveBeenCalled();
   });
 });

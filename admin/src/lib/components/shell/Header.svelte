@@ -53,6 +53,10 @@
     if (path.startsWith('/commerce/discount-codes')) return t('nav.discountCodes');
     if (path.startsWith('/commerce')) return t('nav.orders');
     if (path.startsWith('/site')) return t('title.siteSettings');
+    if (path.startsWith('/approvals')) return t('nav.approvals');
+    if (path.startsWith('/ledger')) return t('nav.ledger');
+    if (path.startsWith('/workflows')) return t('nav.workflows');
+    if (path.startsWith('/ai-access')) return t('nav.aiAccess');
     if (path.startsWith('/users')) return t('title.users');
     if (path.startsWith('/roles')) return t('nav.roles');
     if (path.startsWith('/account')) return t('title.account');

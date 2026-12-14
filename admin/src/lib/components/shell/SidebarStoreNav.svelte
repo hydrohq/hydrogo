@@ -111,6 +111,7 @@
   {/if}
 
   <!-- Stock -->
+  {#if (schema.schema?.resources?.length ?? 0) === 0 || schema.getCollection('products')}
   <a
     href="/admin/commerce/stock"
     onclick={() => handleNavigate('/commerce/stock')}
@@ -126,6 +127,7 @@
       <span class="truncate">{t('nav.stock')}</span>
     {/if}
   </a>
+  {/if}
 
   <!-- Discount codes -->
   <a
