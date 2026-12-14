@@ -25,6 +25,7 @@ var dashboardSlugRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,62}$`)
 type DashboardConfig struct {
 	ID           string            `yaml:"id" json:"id"`
 	Title        string            `yaml:"title" json:"title"`
+	Titles       map[string]string `yaml:"titles,omitempty" json:"titles,omitempty"`
 	Description  string            `yaml:"description,omitempty" json:"description,omitempty"`
 	Icon         string            `yaml:"icon,omitempty" json:"icon,omitempty"`
 	Permission   string            `yaml:"permission,omitempty" json:"permission,omitempty"`

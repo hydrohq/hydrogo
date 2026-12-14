@@ -12,7 +12,7 @@
   import LineChart from '$lib/components/charts/LineChart.svelte';
   import DonutChart from '$lib/components/charts/DonutChart.svelte';
   import SummaryTable from '$lib/components/charts/SummaryTable.svelte';
-  import { t } from '$lib/i18n/index.svelte';
+  import { i18n, t } from '$lib/i18n/index.svelte';
 
   interface Props {
     id: string;
@@ -257,7 +257,7 @@
   {:else if dashboard}
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight">{dashboard.title}</h1>
+        <h1 class="text-2xl font-semibold tracking-tight">{dashboard.titles?.[i18n.locale] || dashboard.title}</h1>
         {#if dashboard.description}
           <p class="mt-1 text-sm text-muted-foreground">{dashboard.description}</p>
         {/if}

@@ -25,7 +25,7 @@
   } from './relations';
   import { hiddenStatusField, setPublication, usesDrafts } from './publication';
   import { confirmAction } from '$lib/confirm';
-  import { statusLabel } from '$lib/i18n/labels';
+  import { collectionLabel, statusLabel } from '$lib/i18n/labels';
 
   interface Props {
     type: string;
@@ -338,6 +338,8 @@
         fieldFilters = {};
         sortField = '';
         search = '';
+        activeTabId = null;
+        viewMode = 'list';
         selected = {};
         slugLookup = {};
         bulkError = '';
@@ -443,7 +445,7 @@
           </div>
         {:else}
           <div class="text-sm font-medium text-muted-foreground">
-            {collection.plural || collection.label || type}
+            {collectionLabel(collection.id, collection.plural || collection.label || type, collection.labels)}
           </div>
         {/if}
 

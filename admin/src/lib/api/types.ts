@@ -292,6 +292,7 @@ export interface AdminAppWorkspace {
 export interface AdminDashboardSummary {
   id: string;
   title: string;
+  titles?: Record<string, string>;
   description?: string;
   icon?: string;
   path: string;
@@ -321,6 +322,7 @@ export interface AdminDashboardWidget {
 export interface AdminDashboardConfig {
   id: string;
   title: string;
+  titles?: Record<string, string>;
   description?: string;
   icon?: string;
   default_range?: string;

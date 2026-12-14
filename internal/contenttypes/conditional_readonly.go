@@ -36,12 +36,19 @@ func (a AdminAPI) guardConditionalReadOnly(r *http.Request, definition Definitio
 		stored = record.Data
 	}
 
-	values := make(map[string]collections.Value, len(stored)+len(payload))
+	values := make(map[string]collections.Value, len(stored)+len(payload)+1)
 	for key, value := range stored {
 		values[key] = toExprValue(value)
 	}
 	for key, value := range payload {
 		values[key] = toExprValue(value)
+	}
+	// Newly created state-machine records start in States.Initial when the caller
+	// omits the state field, so read_only_when must see the resolved initial state.
+	if id == "" && definition.States != nil && definition.States.Field != "" && definition.States.Initial != "" {
+		if _, hasState := payload[definition.States.Field]; !hasState {
+			values[definition.States.Field] = toExprValue(definition.States.Initial)
+		}
 	}
 
 	var preserve map[string]any

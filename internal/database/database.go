@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -210,6 +211,11 @@ func OpenWithOptions(ctx context.Context, dialect Dialect, dsn string, options O
 	switch dialect {
 	case SQLite:
 		driver = "sqlite"
+		if !options.ReadOnly {
+			if err := ensureSQLiteParentDir(dsn); err != nil {
+				return nil, err
+			}
+		}
 		var err error
 		dsn, err = normalizeSQLiteDSN(dsn, options.SQLiteProfile, options.ReadOnly)
 		if err != nil {
@@ -324,6 +330,40 @@ func SQLiteDSN(path string) string {
 	applySQLiteProfile(query, SQLiteCompactProfile)
 	u.RawQuery = query.Encode()
 	return u.String()
+}
+
+func ensureSQLiteParentDir(dsn string) error {
+	trimmed := strings.TrimSpace(dsn)
+	if trimmed == "" || trimmed == ":memory:" {
+		return nil
+	}
+	var fsPath string
+	if strings.HasPrefix(trimmed, "file:") {
+		u, err := url.Parse(trimmed)
+		if err != nil {
+			return fmt.Errorf("parse SQLite DSN: %w", err)
+		}
+		if strings.EqualFold(u.Query().Get("mode"), "memory") {
+			return nil
+		}
+		fsPath = u.Opaque
+		if fsPath == "" {
+			fsPath = u.Path
+		}
+	} else {
+		if idx := strings.IndexByte(trimmed, '?'); idx >= 0 {
+			trimmed = trimmed[:idx]
+		}
+		fsPath = trimmed
+	}
+	if fsPath == "" || fsPath == ":memory:" {
+		return nil
+	}
+	dir := filepath.Dir(filepath.FromSlash(fsPath))
+	if dir == "" || dir == "." {
+		return nil
+	}
+	return os.MkdirAll(dir, 0o750)
 }
 
 func normalizeSQLiteDSN(dsn, profile string, readOnly bool) (string, error) {

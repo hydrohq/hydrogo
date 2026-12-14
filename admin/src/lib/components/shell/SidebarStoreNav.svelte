@@ -41,6 +41,7 @@
     <div class="flex h-7 items-center px-2.5 text-xs font-medium text-sidebar-foreground/60">{t('nav.store')}</div>
   {/if}
   <!-- Products -->
+  {#if (schema.schema?.resources?.length ?? 0) === 0 || schema.getCollection('products')}
   <a
     href="/admin/commerce/products"
     onclick={() => handleNavigate('/commerce/products')}
@@ -55,6 +56,7 @@
       <span class="truncate">{t('nav.products')}</span>
     {/if}
   </a>
+  {/if}
 
   {#if schema.getCollection('categories')}
   <!-- Categories -->

@@ -103,7 +103,7 @@
       <div class="flex flex-col gap-0.5">
         {#each group.collections as collection (collection.id)}
           {@const isSingleton = collection.type === 'global'}
-          {@const colTitle = collectionLabel(collection.id, collection.plural || collection.label)}
+          {@const colTitle = collectionLabel(collection.id, collection.plural || collection.label, collection.labels)}
           <div class="relative group flex items-center" data-dropdown="doc-{collection.id}">
             <a
               href="/admin/content/{collection.id}"
