@@ -58,24 +58,39 @@ type RetryPolicy struct {
 
 // Step defines one sequential action inside a workflow.
 type Step struct {
-	ID            string            `json:"id" yaml:"id"`
-	Action        string            `json:"action" yaml:"action"`
-	When          string            `json:"when,omitempty" yaml:"when,omitempty"`
-	Duration      string            `json:"duration,omitempty" yaml:"duration,omitempty"`
-	URL           string            `json:"url,omitempty" yaml:"url,omitempty"`
-	Method        string            `json:"method,omitempty" yaml:"method,omitempty"`
-	Headers       map[string]string `json:"headers,omitempty" yaml:"headers,omitempty"`
-	Body          map[string]any    `json:"body,omitempty" yaml:"body,omitempty"`
-	AllowInternal bool              `json:"allow_internal,omitempty" yaml:"allow_internal,omitempty"`
-	To            string            `json:"to,omitempty" yaml:"to,omitempty"`
-	Subject       string            `json:"subject,omitempty" yaml:"subject,omitempty"`
-	Text          string            `json:"text,omitempty" yaml:"text,omitempty"`
-	Collection    string            `json:"collection,omitempty" yaml:"collection,omitempty"`
-	RecordID      string            `json:"record_id,omitempty" yaml:"record_id,omitempty"`
-	Data          map[string]any    `json:"data,omitempty" yaml:"data,omitempty"`
-	Handler       string            `json:"handler,omitempty" yaml:"handler,omitempty"`
-	Input         map[string]any    `json:"input,omitempty" yaml:"input,omitempty"`
-	Retry         RetryPolicy       `json:"retry,omitempty" yaml:"retry,omitempty"`
+	ID                     string            `json:"id" yaml:"id"`
+	Action                 string            `json:"action" yaml:"action"`
+	When                   string            `json:"when,omitempty" yaml:"when,omitempty"`
+	Duration               string            `json:"duration,omitempty" yaml:"duration,omitempty"`
+	URL                    string            `json:"url,omitempty" yaml:"url,omitempty"`
+	Method                 string            `json:"method,omitempty" yaml:"method,omitempty"`
+	Headers                map[string]string `json:"headers,omitempty" yaml:"headers,omitempty"`
+	Body                   map[string]any    `json:"body,omitempty" yaml:"body,omitempty"`
+	AllowInternal          bool              `json:"allow_internal,omitempty" yaml:"allow_internal,omitempty"`
+	To                     string            `json:"to,omitempty" yaml:"to,omitempty"`
+	Subject                string            `json:"subject,omitempty" yaml:"subject,omitempty"`
+	Text                   string            `json:"text,omitempty" yaml:"text,omitempty"`
+	Collection             string            `json:"collection,omitempty" yaml:"collection,omitempty"`
+	RecordID               string            `json:"record_id,omitempty" yaml:"record_id,omitempty"`
+	Data                   map[string]any    `json:"data,omitempty" yaml:"data,omitempty"`
+	Handler                string            `json:"handler,omitempty" yaml:"handler,omitempty"`
+	Input                  map[string]any    `json:"input,omitempty" yaml:"input,omitempty"`
+	ApproverRoles          []string          `json:"approver_roles,omitempty" yaml:"approver_roles,omitempty"`
+	ApproverPermissions    []string          `json:"approver_permissions,omitempty" yaml:"approver_permissions,omitempty"`
+	ApproverUsers          []string          `json:"approver_users,omitempty" yaml:"approver_users,omitempty"`
+	MinApprovals           int               `json:"min_approvals,omitempty" yaml:"min_approvals,omitempty"`
+	Timeout                string            `json:"timeout,omitempty" yaml:"timeout,omitempty"`
+	OnTimeout              string            `json:"on_timeout,omitempty" yaml:"on_timeout,omitempty"`
+	EscalateRoles          []string          `json:"escalate_roles,omitempty" yaml:"escalate_roles,omitempty"`
+	TitleTemplate          string            `json:"title_template,omitempty" yaml:"title_template,omitempty"`
+	SummaryFields          []string          `json:"summary_fields,omitempty" yaml:"summary_fields,omitempty"`
+	RequireCommentOnReject *bool             `json:"require_comment_on_reject,omitempty" yaml:"require_comment_on_reject,omitempty"`
+	Retry                  RetryPolicy       `json:"retry,omitempty" yaml:"retry,omitempty"`
+}
+
+// ShouldRequireCommentOnReject reports whether rejecting this approval step requires a non-empty comment (defaults to true).
+func (s Step) ShouldRequireCommentOnReject() bool {
+	return s.RequireCommentOnReject == nil || *s.RequireCommentOnReject
 }
 
 // LoadDir reads and validates all *.yaml / *.yml workflow definitions in dir.
@@ -215,6 +230,32 @@ func validateStep(s Step) error {
 	case "go.handler":
 		if strings.TrimSpace(s.Handler) == "" {
 			return errors.New("handler name is required")
+		}
+	case "approval":
+		if len(cloneStrings(s.ApproverRoles)) == 0 && len(cloneStrings(s.ApproverPermissions)) == 0 && len(cloneStrings(s.ApproverUsers)) == 0 {
+			return errors.New("approval step requires at least one of approver_roles, approver_permissions, or approver_users")
+		}
+		if s.MinApprovals < 0 || s.MinApprovals > 100 {
+			return errors.New("min_approvals must be between 0 and 100")
+		}
+		if strings.TrimSpace(s.Timeout) != "" {
+			dur, err := time.ParseDuration(strings.TrimSpace(s.Timeout))
+			if err != nil || dur <= 0 || dur > MaxDelayDuration {
+				return fmt.Errorf("approval timeout requires positive duration <= %s", MaxDelayDuration)
+			}
+		}
+		onTimeout := strings.ToLower(strings.TrimSpace(s.OnTimeout))
+		switch onTimeout {
+		case "", "reject":
+		case "escalate":
+			if strings.TrimSpace(s.Timeout) == "" {
+				return errors.New("on_timeout=escalate requires timeout")
+			}
+			if len(cloneStrings(s.EscalateRoles)) == 0 {
+				return errors.New("on_timeout=escalate requires escalate_roles")
+			}
+		default:
+			return fmt.Errorf("unsupported on_timeout %q (expected reject or escalate)", s.OnTimeout)
 		}
 	default:
 		return fmt.Errorf("%w: %q", ErrUnknownAction, s.Action)

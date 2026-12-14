@@ -662,7 +662,57 @@ export interface WorkflowDefinition {
   steps: WorkflowStepDef[];
 }
 
-export type WorkflowStatus = 'pending' | 'running' | 'waiting' | 'skipped' | 'completed' | 'failed' | 'cancelled' | string;
+export type WorkflowStatus =
+  | 'pending'
+  | 'running'
+  | 'waiting'
+  | 'waiting_approval'
+  | 'skipped'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | string;
+
+export type WorkflowApprovalStatus = 'pending' | 'approved' | 'rejected' | 'expired' | string;
+
+export interface WorkflowApprovalDecision {
+  id: string;
+  tenant_id?: string;
+  approval_id: string;
+  user_id: string;
+  decision: 'approve' | 'reject' | string;
+  comment?: string;
+  created_at: string;
+}
+
+export interface WorkflowApproval {
+  id: string;
+  tenant_id?: string;
+  run_id: string;
+  workflow_id: string;
+  step_index: number;
+  step_id: string;
+  title: string;
+  summary?: Record<string, unknown>;
+  approver_roles?: string[];
+  approver_permissions?: string[];
+  approver_users?: string[];
+  min_approvals: number;
+  approved_count: number;
+  status: WorkflowApprovalStatus;
+  require_comment_on_reject: boolean;
+  on_timeout?: string;
+  escalate_roles?: string[];
+  decided_by?: string;
+  decided_at?: string | null;
+  comment?: string;
+  expires_at?: string | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  can_decide?: boolean;
+  decisions?: WorkflowApprovalDecision[];
+}
 
 export interface WorkflowRun {
   id: string;

@@ -21,6 +21,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/database"
 	jobsstore "github.com/hydrohq/hydrogo/internal/jobs/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/mailer"
+	"github.com/hydrohq/hydrogo/internal/notify"
 	"github.com/hydrohq/hydrogo/internal/router"
 	"github.com/hydrohq/hydrogo/internal/tenant"
 	"github.com/hydrohq/hydrogo/internal/workflows"
@@ -66,9 +67,11 @@ func (a *serveApp) initWorkflows() error {
 		workerID = strings.TrimSpace(host)
 	}
 
+	notifier := a.operationalNotifier()
 	engine := &workflows.Engine{
 		Definitions: defs,
 		Store:       store,
+		Approvals:   store,
 		Actions: workflows.ActionExecutor{
 			Mailer:    mailAdapter,
 			Records:   recordAdapter,
@@ -87,6 +90,25 @@ func (a *serveApp) initWorkflows() error {
 				"step_id":     stepID,
 				"error":       errMsg,
 			})
+		},
+		OnApprovalRequested: func(ctx context.Context, run workflows.Run, approval workflows.Approval) {
+			a.publishApprovalEvent(ctx, "approval.requested", approval)
+			if notifier != nil {
+				_ = notifier.Send(ctx, notify.Message{
+					Title: "Workflow approval needed: " + approval.Title,
+					Body:  "Workflow " + approval.WorkflowID + " step " + approval.StepID + " is waiting for sign-off (" + approval.ID + ").",
+				})
+			}
+		},
+		OnApprovalDecided: func(ctx context.Context, run workflows.Run, approval workflows.Approval, decision workflows.ApprovalDecision) {
+			a.publishApprovalEvent(ctx, "approval.decided", approval)
+		},
+		OnApprovalTimedOut: func(ctx context.Context, result workflows.ApprovalTimeoutResult) {
+			ev := "approval.expired"
+			if result.Escalated {
+				ev = "approval.escalated"
+			}
+			a.publishApprovalEvent(ctx, ev, result.Approval)
 		},
 	}
 
@@ -195,6 +217,10 @@ func (a *serveApp) workflowRoutes() []router.Route {
 		protected("GET /api/v1/admin/workflows/runs/{id}", a.adminWorkflowRunGetHandler),
 		protected("POST /api/v1/admin/workflows/{id}/trigger", a.adminWorkflowTriggerHandler),
 		protected("POST /api/v1/admin/workflows/runs/{id}/replay", a.adminWorkflowReplayHandler),
+		{Pattern: "GET /api/v1/admin/approvals", Access: router.Protected, Handler: http.HandlerFunc(a.adminApprovalsListHandler)},
+		{Pattern: "GET /api/v1/admin/approvals/{id}", Access: router.Protected, Handler: http.HandlerFunc(a.adminApprovalGetHandler)},
+		{Pattern: "POST /api/v1/admin/approvals/{id}/approve", Access: router.Protected, Handler: http.HandlerFunc(a.adminApprovalDecideHandler(workflows.ApprovalDecisionApprove))},
+		{Pattern: "POST /api/v1/admin/approvals/{id}/reject", Access: router.Protected, Handler: http.HandlerFunc(a.adminApprovalDecideHandler(workflows.ApprovalDecisionReject))},
 	}
 }
 
@@ -373,6 +399,9 @@ func runWorkflowWorker(ctx context.Context, engine *workflows.Engine, getScopes 
 func drainWorkflowTick(ctx context.Context, engine *workflows.Engine, getScopes func() []tenant.Scope, requireTenantScope bool, logger *slog.Logger) {
 	runContexts := workflowTenantContexts(ctx, getScopes, requireTenantScope)
 	for _, runCtx := range runContexts {
+		if _, expErr := engine.ExpireDueApprovals(runCtx); expErr != nil && logger != nil && ctx.Err() == nil {
+			logger.WarnContext(runCtx, "workflow approval expiry check failed", "error", expErr)
+		}
 		for i := 0; i < maxWorkflowRunsBatchPerTick; i++ {
 			if ctx.Err() != nil {
 				return

@@ -21,14 +21,18 @@ const (
 // Engine executes durable workflow runs from YAML definitions and persists
 // step-level state transitions in Store.
 type Engine struct {
-	Definitions []Definition
-	Store       Store
-	Actions     ActionExecutor
-	Logger      *slog.Logger
-	Now         func() time.Time
-	WorkerID    string
-	Lease       time.Duration
-	OnRunFailed func(ctx context.Context, run Run, stepID, errMsg string)
+	Definitions         []Definition
+	Store               Store
+	Approvals           ApprovalStore
+	Actions             ActionExecutor
+	Logger              *slog.Logger
+	Now                 func() time.Time
+	WorkerID            string
+	Lease               time.Duration
+	OnRunFailed         func(ctx context.Context, run Run, stepID, errMsg string)
+	OnApprovalRequested func(ctx context.Context, run Run, approval Approval)
+	OnApprovalDecided   func(ctx context.Context, run Run, approval Approval, decision ApprovalDecision)
+	OnApprovalTimedOut  func(ctx context.Context, result ApprovalTimeoutResult)
 }
 
 func (e Engine) now() time.Time {
@@ -189,6 +193,10 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 			}
 		}
 
+		if strings.TrimSpace(step.Action) == "approval" {
+			return e.suspendForApproval(ctx, def, run, idx, step, payload, vars, stepsState, stepStart, token)
+		}
+
 		out, delay, execErr = e.executeStepOrError(ctx, step, vars, execErr)
 		attempt := run.Attempts + 1
 
@@ -266,6 +274,186 @@ func (e Engine) ReplayRun(ctx context.Context, runID string) (Run, error) {
 		return Run{}, errors.New("workflow store is required")
 	}
 	return e.Store.ReplayRun(ctx, runID, e.now())
+}
+
+// DecideApproval records an authorized staff decision on a pending approval,
+// resumes or cancels the underlying workflow run atomically, and notifies hooks.
+func (e Engine) DecideApproval(ctx context.Context, approvalID string, principal ApproverPrincipal, decision, comment string, expectedVersion int, idempotencyKey string) (Approval, ApprovalDecision, Run, bool, error) {
+	if e.Approvals == nil {
+		return Approval{}, ApprovalDecision{}, Run{}, false, errors.New("workflow approval store is required")
+	}
+	normDecision := strings.ToLower(strings.TrimSpace(decision))
+	if normDecision != ApprovalDecisionApprove && normDecision != ApprovalDecisionReject {
+		return Approval{}, ApprovalDecision{}, Run{}, false, fmt.Errorf("invalid approval decision %q", decision)
+	}
+	var nextStepID string
+	if existing, err := e.Approvals.GetApproval(ctx, approvalID); err == nil {
+		if def, found := e.definitionByID(existing.WorkflowID); found && existing.StepIndex+1 < len(def.Steps) {
+			nextStepID = def.Steps[existing.StepIndex+1].ID
+		}
+	}
+	updated, dec, run, recorded, err := e.Approvals.RecordApprovalDecision(ctx, RecordDecisionParams{
+		ApprovalID:      approvalID,
+		Principal:       principal,
+		Decision:        normDecision,
+		Comment:         comment,
+		ExpectedVersion: expectedVersion,
+		IdempotencyKey:  idempotencyKey,
+		NextStepID:      nextStepID,
+		Now:             e.now(),
+	})
+	if err != nil {
+		return Approval{}, ApprovalDecision{}, Run{}, false, err
+	}
+	if recorded && e.OnApprovalDecided != nil {
+		e.OnApprovalDecided(ctx, run, updated, dec)
+	}
+	return updated, dec, run, recorded, nil
+}
+
+// ExpireDueApprovals expires or escalates overdue pending approvals.
+func (e Engine) ExpireDueApprovals(ctx context.Context) (int, error) {
+	if e.Approvals == nil {
+		return 0, nil
+	}
+	results, err := e.Approvals.ExpireDueApprovals(ctx, e.now())
+	if err != nil {
+		return 0, err
+	}
+	for _, res := range results {
+		if e.OnApprovalTimedOut != nil {
+			e.OnApprovalTimedOut(ctx, res)
+		}
+	}
+	return len(results), nil
+}
+
+func (e Engine) suspendForApproval(ctx context.Context, def Definition, run Run, idx int, step Step, payload, vars, stepsState map[string]any, stepStart time.Time, token string) (bool, error) {
+	if e.Approvals == nil {
+		errMsg := "workflow approval store is not configured"
+		doneAt := e.now()
+		_ = e.Store.UpsertStep(ctx, StepExecution{
+			ID:        newWorkflowID("wfs_"),
+			TenantID:  run.TenantID,
+			RunID:     run.ID,
+			StepIndex: idx,
+			StepID:    step.ID,
+			Action:    step.Action,
+			Status:    StatusFailed,
+			Attempt:   run.Attempts + 1,
+			LastError: errMsg,
+			StartedAt: stepStart,
+		})
+		err := e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusFailed, idx, step.ID, marshalJSONMap(stepsState), doneAt, run.Attempts+1, errMsg, &doneAt)
+		if err == nil && e.OnRunFailed != nil {
+			e.OnRunFailed(ctx, run, step.ID, errMsg)
+		}
+		return true, err
+	}
+
+	now := e.now()
+	title := strings.TrimSpace(RenderString(step.TitleTemplate, vars))
+	if title == "" {
+		baseName := strings.TrimSpace(def.Name)
+		if baseName == "" {
+			baseName = def.ID
+		}
+		title = fmt.Sprintf("%s — %s", baseName, step.ID)
+	}
+	summary := buildApprovalSummary(step.SummaryFields, payload, vars)
+	minApprovals := step.MinApprovals
+	if minApprovals < 1 {
+		minApprovals = 1
+	}
+	var expiresAt *time.Time
+	if rawTimeout := strings.TrimSpace(step.Timeout); rawTimeout != "" {
+		if dur, parseErr := time.ParseDuration(rawTimeout); parseErr == nil && dur > 0 {
+			exp := now.Add(dur)
+			expiresAt = &exp
+		}
+	}
+
+	approval := Approval{
+		ID:                     newWorkflowID("wfa_"),
+		TenantID:               run.TenantID,
+		RunID:                  run.ID,
+		WorkflowID:             def.ID,
+		StepIndex:              idx,
+		StepID:                 step.ID,
+		Title:                  title,
+		Summary:                summary,
+		ApproverRoles:          cloneStrings(step.ApproverRoles),
+		ApproverPermissions:    cloneStrings(step.ApproverPermissions),
+		ApproverUsers:          cloneStrings(step.ApproverUsers),
+		MinApprovals:           minApprovals,
+		Status:                 ApprovalPending,
+		RequireCommentOnReject: step.ShouldRequireCommentOnReject(),
+		OnTimeout:              strings.ToLower(strings.TrimSpace(step.OnTimeout)),
+		EscalateRoles:          cloneStrings(step.EscalateRoles),
+		ExpiresAt:              expiresAt,
+		Version:                1,
+		CreatedAt:              now,
+		UpdatedAt:              now,
+	}
+
+	saved, created, err := e.Approvals.CreateOrGetApproval(ctx, approval)
+	if err != nil {
+		errMsg := truncateError(err.Error())
+		return true, e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusWaiting, idx, step.ID, marshalJSONMap(stepsState), now.Add(defaultRetryBackoff), run.Attempts+1, errMsg, nil)
+	}
+
+	stepOut := map[string]any{
+		"approval_id": saved.ID,
+		"status":      string(saved.Status),
+	}
+	stepsState[step.ID] = stepOut
+	_ = e.Store.UpsertStep(ctx, StepExecution{
+		ID:         newWorkflowID("wfs_"),
+		TenantID:   run.TenantID,
+		RunID:      run.ID,
+		StepIndex:  idx,
+		StepID:     step.ID,
+		Action:     step.Action,
+		Status:     StatusWaitingApproval,
+		Attempt:    run.Attempts + 1,
+		OutputJSON: marshalJSONMap(stepOut),
+		StartedAt:  stepStart,
+	})
+
+	if err := e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusWaitingApproval, idx, step.ID, marshalJSONMap(stepsState), now, 0, "", nil); err != nil {
+		return true, err
+	}
+	if created && e.OnApprovalRequested != nil {
+		e.OnApprovalRequested(ctx, run, saved)
+	}
+	return true, nil
+}
+
+func buildApprovalSummary(fields []string, payload, vars map[string]any) map[string]any {
+	out := make(map[string]any)
+	if len(fields) == 0 {
+		for k, v := range payload {
+			if len(out) >= 12 {
+				break
+			}
+			out[k] = v
+		}
+		return out
+	}
+	for _, field := range fields {
+		key := strings.TrimSpace(field)
+		if key == "" {
+			continue
+		}
+		if val, ok := lookupDotPath(vars, key); ok {
+			out[key] = val
+			continue
+		}
+		if val, ok := lookupDotPath(payload, key); ok {
+			out[key] = val
+		}
+	}
+	return out
 }
 
 func (e Engine) executeStepOrError(ctx context.Context, step Step, vars map[string]any, preErr error) (map[string]any, *delaySignal, error) {
