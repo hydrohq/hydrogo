@@ -82,6 +82,11 @@ func (a AdminAPI) aggregate(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
+	dateBounds, err := a.parseAdminDateBounds(r, definition, values)
+	if err != nil {
+		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
+		return
+	}
 	query, ok := a.scopedQuery(w, r, definition)
 	if !ok {
 		return
@@ -161,6 +166,9 @@ func (a AdminAPI) aggregate(w http.ResponseWriter, r *http.Request) {
 			if scanned++; scanned > MaxAggregateRecords {
 				api.WriteError(w, r, http.StatusUnprocessableEntity, fmt.Sprintf("more than %d records match; narrow the filters", MaxAggregateRecords), nil)
 				return
+			}
+			if dateBounds.enabled && !dateBounds.matches(record) {
+				continue
 			}
 			targets := []*tally{total}
 			if len(groupsSpec) > 0 {
@@ -477,6 +485,105 @@ func formatExact(value *big.Rat, decimals *int) string {
 		text = strings.TrimRight(strings.TrimRight(text, "0"), ".")
 	}
 	return text
+}
+
+type aggregateDateBounds struct {
+	enabled  bool
+	field    string
+	isSystem bool
+	from     *time.Time
+	to       *time.Time
+}
+
+func (b aggregateDateBounds) matches(record collections.Record) bool {
+	if !b.enabled {
+		return true
+	}
+	var ts time.Time
+	var ok bool
+	switch b.field {
+	case collections.SortCreatedAt:
+		if !record.CreatedAt.IsZero() {
+			ts = record.CreatedAt.UTC()
+			ok = true
+		}
+	case collections.SortUpdatedAt:
+		if !record.UpdatedAt.IsZero() {
+			ts = record.UpdatedAt.UTC()
+			ok = true
+		}
+	default:
+		ts, ok = parseAggregateTimestamp(fmt.Sprint(record.Data[b.field]), false)
+	}
+	if !ok {
+		return false
+	}
+	if b.from != nil && ts.Before(*b.from) {
+		return false
+	}
+	if b.to != nil && ts.After(*b.to) {
+		return false
+	}
+	return true
+}
+
+func (a AdminAPI) parseAdminDateBounds(r *http.Request, definition Definition, values url.Values) (aggregateDateBounds, error) {
+	rawFrom := strings.TrimSpace(values.Get("from"))
+	rawTo := strings.TrimSpace(values.Get("to"))
+	dateField := strings.TrimSpace(values.Get("date_field"))
+	if rawFrom == "" && rawTo == "" {
+		return aggregateDateBounds{}, nil
+	}
+	if dateField == "" {
+		dateField = collections.SortCreatedAt
+	}
+	bounds := aggregateDateBounds{enabled: true, field: dateField}
+	switch dateField {
+	case collections.SortCreatedAt, collections.SortUpdatedAt:
+		bounds.isSystem = true
+	default:
+		field, found := fieldByID(definition, dateField)
+		if !found || (field.Kind != "date" && field.Kind != "datetime") || !a.fieldReadable(r, field) || a.lineRollupHidden(r, definition, field.ID) {
+			return aggregateDateBounds{}, errors.New("date_field must be created_at, updated_at, or a readable date/datetime field")
+		}
+	}
+	if rawFrom != "" {
+		t, ok := parseAggregateTimestamp(rawFrom, false)
+		if !ok {
+			return aggregateDateBounds{}, fmt.Errorf("invalid from timestamp %q", rawFrom)
+		}
+		bounds.from = &t
+	}
+	if rawTo != "" {
+		t, ok := parseAggregateTimestamp(rawTo, true)
+		if !ok {
+			return aggregateDateBounds{}, fmt.Errorf("invalid to timestamp %q", rawTo)
+		}
+		bounds.to = &t
+	}
+	if bounds.from != nil && bounds.to != nil && bounds.from.After(*bounds.to) {
+		return aggregateDateBounds{}, errors.New("from must not be after to")
+	}
+	return bounds, nil
+}
+
+func parseAggregateTimestamp(raw string, endOfDay bool) (time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "<nil>" {
+		return time.Time{}, false
+	}
+	if t, err := time.Parse("2006-01-02", raw); err == nil {
+		if endOfDay {
+			return t.UTC().Add(24*time.Hour - time.Nanosecond), true
+		}
+		return t.UTC(), true
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05"} {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t.UTC(), true
+		}
+	}
+	return time.Time{}, false
 }
 
 // scopedQuery builds the query of a bulk read (aggregate, export) from the

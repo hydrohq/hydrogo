@@ -46,6 +46,8 @@ func (a *serveApp) adminRoutes() []router.Route {
 		protected("GET /api/v1/admin/ai/actions", a.adminAIActionsListHandler),
 		protected("POST /api/v1/admin/ai/actions/{id}/undo", a.adminAIActionUndoHandler),
 		protected("GET /api/v1/admin/dashboard", a.adminDashboardHandler),
+		protected("GET /api/v1/admin/dashboards", a.adminDashboardsListHandler),
+		protected("GET /api/v1/admin/dashboards/{id}", a.adminDashboardGetHandler),
 		protected("GET /api/v1/admin/reports", a.adminReportsHandler),
 		protected("GET /api/v1/admin/backups", a.adminBackupStatusHandler),
 		protected("POST /api/v1/admin/backups", a.adminBackupDownloadHandler(a.newRateLimiter(3, time.Minute))),
@@ -181,7 +183,7 @@ func (a *serveApp) adminSchema(w http.ResponseWriter, r *http.Request) {
 	schema.Resources = contenttypes.ResolveCollectionViews(schema.Resources, subject, time.Now().UTC())
 	schema.Locales.AdminDefault = a.adminDefaultLocale(r.Context())
 	schema.Branding = a.adminBranding(r.Context())
-	schema.AppShell = a.resolveAdminAppShell(user)
+	schema.AppShell = a.resolveAdminAppShellContext(r.Context(), user)
 	api.WriteData(w, http.StatusOK, schema, nil)
 }
 

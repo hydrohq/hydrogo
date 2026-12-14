@@ -37,6 +37,9 @@ func (a *serveApp) initAdminStudio() error {
 	if err != nil {
 		return fmt.Errorf("preview signer: %w", err)
 	}
+	if err := a.loadDashboards(); err != nil {
+		return err
+	}
 	if err := a.initPagesHTTP(previewSigner); err != nil {
 		return err
 	}

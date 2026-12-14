@@ -21,6 +21,7 @@
   // Each route view ships in its own chunk, downloaded only when visited —
   // keeps the app shell small (the Pages/News editors pull in TipTap).
   const loadDashboardView = () => import('./routes/dashboard/DashboardView.svelte');
+  const loadDeclarativeDashboardView = () => import('./routes/dashboards/DeclarativeDashboardView.svelte');
   const loadGenericListView = () => import('$lib/schema/GenericListView.svelte');
   const loadGenericFormView = () => import('$lib/schema/GenericFormView.svelte');
   const loadMediaView = () => import('./routes/media/MediaView.svelte');
@@ -182,6 +183,13 @@
     if (p === '/' || p === '/dashboard' || p === '/admin' || p === '/admin/' || p === '') {
       return { view: 'dashboard' };
     }
+    if (p.startsWith('/dashboards/')) {
+      const parts = p.split('/');
+      const dashId = parts[2];
+      if (dashId) {
+        return { view: 'declarative-dashboard', id: dashId };
+      }
+    }
     if (p === '/login') {
       return { view: 'login' };
     }
@@ -266,6 +274,8 @@
     <div class="animate-fade-in w-full">
       {#if routeInfo.view === 'dashboard'}
         <LazyView load={loadDashboardView} />
+      {:else if routeInfo.view === 'declarative-dashboard'}
+        <LazyView load={loadDeclarativeDashboardView} props={{ id: routeInfo.id }} />
       {:else if routeInfo.view === 'list'}
         <LazyView load={loadGenericListView} props={{ type: routeInfo.type }} />
       {:else if routeInfo.view === 'form'}
