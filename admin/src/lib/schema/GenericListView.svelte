@@ -14,19 +14,24 @@
   import ViewTabsBar from './ViewTabsBar.svelte';
   import KanbanBoardView from './KanbanBoardView.svelte';
   import CalendarGridView from './CalendarGridView.svelte';
+  import CollectionKpiStrip from './CollectionKpiStrip.svelte';
+  import TableCalculateFooter from './TableCalculateFooter.svelte';
+  import ListPaginationBar from './ListPaginationBar.svelte';
+  import ListCellValue from './ListCellValue.svelte';
+  import FilterMenuButton from './FilterMenuButton.svelte';
+  import ListOverflowMenu from './ListOverflowMenu.svelte';
+  import RecordPreviewDrawer from './RecordPreviewDrawer.svelte';
+  import { buildAggregateFilterParams, humanizeOptionLabel, type CalcMetric } from './aggregateQuery';
   import { applyTabFilter } from './views';
   import {
     expandParam,
-    isRelation,
     recordTitle,
-    relationCell,
     relationTarget,
     relationValueField,
   } from './relations';
   import { hiddenStatusField, setPublication, usesDrafts } from './publication';
   import { confirmAction } from '$lib/confirm';
   import { collectionLabel, statusLabel } from '$lib/i18n/labels';
-  import { formatFieldCell } from './format';
 
   interface Props {
     type: string;
@@ -39,11 +44,13 @@
   let items = $state<ContentItem[]>([]);
   let loading = $state(true);
   let search = $state('');
+  let settledSearch = $state('');
   let page = $state(1);
   let hasMore = $state(false);
   const PAGE_SIZE = 25;
   let statusFilter = $state('');
   let fieldFilters = $state<Record<string, string>>({});
+  let calcMetrics = $state<Record<string, CalcMetric>>({});
   let sortField = $state('');
   let activeTabId = $state<string | null>(null);
   let viewMode = $state<'list' | 'kanban' | 'calendar'>('list');
@@ -53,6 +60,7 @@
   );
   let slugLookup = $state<Record<string, Record<string, string>>>({});
   let optionsModalOpen = $state(false);
+  let previewItem = $state<ContentItem | null>(null);
 
   // Modal state is retained only when initialItemId is explicitly passed by an embedder.
   let modalOpen = $state(false);
@@ -137,6 +145,7 @@
       });
       bulkDeleteOpen = false;
       selected = {};
+      tabCountsRefresh++;
       await loadItems();
     } catch (err) {
       bulkError =
@@ -158,6 +167,7 @@
     importModalOpen = false;
     importFailed = false;
     importMessage = t('schema.importDone', { count });
+    tabCountsRefresh++;
     await loadItems();
   }
 
@@ -166,6 +176,16 @@
     `${type}|${statusFilter}|${hasServerSearch ? search.trim() : ''}|${sortField}|${activeTabId ?? ''}|${viewMode}|${JSON.stringify(fieldFilters)}`;
 
   const hasStatus = $derived(Boolean(collection?.workflow?.enabled || usesDrafts(collection)));
+  const aggregateFilterParams = $derived(
+    buildAggregateFilterParams({
+      search: settledSearch,
+      hasServerSearch,
+      statusFilter,
+      hasStatus,
+      fieldFilters,
+      tabFilter: activeTab ? activeTab.resolved_filter || activeTab.filter : null,
+    })
+  );
   let actingId = $state<string | null>(null);
 
   async function togglePublication(item: ContentItem, e: MouseEvent) {
@@ -192,6 +212,7 @@
         target,
         { status: item.status, version: Number(item.version) || 0 }
       );
+      tabCountsRefresh++;
       await loadItems();
     } catch (err) {
       console.warn('Failed to change publication:', err);
@@ -230,6 +251,7 @@
     if (!collection) return;
     loading = true;
     loadedKey = queryKey();
+    settledSearch = hasServerSearch ? search.trim() : '';
     void loadSlugLookups(listFields);
     try {
       const pageLimit = viewMode === 'kanban' ? 100 : PAGE_SIZE;
@@ -279,10 +301,6 @@
     else sortField = key;
   }
 
-  function isVideoUrl(val: unknown): boolean {
-    return typeof val === 'string' && /\.(mp4|webm|mov)(\?|$)/i.test(val.trim());
-  }
-
   function openCreate() {
     if (initialItemId) {
       activeItemId = 'new';
@@ -323,6 +341,7 @@
         `${collection?.api_path || `/api/v1/admin/content/${type}`}/${deleteTargetId}`
       );
       deleteTargetId = null;
+      tabCountsRefresh++;
       await loadItems();
     } catch (err: any) {
       console.error('Delete failed:', err);
@@ -339,6 +358,9 @@
         fieldFilters = {};
         sortField = '';
         search = '';
+        settledSearch = '';
+        calcMetrics = {};
+        previewItem = null;
         activeTabId = null;
         viewMode = 'list';
         selected = {};
@@ -452,30 +474,27 @@
 
         {#each filterableFields as ff (getFieldKey(ff))}
           {@const fk = getFieldKey(ff)}
-          <select
-            aria-label={ff.label || fk}
+          {@const opts =
+            ff.kind === 'boolean'
+              ? [
+                  { value: 'true', label: t('common.yes') },
+                  { value: 'false', label: t('common.no') },
+                ]
+              : (ff.options || []).map((opt) => ({
+                  value: typeof opt === 'string' ? opt : String(opt.value),
+                  label: typeof opt === 'string' ? humanizeOptionLabel(opt) : opt.label,
+                }))}
+          <FilterMenuButton
+            label={ff.label || fk}
             value={fieldFilters[fk] ?? ''}
-            onchange={(e) => {
-              const val = (e.currentTarget as HTMLSelectElement).value;
+            options={opts}
+            onchange={(val) => {
               const next = { ...fieldFilters };
               if (val === '') delete next[fk];
               else next[fk] = val;
               fieldFilters = next;
             }}
-            class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring shadow-xs"
-          >
-            <option value="">{t('schema.filterAll', { label: ff.label || fk })}</option>
-            {#if ff.kind === 'boolean'}
-              <option value="true">{t('common.yes')}</option>
-              <option value="false">{t('common.no')}</option>
-            {:else}
-              {#each (ff.options || []) as opt}
-                {@const optVal = typeof opt === 'string' ? opt : String(opt.value)}
-                {@const optLabel = typeof opt === 'string' ? opt : opt.label}
-                <option value={optVal}>{optLabel}</option>
-              {/each}
-            {/if}
-          </select>
+          />
         {/each}
       </div>
 
@@ -494,28 +513,17 @@
           />
         </div>
 
-        {#if manageSelectField}
-          <button
-            type="button"
-            class="inline-flex items-center h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium shadow-xs cursor-pointer shrink-0"
-            onclick={() => { optionsModalOpen = true; }}
-          >{getFieldKey(manageSelectField) === 'category' ? t('schema.manageCategories') : t('schema.manageOptions')}</button>
-        {/if}
-
-        {#if bulkEnabled}
-          <a
-            href="{csvBase}/_export"
-            download
-            class="inline-flex items-center h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium shadow-xs shrink-0"
-          >{t('schema.exportCsv')}</a>
-          {#if auth.hasPermission('admin.content.write')}
-            <button
-              type="button"
-              class="inline-flex items-center h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium shadow-xs cursor-pointer shrink-0"
-              onclick={() => { importModalOpen = true; }}
-            >{t('schema.importCsv')}</button>
-          {/if}
-        {/if}
+        <ListOverflowMenu
+          manageLabel={manageSelectField
+            ? getFieldKey(manageSelectField) === 'category'
+              ? t('schema.manageCategories')
+              : t('schema.manageOptions')
+            : null}
+          exportHref={bulkEnabled ? `${csvBase}/_export` : null}
+          canImport={Boolean(bulkEnabled && auth.hasPermission('admin.content.write'))}
+          onManage={() => { optionsModalOpen = true; }}
+          onImport={() => { importModalOpen = true; }}
+        />
 
         {#if collection.views?.kanban || collection.views?.calendar}
           <div class="inline-flex h-8 items-center rounded-md border border-input bg-muted p-0.5 text-muted-foreground">
@@ -584,6 +592,16 @@
       <p class="text-xs text-destructive" role="alert">{bulkError}</p>
     {/if}
 
+    {#if viewMode === 'list' && collection.source === 'content_type'}
+      <CollectionKpiStrip
+        {collection}
+        {listFields}
+        endpoint={csvBase}
+        filterParams={aggregateFilterParams}
+        refreshKey={tabCountsRefresh}
+      />
+    {/if}
+
     <!-- Table Container -->
     <div class="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
       {#if viewMode === 'calendar' && collection.views?.calendar}
@@ -636,7 +654,7 @@
                 {/if}
                 {#each listFields as field (getFieldKey(field))}
                   {@const key = getFieldKey(field)}
-                  <th class="h-10 px-4 font-medium">
+                  <th class="h-10 px-4 font-medium {field.kind === 'number' ? 'text-right' : ''}">
                     {#if canSortField(field)}
                       <button
                         type="button"
@@ -665,7 +683,7 @@
               {#each filteredItems as item (item.id)}
                 <tr
                   class="hover:bg-muted/50 transition-colors cursor-pointer"
-                  onclick={() => openEdit(item.id)}
+                  onclick={() => { previewItem = item; }}
                 >
                   {#if bulkEnabled}
                     <td class="w-10 px-4 py-3" onclick={(e) => e.stopPropagation()}>
@@ -675,51 +693,7 @@
                   {#each listFields as field (getFieldKey(field))}
                     {@const key = getFieldKey(field)}
                     <td class="px-4 py-3 text-xs text-foreground max-w-xs truncate">
-                      {#if field.kind === 'boolean'}
-                        <Badge variant={item[key] ? 'success' : 'outline'} size="sm">
-                          {item[key] ? t('common.yes') : t('common.no')}
-                        </Badge>
-                      {:else if field.kind === 'media' || field.widget === 'media'}
-                        {#if isVideoUrl(item[key])}
-                          <span class="inline-flex items-center px-1.5 py-0.5 rounded border border-border bg-muted/50 font-mono text-[10px]">MP4</span>
-                        {:else if item[key]}
-                          <div class="size-8 rounded border border-border bg-muted overflow-hidden inline-flex items-center justify-center">
-                            <img
-                              src={String(item[key])}
-                              alt="thumb"
-                              class="size-full object-cover"
-                              onerror={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
-                            />
-                          </div>
-                        {:else}
-                          <span class="font-mono text-muted-foreground">—</span>
-                        {/if}
-                      {:else if isRelation(field)}
-                        <span class="font-medium text-foreground">
-                          {relationCell(
-                            item,
-                            field,
-                            (name) => schema.getCollection(name)?.title_field,
-                            (target, k) => slugLookup[target]?.[k]
-                          )}
-                        </span>
-                      {:else if key === 'order_id' && item[key] && schema.modules.commerce}
-                        <span class="inline-flex items-center gap-2">
-                          <span class="font-mono">{String(item[key])}</span>
-                          <button
-                            type="button"
-                            class="text-[11px] font-medium text-primary hover:underline cursor-pointer"
-                            onclick={(e) => {
-                              e.stopPropagation();
-                              router.navigate(`/commerce?order=${encodeURIComponent(String(item[key]))}`);
-                            }}
-                          >{t('schema.openOrder')} →</button>
-                        </span>
-                      {:else}
-                        <span class="font-medium text-foreground">
-                          {formatFieldCell(field.kind, field.widget, item[key])}
-                        </span>
-                      {/if}
+                      <ListCellValue {item} {field} fieldKey={key} {slugLookup} />
                     </td>
                   {/each}
 
@@ -763,26 +737,35 @@
                 </tr>
               {/each}
             </tbody>
+            {#if collection.source === 'content_type' && bulkEnabled}
+              <TableCalculateFooter
+                {collection}
+                {listFields}
+                endpoint={csvBase}
+                {bulkEnabled}
+                {hasStatus}
+                filterParams={aggregateFilterParams}
+                refreshKey={tabCountsRefresh}
+                bind:selectedMetric={calcMetrics}
+              />
+            {/if}
           </table>
         </div>
 
-        <div class="flex items-center justify-between px-4 py-3 border-t border-border text-xs text-muted-foreground">
-          <span class="tabular-nums">{filteredItems.length === 0 ? t('schema.showing', { shown: 0, total: 0 }) : t('schema.showingRange', { from: (page - 1) * PAGE_SIZE + 1, to: (page - 1) * PAGE_SIZE + filteredItems.length })}</span>
-          <div class="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onclick={() => { page--; loadItems(); }}
-              class="h-7 px-2.5 rounded-md border border-input bg-background text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed hover:bg-accent transition-colors cursor-pointer"
-            >{t('common.previous')}</button>
-            <button
-              type="button"
-              disabled={!hasMore}
-              onclick={() => { page++; loadItems(); }}
-              class="h-7 px-2.5 rounded-md border border-input bg-background text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed hover:bg-accent transition-colors cursor-pointer"
-            >{t('common.next')}</button>
-          </div>
-        </div>
+        <ListPaginationBar
+          shown={filteredItems.length}
+          {page}
+          pageSize={PAGE_SIZE}
+          {hasMore}
+          onPrev={() => {
+            page--;
+            loadItems();
+          }}
+          onNext={() => {
+            page++;
+            loadItems();
+          }}
+        />
       {/if}
     </div>
   </div>
@@ -796,4 +779,20 @@
       onimported={handleImported}
     />
   {/if}
+
+  <RecordPreviewDrawer
+    open={previewItem !== null}
+    {collection}
+    item={previewItem}
+    {slugLookup}
+    onclose={() => { previewItem = null; }}
+    onOpenFull={(id) => {
+      previewItem = null;
+      openEdit(id);
+    }}
+    onDelete={auth.hasPermission('admin.content.write') ? (id) => {
+      previewItem = null;
+      deleteTargetId = id;
+    } : undefined}
+  />
 {/if}
