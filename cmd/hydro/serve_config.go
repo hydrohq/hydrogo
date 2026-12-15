@@ -18,6 +18,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/tenant"
+	"gopkg.in/yaml.v3"
 )
 
 // serveOptions are the serve-only command-line switches; everything else
@@ -411,6 +412,10 @@ func resolveConfigRelativePaths(cfg *config.Config, configPath string, explicitl
 	if baseDir == "" || baseDir == "." {
 		return
 	}
+	// Only keys actually written in the YAML file are file-relative. Defaults
+	// filled in by config.Load and values coming from env/flags keep their
+	// working-directory semantics.
+	explicit := explicitConfigPaths(configPath)
 	resolve := func(value string) string {
 		trimmed := strings.TrimSpace(value)
 		if trimmed == "" || filepath.IsAbs(trimmed) {
@@ -422,17 +427,26 @@ func resolveConfigRelativePaths(cfg *config.Config, configPath string, explicitl
 		}
 		return filepath.Join(baseDir, trimmed)
 	}
-	envSet := func(name string) bool { return strings.TrimSpace(os.Getenv(name)) != "" }
-	if !explicitlySet["content-types-dir"] && !envSet("HYDRO_CONTENT_TYPES_DIR") {
-		cfg.ContentTypesDir = resolve(cfg.ContentTypesDir)
+	envSet := func(names ...string) bool {
+		for _, name := range names {
+			if name != "" && os.Getenv(name) != "" {
+				return true
+			}
+		}
+		return false
 	}
-	if !envSet("HYDRO_WORKFLOWS_DIR") {
-		cfg.WorkflowsDir = resolve(cfg.WorkflowsDir)
+	resolveField := func(key, value string, envNames ...string) string {
+		if !explicit[key] || envSet(envNames...) {
+			return value
+		}
+		return resolve(value)
 	}
-	if !envSet("HYDRO_DASHBOARDS_DIR") {
-		cfg.DashboardsDir = resolve(cfg.DashboardsDir)
+	if !explicitlySet["content-types-dir"] {
+		cfg.ContentTypesDir = resolveField("content_types_dir", cfg.ContentTypesDir, "HYDRO_CONTENT_TYPES_DIR")
 	}
-	if !explicitlySet["database-dsn"] && !envSet("HYDRO_DATABASE_DSN") && !explicitlySet["database-dialect"] && !envSet("HYDRO_DATABASE_DIALECT") {
+	cfg.WorkflowsDir = resolveField("workflows_dir", cfg.WorkflowsDir, "HYDRO_WORKFLOWS_DIR")
+	cfg.DashboardsDir = resolveField("dashboards_dir", cfg.DashboardsDir, "HYDRO_DASHBOARDS_DIR")
+	if explicit["database.dsn"] && !explicitlySet["database-dsn"] && !envSet("HYDRO_DATABASE_DSN") && !explicitlySet["database-dialect"] && !envSet("HYDRO_DATABASE_DIALECT") {
 		if cfg.Database.Dialect == "" || cfg.Database.Dialect == database.SQLite {
 			trimmed := strings.TrimSpace(cfg.Database.DSN)
 			if trimmed != "" && !filepath.IsAbs(trimmed) && !strings.HasPrefix(strings.ToLower(trimmed), "file:") && trimmed != ":memory:" && !strings.Contains(strings.ToLower(trimmed), "://") {
@@ -446,19 +460,63 @@ func resolveConfigRelativePaths(cfg *config.Config, configPath string, explicitl
 			}
 		}
 	}
-	if !envSet("HYDRO_MEDIA_DIR") {
-		cfg.Media.Dir = resolve(cfg.Media.Dir)
+	cfg.Media.Dir = resolveField("media.dir", cfg.Media.Dir, "HYDRO_MEDIA_DIR")
+	cfg.Backup.LocalDir = resolveField("backup.local_dir", cfg.Backup.LocalDir, "HYDRO_BACKUP_DIR")
+	cfg.AdminExtensions.ManifestDir = resolveField("admin_extensions.manifest_dir", cfg.AdminExtensions.ManifestDir, "HYDRO_ADMIN_EXTENSION_MANIFEST_DIR")
+	cfg.AdminExtensions.TrustedKeysFile = resolveField("admin_extensions.trusted_keys_file", cfg.AdminExtensions.TrustedKeysFile, "HYDRO_ADMIN_EXTENSION_TRUSTED_KEYS_FILE")
+	cfg.SEO.OGCacheDir = resolveField("seo.og_cache_dir", cfg.SEO.OGCacheDir, "HYDRO_SEO_OG_CACHE_DIR")
+	cfg.SEO.FontsDir = resolveField("seo.fonts_dir", cfg.SEO.FontsDir, "HYDRO_SEO_FONTS_DIR")
+	cfg.GeoIP.DatabasePath = resolveField("geoip.database_path", cfg.GeoIP.DatabasePath)
+	cfg.License.File = resolveField("license.file", cfg.License.File, "HYDRO_LICENSE_FILE")
+	cfg.Print.TemplatesDir = resolveField("print.templates_dir", cfg.Print.TemplatesDir)
+	cfg.AdminTheme.CustomCSS = resolveField("admin_theme.custom_css", cfg.AdminTheme.CustomCSS)
+	cfg.Storefront.External.Dir = resolveField("storefront.external.dir", cfg.Storefront.External.Dir, "HYDRO_STOREFRONT_EXTERNAL_DIR")
+	cfg.Storefront.External.StaticDir = resolveField("storefront.external.static_dir", cfg.Storefront.External.StaticDir, "HYDRO_STOREFRONT_EXTERNAL_STATIC_DIR")
+	cfg.Storefront.External.EnvFile = resolveField("storefront.external.env_file", cfg.Storefront.External.EnvFile, "HYDRO_STOREFRONT_EXTERNAL_ENV_FILE")
+}
+
+// explicitConfigPaths lists the dotted YAML keys actually present in the
+// config file. Missing or unreadable files yield an empty set.
+func explicitConfigPaths(configPath string) map[string]bool {
+	out := make(map[string]bool)
+	raw, err := os.ReadFile(configPath) // #nosec G304 -- the operator's config file path
+	if err != nil {
+		return out
 	}
-	cfg.Backup.LocalDir = resolve(cfg.Backup.LocalDir)
-	cfg.AdminExtensions.ManifestDir = resolve(cfg.AdminExtensions.ManifestDir)
-	cfg.AdminExtensions.TrustedKeysFile = resolve(cfg.AdminExtensions.TrustedKeysFile)
-	cfg.SEO.OGCacheDir = resolve(cfg.SEO.OGCacheDir)
-	cfg.SEO.FontsDir = resolve(cfg.SEO.FontsDir)
-	cfg.GeoIP.DatabasePath = resolve(cfg.GeoIP.DatabasePath)
-	cfg.License.File = resolve(cfg.License.File)
-	cfg.Print.TemplatesDir = resolve(cfg.Print.TemplatesDir)
-	cfg.AdminTheme.CustomCSS = resolve(cfg.AdminTheme.CustomCSS)
-	cfg.Storefront.External.Dir = resolve(cfg.Storefront.External.Dir)
-	cfg.Storefront.External.StaticDir = resolve(cfg.Storefront.External.StaticDir)
-	cfg.Storefront.External.EnvFile = resolve(cfg.Storefront.External.EnvFile)
+	var doc map[string]any
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return out
+	}
+	var walk func(prefix string, value any)
+	walk = func(prefix string, value any) {
+		switch node := value.(type) {
+		case map[string]any:
+			for key, child := range node {
+				full := key
+				if prefix != "" {
+					full = prefix + "." + key
+				}
+				if _, isMap := child.(map[string]any); isMap {
+					walk(full, child)
+				} else {
+					out[full] = true
+				}
+			}
+		case map[any]any:
+			for key, child := range node {
+				name := fmt.Sprint(key)
+				full := name
+				if prefix != "" {
+					full = prefix + "." + name
+				}
+				if _, isMap := child.(map[string]any); isMap {
+					walk(full, child)
+				} else {
+					out[full] = true
+				}
+			}
+		}
+	}
+	walk("", doc)
+	return out
 }
