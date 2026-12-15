@@ -269,6 +269,10 @@ func (r *partialPutBarrierRepo) InTransaction(ctx context.Context, fn func(colle
 }
 
 func (r *partialPutBarrierRepo) GetRecord(ctx context.Context, collectionID, id string) (collections.Record, error) {
+	rec, err := r.Repository.GetRecord(ctx, collectionID, id)
+	if err != nil {
+		return rec, err
+	}
 	r.mu.Lock()
 	wait := r.blocking && r.entered < 2
 	if wait {
@@ -279,7 +283,7 @@ func (r *partialPutBarrierRepo) GetRecord(ctx context.Context, collectionID, id 
 		r.arrived <- struct{}{}
 		<-r.release
 	}
-	return r.Repository.GetRecord(ctx, collectionID, id)
+	return rec, nil
 }
 
 const uiFixPartialItemsYAML = `id: partial_items
