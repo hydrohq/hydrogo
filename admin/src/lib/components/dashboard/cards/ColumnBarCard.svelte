@@ -1,5 +1,6 @@
 <script lang="ts">
   import { router } from '$lib/router.svelte';
+  import { t } from '$lib/i18n/index.svelte';
 
   export interface ColumnBarItem {
     label: string;
@@ -23,7 +24,7 @@
     actionLabel,
     actionHref,
     formatTick = (v) => String(Math.round(v)),
-    emptyLabel = 'No records in range.',
+    emptyLabel,
   }: Props = $props();
 
   let hoveredIdx = $state<number | null>(null);
@@ -70,7 +71,7 @@
 
   <div class="flex flex-1 items-center p-4">
     {#if items.length === 0}
-      <div class="flex flex-1 items-center justify-center py-8 text-xs text-muted-foreground">{emptyLabel}</div>
+      <div class="flex flex-1 items-center justify-center py-8 text-xs text-muted-foreground">{emptyLabel ?? t('dashboard.studio.noItems')}</div>
     {:else}
       {@const step = innerW / items.length}
       {@const barW = Math.max(6, Math.min(26, step * 0.62))}

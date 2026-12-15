@@ -77,8 +77,8 @@
 <svelte:window onclick={handleWindowClick} />
 
 <div class="flex flex-col gap-3">
-  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1" role="tablist" aria-label={t('nav.dashboard')} bind:this={menuContainerEl}>
+  <div class="flex flex-col gap-2.5 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex min-w-0 items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0" role="tablist" aria-label={t('nav.dashboard')} bind:this={menuContainerEl}>
       {#each tabs as tab (tab.id)}
         {@const active = tab.id === activeTabId}
         {#if renamingTabId === tab.id}
@@ -93,7 +93,7 @@
             <button type="button" onclick={() => { renamingTabId = null; }} class="text-[11px] text-muted-foreground px-1 cursor-pointer">×</button>
           </form>
         {:else}
-          <div class="relative inline-flex items-center">
+          <div class="relative inline-flex shrink-0 items-center">
             <button
               type="button"
               role="tab"
@@ -212,7 +212,7 @@
           type="button"
           data-testid="add-dashboard-tab"
           onclick={() => { creatingTab = true; }}
-          class="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
+          class="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
         >
           <span>+</span>
           <span>{t('dashboard.studio.addDashboard')}</span>
@@ -220,7 +220,7 @@
       {/if}
     </div>
 
-    <div class="flex shrink-0 items-center gap-2">
+    <div class="flex shrink-0 items-center justify-end gap-2">
       <button
         type="button"
         data-testid="edit-cards-toggle"

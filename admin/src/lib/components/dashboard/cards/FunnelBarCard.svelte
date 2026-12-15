@@ -21,7 +21,7 @@
     stages,
     actionLabel,
     actionHref,
-    emptyLabel = 'No funnel data.',
+    emptyLabel,
   }: Props = $props();
 
   const maxCount = $derived(Math.max(1, ...stages.map((s) => s.count)));
@@ -41,13 +41,13 @@
     {/if}
   </div>
 
-  <div class="flex flex-1 flex-col justify-center gap-3 p-4">
+  <div class="flex flex-1 flex-col justify-center gap-3 p-3 sm:p-4">
     {#if stages.length === 0}
-      <div class="py-8 text-center text-xs text-muted-foreground">{emptyLabel}</div>
+      <div class="py-8 text-center text-xs text-muted-foreground">{emptyLabel ?? t('dashboard.studio.noItems')}</div>
     {:else}
       {#each stages as st, i (st.label)}
         {@const pctWidth = st.count > 0 ? Math.max(6, Math.round((st.count / maxCount) * 100)) : 2}
-        <div class="grid grid-cols-[88px_1fr_auto] items-center gap-3 text-xs">
+        <div class="grid grid-cols-[72px_1fr_auto] sm:grid-cols-[88px_1fr_auto] items-center gap-2 sm:gap-3 text-xs">
           <span class="truncate text-muted-foreground">{st.label}</span>
           <div class="flex items-center gap-2 min-w-0">
             <div
@@ -56,7 +56,7 @@
             ></div>
             <span class="font-medium text-foreground tabular-nums">{st.count}</span>
           </div>
-          <span class="w-24 text-right text-[11px] text-muted-foreground tabular-nums">
+          <span class="w-20 sm:w-24 text-right text-[11px] text-muted-foreground tabular-nums">
             {#if i > 0 && st.pctOfPrev !== undefined}
               {t('dashboard.studio.carriedOn', { pct: st.pctOfPrev })}
             {/if}

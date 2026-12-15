@@ -1,5 +1,6 @@
 <script lang="ts">
   import { router } from '$lib/router.svelte';
+  import { t } from '$lib/i18n/index.svelte';
 
   export interface DonutSliceItem {
     label: string;
@@ -25,7 +26,7 @@
     slices,
     actionLabel,
     actionHref,
-    emptyLabel = 'No records yet.',
+    emptyLabel,
   }: Props = $props();
 
   let hoveredIdx = $state<number | null>(null);
@@ -73,7 +74,7 @@
 
   <div class="flex flex-1 items-center p-4">
     {#if computed.total <= 0}
-      <div class="flex flex-1 items-center justify-center py-8 text-xs text-muted-foreground">{emptyLabel}</div>
+      <div class="flex flex-1 items-center justify-center py-8 text-xs text-muted-foreground">{emptyLabel ?? t('dashboard.studio.noItems')}</div>
     {:else}
       <div class="flex w-full flex-col items-center gap-5 sm:flex-row">
         <div class="relative size-32 shrink-0">

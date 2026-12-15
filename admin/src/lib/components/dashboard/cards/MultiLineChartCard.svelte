@@ -1,5 +1,6 @@
 <script lang="ts">
   import { router } from '$lib/router.svelte';
+  import { t } from '$lib/i18n/index.svelte';
 
   export interface MultiLinePoint {
     label: string;
@@ -34,7 +35,7 @@
     actionLabel,
     actionHref,
     formatTick = (v) => String(Math.round(v)),
-    emptyLabel = 'No data available.',
+    emptyLabel,
   }: Props = $props();
 
   let hoveredIdx = $state<number | null>(null);
@@ -72,7 +73,7 @@
 </script>
 
 <div class="flex h-full flex-col rounded-lg border border-border bg-card">
-  <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
+  <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3 sm:px-4">
     <h3 class="truncate text-xs font-medium text-foreground">{title}</h3>
     <div class="flex items-center gap-2.5 shrink-0">
       {#if rangeOptions.length > 0 && onRangeChange}
@@ -102,7 +103,7 @@
     </div>
   </div>
 
-  <div class="flex flex-1 flex-col justify-between p-4">
+  <div class="flex flex-1 flex-col justify-between p-3 sm:p-4">
     <div class="mb-2 flex items-center justify-between gap-3">
       <div class="flex items-center gap-4 text-xs text-muted-foreground">
         <span class="inline-flex items-center gap-1.5">
@@ -124,7 +125,7 @@
     </div>
 
     {#if points.length === 0}
-      <div class="flex flex-1 items-center justify-center py-8 text-xs text-muted-foreground">{emptyLabel}</div>
+      <div class="flex flex-1 items-center justify-center py-8 text-xs text-muted-foreground">{emptyLabel ?? t('dashboard.studio.noItems')}</div>
     {:else}
       <div class="relative w-full">
         <svg viewBox="0 0 {W} {H}" class="h-48 w-full overflow-visible" role="img" aria-label={title}>

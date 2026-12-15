@@ -1,5 +1,6 @@
 <script lang="ts">
   import { router } from '$lib/router.svelte';
+  import { t } from '$lib/i18n/index.svelte';
 
   export interface ScrollListRow {
     id: string;
@@ -25,7 +26,7 @@
     rows,
     actionLabel,
     actionHref,
-    emptyLabel = 'Nothing here yet.',
+    emptyLabel,
   }: Props = $props();
 
   function badgeClasses(tone: ScrollListRow['badgeTone']): string {
@@ -60,7 +61,7 @@
 
   <div class="flex-1 overflow-y-auto divide-y divide-border/60 max-h-[380px]">
     {#if rows.length === 0}
-      <div class="flex h-40 items-center justify-center px-4 text-xs text-muted-foreground">{emptyLabel}</div>
+      <div class="flex h-40 items-center justify-center px-4 text-xs text-muted-foreground">{emptyLabel ?? t('dashboard.studio.noItems')}</div>
     {:else}
       {#each rows as row (row.id)}
         <button

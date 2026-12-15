@@ -57,9 +57,9 @@ export function startOfLocalDay(offsetDays = 0): number {
   return d.getTime() + offsetDays * DAY_MS;
 }
 
-export function formatMoney(cents: number, currency = 'TRY'): string {
+export function formatMoney(cents: number, currency = 'TRY', locale?: string): string {
   try {
-    return new Intl.NumberFormat(undefined, {
+    return new Intl.NumberFormat(locale || undefined, {
       style: 'currency',
       currency: currency || 'TRY',
       maximumFractionDigits: 0,
@@ -75,11 +75,11 @@ export function formatShortMoney(val: number): string {
   return String(Math.round(val));
 }
 
-export function formatDayShort(ms: number): string {
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(ms);
+export function formatDayShort(ms: number, locale?: string): string {
+  return new Intl.DateTimeFormat(locale || undefined, { day: 'numeric', month: 'short' }).format(ms);
 }
 
-export function buildDailyOrderSeries(orders: DashboardOrder[], daysCount: number) {
+export function buildDailyOrderSeries(orders: DashboardOrder[], daysCount: number, locale?: string) {
   const today = startOfLocalDay(0);
   return Array.from({ length: daysCount }, (_, i) => {
     const from = today - (daysCount - 1 - i) * DAY_MS;
@@ -93,7 +93,7 @@ export function buildDailyOrderSeries(orders: DashboardOrder[], daysCount: numbe
       .reduce((acc, o) => acc + (Number(o.total_cents) || 0), 0);
     return {
       from,
-      label: formatDayShort(from),
+      label: formatDayShort(from, locale),
       revenueMajor: paidCents / 100,
       paidCents,
       orderCount: dayOrders.length,
@@ -101,17 +101,25 @@ export function buildDailyOrderSeries(orders: DashboardOrder[], daysCount: numbe
   });
 }
 
-export function buildOrderFunnel(orders: DashboardOrder[]) {
+export function buildOrderFunnel(
+  orders: DashboardOrder[],
+  labels: { created: string; paid: string; shipped: string; delivered: string } = {
+    created: 'Created',
+    paid: 'Paid',
+    shipped: 'Shipped',
+    delivered: 'Delivered',
+  }
+) {
   const total = orders.length;
   const paid = orders.filter((o) => o.payment_status === 'paid' || o.fulfillment_status === 'shipped' || o.fulfillment_status === 'delivered').length;
   const shipped = orders.filter((o) => o.fulfillment_status === 'shipped' || o.fulfillment_status === 'delivered').length;
   const delivered = orders.filter((o) => o.fulfillment_status === 'delivered').length;
   const pct = (cur: number, prev: number) => (prev > 0 ? Math.round((cur / prev) * 100) : 0);
   return [
-    { label: 'Created', count: total },
-    { label: 'Paid', count: paid, pctOfPrev: pct(paid, total) },
-    { label: 'Shipped', count: shipped, pctOfPrev: pct(shipped, paid) },
-    { label: 'Delivered', count: delivered, pctOfPrev: pct(delivered, shipped) },
+    { label: labels.created, count: total },
+    { label: labels.paid, count: paid, pctOfPrev: pct(paid, total) },
+    { label: labels.shipped, count: shipped, pctOfPrev: pct(shipped, paid) },
+    { label: labels.delivered, count: delivered, pctOfPrev: pct(delivered, shipped) },
   ];
 }
 
