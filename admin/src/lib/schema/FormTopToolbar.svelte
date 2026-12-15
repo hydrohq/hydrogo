@@ -10,6 +10,7 @@
   import RecordWorkflowMenu from './RecordWorkflowMenu.svelte';
   import { usesDrafts } from './publication';
   import { getRecordNav } from './recordNav';
+  import { recordTitle } from './relations';
 
   interface Props {
     type: string;
@@ -47,17 +48,16 @@
     !singleton && !isNew ? getRecordNav(type, recordId) : null
   );
 
-  const heading = $derived(
-    singleton
-      ? collectionLabel(collection.id, collection.label, collection.labels)
-      : isNew
-        ? t('title.newItem', {
-            name: collectionLabel(collection.id, collection.singular || collection.label || type, collection.labels),
-          })
-        : t('title.editItem', {
-            name: collectionLabel(collection.id, collection.singular || collection.label || type, collection.labels),
-          })
+  const collectionName = $derived(
+    collectionLabel(collection.id, collection.singular || collection.label || type, collection.labels)
   );
+
+  const heading = $derived.by(() => {
+    if (singleton) return collectionLabel(collection.id, collection.label, collection.labels);
+    if (isNew) return t('title.newItem', { name: collectionName });
+    const recName = recordTitle(formData, collection.title_field);
+    return recName && recName !== recordId ? recName : t('title.editItem', { name: collectionName });
+  });
 </script>
 
 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -73,8 +73,13 @@
       </button>
     {/if}
 
-    <div>
+    <div class="flex items-center gap-2 flex-wrap">
       <h1 class="text-base font-semibold tracking-tight text-foreground">{heading}</h1>
+      {#if !singleton && !isNew}
+        <span class="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+          {collectionName}
+        </span>
+      {/if}
       {#if singleton && collection.description}
         <p class="text-xs text-muted-foreground mt-0.5 max-w-3xl">{collection.description}</p>
       {/if}

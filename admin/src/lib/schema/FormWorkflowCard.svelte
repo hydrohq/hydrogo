@@ -13,6 +13,7 @@
     status?: string;
     currentState?: string;
     stateSteps: Array<{ to: string }>;
+    hideStateButtons?: boolean;
     onChangeState: (to: string) => void;
     onOpenRevisions: () => void;
   }
@@ -25,12 +26,18 @@
     status,
     currentState,
     stateSteps,
+    hideStateButtons = false,
     onChangeState,
     onOpenRevisions,
   }: Props = $props();
 
   const visible = $derived(
-    Boolean(collection.workflow?.enabled || usesDrafts(collection) || (collection.revisions && !isNew) || stateSteps.length > 0)
+    Boolean(
+      collection.workflow?.enabled ||
+        usesDrafts(collection) ||
+        (collection.revisions && !isNew) ||
+        (!hideStateButtons && stateSteps.length > 0)
+    )
   );
 </script>
 
@@ -51,7 +58,7 @@
         {/if}
       </div>
     </div>
-    {#if stateSteps.length > 0}
+    {#if !hideStateButtons && stateSteps.length > 0}
       <div class="flex flex-wrap gap-2 pt-1">
         {#each stateSteps as step (step.to)}
           <button

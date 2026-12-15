@@ -24,7 +24,10 @@
         }
       }
     }
-    return statusLabel(value);
+    const localized = statusLabel(value);
+    if (localized !== value) return localized;
+    const spaced = value.replace(/_/g, ' ');
+    return spaced.charAt(0).toUpperCase() + spaced.slice(1);
   }
 
   function isCancelState(value: string): boolean {

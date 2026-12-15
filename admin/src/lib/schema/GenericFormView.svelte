@@ -730,6 +730,7 @@
             status={formData.status}
             {currentState}
             {stateSteps}
+            hideStateButtons={Boolean(machine && !isNew)}
             onChangeState={changeState}
             onOpenRevisions={() => { revisionsOpen = true; }}
           />
