@@ -685,14 +685,52 @@ export interface WorkflowRetryPolicy {
   backoff?: string;
 }
 
+export interface WorkflowStepUI {
+  x: number;
+  y: number;
+}
+
 export interface WorkflowStepDef {
   id: string;
+  label?: string;
   action: string;
   when?: string;
+  next?: string;
+  on_true?: string;
+  on_false?: string;
+  ui?: WorkflowStepUI;
   duration?: string;
-  handler?: string;
+  url?: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: Record<string, unknown>;
+  allow_internal?: boolean;
+  to?: string;
+  subject?: string;
+  text?: string;
   collection?: string;
+  record_id?: string;
+  data?: Record<string, unknown>;
+  handler?: string;
+  input?: Record<string, unknown>;
+  approver_roles?: string[];
+  approver_permissions?: string[];
+  approver_users?: string[];
+  min_approvals?: number;
+  timeout?: string;
+  on_timeout?: string;
+  escalate_roles?: string[];
+  title_template?: string;
+  summary_fields?: string[];
+  require_comment_on_reject?: boolean;
   retry?: WorkflowRetryPolicy;
+}
+
+export interface WorkflowValidationIssue {
+  step_id?: string;
+  field?: string;
+  code: string;
+  message: string;
 }
 
 export interface WorkflowDefinition {
@@ -700,8 +738,36 @@ export interface WorkflowDefinition {
   name?: string;
   description?: string;
   enabled?: boolean;
+  source?: 'yaml' | 'db';
+  read_only?: boolean;
   trigger: WorkflowTrigger;
   steps: WorkflowStepDef[];
+  draft_version?: number;
+  published_version?: number;
+  has_unpublished_changes?: boolean;
+  issues?: WorkflowValidationIssue[];
+  issues_count?: number;
+  updated_at?: string | null;
+  published_at?: string | null;
+}
+
+export interface WorkflowVersion {
+  id: string;
+  workflow_id: string;
+  version: number;
+  definition: WorkflowDefinition;
+  published_by?: string;
+  created_at: string;
+}
+
+export interface WorkflowDetail {
+  workflow: WorkflowDefinition;
+  draft: WorkflowDefinition;
+  published?: WorkflowDefinition | null;
+  versions: WorkflowVersion[];
+  issues: WorkflowValidationIssue[];
+  yaml: string;
+  has_unpublished_changes: boolean;
 }
 
 export type WorkflowStatus =

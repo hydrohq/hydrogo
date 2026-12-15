@@ -8,7 +8,7 @@ vi.mock('$lib/api/client', async () => {
   const actual = await vi.importActual<typeof import('$lib/api/client')>('$lib/api/client');
   return {
     ...actual,
-    api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
+    api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
   };
 });
 
@@ -45,6 +45,8 @@ describe('WorkflowsView', () => {
   afterEach(() => {
     vi.mocked(api.get).mockReset();
     vi.mocked(api.post).mockReset();
+    vi.mocked(api.put).mockReset();
+    vi.mocked(api.delete).mockReset();
   });
 
   it('renders loaded workflow definitions and execution runs', async () => {
@@ -153,6 +155,84 @@ describe('WorkflowsView', () => {
       expect(screen.getByRole('alert')).toBeTruthy();
       expect(screen.getByText('Backend down')).toBeTruthy();
       expect(screen.getByText(/req_wf_999/)).toBeTruthy();
+    });
+  });
+
+  it('opens Visual Workflow Editor, detects issues, and saves + publishes draft', async () => {
+    const initialDetail = {
+      workflow: sampleDefinition({
+        id: 'lead_flow',
+        name: 'Lead Flow',
+        read_only: false,
+        source: 'db',
+        enabled: false,
+        draft_version: 1,
+        published_version: 0,
+        steps: [{ id: 'step_mail', action: 'mail.send', to: '', subject: '' }],
+      }),
+      draft: sampleDefinition({
+        id: 'lead_flow',
+        name: 'Lead Flow',
+        trigger: { manual: true },
+        steps: [{ id: 'step_mail', action: 'mail.send', to: '', subject: '' }],
+      }),
+      published: null,
+      versions: [],
+      issues: [],
+      yaml: 'id: lead_flow',
+      has_unpublished_changes: true,
+    };
+
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/api/v1/admin/workflows/lead_flow') {
+        return Promise.resolve({ data: initialDetail });
+      }
+      if (url.startsWith('/api/v1/admin/workflows/runs')) {
+        return Promise.resolve({ data: { runs: [] } });
+      }
+      return Promise.resolve({ data: {} });
+    });
+    vi.mocked(api.put).mockResolvedValue({
+      data: {
+        ...initialDetail,
+        workflow: { ...initialDetail.workflow, draft_version: 2 },
+        draft: {
+          ...initialDetail.draft,
+          steps: [{ id: 'step_mail', action: 'mail.send', to: 'ops@example.com', subject: 'Fixed' }],
+        },
+      },
+    });
+    vi.mocked(api.post).mockResolvedValue({
+      data: {
+        ...initialDetail,
+        workflow: { ...initialDetail.workflow, enabled: true, draft_version: 2, published_version: 1 },
+        has_unpublished_changes: false,
+      },
+    });
+
+    render(WorkflowsView, { props: { workflowId: 'lead_flow' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('2 to fix').length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Click node to configure missing To & Subject fields
+    const nodeBtn = document.querySelector('[data-node-card="step_mail"]') as HTMLElement;
+    expect(nodeBtn).toBeTruthy();
+    await fireEvent.click(nodeBtn);
+    const toInput = screen.getByLabelText('To') as HTMLInputElement;
+    const subjInput = screen.getByLabelText('Subject') as HTMLInputElement;
+    await fireEvent.input(toInput, { target: { value: 'ops@example.com' } });
+    await fireEvent.input(subjInput, { target: { value: 'Fixed' } });
+
+    await waitFor(() => {
+      expect(screen.queryByText('2 to fix')).toBeNull();
+    });
+
+    await fireEvent.click(screen.getByText('Publish changes'));
+    await waitFor(() => {
+      expect(api.put).toHaveBeenCalled();
+      expect(api.post).toHaveBeenCalledWith('/api/v1/admin/workflows/lead_flow/publish', { expected_version: 2 });
     });
   });
 });

@@ -127,7 +127,154 @@ function handleWorkflowsAndApprovals(
   }
 
   if (path === '/api/v1/admin/workflows') {
-    return { handled: true, response: { data: { workflows: state.workflows } } };
+    if (method === 'POST') {
+      const def = payload?.draft || payload;
+      const now = new Date().toISOString();
+      const item = {
+        id: def?.id || h.newId('wf'),
+        name: def?.name || def?.id || 'Workflow',
+        description: def?.description || '',
+        enabled: false,
+        source: 'db',
+        read_only: false,
+        trigger: def?.trigger || { manual: true },
+        steps: Array.isArray(def?.steps) ? def.steps : [],
+        draft_version: 1,
+        published_version: 0,
+        has_unpublished_changes: true,
+        issues: [],
+        issues_count: 0,
+        updated_at: now,
+      };
+      state.workflows.unshift(item as any);
+      h.audit(state, 'workflow.definition.create', item.id, 'POST');
+      h.save(state);
+      return {
+        handled: true,
+        response: {
+          data: {
+            workflow: item,
+            draft: item,
+            published: null,
+            versions: [],
+            issues: [],
+            yaml: `id: ${item.id}\nname: ${item.name}\n`,
+            has_unpublished_changes: true,
+          },
+        },
+      };
+    }
+    return {
+      handled: true,
+      response: {
+        data: {
+          workflows: state.workflows.map((w: any) => ({
+            ...w,
+            source: w.source ?? 'db',
+            read_only: Boolean(w.read_only),
+            draft_version: w.draft_version ?? 1,
+            published_version: w.published_version ?? 1,
+            issues: w.issues ?? [],
+            issues_count: w.issues_count ?? 0,
+          })),
+        },
+      },
+    };
+  }
+
+  if (path.startsWith('/api/v1/admin/workflows/') && !path.startsWith('/api/v1/admin/workflows/runs') && !path.endsWith('/trigger')) {
+    const parts = path.split('/');
+    const wfId = decodeURIComponent(parts[5] || '');
+    const action = parts[6] || '';
+    const idx = state.workflows.findIndex((w: any) => w.id === wfId);
+    if (idx === -1) throw notFound('workflow');
+    const cur: any = state.workflows[idx];
+    const detail = (w: any) => ({
+      workflow: {
+        ...w,
+        source: w.source ?? 'db',
+        read_only: Boolean(w.read_only),
+        draft_version: w.draft_version ?? 1,
+        published_version: w.published_version ?? 1,
+        issues: w.issues ?? [],
+        issues_count: w.issues_count ?? 0,
+      },
+      draft: w,
+      published: (w.published_version ?? 1) > 0 ? w : null,
+      versions: w._versions ?? [],
+      issues: w.issues ?? [],
+      yaml: `id: ${w.id}\nname: ${w.name || w.id}\nsteps: ${(w.steps || []).length}\n`,
+      has_unpublished_changes: Boolean(w.has_unpublished_changes),
+    });
+
+    if (method === 'GET' && !action) {
+      return { handled: true, response: { data: detail(cur) } };
+    }
+    if (method === 'PUT' && !action) {
+      const nextDraft = payload?.draft || payload;
+      const updated = {
+        ...cur,
+        ...nextDraft,
+        id: cur.id,
+        draft_version: (cur.draft_version ?? 1) + 1,
+        has_unpublished_changes: true,
+        updated_at: new Date().toISOString(),
+      };
+      state.workflows[idx] = updated;
+      h.save(state);
+      return { handled: true, response: { data: detail(updated) } };
+    }
+    if (method === 'POST' && action === 'publish') {
+      const nextVer = (cur.published_version ?? 0) + 1;
+      const now = new Date().toISOString();
+      const versions = Array.isArray(cur._versions) ? [...cur._versions] : [];
+      versions.unshift({
+        id: h.newId('wfv'),
+        workflow_id: cur.id,
+        version: nextVer,
+        definition: cur,
+        published_by: 'admin@example.com',
+        created_at: now,
+      });
+      const updated = {
+        ...cur,
+        enabled: true,
+        published_version: nextVer,
+        has_unpublished_changes: false,
+        published_at: now,
+        _versions: versions,
+      };
+      state.workflows[idx] = updated;
+      h.audit(state, 'workflow.definition.publish', cur.id, 'POST');
+      h.save(state);
+      return { handled: true, response: { data: detail(updated) } };
+    }
+    if (method === 'POST' && action === 'toggle') {
+      const updated = { ...cur, enabled: Boolean(payload?.enabled), updated_at: new Date().toISOString() };
+      state.workflows[idx] = updated;
+      h.save(state);
+      return { handled: true, response: { data: detail(updated) } };
+    }
+    if (method === 'POST' && action === 'versions' && parts[8] === 'restore') {
+      const ver = Number(parts[7]);
+      const match = (cur._versions || []).find((v: any) => v.version === ver);
+      if (!match) throw notFound('version');
+      const updated = {
+        ...cur,
+        ...match.definition,
+        id: cur.id,
+        draft_version: (cur.draft_version ?? 1) + 1,
+        has_unpublished_changes: true,
+      };
+      state.workflows[idx] = updated;
+      h.save(state);
+      return { handled: true, response: { data: detail(updated) } };
+    }
+    if (method === 'DELETE' && !action) {
+      state.workflows.splice(idx, 1);
+      h.save(state);
+      return { handled: true, response: { data: { deleted: true, id: cur.id } } };
+    }
   }
 
   if (path.startsWith('/api/v1/admin/workflows/runs')) {
