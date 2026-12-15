@@ -13,6 +13,7 @@ const STORE_FLAGS: DashboardContextFlags = {
   hasInvoices: true,
   hasPages: true,
   hasNews: true,
+  hasOverviewStats: true,
   canViewAudit: true,
 };
 
@@ -22,6 +23,7 @@ const CMS_FLAGS: DashboardContextFlags = {
   hasInvoices: false,
   hasPages: true,
   hasNews: true,
+  hasOverviewStats: true,
   canViewAudit: true,
 };
 
@@ -31,6 +33,7 @@ const PUBLIC_FLAGS: DashboardContextFlags = {
   hasInvoices: false,
   hasPages: false,
   hasNews: false,
+  hasOverviewStats: false,
   canViewAudit: false,
 };
 
@@ -62,13 +65,74 @@ describe('dashboardLayout', () => {
     expect(ids).not.toContain('kpi_news_published');
     expect(ids).not.toContain('chart_content_mix');
     expect(ids).not.toContain('list_recent_activity');
-    expect(ids).toContain('kpi_runtime_requests');
+    expect(ids).not.toContain('kpi_members_visitors');
+    expect(ids).not.toContain('kpi_runtime_requests');
+    expect(ids).not.toContain('chart_traffic_trend');
+  });
+
+  it('hides admin-only overview stats cards from non-admin editors', () => {
+    const editorFlags: DashboardContextFlags = {
+      hasCommerce: true,
+      hasWorkflows: true,
+      hasInvoices: true,
+      hasPages: true,
+      hasNews: true,
+      hasOverviewStats: false,
+      canViewAudit: false,
+    };
+    const editorCards = buildDefaultDashboardTabs(editorFlags).flatMap((t) => t.cards.map((c) => c.cardId));
+    for (const hidden of [
+      'kpi_pages_published',
+      'kpi_news_published',
+      'kpi_members_visitors',
+      'kpi_runtime_requests',
+      'chart_traffic_trend',
+      'chart_content_mix',
+      'list_recent_activity',
+    ]) {
+      expect(editorCards).not.toContain(hidden);
+    }
+    expect(editorCards).toContain('kpi_revenue_14d');
+  });
+
+  it('migrates the legacy unscoped layout once and removes the old keys', () => {
+    const legacyTabs = [
+      {
+        id: 'overview',
+        name: 'Overview',
+        builtin: true,
+        cards: [
+          { uid: 'legacy_1', cardId: 'kpi_revenue_14d', w: 3, h: 2 },
+          { uid: 'legacy_retired', cardId: 'retired_card', w: 4, h: 4 },
+        ],
+      },
+      {
+        id: 'custom_tab',
+        name: 'Legacy Custom',
+        builtin: false,
+        cards: [{ uid: 'legacy_2', cardId: 'kpi_revenue_today', w: 4, h: 2 }],
+      },
+    ];
+    localStorage.setItem('hydro_admin_dashboard_tabs_v1', JSON.stringify(legacyTabs));
+    localStorage.setItem('hydro_admin_dashboard_active_tab_v1', 'custom_tab');
+
+    dashboardLayout.init(STORE_FLAGS, true, 'https://one.example:user-a');
+    expect(dashboardLayout.tabs.some((t) => t.name === 'Legacy Custom')).toBe(true);
+    expect(dashboardLayout.activeTabId).toBe('custom_tab');
+    expect(dashboardLayout.tabs[0].cards.map((c) => c.cardId)).toEqual(['kpi_revenue_14d']);
+    expect(localStorage.getItem('hydro_admin_dashboard_tabs_v1')).toBeNull();
+    expect(localStorage.getItem('hydro_admin_dashboard_active_tab_v1')).toBeNull();
+    expect(localStorage.getItem('hydro_admin_dashboard_tabs_v1:https://one.example:user-a')).toContain('Legacy Custom');
+
+    dashboardLayout.init(STORE_FLAGS, true, 'https://one.example:user-b');
+    expect(dashboardLayout.tabs.some((t) => t.name === 'Legacy Custom')).toBe(false);
   });
 
   it('skips retired or unavailable stored cards and scopes storage per user and project', () => {
     const scopeA = 'https://one.example:user-a';
     const scopeB = 'https://one.example:user-b';
-    dashboardLayout.init(PUBLIC_FLAGS, true, scopeA);
+    const scopeFlags: DashboardContextFlags = { ...PUBLIC_FLAGS, hasOverviewStats: true };
+    dashboardLayout.init(scopeFlags, true, scopeA);
     const customId = dashboardLayout.addTab('Public custom');
     dashboardLayout.addCard(customId, 'kpi_members_visitors', 3, 2);
     const key = `hydro_admin_dashboard_tabs_v1:${scopeA}`;
@@ -77,13 +141,13 @@ describe('dashboardLayout', () => {
     stored[0].cards.push({ uid: 'stale_pages', cardId: 'kpi_pages_published', w: 3, h: 2 });
     localStorage.setItem(key, JSON.stringify(stored));
 
-    dashboardLayout.init(PUBLIC_FLAGS, true, scopeA);
+    dashboardLayout.init(scopeFlags, true, scopeA);
     const cards = dashboardLayout.tabs.flatMap((t) => t.cards.map((c) => c.cardId));
     expect(cards).not.toContain('retired_card');
     expect(cards).not.toContain('kpi_pages_published');
     expect(cards).toContain('kpi_members_visitors');
 
-    dashboardLayout.init(PUBLIC_FLAGS, true, scopeB);
+    dashboardLayout.init(scopeFlags, true, scopeB);
     expect(dashboardLayout.tabs.some((t) => t.name === 'Public custom')).toBe(false);
   });
 
@@ -97,6 +161,8 @@ describe('dashboardLayout', () => {
     dashboardLayout.resetAll(STORE_FLAGS);
     const dupId = dashboardLayout.duplicateTab('overview', 'Kopya');
     expect(dashboardLayout.tabs.find((t) => t.id === dupId)?.name).toBe('Overview (Kopya)');
+    const localizedDupId = dashboardLayout.duplicateTab('overview', 'Kopyala', 'Genel Bakış');
+    expect(dashboardLayout.tabs.find((t) => t.id === localizedDupId)?.name).toBe('Genel Bakış (Kopyala)');
   });
 
   it('supports adding, renaming, duplicating, and deleting dashboard tabs', () => {

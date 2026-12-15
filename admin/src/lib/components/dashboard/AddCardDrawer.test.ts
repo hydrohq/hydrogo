@@ -18,17 +18,22 @@ function renderDrawer(overrides: Partial<Record<string, unknown>> = {}) {
 }
 
 describe('AddCardDrawer', () => {
-  it('focuses search on open, closes on Escape, and returns focus to the opener', async () => {
+  it('focuses search on open, closes on Escape, and returns focus to the opener when closed', async () => {
     const opener = document.createElement('button');
     document.body.appendChild(opener);
     opener.focus();
-    const { props, unmount } = renderDrawer();
+    const { props, rerender, unmount } = renderDrawer();
     await tick();
     const search = screen.getByRole('searchbox');
     expect(document.activeElement).toBe(search);
 
     await fireEvent.keyDown(window, { key: 'Escape' });
     expect(props.onClose).toHaveBeenCalledOnce();
+
+    await rerender({ ...props, open: false });
+    await tick();
+    await tick();
+    expect(document.activeElement).toBe(opener);
     unmount();
     opener.remove();
   });

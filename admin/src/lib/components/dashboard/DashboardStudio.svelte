@@ -39,13 +39,15 @@
     return true;
   });
 
+  const isAdmin = $derived(auth.user?.role === 'admin');
   const flags = $derived<DashboardContextFlags>({
     hasCommerce: schema.modules?.commerce === true && auth.hasPermission('admin.commerce.read'),
     hasWorkflows: schema.modules?.workflows === true && auth.hasPermission('admin.operations.manage'),
     hasInvoices: canReadInvoices,
-    hasPages: schema.modules?.pages === true && auth.hasPermission('admin.content.read'),
-    hasNews: schema.modules?.news === true && auth.hasPermission('admin.content.read'),
-    canViewAudit: auth.user?.role === 'admin',
+    hasPages: isAdmin && schema.modules?.pages === true && auth.hasPermission('admin.content.read'),
+    hasNews: isAdmin && schema.modules?.news === true && auth.hasPermission('admin.content.read'),
+    hasOverviewStats: isAdmin,
+    canViewAudit: isAdmin,
   });
   const scopeKey = $derived(`${typeof location !== 'undefined' ? location.origin : ''}:${auth.user?.id ?? 'anonymous'}`);
 
@@ -251,7 +253,11 @@
     onSelectTab={(id) => dashboardLayout.selectTab(id)}
     onAddTab={(name) => dashboardLayout.addTab(name)}
     onRenameTab={(id, name) => dashboardLayout.renameTab(id, name)}
-    onDuplicateTab={(id) => dashboardLayout.duplicateTab(id, t('common.copy'))}
+    onDuplicateTab={(id) => {
+      const source = dashboardLayout.tabs.find((tab) => tab.id === id);
+      const label = source ? dashboardTabLabel(source, (key) => t(key as Parameters<typeof t>[0])) : undefined;
+      dashboardLayout.duplicateTab(id, t('common.copy'), label);
+    }}
     onDeleteTab={(id) => dashboardLayout.deleteTab(id)}
     onResetAll={() => dashboardLayout.resetAll(flags)}
     onToggleEdit={() => { editMode = !editMode; }}

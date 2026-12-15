@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { dashboardTabLabel, type DashboardTabConfig } from '$lib/stores/dashboardLayout.svelte';
   import { t } from '$lib/i18n/index.svelte';
 
@@ -46,6 +46,20 @@
   let resetReturnFocus: HTMLElement | null = null;
 
   const menuTab = $derived(tabs.find((tab) => tab.id === menuOpenTabId));
+
+  onMount(() => {
+    // Capture catches scroll events from inner scroll containers (the app's
+    // <main>), which do not bubble up to the window.
+    const onScroll = () => {
+      if (menuOpenTabId) positionMenu();
+    };
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+    };
+  });
 
   function tabLabel(tab: DashboardTabConfig): string {
     return dashboardTabLabel(tab, (key) => t(key as Parameters<typeof t>[0]));
@@ -115,11 +129,11 @@
     const last = focusable[focusable.length - 1];
     const active = document.activeElement;
     if (e.shiftKey) {
-      if (active === first || !container.contains(active)) {
+      if (active === first || active === container || !container.contains(active)) {
         e.preventDefault();
         last.focus();
       }
-    } else if (active === last || !container.contains(active)) {
+    } else if (active === last || active === container || !container.contains(active)) {
       e.preventDefault();
       first.focus();
     }
@@ -155,9 +169,14 @@
   }
 
   function confirmReset() {
+    const target = resetReturnFocus;
     confirmResetOpen = false;
     resetReturnFocus = null;
     onResetAll();
+    tick().then(() => {
+      if (target && target.isConnected) target.focus();
+      else document.querySelector<HTMLElement>('[data-testid="dashboard-tab-options"]')?.focus();
+    });
   }
 
   function handleResetDialogKeydown(e: KeyboardEvent) {
@@ -193,7 +212,7 @@
   }
 </script>
 
-<svelte:window onclick={handleWindowClick} onresize={positionMenu} onscroll={positionMenu} onkeydown={handleGlobalKeydown} />
+<svelte:window onclick={handleWindowClick} onkeydown={handleGlobalKeydown} />
 
 <div class="flex flex-col gap-3">
   <div class="flex flex-col gap-2.5 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">

@@ -11,6 +11,7 @@ const FLAGS: DashboardContextFlags = {
   hasInvoices: true,
   hasPages: true,
   hasNews: true,
+  hasOverviewStats: true,
   canViewAudit: true,
 };
 
@@ -96,6 +97,45 @@ describe('DashboardToolbar', () => {
     const buttons = screen.getByRole('dialog').querySelectorAll('button');
     await fireEvent.click(buttons[buttons.length - 1]);
     expect(props.onResetAll).toHaveBeenCalledOnce();
+    await tick();
+    expect(document.activeElement).toBe(screen.getByTestId('dashboard-tab-options'));
+    unmount();
+  });
+
+  it('repositions the open menu when an inner scroll container scrolls', async () => {
+    const { unmount } = renderToolbar();
+    const trigger = screen.getByTestId('dashboard-tab-options');
+    let top = 100;
+    trigger.getBoundingClientRect = () => ({
+      left: 50, top, right: 100, bottom: top + 24, width: 50, height: 24, x: 50, y: top, toJSON: () => ({}),
+    }) as DOMRect;
+    await fireEvent.click(trigger);
+    await tick();
+    const menu = screen.getByRole('menu');
+    expect(menu.style.top).toBe('130px');
+
+    const scroller = document.createElement('div');
+    document.body.appendChild(scroller);
+    top = 240;
+    scroller.dispatchEvent(new Event('scroll'));
+    await tick();
+    expect(menu.style.top).toBe('270px');
+    scroller.remove();
+    unmount();
+  });
+
+  it('keeps Shift+Tab inside the dialog when its container itself has focus', async () => {
+    const { unmount } = renderToolbar();
+    await fireEvent.click(screen.getByTestId('dashboard-tab-options'));
+    await tick();
+    await fireEvent.click(screen.getAllByRole('menuitem')[2]);
+    await tick();
+    const dialog = screen.getByRole('dialog');
+    dialog.focus();
+    expect(document.activeElement).toBe(dialog);
+    await fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    const buttons = dialog.querySelectorAll('button');
+    expect(document.activeElement).toBe(buttons[buttons.length - 1]);
     unmount();
   });
 });

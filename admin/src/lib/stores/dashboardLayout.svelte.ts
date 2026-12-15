@@ -23,6 +23,8 @@ export interface DashboardContextFlags {
   hasInvoices: boolean;
   hasPages: boolean;
   hasNews: boolean;
+  /** The admin dashboard API only returns content/members/runtime/analytics to admins. */
+  hasOverviewStats: boolean;
   canViewAudit: boolean;
 }
 
@@ -152,10 +154,10 @@ function storageKey(base: string, scope: string): string {
   return scope ? `${base}:${scope}` : base;
 }
 
-function readStoredTabs(flags: DashboardContextFlags, scope: string): DashboardTabConfig[] | null {
+function readTabsFromKey(key: string, flags: DashboardContextFlags): DashboardTabConfig[] | null {
   try {
     if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') return null;
-    const raw = localStorage.getItem(storageKey(STORAGE_KEY, scope));
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length === 0) return null;
@@ -182,6 +184,38 @@ function readStoredTabs(flags: DashboardContextFlags, scope: string): DashboardT
     return valid.length > 0 ? valid : null;
   } catch {
     return null;
+  }
+}
+
+function readStoredTabs(flags: DashboardContextFlags, scope: string): DashboardTabConfig[] | null {
+  return readTabsFromKey(storageKey(STORAGE_KEY, scope), flags);
+}
+
+/**
+ * Moves the old unscoped layout into this user's scoped key once. The legacy
+ * keys are removed afterwards so a shared browser never leaks one user's
+ * layout to the next.
+ */
+function migrateLegacyStorage(flags: DashboardContextFlags, scope: string): void {
+  if (!scope) return;
+  try {
+    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') return;
+    const legacyTabs = localStorage.getItem(STORAGE_KEY);
+    const legacyActive = localStorage.getItem(ACTIVE_TAB_KEY);
+    if (legacyTabs === null && legacyActive === null) return;
+    const scopedKey = storageKey(STORAGE_KEY, scope);
+    if (legacyTabs !== null && localStorage.getItem(scopedKey) === null) {
+      const migrated = readTabsFromKey(STORAGE_KEY, flags);
+      if (migrated) localStorage.setItem(scopedKey, JSON.stringify(migrated));
+    }
+    if (legacyActive !== null) {
+      const scopedActiveKey = storageKey(ACTIVE_TAB_KEY, scope);
+      if (localStorage.getItem(scopedActiveKey) === null) localStorage.setItem(scopedActiveKey, legacyActive);
+    }
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(ACTIVE_TAB_KEY);
+  } catch {
+    // ignore storage errors; the dashboard falls back to defaults
   }
 }
 
@@ -232,6 +266,7 @@ class DashboardLayoutStore {
       this.initialized = false;
     }
     if (this.initialized && !force) return;
+    migrateLegacyStorage(flags, this.scope);
     const stored = readStoredTabs(flags, this.scope);
     const defaults = buildDefaultDashboardTabs(flags);
     this.tabs = stored ?? defaults;
@@ -264,13 +299,13 @@ class DashboardLayoutStore {
     persistTabs(this.tabs, this.scope);
   }
 
-  duplicateTab(id: string, copySuffix = 'Copy'): string | null {
+  duplicateTab(id: string, copySuffix = 'Copy', sourceLabel?: string): string | null {
     const src = this.tabs.find((t) => t.id === id);
     if (!src) return null;
     const nextId = `tab_${Date.now().toString(36)}_${(seq++).toString(36)}`;
     const copy: DashboardTabConfig = {
       id: nextId,
-      name: `${src.name} (${copySuffix})`,
+      name: `${sourceLabel ?? src.name} (${copySuffix})`,
       builtin: false,
       cards: src.cards.map((c) => ({ ...c, uid: makeUid(c.cardId) })),
     };

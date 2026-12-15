@@ -20,6 +20,7 @@ const ALL_FLAGS: DashboardContextFlags = {
   hasInvoices: true,
   hasPages: true,
   hasNews: true,
+  hasOverviewStats: true,
   canViewAudit: true,
 };
 
@@ -29,6 +30,7 @@ const NO_PERMISSION_FLAGS: DashboardContextFlags = {
   hasInvoices: false,
   hasPages: false,
   hasNews: false,
+  hasOverviewStats: false,
   canViewAudit: false,
 };
 
