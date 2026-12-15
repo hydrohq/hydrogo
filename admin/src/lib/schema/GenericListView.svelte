@@ -25,9 +25,12 @@
   import { buildAggregateFilterParams, type CalcMetric } from './aggregateQuery';
   import {
     buildSharedFilterParams,
+    canShareCollectionViews,
+    fieldKeyOf,
     legacyFilterOptions,
     readableFilterableFields,
     readableListableFields,
+    resolveListColumns,
     type FilterRule,
     type SavedView,
   } from './filterRules';
@@ -77,37 +80,22 @@
   let deleteTargetId = $state<string | null>(null);
   let deleteLoading = $state(false);
 
-  function getFieldKey(f: Field): string {
-    return f.id || f.name || '';
-  }
-
   const listFields = $derived.by(() => {
     if (!collection?.fields) return [];
     const hidden = hiddenStatusField(collection);
-    const fields = collection.fields.filter((f) => getFieldKey(f) !== hidden);
+    const fields = collection.fields.filter((f) => fieldKeyOf(f) !== hidden);
     const explicit = fields.filter((f) => f.visible_in_list || f.list);
     return explicit.length > 0 ? explicit : fields.slice(0, 4);
   });
 
   const canReadPerm = (p?: string) => !p || auth.hasPermission(p);
-  const canShareViews = $derived.by(() => {
-    if (!collection) return false;
-    if (collection.source === 'content_type') {
-      return collection.write_permission
-        ? auth.hasPermission(collection.write_permission)
-        : auth.hasPermission('admin.content.write');
-    }
-    return auth.hasPermission('admin.content.write');
-  });
+  const canShareViews = $derived(canShareCollectionViews(collection, auth.hasPermission));
   const allListableFields = $derived(
     readableListableFields(collection, canReadPerm, hiddenStatusField(collection))
   );
-  const activeListFields = $derived.by(() => {
-    if (!visibleColumnKeys || visibleColumnKeys.length === 0) return listFields;
-    const byKey = new Map(allListableFields.map((f) => [getFieldKey(f), f]));
-    const picked = visibleColumnKeys.map((k) => byKey.get(k)).filter((f): f is Field => Boolean(f));
-    return picked.length > 0 ? picked : listFields;
-  });
+  const activeListFields = $derived(
+    resolveListColumns(allListableFields, visibleColumnKeys, listFields)
+  );
   const compoundFilterFields = $derived(
     readableFilterableFields(collection, canReadPerm, hiddenStatusField(collection))
   );
@@ -118,7 +106,6 @@
     columns: visibleColumnKeys ?? undefined,
     status: hasStatus && statusFilter ? statusFilter : undefined,
   });
-
   function applySavedView(view: SavedView | null) {
     activeSavedViewId = view ? view.id : null;
     fieldFilters = {};
@@ -138,7 +125,7 @@
     return collection.fields.filter(
       (f) =>
         f.filterable &&
-        getFieldKey(f) !== hidden &&
+        fieldKeyOf(f) !== hidden &&
         (f.kind === 'select' || f.kind === 'boolean')
     );
   });
@@ -149,9 +136,9 @@
     }
     const hidden = hiddenStatusField(collection);
     const selects = (collection.fields ?? []).filter(
-      (f) => f.kind === 'select' && getFieldKey(f) !== hidden
+      (f) => f.kind === 'select' && fieldKeyOf(f) !== hidden
     );
-    return selects.find((f) => getFieldKey(f) === 'category') ?? selects[0] ?? null;
+    return selects.find((f) => fieldKeyOf(f) === 'category') ?? selects[0] ?? null;
   });
 
   const hasServerSearch = $derived(
@@ -225,7 +212,7 @@
   const visibleColumnSignature = $derived(
     visibleColumnKeys !== null
       ? visibleColumnKeys.join(',')
-      : activeListFields.map((f) => getFieldKey(f)).join(',')
+      : activeListFields.map((f) => fieldKeyOf(f)).join(',')
   );
   const queryKey = () =>
     `${type}|${statusFilter}|${hasServerSearch ? search.trim() : ''}|${sortField}|${activeTabId ?? ''}|${viewMode}|${visibleColumnSignature}|${JSON.stringify(fieldFilters)}|${JSON.stringify(filterRules)}`;
@@ -466,8 +453,8 @@
   <SelectOptionsModal
     open={optionsModalOpen}
     collectionId={type}
-    fieldId={getFieldKey(manageSelectField)}
-    fieldLabel={manageSelectField.label || getFieldKey(manageSelectField)}
+    fieldId={fieldKeyOf(manageSelectField)}
+    fieldLabel={manageSelectField.label || fieldKeyOf(manageSelectField)}
     onclose={() => { optionsModalOpen = false; }}
     onupdated={() => { void loadItems(); }}
   />
@@ -554,8 +541,8 @@
         {/if}
 
         {#if collection.source !== 'content_type'}
-          {#each filterableFields as ff (getFieldKey(ff))}
-            {@const fk = getFieldKey(ff)}
+          {#each filterableFields as ff (fieldKeyOf(ff))}
+            {@const fk = fieldKeyOf(ff)}
             <FilterMenuButton
               label={ff.label || fk}
               value={fieldFilters[fk] ?? ''}
@@ -612,7 +599,7 @@
           {#if viewMode === 'list' && allListableFields.length > 1}
             <ColumnPickerMenu
               allFields={allListableFields}
-              visibleKeys={activeListFields.map(getFieldKey)}
+              visibleKeys={activeListFields.map(fieldKeyOf)}
               hasCustomColumns={visibleColumnKeys !== null}
               onchange={(nextKeys) => {
                 visibleColumnKeys = nextKeys;
@@ -624,7 +611,7 @@
 
           <ListOverflowMenu
             manageLabel={manageSelectField
-              ? getFieldKey(manageSelectField) === 'category'
+              ? fieldKeyOf(manageSelectField) === 'category'
                 ? t('schema.manageCategories')
                 : t('schema.manageOptions')
               : null}

@@ -207,3 +207,29 @@ export function legacyFilterOptions(f: Field): { value: string; label: string }[
     label: typeof opt === 'string' ? humanizeOptionLabel(opt) : opt.label,
   }));
 }
+
+/** Whether the current actor may share saved views for a collection. */
+export function canShareCollectionViews(
+  collection: Collection | undefined,
+  hasPermission: (perm: string) => boolean
+): boolean {
+  if (!collection) return false;
+  if (collection.source === 'content_type') {
+    return collection.write_permission
+      ? hasPermission(collection.write_permission)
+      : hasPermission('admin.content.write');
+  }
+  return hasPermission('admin.content.write');
+}
+
+/** Resolves visible list columns from saved keys, falling back to default columns. */
+export function resolveListColumns(
+  allListable: Field[],
+  keys: string[] | null,
+  fallback: Field[]
+): Field[] {
+  if (!keys || keys.length === 0) return fallback;
+  const byKey = new Map(allListable.map((f) => [fieldKeyOf(f), f]));
+  const picked = keys.map((k) => byKey.get(k)).filter((f): f is Field => Boolean(f));
+  return picked.length > 0 ? picked : fallback;
+}
