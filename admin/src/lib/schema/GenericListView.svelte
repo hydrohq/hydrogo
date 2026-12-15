@@ -89,7 +89,7 @@
   });
 
   const canReadPerm = (p?: string) => !p || auth.hasPermission(p);
-  const canShareViews = $derived(canShareCollectionViews(collection, auth.hasPermission));
+  const canShareViews = $derived(canShareCollectionViews(collection, (p) => auth.hasPermission(p)));
   const allListableFields = $derived(
     readableListableFields(collection, canReadPerm, hiddenStatusField(collection))
   );

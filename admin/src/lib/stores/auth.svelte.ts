@@ -14,11 +14,11 @@ class AuthState {
     return this.user !== null && this.user.active;
   }
 
-  hasPermission(perm: string): boolean {
+  hasPermission = (perm: string): boolean => {
     if (!this.user) return false;
     if (this.user.role === 'admin') return true;
     return this.permissions.includes(perm);
-  }
+  };
 
   async checkAuth(): Promise<boolean> {
     this.isLoading = true;
