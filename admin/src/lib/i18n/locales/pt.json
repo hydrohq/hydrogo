@@ -2655,6 +2655,7 @@
   "dashboard.studio.renameTab": "Renomear painel",
   "dashboard.studio.duplicateTab": "Duplicar painel",
   "dashboard.studio.resetAll": "Redefinir painéis",
+  "dashboard.studio.resetConfirm": "Redefinir todas as abas e o layout dos cartões para os padrões predefinidos? Esta ação não pode ser desfeita.",
   "dashboard.studio.deleteTab": "Excluir painel",
   "dashboard.studio.tabNamePrompt": "Novo nome do painel",
   "dashboard.studio.moveCard": "Mover cartão",

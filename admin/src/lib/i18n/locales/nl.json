@@ -2655,6 +2655,7 @@
   "dashboard.studio.renameTab": "Hernoemen",
   "dashboard.studio.duplicateTab": "Dupliceren",
   "dashboard.studio.resetAll": "Alles resetten",
+  "dashboard.studio.resetConfirm": "Alle dashboardtabbladen en kaartindelingen terugzetten naar de standaardwaarden? Dit kan niet ongedaan worden gemaakt.",
   "dashboard.studio.deleteTab": "Verwijderen",
   "dashboard.studio.tabNamePrompt": "Nieuwe naam",
   "dashboard.studio.moveCard": "Kaart verplaatsen",

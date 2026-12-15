@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
   import {
     DASHBOARD_CARD_CATALOG,
@@ -20,6 +21,48 @@
 
   let query = $state('');
   let category = $state<'all' | CardCategory>('all');
+  let drawerPanelEl = $state<HTMLElement | null>(null);
+  let searchInputEl = $state<HTMLInputElement | null>(null);
+  let returnFocusEl: HTMLElement | null = null;
+
+  $effect(() => {
+    if (open) {
+      returnFocusEl = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+      tick().then(() => searchInputEl?.focus());
+    } else if (returnFocusEl) {
+      const target = returnFocusEl;
+      returnFocusEl = null;
+      tick().then(() => target.focus());
+    }
+  });
+
+  function handleKeydown(e: KeyboardEvent) {
+    if (!open) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+    if (e.key !== 'Tab' || !drawerPanelEl) return;
+    const focusable = Array.from(
+      drawerPanelEl.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+      )
+    );
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey) {
+      if (active === first || !drawerPanelEl.contains(active)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !drawerPanelEl.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 
   const filtered = $derived.by(() => {
     const q = query.trim().toLowerCase();
@@ -44,10 +87,12 @@
   }
 </script>
 
+<svelte:window onkeydown={handleKeydown} />
+
 {#if open}
   <div class="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]" role="dialog" aria-modal="true" aria-label={t('dashboard.studio.drawerTitle')}>
-    <button type="button" class="flex-1 cursor-default" aria-label={t('dashboard.studio.cancel')} onclick={onClose}></button>
-    <aside class="flex h-full w-full max-w-md flex-col border-l border-border bg-background text-foreground shadow-2xl">
+    <button type="button" class="flex-1 cursor-default" tabindex="-1" aria-label={t('dashboard.studio.cancel')} onclick={onClose}></button>
+    <aside bind:this={drawerPanelEl} class="flex h-full w-full max-w-md flex-col border-l border-border bg-background text-foreground shadow-2xl">
       <div class="flex items-start justify-between border-b border-border px-5 py-4">
         <div>
           <h2 class="text-sm font-semibold">{t('dashboard.studio.drawerTitle')}</h2>
@@ -65,6 +110,7 @@
 
       <div class="space-y-3 border-b border-border px-5 py-3">
         <input
+          bind:this={searchInputEl}
           type="search"
           bind:value={query}
           placeholder={t('dashboard.studio.searchCards')}

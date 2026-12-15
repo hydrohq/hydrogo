@@ -99,7 +99,7 @@ export const DASHBOARD_CARD_CATALOG: DashboardCardDefinition[] = [
     defaultH: 2,
     allowedSizes: METRIC_SIZES,
     previewKind: 'spark',
-    available: () => true,
+    available: (c) => c.hasOverviewStats,
   },
   {
     id: 'kpi_pending_approvals',
@@ -143,7 +143,7 @@ export const DASHBOARD_CARD_CATALOG: DashboardCardDefinition[] = [
     defaultH: 2,
     allowedSizes: METRIC_SIZES,
     previewKind: 'spark',
-    available: (c) => c.hasPages,
+    available: (c) => c.hasPages && c.hasOverviewStats,
   },
   {
     id: 'kpi_news_published',
@@ -154,7 +154,7 @@ export const DASHBOARD_CARD_CATALOG: DashboardCardDefinition[] = [
     defaultH: 2,
     allowedSizes: METRIC_SIZES,
     previewKind: 'spark',
-    available: (c) => c.hasNews,
+    available: (c) => c.hasNews && c.hasOverviewStats,
   },
   {
     id: 'kpi_runtime_requests',
@@ -165,7 +165,7 @@ export const DASHBOARD_CARD_CATALOG: DashboardCardDefinition[] = [
     defaultH: 2,
     allowedSizes: METRIC_SIZES,
     previewKind: 'spark',
-    available: () => true,
+    available: (c) => c.hasOverviewStats,
   },
 
   // Charts
@@ -244,7 +244,7 @@ export const DASHBOARD_CARD_CATALOG: DashboardCardDefinition[] = [
     defaultH: 4,
     allowedSizes: CHART_SIZES,
     previewKind: 'line',
-    available: () => true,
+    available: (c) => c.hasOverviewStats,
   },
   {
     id: 'chart_content_mix',
@@ -255,7 +255,7 @@ export const DASHBOARD_CARD_CATALOG: DashboardCardDefinition[] = [
     defaultH: 4,
     allowedSizes: CHART_SIZES,
     previewKind: 'donut',
-    available: (c) => c.hasPages || c.hasNews,
+    available: (c) => c.hasOverviewStats && (c.hasPages || c.hasNews),
   },
 
   // Lists
@@ -290,7 +290,7 @@ export const DASHBOARD_CARD_CATALOG: DashboardCardDefinition[] = [
     defaultH: 6,
     allowedSizes: LIST_SIZES,
     previewKind: 'list',
-    available: () => true,
+    available: (c) => c.canViewAudit,
   },
   {
     id: 'list_recent_invoices',

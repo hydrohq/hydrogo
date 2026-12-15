@@ -2655,6 +2655,7 @@
   "dashboard.studio.renameTab": "إعادة تسمية",
   "dashboard.studio.duplicateTab": "تكرار اللوحة",
   "dashboard.studio.resetAll": "إعادة ضبط الكل",
+  "dashboard.studio.resetConfirm": "هل تريد إعادة تعيين جميع علامات تبويب اللوحة وتخطيط البطاقات إلى الإعدادات الافتراضية؟ لا يمكن التراجع عن هذا الإجراء.",
   "dashboard.studio.deleteTab": "حذف اللوحة",
   "dashboard.studio.tabNamePrompt": "الاسم الجديد للوحة",
   "dashboard.studio.moveCard": "نقل البطاقة",

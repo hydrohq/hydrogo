@@ -2655,6 +2655,7 @@
   "dashboard.studio.renameTab": "Переименовать",
   "dashboard.studio.duplicateTab": "Дублировать",
   "dashboard.studio.resetAll": "Сбросить все",
+  "dashboard.studio.resetConfirm": "Сбросить все вкладки панели и расположение карточек к значениям по умолчанию? Это действие нельзя отменить.",
   "dashboard.studio.deleteTab": "Удалить панель",
   "dashboard.studio.tabNamePrompt": "Новое название",
   "dashboard.studio.moveCard": "Переместить",

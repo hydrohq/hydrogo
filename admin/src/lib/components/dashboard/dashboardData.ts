@@ -27,7 +27,8 @@ export interface DashboardAuditItem {
   action: string;
   target?: string;
   actor?: string;
-  created_at: string;
+  /** The admin audit API returns the event timestamp as `at`. */
+  at: string;
 }
 
 export interface DashboardSnapshot {
@@ -128,14 +129,18 @@ export async function fetchDashboardSnapshot(flags: DashboardContextFlags): Prom
   const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => {
     try {
       return await p;
-    } catch {
-      partialError = true;
+    } catch (err) {
+      // A 403 means the viewer lacks permission for this widget's data;
+      // skip it quietly instead of showing a load failure for the dashboard.
+      if ((err as { status?: number } | null)?.status !== 403) partialError = true;
       return fallback;
     }
   };
 
   const overviewPromise = safe(api.get<{ data?: DashboardSnapshot['overview'] }>('/api/v1/admin/dashboard'), { data: null });
-  const auditPromise = safe(api.get<{ data?: DashboardAuditItem[] }>('/api/v1/admin/audit', { params: { limit: 15 } }), { data: [] });
+  const auditPromise = flags.canViewAudit
+    ? safe(api.get<{ data?: DashboardAuditItem[] }>('/api/v1/admin/audit', { params: { limit: 15 } }), { data: [] })
+    : Promise.resolve({ data: [] as DashboardAuditItem[] });
 
   const ordersPromise = flags.hasCommerce
     ? safe(api.get<{ data?: DashboardOrder[] }>('/api/v1/admin/commerce/orders', { params: { limit: 100, offset: 0 } }), { data: [] })
