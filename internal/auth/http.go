@@ -131,7 +131,7 @@ func (h HTTPHandler) Routes() []HTTPRoute {
 		{Pattern: "POST /api/v1/admin/account/mfa/enroll", Handler: http.HandlerFunc(h.enrollMFA)},
 		{Pattern: "POST /api/v1/admin/account/mfa/enable", Handler: http.HandlerFunc(h.enableMFA)},
 		{Pattern: "POST /api/v1/admin/account/mfa/disable", Handler: http.HandlerFunc(h.disableMFA)},
-		{Pattern: "GET /api/v1/admin/me", Handler: http.HandlerFunc(h.adminMe)},
+		{Pattern: "GET /api/v1/admin/me", Public: true, Handler: http.HandlerFunc(h.adminMe)},
 		{Pattern: "GET /api/v1/admin/account/tokens", Handler: http.HandlerFunc(h.listPersonalTokens)},
 		{Pattern: "POST /api/v1/admin/account/tokens", Handler: http.HandlerFunc(h.issuePersonalToken)},
 		{Pattern: "DELETE /api/v1/admin/account/tokens/{id}", Handler: http.HandlerFunc(h.revokePersonalToken)},

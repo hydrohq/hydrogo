@@ -596,12 +596,9 @@ func (a AdminAPI) scopedQuery(w http.ResponseWriter, r *http.Request, definition
 		writeServiceError(w, r, err, collections.Schema{})
 		return query, false
 	}
-	if status := values.Get("status"); status != "" {
-		if !definition.Drafts || (status != StatusDraft && status != StatusPublished) {
-			api.WriteError(w, r, http.StatusBadRequest, "invalid list query", nil)
-			return query, false
-		}
-		query.Where = append(query.Where, collections.Condition{Field: StatusField, Op: collections.Equals, Value: status})
+	if err := applyStatusFilter(&query, definition, values); err != nil {
+		api.WriteError(w, r, http.StatusBadRequest, "invalid list query", nil)
+		return query, false
 	}
 	if err := a.checkFilters(r, definition, query); err != nil {
 		writeServiceError(w, r, err, collections.Schema{})

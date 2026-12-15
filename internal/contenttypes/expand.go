@@ -77,6 +77,13 @@ func (e expansion) load(ctx context.Context, fields []Field, records []collectio
 		if !ok {
 			continue
 		}
+		// Native relation fields store target record IDs. Text fields with
+		// widget: relation store the target's value_field (for example a slug)
+		// when configured, or the record ID otherwise.
+		lookupField := ""
+		if field.Kind != "relation" {
+			lookupField = strings.TrimSpace(field.ValueField)
+		}
 		wanted := map[string]bool{}
 		for _, record := range records {
 			for _, id := range relationIDs(record.Data[field.ID]) {
@@ -91,7 +98,13 @@ func (e expansion) load(ctx context.Context, fields []Field, records []collectio
 		related := map[string]map[string]any{}
 		for start := 0; start < len(ids); start += collections.MaxQueryIDs {
 			end := min(start+collections.MaxQueryIDs, len(ids))
-			query := collections.Query{Limit: collections.MaxQueryIDs, IDs: ids[start:end]}
+			chunk := ids[start:end]
+			query := collections.Query{Limit: len(chunk)}
+			if lookupField != "" {
+				query.Where = append(query.Where, collections.Condition{Field: lookupField, Op: collections.In, Value: strings.Join(chunk, ",")})
+			} else {
+				query.IDs = chunk
+			}
 			if target.Drafts && e.publishedOnly {
 				query.Where = append(query.Where, publishedCondition())
 			}
@@ -103,25 +116,29 @@ func (e expansion) load(ctx context.Context, fields []Field, records []collectio
 				if e.visible != nil && !e.visible(target, record) {
 					continue
 				}
-				related[record.ID] = e.present(target, record)
+				key := record.ID
+				if lookupField != "" {
+					key = fmt.Sprint(record.Data[lookupField])
+				}
+				related[key] = e.present(target, record)
 			}
 		}
 		for _, record := range records {
-			ids := relationIDs(record.Data[field.ID])
-			if len(ids) == 0 {
+			stored := relationIDs(record.Data[field.ID])
+			if len(stored) == 0 {
 				continue
 			}
 			if result[record.ID] == nil {
 				result[record.ID] = map[string]any{}
 			}
 			if !field.Many {
-				if item, ok := related[ids[0]]; ok {
+				if item, ok := related[stored[0]]; ok {
 					result[record.ID][field.ID] = item
 				}
 				continue
 			}
-			items := make([]map[string]any, 0, len(ids))
-			for _, id := range ids {
+			items := make([]map[string]any, 0, len(stored))
+			for _, id := range stored {
 				if item, ok := related[id]; ok {
 					items = append(items, item)
 				}

@@ -2507,5 +2507,7 @@
   "workflows.trigger.manual": "Manual",
   "workflows.triggerHelp": "Provide an optional JSON payload for the manual run.",
   "workflows.triggerTitle": "Trigger Workflow",
-  "workflows.triggering": "Starting..."
+  "workflows.triggering": "Starting...",
+  "schema.related.emptyTab": "Nessun record {label}.",
+  "app.moduleNotFound": "Questa schermata del modulo non è disponibile in questo progetto."
 }

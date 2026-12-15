@@ -145,3 +145,35 @@ func TestRecordRequiresTenantInFailClosedMode(t *testing.T) {
 		t.Fatalf("missing tenant scope = %v", err)
 	}
 }
+
+func TestAuditExplorerExcludesActionFromPageAndTotal(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, database.SQLite, "file:audit-exclude?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+	store := Store{Dialect: database.SQLite}
+	for _, item := range []struct{ id, action, target string }{
+		{"a1", "admin.request", "PUT /api/v1/admin/content/projects/r_1"},
+		{"a2", "content.update", "projects/r_1"},
+		{"a3", "admin.request", "POST /api/v1/admin/content/projects"},
+	} {
+		if err := database.NewTransactor(db).Within(ctx, func(tx database.Executor) error {
+			return store.Record(ctx, tx, item.id, item.action, item.target)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	explorer := Store{DB: db, Dialect: database.SQLite}
+	result, err := explorer.Explore(ctx, ExplorerFilter{Target: "projects/r_1", ExcludeAction: "admin.request", Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Total != 1 || len(result.Events) != 1 || result.Events[0].ID != "a2" {
+		t.Fatalf("excluded explorer result = %+v", result)
+	}
+}

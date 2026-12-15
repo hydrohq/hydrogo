@@ -249,6 +249,14 @@
       }
       return { view: 'custom', module: 'commerce-products' };
     }
+    if (p === '/commerce/categories' || p.startsWith('/commerce/categories/')) {
+      // Categories is an ordinary content type in the commerce preset. The old
+      // module placeholder highlighted Orders and rendered an empty panel.
+      if (schema.getCollection('categories')) {
+        return { view: 'list', type: 'categories' };
+      }
+      return { view: 'commerce-categories-missing' };
+    }
     if (p.startsWith('/content-types')) {
       const parts = p.split('/');
       const action = parts[2];
@@ -307,6 +315,11 @@
         <LazyView load={() => import('./routes/commerce/RefundRequiredView.svelte')} />
       {:else if routeInfo.module === 'commerce-stock'}
         <LazyView load={() => import('./routes/commerce/StockView.svelte')} />
+      {:else if routeInfo.view === 'commerce-categories-missing'}
+        <div class="p-8 max-w-2xl mx-auto rounded-xl border border-border bg-card text-card-foreground text-center space-y-3 shadow-xs">
+          <h3 class="text-lg font-semibold">{t('common.categories')}</h3>
+          <p class="text-sm text-muted-foreground">{t('app.moduleNotFound')}</p>
+        </div>
       {:else if routeInfo.module === 'users'}
         <LazyView load={loadUsersView} />
       {:else if routeInfo.module === 'roles'}

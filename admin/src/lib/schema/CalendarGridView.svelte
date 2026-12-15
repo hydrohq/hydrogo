@@ -13,15 +13,18 @@
     stepAnchor,
     type CalendarSpan,
   } from './calendar';
+  import { applyTabFilter } from './views';
 
   interface Props {
     collection: Collection;
     endpoint: string;
+    tabFilter?: string | null;
+    fieldFilters?: Record<string, string>;
     onOpenRecord: (id: string) => void;
     onChanged?: () => void;
   }
 
-  let { collection, endpoint, onOpenRecord, onChanged }: Props = $props();
+  let { collection, endpoint, tabFilter = null, fieldFilters = {}, onOpenRecord, onChanged }: Props = $props();
 
   const calendar = $derived(collection.views?.calendar as CalendarView);
   let span = $state<CalendarSpan>('week');
@@ -66,7 +69,11 @@
     if (resourceFilter && calendar.resource_field) {
       params.resource = resourceFilter;
     }
-    lastKey = `${endpoint}|${params.from}|${params.to}|${resourceFilter}`;
+    for (const [key, value] of Object.entries(fieldFilters)) {
+      if (value !== '') params[`filter[${key}]`] = value;
+    }
+    applyTabFilter(params, tabFilter);
+    lastKey = `${endpoint}|${params.from}|${params.to}|${resourceFilter}|${tabFilter ?? ''}|${JSON.stringify(fieldFilters)}`;
     try {
       const res = await api.get<ApiResponse<ContentItem[]>>(`${endpoint}/calendar`, { params });
       items = Array.isArray(res?.data) ? res.data : [];
@@ -81,7 +88,7 @@
   }
 
   $effect(() => {
-    const k = `${endpoint}|${range.from.toISOString()}|${range.to.toISOString()}|${resourceFilter}`;
+    const k = `${endpoint}|${range.from.toISOString()}|${range.to.toISOString()}|${resourceFilter}|${tabFilter ?? ''}|${JSON.stringify(fieldFilters)}`;
     if (endpoint && calendar && k !== lastKey) {
       untrack(() => { void loadEvents(); });
     }

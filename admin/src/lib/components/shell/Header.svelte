@@ -46,6 +46,7 @@
     if (path.startsWith('/news')) return t('nav.news');
     if (path.startsWith('/media')) return t('nav.media');
     if (path.startsWith('/members')) return t('nav.members');
+    if (path.startsWith('/commerce/categories')) return t('nav.categories');
     if (path.startsWith('/commerce/products/new')) return t('products.new');
     if (path.startsWith('/commerce/products')) return t('products.title');
     if (path.startsWith('/commerce/stock')) return t('stock.title');
@@ -118,7 +119,7 @@
 
       <div class="mx-2 h-4 w-px bg-border"></div>
 
-      <h1 class="text-base font-medium text-foreground truncate">{pageTitle}</h1>
+      <h1 class="text-sm sm:text-base font-medium leading-tight text-foreground line-clamp-2">{pageTitle}</h1>
     </div>
 
     <!-- Right: Search, Live site, Status Indicator -->

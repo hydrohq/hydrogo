@@ -2507,5 +2507,7 @@
   "workflows.trigger.manual": "Manual",
   "workflows.triggerHelp": "Provide an optional JSON payload for the manual run.",
   "workflows.triggerTitle": "Trigger Workflow",
-  "workflows.triggering": "Starting..."
+  "workflows.triggering": "Starting...",
+  "schema.related.emptyTab": "{label} 레코드가 없습니다.",
+  "app.moduleNotFound": "이 모듈 화면은 이 프로젝트에서 사용할 수 없습니다."
 }

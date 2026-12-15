@@ -163,3 +163,41 @@ describe('RecordRelatedPanel', () => {
     await waitFor(() => expect(screen.getByText('related broke')).toBeTruthy());
   });
 });
+
+describe('RecordRelatedPanel empty tab message', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    i18n.locale = 'en';
+    schema.schema = {
+      version: 1,
+      resources: [
+        { id: 'activities', label: 'Activities', title_field: 'title', fields: [{ id: 'title', label: 'Title', kind: 'text' }] },
+        { id: 'deals', label: 'Deals', title_field: 'name', fields: [{ id: 'name', label: 'Name', kind: 'text' }] },
+      ],
+      modules: {},
+      locales: { enabled: false, default: 'en', all: ['en'] },
+    } as any;
+  });
+
+  it('names the empty tab instead of saying no related records at all', async () => {
+    (api.get as any).mockImplementation((url: string) => {
+      if (url.endsWith('/related')) {
+        return Promise.resolve({
+          data: [
+            { id: 'activities', label: 'Activities', collection: 'activities', field: 'company', count: 0 },
+            { id: 'deals', label: 'Deals', collection: 'deals', field: 'company', count: 1 },
+          ],
+        });
+      }
+      if (url.endsWith('/related/activities')) return Promise.resolve({ data: [] });
+      if (url.endsWith('/related/deals')) return Promise.resolve({ data: [{ id: 'd1', name: 'Acme rollout' }] });
+      return Promise.resolve({ data: [] });
+    });
+    render(RecordRelatedPanel, {
+      props: { endpoint: '/api/v1/admin/content/companies', recordId: 'c1' },
+    });
+    await waitFor(() => expect(screen.getByText('No Activities records.')).toBeTruthy());
+    await fireEvent.click(screen.getByText('Deals'));
+    await waitFor(() => expect(screen.getByText('Acme rollout')).toBeTruthy());
+  });
+});

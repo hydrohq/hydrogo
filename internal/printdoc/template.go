@@ -61,20 +61,29 @@ type FieldEntry struct {
 	Kind  string `json:"kind,omitempty"`
 }
 
+// ItemColumn names one column of a line-items table.
+type ItemColumn struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
 // DocumentData is the context passed to html/template print templates.
 // All fields are rendered through html/template contextual auto-escaping.
 type DocumentData struct {
-	Template   string
-	Profile    Profile
-	Title      string
-	Collection string
-	RecordID   string
-	Locale     string
-	PrintedAt  string
-	Tenant     string
-	Fields     []FieldEntry
-	Record     map[string]any
-	Items      []any
+	Template        string
+	Profile         Profile
+	Title           string
+	Collection      string
+	CollectionLabel string
+	RecordID        string
+	Locale          string
+	PrintedAt       string
+	Tenant          string
+	Fields          []FieldEntry
+	Record          map[string]any
+	Items           []any
+	ItemColumns     []ItemColumn
+	ItemRows        [][]string
 }
 
 type registeredTemplate struct {
