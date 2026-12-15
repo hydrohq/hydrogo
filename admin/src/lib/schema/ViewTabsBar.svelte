@@ -42,15 +42,15 @@
 </script>
 
 {#if tabs.length > 0}
-  <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={t('schema.views.all')}>
+  <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label={t('schema.views.all')}>
     <button
       type="button"
       role="tab"
       aria-selected={activeTabId === null}
       onclick={() => onSelect(null)}
-      class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer {activeTabId === null
-        ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-        : 'bg-background text-muted-foreground border-input hover:bg-accent hover:text-foreground'}"
+      class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {activeTabId === null
+        ? 'bg-muted text-foreground border-border/80 font-medium'
+        : 'bg-transparent text-muted-foreground border-transparent hover:bg-muted/60 hover:text-foreground'}"
     >
       <span>{t('schema.views.all')}</span>
     </button>
@@ -62,16 +62,14 @@
         aria-selected={active}
         data-view-tab={tab.id}
         onclick={() => onSelect(tab)}
-        class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer {active
-          ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-          : 'bg-background text-muted-foreground border-input hover:bg-accent hover:text-foreground'}"
+        class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {active
+          ? 'bg-muted text-foreground border-border/80 font-medium'
+          : 'bg-transparent text-muted-foreground border-transparent hover:bg-muted/60 hover:text-foreground'}"
       >
         <span>{tab.label}</span>
         {#if counts[tab.id] !== undefined}
           <span
-            class="inline-flex items-center justify-center rounded-full px-1.5 min-w-5 h-4 text-[10px] font-mono tabular-nums {active
-              ? 'bg-primary-foreground/20 text-primary-foreground'
-              : 'bg-muted text-muted-foreground'}"
+            class="text-[11px] font-mono tabular-nums text-muted-foreground"
             data-tab-count={tab.id}
           >
             {counts[tab.id]}

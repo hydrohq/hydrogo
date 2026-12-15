@@ -13,7 +13,7 @@ import (
 // parsePublicQuery reads the public API's list parameters:
 //
 //	filter[field]=v  exact match on a field marked filterable
-//	filter[field][op]=v  op is ne, gt, gte, lt, lte, in (comma separated) or null (true/false)
+//	filter[field][op]=v  op is eq, ne, gt, gte, lt, lte, in (comma separated), null (true/false), or contains (substring)
 //	search=q         substring match on any field marked searchable
 //	sort=field | sort=-field (also created_at, updated_at)
 //	after=cursor     continue after metadata.next_cursor (default or created_at/updated_at sort; no offset)
@@ -128,6 +128,7 @@ var filterOperators = map[string]collections.Operator{
 	"gt": collections.GreaterThan, "gte": collections.GreaterOrEqual,
 	"lt": collections.LessThan, "lte": collections.LessOrEqual,
 	"in": collections.In, "null": collections.IsNull,
+	"contains": collections.Contains,
 }
 
 // parseFilterKey splits "filter[field]" or "filter[field][op]".

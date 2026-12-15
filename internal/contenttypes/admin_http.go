@@ -73,6 +73,10 @@ func (a AdminAPI) Routes() []router.Route {
 	}{
 		{"GET " + base, AdminAPI.list},
 		{"GET " + base + ViewCountsPath, AdminAPI.viewCounts},
+		{"GET " + base + "/saved-views", AdminAPI.listSavedViews},
+		{"POST " + base + "/saved-views", AdminAPI.createSavedView},
+		{"PATCH " + base + "/saved-views/{view_id}", AdminAPI.updateSavedView},
+		{"DELETE " + base + "/saved-views/{view_id}", AdminAPI.deleteSavedView},
 		{"GET " + base + "/calendar", AdminAPI.calendar},
 		{"GET " + base + AdminAggregatePath, AdminAPI.aggregate},
 		{"GET " + base + AggregatePath, AdminAPI.aggregate},

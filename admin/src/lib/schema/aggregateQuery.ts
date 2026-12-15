@@ -1,6 +1,7 @@
 import type { Collection, Field, SelectOption } from '$lib/api/types';
 import { t } from '$lib/i18n/index.svelte';
 import { statusLabel } from '$lib/i18n/labels';
+import { buildSharedFilterParams, type FilterRule } from './filterRules';
 import { applyTabFilter } from './views';
 
 export interface AggregateGroupItem {
@@ -31,20 +32,10 @@ export function buildAggregateFilterParams(opts: {
   statusFilter?: string;
   hasStatus?: boolean;
   fieldFilters?: Record<string, string>;
+  filterRules?: FilterRule[];
   tabFilter?: string | null;
 }): Record<string, string | number> {
-  const params: Record<string, string | number> = {};
-  if (opts.hasServerSearch && opts.search?.trim()) {
-    params.search = opts.search.trim();
-  }
-  if (opts.hasStatus && opts.statusFilter) {
-    params.status = opts.statusFilter;
-  }
-  if (opts.fieldFilters) {
-    for (const [k, v] of Object.entries(opts.fieldFilters)) {
-      if (v !== '') params[`filter[${k}]`] = v;
-    }
-  }
+  const params = buildSharedFilterParams(opts);
   applyTabFilter(params, opts.tabFilter);
   return params;
 }

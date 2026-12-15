@@ -307,6 +307,12 @@ export const en = {
   'presence.secondsAgo': '{count}s ago',
   'presence.minutesAgo': '{count}m ago',
   'presence.overwriteWarn': 'Concurrent edits may overwrite the most recently saved changes.',
+  'nav.workspace.switch': 'Switch workspace',
+  'nav.workspace.group': 'Workspaces',
+  'nav.workspace.all': 'All Workspaces',
+  'nav.workspace.operations': 'Operations',
+  'nav.workspace.store': 'Store',
+  'nav.workspace.content': 'Content',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -618,4 +624,10 @@ export const tr: Record<keyof typeof en, string> = {
   'presence.secondsAgo': '{count} sn önce',
   'presence.minutesAgo': '{count} dk önce',
   'presence.overwriteWarn': 'Eşzamanlı düzenlemeler en son kaydedilen değişikliklerin üzerine yazabilir.',
+  'nav.workspace.switch': 'Çalışma alanı değiştir',
+  'nav.workspace.group': 'Çalışma Alanları',
+  'nav.workspace.all': 'Tüm Çalışma Alanları',
+  'nav.workspace.operations': 'Operasyon & Kayıtlar',
+  'nav.workspace.store': 'Mağaza',
+  'nav.workspace.content': 'İçerik & Site',
 };

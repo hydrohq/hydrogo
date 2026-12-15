@@ -101,9 +101,9 @@
 />
 
 <header class="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background">
-  <div class="flex w-full items-center justify-between gap-2 px-4 lg:px-6">
+  <div class="flex w-full items-center justify-between gap-2 px-3 sm:px-4 lg:px-6">
     <!-- Left: SidebarTrigger, Vertical Separator, Page Title -->
-    <div class="flex items-center min-w-0">
+    <div class="flex flex-1 items-center min-w-0">
       <button
         type="button"
         onclick={handleToggleSidebar}
@@ -119,11 +119,11 @@
 
       <div class="mx-2 h-4 w-px bg-border"></div>
 
-      <h1 class="text-sm sm:text-base font-medium leading-tight text-foreground line-clamp-2">{pageTitle}</h1>
+      <h1 class="text-sm sm:text-base font-medium leading-tight text-foreground truncate">{pageTitle}</h1>
     </div>
 
     <!-- Right: Search, Live site, Status Indicator -->
-    <div class="flex items-center gap-2">
+    <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
       <!-- Search button (desktop) -->
       <button
         type="button"
@@ -158,9 +158,11 @@
         href={schema.siteUrl}
         target="_blank"
         rel="noopener noreferrer"
-        class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground h-8 px-2.5 rounded-md border border-input bg-background hover:bg-accent transition-colors duration-150 shadow-xs"
+        title={t('header.live')}
+        aria-label={t('header.live')}
+        class="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground h-8 w-8 sm:w-auto sm:px-2.5 rounded-md border border-input bg-background hover:bg-accent transition-colors duration-150 shadow-xs"
       >
-        <span>{t('header.live')}</span>
+        <span class="hidden sm:inline">{t('header.live')}</span>
         <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
           <polyline points="15 3 21 3 21 9"></polyline>
@@ -176,7 +178,7 @@
         disabled
         aria-disabled="true"
         onclick={() => (showCopilotDrawer = true)}
-        class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground h-8 px-2.5 rounded-md border border-border bg-muted/40 opacity-75 cursor-not-allowed shadow-xs"
+        class="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground h-8 px-2.5 rounded-md border border-border bg-muted/40 opacity-75 cursor-not-allowed shadow-xs"
         title={`${t('copilot.title')} (${t('common.soon')})`}
       >
         <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">

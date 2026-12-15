@@ -1,7 +1,8 @@
 import { createInitialDemoState, buildDashboardPayload, type DemoState } from './seedData';
 import { handleErpDemoRequest } from './erpMockHandlers';
+import { filterDemoRecords } from './demoFiltersAndViews';
 
-const STORAGE_KEY = 'hydrogo_admin_demo_v5';
+const STORAGE_KEY = 'hydrogo_admin_demo_v7';
 
 function loadState(): DemoState {
   if (typeof window === 'undefined') return createInitialDemoState();
@@ -70,26 +71,7 @@ function recordAudit(state: DemoState, action: string, target: string, method: s
 }
 
 function filterRecords(items: Array<Record<string, any>>, params: URLSearchParams): Array<Record<string, any>> {
-  const status = (params.get('status') || '').trim();
-  const q = (params.get('search') || params.get('q') || '').trim().toLowerCase();
-  return items.filter((item) => {
-    if (status && String(item.status ?? '') !== status) return false;
-    for (const [k, val] of params.entries()) {
-      const mIn = /^filter\[([^\]]+)\]\[in\]$/.exec(k);
-      if (mIn) {
-        const set = new Set(val.split(',').map((s) => s.trim()));
-        if (!set.has(String(item[mIn[1]] ?? ''))) return false;
-        continue;
-      }
-      const mEq = /^filter\[([^\]]+)\]$/.exec(k);
-      if (mEq && val !== '' && String(item[mEq[1]] ?? '') !== val) return false;
-    }
-    if (q) {
-      const haystack = JSON.stringify(item).toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
-    return true;
-  });
+  return filterDemoRecords(items, params);
 }
 
 function crudList(
@@ -168,12 +150,24 @@ function crudList(
 
 export async function handleDemoRequest<T>(
   endpoint: string,
-  options: { method?: string; body?: BodyInit | null; noAuthRedirect?: boolean } = {}
+  options: {
+    method?: string;
+    body?: BodyInit | null;
+    noAuthRedirect?: boolean;
+    params?: Record<string, string | number | boolean | undefined>;
+  } = {}
 ): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
   const [rawPath, rawQuery = ''] = endpoint.split('?');
   const path = rawPath.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(rawQuery);
+  if (options.params) {
+    for (const [key, value] of Object.entries(options.params)) {
+      if (value !== undefined) {
+        params.append(key, String(value));
+      }
+    }
+  }
   const state = loadState();
   const payload = parseBody(options.body);
 

@@ -36,9 +36,10 @@
 //   - filterable: add a filter for the field to the admin list and allow
 //     ?filter[field]= on the public API (text, textarea, select, number,
 //     boolean, date, datetime and single relation fields). Beyond equality
-//     the API accepts filter[field][ne|gt|gte|lt|lte|in|null]=value; gt, gte,
+//     the API accepts filter[field][ne|gt|gte|lt|lte|in|null|contains]=value; gt, gte,
 //     lt and lte need a number or date field, in takes a comma separated
-//     list (at most 50 values) and null takes true or false.
+//     list (at most 50 values), contains matches substrings on text/select fields,
+//     and null takes true or false.
 //   - decimals: 2 fixes the decimal places of a number field (money). A
 //     value with more places, or too large to be held exactly (more than 15
 //     digits including the places), is rejected, never rounded.

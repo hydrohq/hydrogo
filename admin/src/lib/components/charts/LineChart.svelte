@@ -45,9 +45,9 @@
   });
 </script>
 
-<div class="flex h-full flex-col rounded-xl border border-border bg-card p-4 shadow-xs">
+<div class="flex h-full flex-col rounded-lg border border-border bg-card p-4">
   <div class="mb-3 flex items-center justify-between gap-2">
-    <h3 class="text-sm font-semibold text-foreground">{title}</h3>
+    <h3 class="text-xs font-medium text-foreground">{title}</h3>
     {#if hoveredIdx !== null && points[hoveredIdx]}
       <span class="rounded bg-muted px-2 py-0.5 text-xs font-mono text-foreground tabular-nums">
         {points[hoveredIdx].row.label}: {formatExactDecimal(points[hoveredIdx].row.rawValue, format)}
@@ -59,6 +59,8 @@
     <div class="flex flex-1 items-center justify-center py-10 text-xs text-muted-foreground">{emptyLabel}</div>
   {:else}
     <svg viewBox="0 0 {width} {height + 24}" class="h-52 w-full" role="img" aria-label={title}>
+      <line x1={padX} y1={padY} x2={width - padX} y2={padY} stroke="currentColor" class="text-border/50" stroke-width="1" />
+      <line x1={padX} y1={Math.round(padY + (height - padY * 2) / 2)} x2={width - padX} y2={Math.round(padY + (height - padY * 2) / 2)} stroke="currentColor" class="text-border/50" stroke-width="1" />
       <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} stroke="currentColor" class="text-border" stroke-width="1" />
       {#if areaPath}
         <path d={areaPath} class="fill-primary/10" />

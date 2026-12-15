@@ -36,6 +36,7 @@ func TestParsePublicQueryOnlyFiltersFilterableFields(t *testing.T) {
 
 func TestParsePublicQueryReadsFilterOperators(t *testing.T) {
 	definition := Definition{ID: "deals", Fields: []Field{
+		{ID: "title", Kind: "text", Filterable: true},
 		{ID: "amount", Kind: "number", Filterable: true},
 		{ID: "closes", Kind: "date", Filterable: true},
 		{ID: "stage", Kind: "select", Filterable: true, Options: []string{"lead", "won"}},
@@ -43,9 +44,9 @@ func TestParsePublicQueryReadsFilterOperators(t *testing.T) {
 		{ID: "open", Kind: "boolean", Filterable: true},
 		{ID: "notes", Kind: "text"},
 	}}
-	values, _ := url.ParseQuery("filter[amount][gte]=100&filter[amount][lt]=900&filter[closes][lte]=2026-12-31&filter[stage][in]=lead,won&filter[company][ne]=c1&filter[open]=true&filter[stage][null]=false")
+	values, _ := url.ParseQuery("filter[title][contains]=enterprise&filter[amount][gte]=100&filter[amount][lt]=900&filter[closes][lte]=2026-12-31&filter[stage][in]=lead,won&filter[company][ne]=c1&filter[open]=true&filter[stage][null]=false")
 	query, err := parsePublicQuery(values, definition)
-	if err != nil || len(query.Where) != 7 {
+	if err != nil || len(query.Where) != 8 {
 		t.Fatalf("query=%+v err=%v", query, err)
 	}
 	ops := map[string]collections.Operator{}
@@ -53,7 +54,8 @@ func TestParsePublicQueryReadsFilterOperators(t *testing.T) {
 		ops[condition.Field+"/"+condition.Value] = condition.Op
 	}
 	for key, want := range map[string]collections.Operator{
-		"amount/100": collections.GreaterOrEqual, "amount/900": collections.LessThan, "closes/2026-12-31": collections.LessOrEqual,
+		"title/enterprise": collections.Contains,
+		"amount/100":       collections.GreaterOrEqual, "amount/900": collections.LessThan, "closes/2026-12-31": collections.LessOrEqual,
 		"stage/lead,won": collections.In, "company/c1": collections.NotEquals, "open/true": collections.Equals, "stage/false": collections.IsNull,
 	} {
 		if ops[key] != want {

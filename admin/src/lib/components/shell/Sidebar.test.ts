@@ -151,6 +151,16 @@ describe('Sidebar', () => {
     expect(screen.queryByTitle(t('nav.subscription'))).toBeNull();
   });
 
+  it('renders the workspace switcher directly in the header with All Workspaces label', () => {
+    schema.schema = { modules: { pages: true, commerce: true }, resources: [] } as any;
+    auth.user = { role: 'admin' } as any;
+    const { unmount } = render(Sidebar, { props: {} });
+    const trigger = screen.getByTestId('workspace-switcher-trigger');
+    expect(trigger).toBeTruthy();
+    expect(trigger.textContent).toContain('All Workspaces');
+    unmount();
+  });
+
   it('hides console and subscription items before schema is loaded (prevents flash)', () => {
     // Arrange
     schema.schema = null as any;

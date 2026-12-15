@@ -9,25 +9,44 @@ describe('WorkspaceSwitcher', () => {
     { id: 'erp', label: 'ERP', app_mode: true, default_route: '/content/invoices', show_system: false },
   ];
 
-  it('renders workspaces and calls onselect when switching', async () => {
+  it('opens menu and calls onselect when switching workspace', async () => {
     const onselect = vi.fn();
-    render(WorkspaceSwitcher, {
+    const { unmount } = render(WorkspaceSwitcher, {
       props: { workspaces, activeId: 'cms', onselect },
     });
 
-    const cmsBtn = screen.getByText('CMS');
-    const erpBtn = screen.getByText('ERP');
-    expect(cmsBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(erpBtn.getAttribute('aria-pressed')).toBe('false');
+    await fireEvent.click(screen.getByTestId('workspace-switcher-trigger'));
+
+    const cmsBtn = screen.getByRole('menuitemradio', { name: /CMS/ });
+    const erpBtn = screen.getByRole('menuitemradio', { name: /ERP/ });
+    expect(cmsBtn.getAttribute('aria-checked')).toBe('true');
+    expect(erpBtn.getAttribute('aria-checked')).toBe('false');
 
     await fireEvent.click(erpBtn);
     expect(onselect).toHaveBeenCalledWith(workspaces[1]);
+    unmount();
+  });
+
+  it('names the active workspace in the trigger and returns focus on Escape', async () => {
+    const { unmount } = render(WorkspaceSwitcher, {
+      props: { workspaces, activeId: 'cms', onselect: vi.fn() },
+    });
+    const trigger = screen.getByTestId('workspace-switcher-trigger');
+    expect(trigger.getAttribute('aria-label')).toContain('CMS');
+
+    await fireEvent.click(trigger);
+    expect(screen.getByRole('menu')).toBeTruthy();
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    unmount();
   });
 
   it('renders nothing when fewer than 2 workspaces exist', () => {
-    render(WorkspaceSwitcher, {
+    const { unmount } = render(WorkspaceSwitcher, {
       props: { workspaces: [workspaces[0]], activeId: 'cms', onselect: vi.fn() },
     });
-    expect(screen.queryByText('CMS')).toBeNull();
+    expect(screen.queryByTestId('workspace-switcher-trigger')).toBeNull();
+    unmount();
   });
 });

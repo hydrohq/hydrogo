@@ -25,6 +25,7 @@ func (a *serveApp) contentActionIdempotency() contenttypes.ActionIdempotency {
 type contentActionOptions struct {
 	Runner      contenttypes.ActionRunner
 	Idempotency contenttypes.ActionIdempotency
+	SavedViews  *contenttypes.SavedViewStore
 }
 
 // contentActionRunner executes a content type's declarative actions: a

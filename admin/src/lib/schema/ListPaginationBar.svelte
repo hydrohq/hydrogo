@@ -13,7 +13,7 @@
   let { shown, page, pageSize, hasMore, onPrev, onNext }: Props = $props();
 </script>
 
-<div class="flex items-center justify-between px-4 py-3 border-t border-border text-xs text-muted-foreground">
+<div class="flex items-center justify-between px-4 py-2.5 lg:px-5 border-t border-border bg-background text-xs text-muted-foreground">
   <span class="tabular-nums">
     {shown === 0
       ? t('schema.showing', { shown: 0, total: 0 })
