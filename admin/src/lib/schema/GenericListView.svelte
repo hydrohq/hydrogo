@@ -18,7 +18,10 @@
   import TableCalculateFooter from './TableCalculateFooter.svelte';
   import ListPaginationBar from './ListPaginationBar.svelte';
   import ListCellValue from './ListCellValue.svelte';
-  import { buildAggregateFilterParams, type CalcMetric } from './aggregateQuery';
+  import FilterMenuButton from './FilterMenuButton.svelte';
+  import ListOverflowMenu from './ListOverflowMenu.svelte';
+  import RecordPreviewDrawer from './RecordPreviewDrawer.svelte';
+  import { buildAggregateFilterParams, humanizeOptionLabel, type CalcMetric } from './aggregateQuery';
   import { applyTabFilter } from './views';
   import {
     expandParam,
@@ -57,6 +60,7 @@
   );
   let slugLookup = $state<Record<string, Record<string, string>>>({});
   let optionsModalOpen = $state(false);
+  let previewItem = $state<ContentItem | null>(null);
 
   // Modal state is retained only when initialItemId is explicitly passed by an embedder.
   let modalOpen = $state(false);
@@ -356,6 +360,7 @@
         search = '';
         settledSearch = '';
         calcMetrics = {};
+        previewItem = null;
         activeTabId = null;
         viewMode = 'list';
         selected = {};
@@ -469,30 +474,27 @@
 
         {#each filterableFields as ff (getFieldKey(ff))}
           {@const fk = getFieldKey(ff)}
-          <select
-            aria-label={ff.label || fk}
+          {@const opts =
+            ff.kind === 'boolean'
+              ? [
+                  { value: 'true', label: t('common.yes') },
+                  { value: 'false', label: t('common.no') },
+                ]
+              : (ff.options || []).map((opt) => ({
+                  value: typeof opt === 'string' ? opt : String(opt.value),
+                  label: typeof opt === 'string' ? humanizeOptionLabel(opt) : opt.label,
+                }))}
+          <FilterMenuButton
+            label={ff.label || fk}
             value={fieldFilters[fk] ?? ''}
-            onchange={(e) => {
-              const val = (e.currentTarget as HTMLSelectElement).value;
+            options={opts}
+            onchange={(val) => {
               const next = { ...fieldFilters };
               if (val === '') delete next[fk];
               else next[fk] = val;
               fieldFilters = next;
             }}
-            class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring shadow-xs"
-          >
-            <option value="">{t('schema.filterAll', { label: ff.label || fk })}</option>
-            {#if ff.kind === 'boolean'}
-              <option value="true">{t('common.yes')}</option>
-              <option value="false">{t('common.no')}</option>
-            {:else}
-              {#each (ff.options || []) as opt}
-                {@const optVal = typeof opt === 'string' ? opt : String(opt.value)}
-                {@const optLabel = typeof opt === 'string' ? opt : opt.label}
-                <option value={optVal}>{optLabel}</option>
-              {/each}
-            {/if}
-          </select>
+          />
         {/each}
       </div>
 
@@ -511,28 +513,17 @@
           />
         </div>
 
-        {#if manageSelectField}
-          <button
-            type="button"
-            class="inline-flex items-center h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium shadow-xs cursor-pointer shrink-0"
-            onclick={() => { optionsModalOpen = true; }}
-          >{getFieldKey(manageSelectField) === 'category' ? t('schema.manageCategories') : t('schema.manageOptions')}</button>
-        {/if}
-
-        {#if bulkEnabled}
-          <a
-            href="{csvBase}/_export"
-            download
-            class="inline-flex items-center h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium shadow-xs shrink-0"
-          >{t('schema.exportCsv')}</a>
-          {#if auth.hasPermission('admin.content.write')}
-            <button
-              type="button"
-              class="inline-flex items-center h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium shadow-xs cursor-pointer shrink-0"
-              onclick={() => { importModalOpen = true; }}
-            >{t('schema.importCsv')}</button>
-          {/if}
-        {/if}
+        <ListOverflowMenu
+          manageLabel={manageSelectField
+            ? getFieldKey(manageSelectField) === 'category'
+              ? t('schema.manageCategories')
+              : t('schema.manageOptions')
+            : null}
+          exportHref={bulkEnabled ? `${csvBase}/_export` : null}
+          canImport={Boolean(bulkEnabled && auth.hasPermission('admin.content.write'))}
+          onManage={() => { optionsModalOpen = true; }}
+          onImport={() => { importModalOpen = true; }}
+        />
 
         {#if collection.views?.kanban || collection.views?.calendar}
           <div class="inline-flex h-8 items-center rounded-md border border-input bg-muted p-0.5 text-muted-foreground">
@@ -663,7 +654,7 @@
                 {/if}
                 {#each listFields as field (getFieldKey(field))}
                   {@const key = getFieldKey(field)}
-                  <th class="h-10 px-4 font-medium">
+                  <th class="h-10 px-4 font-medium {field.kind === 'number' ? 'text-right' : ''}">
                     {#if canSortField(field)}
                       <button
                         type="button"
@@ -692,7 +683,7 @@
               {#each filteredItems as item (item.id)}
                 <tr
                   class="hover:bg-muted/50 transition-colors cursor-pointer"
-                  onclick={() => openEdit(item.id)}
+                  onclick={() => { previewItem = item; }}
                 >
                   {#if bulkEnabled}
                     <td class="w-10 px-4 py-3" onclick={(e) => e.stopPropagation()}>
@@ -788,4 +779,20 @@
       onimported={handleImported}
     />
   {/if}
+
+  <RecordPreviewDrawer
+    open={previewItem !== null}
+    {collection}
+    item={previewItem}
+    {slugLookup}
+    onclose={() => { previewItem = null; }}
+    onOpenFull={(id) => {
+      previewItem = null;
+      openEdit(id);
+    }}
+    onDelete={auth.hasPermission('admin.content.write') ? (id) => {
+      previewItem = null;
+      deleteTargetId = id;
+    } : undefined}
+  />
 {/if}

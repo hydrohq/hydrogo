@@ -1,4 +1,4 @@
-import type { Collection, Field } from '$lib/api/types';
+import type { Collection, Field, SelectOption } from '$lib/api/types';
 import { t } from '$lib/i18n/index.svelte';
 import { statusLabel } from '$lib/i18n/labels';
 import { applyTabFilter } from './views';
@@ -94,6 +94,22 @@ export function pickKpiGroupField(
   );
 }
 
+/** Formats a select option / status token into a crisp human-readable label. */
+export function humanizeOptionLabel(value: string, options?: (SelectOption | string)[]): string {
+  if (!value) return '—';
+  if (options) {
+    for (const opt of options) {
+      if (typeof opt !== 'string' && String(opt.value) === value && opt.label) {
+        return opt.label;
+      }
+    }
+  }
+  const localized = statusLabel(value);
+  if (localized !== value) return localized;
+  const spaced = value.replace(/_/g, ' ');
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
 /** Formats a group key using select option labels or boolean labels cleanly. */
 export function formatAggregateGroupLabel(field: Field, rawKey: unknown): string {
   if (rawKey === null || rawKey === undefined || rawKey === '') return '—';
@@ -102,14 +118,8 @@ export function formatAggregateGroupLabel(field: Field, rawKey: unknown): string
     if (text === 'true') return t('common.yes');
     if (text === 'false') return t('common.no');
   }
-  if (field.kind === 'select' && field.options) {
-    for (const opt of field.options) {
-      if (typeof opt === 'string') {
-        if (opt === text) return statusLabel(opt);
-      } else if (String(opt.value) === text) {
-        return opt.label || text;
-      }
-    }
+  if (field.kind === 'select') {
+    return humanizeOptionLabel(text, field.options);
   }
   return statusLabel(text);
 }

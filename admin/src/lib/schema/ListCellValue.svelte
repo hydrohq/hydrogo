@@ -4,6 +4,8 @@
   import { router } from '$lib/router.svelte';
   import type { ContentItem, Field } from '$lib/api/types';
   import Badge from '$lib/components/ui/Badge.svelte';
+  import StatusPill from './StatusPill.svelte';
+  import { formatExactDecimal } from '$lib/formatExactDecimal';
   import { isRelation, relationCell } from './relations';
   import { formatFieldCell } from './format';
 
@@ -25,6 +27,16 @@
   <Badge variant={item[fieldKey] ? 'success' : 'outline'} size="sm">
     {item[fieldKey] ? t('common.yes') : t('common.no')}
   </Badge>
+{:else if field.kind === 'select'}
+  <StatusPill value={item[fieldKey]} options={field.options} />
+{:else if field.kind === 'number'}
+  <span class="block text-right font-mono font-medium tabular-nums text-foreground">
+    {item[fieldKey] === null || item[fieldKey] === undefined || item[fieldKey] === ''
+      ? '—'
+      : formatExactDecimal(String(item[fieldKey]), {
+          decimals: (field as Field & { decimals?: number }).decimals,
+        })}
+  </span>
 {:else if field.kind === 'media' || field.widget === 'media'}
   {#if isVideoUrl(item[fieldKey])}
     <span class="inline-flex items-center px-1.5 py-0.5 rounded border border-border bg-muted/50 font-mono text-[10px]">MP4</span>

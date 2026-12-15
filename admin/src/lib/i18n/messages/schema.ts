@@ -195,6 +195,12 @@ export const en = {
   'schema.calc.avg': 'Average',
   'schema.calc.min': 'Min',
   'schema.calc.max': 'Max',
+  'schema.calc.clear': 'Clear',
+  'schema.moreActions': 'More actions',
+  'schema.filter.clear': 'Clear filter',
+  'schema.drawer.close': 'Close preview',
+  'schema.drawer.openFull': 'Open full editor',
+  'schema.drawer.quickView': 'Quick view',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -394,4 +400,10 @@ export const tr: Record<keyof typeof en, string> = {
   'schema.calc.avg': 'Ortalama',
   'schema.calc.min': 'En küçük',
   'schema.calc.max': 'En büyük',
+  'schema.calc.clear': 'Temizle',
+  'schema.moreActions': 'Diğer işlemler',
+  'schema.filter.clear': 'Filtreyi temizle',
+  'schema.drawer.close': 'Önizlemeyi kapat',
+  'schema.drawer.openFull': 'Tam editörde aç',
+  'schema.drawer.quickView': 'Hızlı görünüm',
 };

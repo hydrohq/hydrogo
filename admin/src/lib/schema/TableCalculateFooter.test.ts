@@ -25,7 +25,7 @@ function buildCollection(): Collection {
     api_path: '/api/v1/admin/content/invoices',
     fields: [
       { id: 'code', label: 'Code', kind: 'text', visible_in_list: true },
-      { id: 'amount', label: 'Amount', kind: 'number', visible_in_list: true },
+      { id: 'amount', label: 'Amount', kind: 'number', decimals: 2, visible_in_list: true } as any,
       { id: 'secret', label: 'Secret', kind: 'number', private: true, visible_in_list: true },
     ],
   };
@@ -34,10 +34,11 @@ function buildCollection(): Collection {
 describe('TableCalculateFooter', () => {
   beforeEach(() => {
     vi.mocked(api.get).mockReset();
+    auth.user = { id: 'u1', email: 'reader@example.com', role: 'editor', active: true };
     auth.permissions = ['admin.content.read'];
   });
 
-  it('offers numeric metrics only on numeric columns and renders exact decimal sums', async () => {
+  it('offers numeric metrics only on numeric columns and renders exact decimal sums via popover', async () => {
     vi.mocked(api.get).mockResolvedValue({
       data: {
         total: { count: 4, sums: { amount: '1234.56' }, avgs: { amount: '308.64' } },
@@ -48,7 +49,7 @@ describe('TableCalculateFooter', () => {
     const table = document.createElement('table');
     document.body.appendChild(table);
 
-    const { getByLabelText, getByTestId, queryByLabelText } = render(TableCalculateFooter, {
+    const { getByLabelText, getByTestId, queryByLabelText, getByRole, queryByRole } = render(TableCalculateFooter, {
       target: table,
       props: {
         collection: col,
@@ -60,18 +61,20 @@ describe('TableCalculateFooter', () => {
       },
     });
 
-    const codeSelect = getByLabelText('Calculate Code') as HTMLSelectElement;
-    const codeOpts = Array.from(codeSelect.options).map((o) => o.value);
-    expect(codeOpts).toEqual(['', 'count']);
-
-    const amountSelect = getByLabelText('Calculate Amount') as HTMLSelectElement;
-    const amountOpts = Array.from(amountSelect.options).map((o) => o.value);
-    expect(amountOpts).toEqual(['', 'count', 'sum', 'avg', 'min', 'max']);
-
     // Private fields omit selector
     expect(queryByLabelText('Calculate Secret')).toBeNull();
 
-    await fireEvent.change(amountSelect, { target: { value: 'sum' } });
+    // Text column only shows Count option
+    await fireEvent.click(getByLabelText('Calculate Code'));
+    expect(getByRole('menuitemradio', { name: 'Count' })).toBeTruthy();
+    expect(queryByRole('menuitemradio', { name: 'Sum' })).toBeNull();
+
+    // Switch to numeric column popover -> offers Count, Sum, Average, Min, Max
+    await fireEvent.click(getByLabelText('Calculate Amount'));
+    expect(getByRole('menuitemradio', { name: 'Sum' })).toBeTruthy();
+    expect(getByRole('menuitemradio', { name: 'Average' })).toBeTruthy();
+
+    await fireEvent.click(getByRole('menuitemradio', { name: 'Sum' }));
 
     await waitFor(() => {
       expect(getByTestId('calc-result-amount').textContent).toBe('1,234.56');
@@ -86,7 +89,8 @@ describe('TableCalculateFooter', () => {
 
     // Clearing selection removes result without calling API again
     vi.mocked(api.get).mockClear();
-    await fireEvent.change(amountSelect, { target: { value: '' } });
+    await fireEvent.click(getByLabelText('Calculate Amount'));
+    await fireEvent.click(getByRole('menuitem', { name: 'Clear' }));
     expect(() => getByTestId('calc-result-amount')).toThrow();
     expect(vi.mocked(api.get)).not.toHaveBeenCalled();
 
@@ -99,7 +103,7 @@ describe('TableCalculateFooter', () => {
     const table = document.createElement('table');
     document.body.appendChild(table);
 
-    const { getByLabelText, getByTestId } = render(TableCalculateFooter, {
+    const { getByLabelText, getByRole, getByTestId } = render(TableCalculateFooter, {
       target: table,
       props: {
         collection: col,
@@ -111,7 +115,8 @@ describe('TableCalculateFooter', () => {
       },
     });
 
-    await fireEvent.change(getByLabelText('Calculate Code'), { target: { value: 'count' } });
+    await fireEvent.click(getByLabelText('Calculate Code'));
+    await fireEvent.click(getByRole('menuitemradio', { name: 'Count' }));
     await waitFor(() => {
       expect(getByTestId('calc-result-code').textContent).toBe('—');
     });

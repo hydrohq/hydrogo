@@ -2582,5 +2582,11 @@
   "schema.calc.sum": "Sum",
   "schema.calc.avg": "Average",
   "schema.calc.min": "Min",
-  "schema.calc.max": "Max"
+  "schema.calc.max": "Max",
+  "schema.calc.clear": "Clear",
+  "schema.moreActions": "More actions",
+  "schema.filter.clear": "Clear filter",
+  "schema.drawer.close": "Close preview",
+  "schema.drawer.openFull": "Open full editor",
+  "schema.drawer.quickView": "Quick view"
 }
