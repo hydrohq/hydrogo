@@ -126,7 +126,7 @@
         onclick={toggleOpen}
         class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs font-medium transition-colors cursor-pointer {rules.length > 0
           ? 'border-primary/40 bg-primary/10 text-foreground'
-          : 'border-transparent hover:border-border bg-transparent hover:bg-muted/70 text-muted-foreground hover:text-foreground'}"
+          : 'border-border/70 sm:border-transparent hover:border-border bg-transparent hover:bg-muted/70 text-muted-foreground hover:text-foreground'}"
       >
         <svg class="size-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
@@ -143,7 +143,7 @@
         <div
           role="dialog"
           aria-label={t('schema.filters.add')}
-          class="absolute {align === 'left' ? 'left-0' : 'right-0'} top-full mt-1.5 z-40 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-3"
+          class="absolute {align === 'left' ? 'left-0' : 'left-0 sm:left-auto sm:right-0'} top-full mt-1.5 z-40 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-3"
         >
         <form onsubmit={addRule} class="space-y-2.5">
           <div class="space-y-1">

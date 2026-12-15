@@ -161,12 +161,12 @@
 
 {#if tiles.length > 0}
   <div
-    class="grid {gridColsClass} border-b border-border divide-y sm:divide-y-0 sm:divide-x divide-border bg-background"
+    class="grid {gridColsClass} gap-px bg-border border-b border-border"
     data-testid="collection-kpi-strip"
     aria-label={collection.plural || collection.label}
   >
     {#each tiles as tile (tile.id)}
-      <div class="px-4 py-3.5 lg:px-5 min-w-0">
+      <div class="bg-background px-4 py-3 lg:px-5 lg:py-3.5 min-w-0">
         <div class="text-xs text-muted-foreground truncate">{tile.label}</div>
         <div class="mt-1 text-xl font-semibold tracking-tight text-foreground truncate {tile.mono ? 'tabular-nums' : ''}">
           {tile.value}

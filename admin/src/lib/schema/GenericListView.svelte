@@ -554,9 +554,9 @@
         {/if}
       </div>
 
-      <!-- Right Controls: Compact Search, Filter, Columns, Overflow, Modes, CTA (all h-7) -->
-      <div class="flex w-full sm:w-auto flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:flex-nowrap min-w-0">
-        <div class="relative w-full sm:w-44 lg:w-52">
+      <!-- Right Controls: On mobile Row 1 = Search + Add CTA, Row 2 = Utility tools; on sm+ single inline row -->
+      <div class="flex w-full sm:w-auto flex-wrap items-center justify-start sm:justify-end gap-1.5 sm:flex-nowrap min-w-0">
+        <div class="relative order-1 flex-1 min-w-0 sm:flex-none sm:w-44 lg:w-52">
           <svg class="absolute left-2.5 top-1.5 size-3.5 text-muted-foreground pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -569,64 +569,9 @@
           />
         </div>
 
-        {#if collection.source === 'content_type'}
-          <CompoundFilterBuilder
-            fields={compoundFilterFields}
-            rules={filterRules}
-            mode="trigger"
-            align="right"
-            onchange={(nextRules) => { filterRules = nextRules; }}
-          />
-        {/if}
-
-        {#if viewMode === 'list' && allListableFields.length > 1}
-          <ColumnPickerMenu
-            allFields={allListableFields}
-            visibleKeys={activeListFields.map(getFieldKey)}
-            hasCustomColumns={visibleColumnKeys !== null}
-            onchange={(nextKeys) => { visibleColumnKeys = nextKeys; }}
-          />
-        {/if}
-
-        <ListOverflowMenu
-          manageLabel={manageSelectField
-            ? getFieldKey(manageSelectField) === 'category'
-              ? t('schema.manageCategories')
-              : t('schema.manageOptions')
-            : null}
-          exportHref={bulkEnabled ? `${csvBase}/_export` : null}
-          canImport={Boolean(bulkEnabled && auth.hasPermission('admin.content.write'))}
-          onManage={() => { optionsModalOpen = true; }}
-          onImport={() => { importModalOpen = true; }}
-        />
-
-        {#if collection.views?.kanban || collection.views?.calendar}
-          <div class="inline-flex h-7 items-center rounded-md border border-input bg-muted/60 p-0.5 text-muted-foreground">
-            <button
-              type="button"
-              onclick={() => { viewMode = 'list'; }}
-              class="h-6 px-2 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'list' ? 'bg-background text-foreground shadow-2xs' : 'hover:text-foreground'}"
-            >{t('schema.views.listMode')}</button>
-            {#if collection.views?.kanban}
-              <button
-                type="button"
-                onclick={() => { viewMode = 'kanban'; }}
-                class="h-6 px-2 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'kanban' ? 'bg-background text-foreground shadow-2xs' : 'hover:text-foreground'}"
-              >{collection.views.kanban.label || t('schema.views.kanbanMode')}</button>
-            {/if}
-            {#if collection.views?.calendar}
-              <button
-                type="button"
-                onclick={() => { viewMode = 'calendar'; }}
-                class="h-6 px-2 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'calendar' ? 'bg-background text-foreground shadow-2xs' : 'hover:text-foreground'}"
-              >{collection.views.calendar.label || t('schema.views.calendarMode')}</button>
-            {/if}
-          </div>
-        {/if}
-
         <button
           type="button"
-          class="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium shadow-xs cursor-pointer shrink-0 transition-colors"
+          class="order-2 sm:order-last inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium shadow-xs cursor-pointer shrink-0 transition-colors"
           onclick={openCreate}
         >
           <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -635,6 +580,63 @@
           </svg>
           <span>{t('schema.add', { name: collection.singular || collection.label || t('schema.item') })}</span>
         </button>
+
+        <div class="order-3 sm:order-2 flex w-full sm:w-auto flex-wrap items-center justify-start gap-1.5">
+          {#if collection.source === 'content_type'}
+            <CompoundFilterBuilder
+              fields={compoundFilterFields}
+              rules={filterRules}
+              mode="trigger"
+              align="right"
+              onchange={(nextRules) => { filterRules = nextRules; }}
+            />
+          {/if}
+
+          {#if viewMode === 'list' && allListableFields.length > 1}
+            <ColumnPickerMenu
+              allFields={allListableFields}
+              visibleKeys={activeListFields.map(getFieldKey)}
+              hasCustomColumns={visibleColumnKeys !== null}
+              onchange={(nextKeys) => { visibleColumnKeys = nextKeys; }}
+            />
+          {/if}
+
+          <ListOverflowMenu
+            manageLabel={manageSelectField
+              ? getFieldKey(manageSelectField) === 'category'
+                ? t('schema.manageCategories')
+                : t('schema.manageOptions')
+              : null}
+            exportHref={bulkEnabled ? `${csvBase}/_export` : null}
+            canImport={Boolean(bulkEnabled && auth.hasPermission('admin.content.write'))}
+            onManage={() => { optionsModalOpen = true; }}
+            onImport={() => { importModalOpen = true; }}
+          />
+
+          {#if collection.views?.kanban || collection.views?.calendar}
+            <div class="inline-flex h-7 items-center rounded-md border border-input bg-muted/60 p-0.5 text-muted-foreground">
+              <button
+                type="button"
+                onclick={() => { viewMode = 'list'; }}
+                class="h-6 px-2 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'list' ? 'bg-background text-foreground shadow-2xs' : 'hover:text-foreground'}"
+              >{t('schema.views.listMode')}</button>
+              {#if collection.views?.kanban}
+                <button
+                  type="button"
+                  onclick={() => { viewMode = 'kanban'; }}
+                  class="h-6 px-2 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'kanban' ? 'bg-background text-foreground shadow-2xs' : 'hover:text-foreground'}"
+                >{collection.views.kanban.label || t('schema.views.kanbanMode')}</button>
+              {/if}
+              {#if collection.views?.calendar}
+                <button
+                  type="button"
+                  onclick={() => { viewMode = 'calendar'; }}
+                  class="h-6 px-2 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'calendar' ? 'bg-background text-foreground shadow-2xs' : 'hover:text-foreground'}"
+                >{collection.views.calendar.label || t('schema.views.calendarMode')}</button>
+              {/if}
+            </div>
+          {/if}
+        </div>
       </div>
     </div>
 

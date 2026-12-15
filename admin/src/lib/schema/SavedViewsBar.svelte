@@ -149,59 +149,62 @@
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleWindowKey} />
 
-<div class="flex flex-wrap items-center gap-1" bind:this={containerEl}>
+<div class="flex items-center gap-1 min-w-0 max-w-full" bind:this={containerEl}>
   {#if views.length > 0}
-    <button
-      type="button"
-      onclick={() => onSelect(null)}
-      class="inline-flex items-center h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {activeViewId === null
-        ? 'bg-muted text-foreground border-border/80 font-medium'
-        : 'bg-transparent text-muted-foreground border-transparent hover:bg-muted/60 hover:text-foreground'}"
-    >{t('schema.savedViews.default')}</button>
-
-    {#each views as view (view.id)}
-      {@const active = activeViewId === view.id}
+    <div class="flex items-center gap-1 overflow-x-auto min-w-0 py-0.5">
       <button
         type="button"
-        data-saved-view={view.id}
-        aria-pressed={active}
-        onclick={() => onSelect(view)}
-        class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {active
+        onclick={() => onSelect(null)}
+        class="inline-flex shrink-0 whitespace-nowrap items-center h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {activeViewId === null
           ? 'bg-muted text-foreground border-border/80 font-medium'
           : 'bg-transparent text-muted-foreground border-transparent hover:bg-muted/60 hover:text-foreground'}"
-      >
-        <span class="truncate max-w-[10rem]">{view.name}</span>
-        {#if view.shared}
-          <span
-            class="text-[11px] text-muted-foreground tabular-nums"
-            title={t('schema.savedViews.sharedBadge')}
-          >· {t('schema.savedViews.sharedBadge')}</span>
-        {/if}
-      </button>
-    {/each}
+      >{t('schema.savedViews.default')}</button>
+
+      {#each views as view (view.id)}
+        {@const active = activeViewId === view.id}
+        <button
+          type="button"
+          data-saved-view={view.id}
+          aria-pressed={active}
+          onclick={() => onSelect(view)}
+          class="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {active
+            ? 'bg-muted text-foreground border-border/80 font-medium'
+            : 'bg-transparent text-muted-foreground border-transparent hover:bg-muted/60 hover:text-foreground'}"
+        >
+          <span class="truncate max-w-[10rem]">{view.name}</span>
+          {#if view.shared}
+            <span
+              class="text-[11px] text-muted-foreground tabular-nums"
+              title={t('schema.savedViews.sharedBadge')}
+            >· {t('schema.savedViews.sharedBadge')}</span>
+          {/if}
+        </button>
+      {/each}
+    </div>
   {/if}
 
   {#if activeView?.is_owner}
-    <div class="relative inline-flex items-center">
+    <div class="relative inline-flex items-center shrink-0">
       <button
         type="button"
         data-testid="edit-saved-view-trigger"
         onclick={openEditPopover}
         class="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-transparent hover:border-border bg-transparent hover:bg-muted/60 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+        aria-label={t('schema.savedViews.manage')}
         title={t('schema.savedViews.manage')}
       >
-        <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg class="size-3.5 sm:size-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 20h9"></path>
           <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
         </svg>
-        <span>{t('schema.savedViews.manage')}</span>
+        <span class="hidden sm:inline">{t('schema.savedViews.manage')}</span>
       </button>
 
       {#if editOpen}
         <div
           role="dialog"
           aria-label={t('schema.savedViews.manage')}
-          class="absolute left-0 top-full mt-1.5 z-40 w-[min(17rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-3"
+          class="absolute right-0 sm:right-auto sm:left-0 top-full mt-1.5 z-40 w-[min(17rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-3"
         >
         <form onsubmit={updateView} class="space-y-2.5">
           <div class="space-y-1">
@@ -253,26 +256,28 @@
     </div>
   {/if}
 
-  <div class="relative inline-flex items-center">
+  <div class="relative inline-flex items-center shrink-0">
     <button
       type="button"
       data-testid="save-view-trigger"
       onclick={openSavePopover}
+      aria-label={t('schema.savedViews.save')}
+      title={t('schema.savedViews.save')}
       class="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-transparent hover:border-border bg-transparent hover:bg-muted/60 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
     >
-      <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <svg class="size-3.5 sm:size-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
         <polyline points="17 21 17 13 7 13 7 21"></polyline>
         <polyline points="7 3 7 8 15 8"></polyline>
       </svg>
-      <span>{t('schema.savedViews.save')}</span>
+      <span class="hidden sm:inline">{t('schema.savedViews.save')}</span>
     </button>
 
     {#if saveOpen}
       <div
         role="dialog"
         aria-label={t('schema.savedViews.save')}
-        class="absolute left-0 top-full mt-1.5 z-40 w-[min(17rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-3"
+        class="absolute right-0 sm:right-auto sm:left-0 top-full mt-1.5 z-40 w-[min(17rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-3"
       >
       <form onsubmit={createView} class="space-y-2.5">
         <div class="space-y-1">
