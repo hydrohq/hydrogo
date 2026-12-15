@@ -89,6 +89,9 @@ export interface CollectionAction {
   id?: string;
   scope?: 'record' | 'bulk' | string;
   permission?: string;
+  when?: string;
+  workflow?: string;
+  handler?: string;
   inputs?: ActionInput[];
 }
 

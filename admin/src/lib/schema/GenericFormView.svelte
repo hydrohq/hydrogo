@@ -24,7 +24,7 @@
   import { resolveLinkActions } from './actionLinks';
   import FormTopToolbar from './FormTopToolbar.svelte';
   import FormStateStepper from './FormStateStepper.svelte';
-  import { isFieldReadOnly, isFieldVisible } from './fieldConditions';
+  import { isActionAvailable, isFieldReadOnly, isFieldVisible } from './fieldConditions';
   import LinesField from './LinesField.svelte';
   import { emptyLineRow, sanitizeLinesRows } from './lines';
   import { dateTimeInputStep, toDateTimeLocalValue } from './format';
@@ -737,7 +737,7 @@
 
           <FormActionsCard
             actions={resolvedActions}
-            declarativeActions={(collection.actions ?? []).filter((a) => Boolean(a.id && a.scope !== 'bulk'))}
+            declarativeActions={(collection.actions ?? []).filter((a) => Boolean(a.id && a.scope !== 'bulk') && isActionAvailable(a, formData))}
             canAmend={Boolean(machine?.amend && !isNew && currentState !== machine.amend.cancel_state && currentState !== machine.initial)}
             {endpoint}
             {recordId}
