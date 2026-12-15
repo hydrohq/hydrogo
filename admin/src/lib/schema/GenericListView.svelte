@@ -14,19 +14,21 @@
   import ViewTabsBar from './ViewTabsBar.svelte';
   import KanbanBoardView from './KanbanBoardView.svelte';
   import CalendarGridView from './CalendarGridView.svelte';
+  import CollectionKpiStrip from './CollectionKpiStrip.svelte';
+  import TableCalculateFooter from './TableCalculateFooter.svelte';
+  import ListPaginationBar from './ListPaginationBar.svelte';
+  import ListCellValue from './ListCellValue.svelte';
+  import { buildAggregateFilterParams, type CalcMetric } from './aggregateQuery';
   import { applyTabFilter } from './views';
   import {
     expandParam,
-    isRelation,
     recordTitle,
-    relationCell,
     relationTarget,
     relationValueField,
   } from './relations';
   import { hiddenStatusField, setPublication, usesDrafts } from './publication';
   import { confirmAction } from '$lib/confirm';
   import { collectionLabel, statusLabel } from '$lib/i18n/labels';
-  import { formatFieldCell } from './format';
 
   interface Props {
     type: string;
@@ -39,11 +41,13 @@
   let items = $state<ContentItem[]>([]);
   let loading = $state(true);
   let search = $state('');
+  let settledSearch = $state('');
   let page = $state(1);
   let hasMore = $state(false);
   const PAGE_SIZE = 25;
   let statusFilter = $state('');
   let fieldFilters = $state<Record<string, string>>({});
+  let calcMetrics = $state<Record<string, CalcMetric>>({});
   let sortField = $state('');
   let activeTabId = $state<string | null>(null);
   let viewMode = $state<'list' | 'kanban' | 'calendar'>('list');
@@ -137,6 +141,7 @@
       });
       bulkDeleteOpen = false;
       selected = {};
+      tabCountsRefresh++;
       await loadItems();
     } catch (err) {
       bulkError =
@@ -158,6 +163,7 @@
     importModalOpen = false;
     importFailed = false;
     importMessage = t('schema.importDone', { count });
+    tabCountsRefresh++;
     await loadItems();
   }
 
@@ -166,6 +172,16 @@
     `${type}|${statusFilter}|${hasServerSearch ? search.trim() : ''}|${sortField}|${activeTabId ?? ''}|${viewMode}|${JSON.stringify(fieldFilters)}`;
 
   const hasStatus = $derived(Boolean(collection?.workflow?.enabled || usesDrafts(collection)));
+  const aggregateFilterParams = $derived(
+    buildAggregateFilterParams({
+      search: settledSearch,
+      hasServerSearch,
+      statusFilter,
+      hasStatus,
+      fieldFilters,
+      tabFilter: activeTab ? activeTab.resolved_filter || activeTab.filter : null,
+    })
+  );
   let actingId = $state<string | null>(null);
 
   async function togglePublication(item: ContentItem, e: MouseEvent) {
@@ -192,6 +208,7 @@
         target,
         { status: item.status, version: Number(item.version) || 0 }
       );
+      tabCountsRefresh++;
       await loadItems();
     } catch (err) {
       console.warn('Failed to change publication:', err);
@@ -230,6 +247,7 @@
     if (!collection) return;
     loading = true;
     loadedKey = queryKey();
+    settledSearch = hasServerSearch ? search.trim() : '';
     void loadSlugLookups(listFields);
     try {
       const pageLimit = viewMode === 'kanban' ? 100 : PAGE_SIZE;
@@ -279,10 +297,6 @@
     else sortField = key;
   }
 
-  function isVideoUrl(val: unknown): boolean {
-    return typeof val === 'string' && /\.(mp4|webm|mov)(\?|$)/i.test(val.trim());
-  }
-
   function openCreate() {
     if (initialItemId) {
       activeItemId = 'new';
@@ -323,6 +337,7 @@
         `${collection?.api_path || `/api/v1/admin/content/${type}`}/${deleteTargetId}`
       );
       deleteTargetId = null;
+      tabCountsRefresh++;
       await loadItems();
     } catch (err: any) {
       console.error('Delete failed:', err);
@@ -339,6 +354,8 @@
         fieldFilters = {};
         sortField = '';
         search = '';
+        settledSearch = '';
+        calcMetrics = {};
         activeTabId = null;
         viewMode = 'list';
         selected = {};
@@ -584,6 +601,16 @@
       <p class="text-xs text-destructive" role="alert">{bulkError}</p>
     {/if}
 
+    {#if viewMode === 'list' && collection.source === 'content_type'}
+      <CollectionKpiStrip
+        {collection}
+        {listFields}
+        endpoint={csvBase}
+        filterParams={aggregateFilterParams}
+        refreshKey={tabCountsRefresh}
+      />
+    {/if}
+
     <!-- Table Container -->
     <div class="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
       {#if viewMode === 'calendar' && collection.views?.calendar}
@@ -675,51 +702,7 @@
                   {#each listFields as field (getFieldKey(field))}
                     {@const key = getFieldKey(field)}
                     <td class="px-4 py-3 text-xs text-foreground max-w-xs truncate">
-                      {#if field.kind === 'boolean'}
-                        <Badge variant={item[key] ? 'success' : 'outline'} size="sm">
-                          {item[key] ? t('common.yes') : t('common.no')}
-                        </Badge>
-                      {:else if field.kind === 'media' || field.widget === 'media'}
-                        {#if isVideoUrl(item[key])}
-                          <span class="inline-flex items-center px-1.5 py-0.5 rounded border border-border bg-muted/50 font-mono text-[10px]">MP4</span>
-                        {:else if item[key]}
-                          <div class="size-8 rounded border border-border bg-muted overflow-hidden inline-flex items-center justify-center">
-                            <img
-                              src={String(item[key])}
-                              alt="thumb"
-                              class="size-full object-cover"
-                              onerror={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
-                            />
-                          </div>
-                        {:else}
-                          <span class="font-mono text-muted-foreground">—</span>
-                        {/if}
-                      {:else if isRelation(field)}
-                        <span class="font-medium text-foreground">
-                          {relationCell(
-                            item,
-                            field,
-                            (name) => schema.getCollection(name)?.title_field,
-                            (target, k) => slugLookup[target]?.[k]
-                          )}
-                        </span>
-                      {:else if key === 'order_id' && item[key] && schema.modules.commerce}
-                        <span class="inline-flex items-center gap-2">
-                          <span class="font-mono">{String(item[key])}</span>
-                          <button
-                            type="button"
-                            class="text-[11px] font-medium text-primary hover:underline cursor-pointer"
-                            onclick={(e) => {
-                              e.stopPropagation();
-                              router.navigate(`/commerce?order=${encodeURIComponent(String(item[key]))}`);
-                            }}
-                          >{t('schema.openOrder')} →</button>
-                        </span>
-                      {:else}
-                        <span class="font-medium text-foreground">
-                          {formatFieldCell(field.kind, field.widget, item[key])}
-                        </span>
-                      {/if}
+                      <ListCellValue {item} {field} fieldKey={key} {slugLookup} />
                     </td>
                   {/each}
 
@@ -763,26 +746,35 @@
                 </tr>
               {/each}
             </tbody>
+            {#if collection.source === 'content_type' && bulkEnabled}
+              <TableCalculateFooter
+                {collection}
+                {listFields}
+                endpoint={csvBase}
+                {bulkEnabled}
+                {hasStatus}
+                filterParams={aggregateFilterParams}
+                refreshKey={tabCountsRefresh}
+                bind:selectedMetric={calcMetrics}
+              />
+            {/if}
           </table>
         </div>
 
-        <div class="flex items-center justify-between px-4 py-3 border-t border-border text-xs text-muted-foreground">
-          <span class="tabular-nums">{filteredItems.length === 0 ? t('schema.showing', { shown: 0, total: 0 }) : t('schema.showingRange', { from: (page - 1) * PAGE_SIZE + 1, to: (page - 1) * PAGE_SIZE + filteredItems.length })}</span>
-          <div class="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onclick={() => { page--; loadItems(); }}
-              class="h-7 px-2.5 rounded-md border border-input bg-background text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed hover:bg-accent transition-colors cursor-pointer"
-            >{t('common.previous')}</button>
-            <button
-              type="button"
-              disabled={!hasMore}
-              onclick={() => { page++; loadItems(); }}
-              class="h-7 px-2.5 rounded-md border border-input bg-background text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed hover:bg-accent transition-colors cursor-pointer"
-            >{t('common.next')}</button>
-          </div>
-        </div>
+        <ListPaginationBar
+          shown={filteredItems.length}
+          {page}
+          pageSize={PAGE_SIZE}
+          {hasMore}
+          onPrev={() => {
+            page--;
+            loadItems();
+          }}
+          onNext={() => {
+            page++;
+            loadItems();
+          }}
+        />
       {/if}
     </div>
   </div>

@@ -2570,5 +2570,17 @@
   "workflows.undo": "Undo",
   "workflows.unpublishedChanges": "Unpublished draft changes",
   "workflows.versionHistory": "Published Versions",
-  "workflows.yamlExport": "YAML Export"
+  "workflows.yamlExport": "YAML Export",
+  "schema.kpi.totalRecords": "Total records",
+  "schema.kpi.sumOf": "Total {field}",
+  "schema.kpi.avgOf": "Avg {field}",
+  "schema.kpi.topGroup": "Top {field}",
+  "schema.kpi.groupsCount": "{count} groups",
+  "schema.calc.label": "Calculate",
+  "schema.calc.none": "Calculate…",
+  "schema.calc.count": "Count",
+  "schema.calc.sum": "Sum",
+  "schema.calc.avg": "Average",
+  "schema.calc.min": "Min",
+  "schema.calc.max": "Max"
 }
