@@ -150,12 +150,24 @@ function crudList(
 
 export async function handleDemoRequest<T>(
   endpoint: string,
-  options: { method?: string; body?: BodyInit | null; noAuthRedirect?: boolean } = {}
+  options: {
+    method?: string;
+    body?: BodyInit | null;
+    noAuthRedirect?: boolean;
+    params?: Record<string, string | number | boolean | undefined>;
+  } = {}
 ): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
   const [rawPath, rawQuery = ''] = endpoint.split('?');
   const path = rawPath.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(rawQuery);
+  if (options.params) {
+    for (const [key, value] of Object.entries(options.params)) {
+      if (value !== undefined) {
+        params.append(key, String(value));
+      }
+    }
+  }
   const state = loadState();
   const payload = parseBody(options.body);
 

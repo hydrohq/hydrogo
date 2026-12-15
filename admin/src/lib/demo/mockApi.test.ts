@@ -91,6 +91,19 @@ describe('demo mockApi v0.17.0 showcase', () => {
     expect(filteredAgg.data.total.count).toBe(3);
     expect(filteredAgg.data.total.sums.total).toBe('4450.75');
 
+    const viaOptionsList = await handleDemoRequest<{ data: Array<{ invoice_no: string }> }>(
+      '/api/v1/admin/content/invoices',
+      { params: { 'filter[total][gte]': '1200', 'filter[status][ne]': 'draft' } }
+    );
+    expect(viaOptionsList.data.map((r) => r.invoice_no)).toEqual(['INV-2026-003', 'INV-2026-002', 'INV-2026-001']);
+
+    const viaOptionsAgg = await handleDemoRequest<{ data: { total: { count: number; sums: Record<string, string> } } }>(
+      '/api/v1/admin/content/invoices/aggregate',
+      { params: { metrics: 'count,sum:total,avg:total', group_by: 'status', 'filter[total][gte]': '1200', 'filter[status][ne]': 'draft' } }
+    );
+    expect(viaOptionsAgg.data.total.count).toBe(3);
+    expect(viaOptionsAgg.data.total.sums.total).toBe('4450.75');
+
     const containsRes = await handleDemoRequest<{ data: Array<{ customer_name: string }> }>(
       '/api/v1/admin/content/invoices?filter[customer_name][contains]=northstar'
     );
