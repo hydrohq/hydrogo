@@ -1,0 +1,28 @@
+id: "202612150003_workflow_definitions"
+module: "workflows"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "851742708d9fefac566ef24efa20fa92196b0b5a464da9149e2dd48ba5b263b0"
+  postgres: "3b439c441f8431bbc6b6d989d4e2bc7d7502257483311c9a27100ba953ae60de"
+  mysql: "1ac032f156f841c4b4754b2956e286ecd7f2ee4e95f1e656c942d2203264cb38"
+dependencies:
+  - "202612110001_workflows"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "workflows module enabled"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Creates empty workflow_definitions and workflow_definition_versions tables with tenant_id and fail-closed PostgreSQL RLS policies"
+compatibility: "Additive expand-only migration; inactive when the workflows module is disabled"
+smoke:
+  - "Draft and published visual DAG workflow definitions persist with version history and tenant isolation."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; drop or ignore unused tables only on restore."

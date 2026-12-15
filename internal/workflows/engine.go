@@ -16,12 +16,14 @@ const (
 	defaultLeaseDuration = 30 * time.Second
 	defaultRetryBackoff  = 30 * time.Second
 	maxRunErrorBytes     = 1024
+	draftDefStateKey     = "__workflow_def"
 )
 
-// Engine executes durable workflow runs from YAML definitions and persists
+// Engine executes durable workflow runs from YAML or stored DAG definitions and persists
 // step-level state transitions in Store.
 type Engine struct {
 	Definitions         []Definition
+	DefinitionStore     DefinitionStore
 	Store               Store
 	Approvals           ApprovalStore
 	Actions             ActionExecutor
@@ -56,13 +58,42 @@ func (e Engine) lease() time.Duration {
 	return defaultLeaseDuration
 }
 
-func (e Engine) definitionByID(id string) (Definition, bool) {
+func (e Engine) definitionByID(ctx context.Context, id string) (Definition, bool) {
 	for _, d := range e.Definitions {
 		if d.ID == id {
 			return d, true
 		}
 	}
+	if e.DefinitionStore != nil {
+		if d, ok, err := e.DefinitionStore.GetPublishedDefinition(ctx, id); err == nil && ok {
+			return d, true
+		}
+	}
 	return Definition{}, false
+}
+
+// ActiveDefinitions returns static YAML definitions merged with published SQL definitions.
+// Static definitions take precedence if an ID appears in both sources.
+func (e Engine) ActiveDefinitions(ctx context.Context) ([]Definition, error) {
+	out := make([]Definition, 0, len(e.Definitions))
+	seen := make(map[string]struct{}, len(e.Definitions))
+	for _, d := range e.Definitions {
+		out = append(out, d)
+		seen[d.ID] = struct{}{}
+	}
+	if e.DefinitionStore != nil {
+		dbDefs, err := e.DefinitionStore.ListPublishedDefinitions(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range dbDefs {
+			if _, exists := seen[d.ID]; exists {
+				continue
+			}
+			out = append(out, d)
+		}
+	}
+	return out, nil
 }
 
 // StartRun persists a new durable run for workflowID. If triggerEventID is
@@ -72,7 +103,7 @@ func (e Engine) StartRun(ctx context.Context, workflowID, triggerTopic, triggerE
 	if e.Store == nil {
 		return Run{}, false, errors.New("workflow store is required")
 	}
-	def, ok := e.definitionByID(workflowID)
+	def, ok := e.definitionByID(ctx, workflowID)
 	if !ok {
 		return Run{}, false, fmt.Errorf("unknown workflow %q", workflowID)
 	}
@@ -105,13 +136,55 @@ func (e Engine) StartRun(ctx context.Context, workflowID, triggerTopic, triggerE
 	return e.Store.CreateRun(ctx, run)
 }
 
+// StartDraftRun starts a manual test run using an explicit validated Definition snapshot
+// stored inside StateJSON so editors can test-run drafts without altering live traffic.
+func (e Engine) StartDraftRun(ctx context.Context, def Definition, payload map[string]any) (Run, error) {
+	if e.Store == nil {
+		return Run{}, errors.New("workflow store is required")
+	}
+	if err := ValidateDefinition(def); err != nil {
+		return Run{}, err
+	}
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	payloadBytes, err := json.Marshal(payload)
+	if err != nil {
+		return Run{}, err
+	}
+	stateBytes, err := json.Marshal(map[string]any{draftDefStateKey: def})
+	if err != nil {
+		return Run{}, err
+	}
+	now := e.now()
+	run, _, err := e.Store.CreateRun(ctx, Run{
+		ID:               newWorkflowID("wfr_"),
+		WorkflowID:       def.ID,
+		TriggerTopic:     "manual_test",
+		Status:           StatusPending,
+		PayloadJSON:      string(payloadBytes),
+		StateJSON:        string(stateBytes),
+		CurrentStepIndex: 0,
+		CurrentStepID:    def.Steps[0].ID,
+		Attempts:         0,
+		NextRunAt:        now,
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	})
+	return run, err
+}
+
 // TriggerEvent starts every enabled workflow subscribed to topic.
 func (e Engine) TriggerEvent(ctx context.Context, topic, eventID string, payload map[string]any) (int, error) {
 	if e.Store == nil {
 		return 0, nil
 	}
+	defs, err := e.ActiveDefinitions(ctx)
+	if err != nil {
+		return 0, err
+	}
 	started := 0
-	for _, def := range e.Definitions {
+	for _, def := range defs {
 		if !def.IsEnabled() || strings.TrimSpace(def.Trigger.Event) != topic {
 			continue
 		}
@@ -137,7 +210,10 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
-	def, found := e.definitionByID(run.WorkflowID)
+
+	payload := decodeJSONMap(run.PayloadJSON)
+	stepsState := decodeJSONMap(run.StateJSON)
+	def, found := e.resolveRunDefinition(ctx, run.WorkflowID, stepsState)
 	if !found {
 		doneAt := e.now()
 		_ = e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusFailed, run.CurrentStepIndex, run.CurrentStepID, run.StateJSON, doneAt, run.Attempts, "workflow definition not found", &doneAt)
@@ -147,15 +223,26 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 		return true, nil
 	}
 
-	payload := decodeJSONMap(run.PayloadJSON)
-	stepsState := decodeJSONMap(run.StateJSON)
+	stepVars := stripInternalStepState(stepsState)
+	visited := 0
+	for idx := run.CurrentStepIndex; idx >= 0 && idx < len(def.Steps); {
+		visited++
+		if visited > MaxStepsPerWorkflow {
+			doneAt := e.now()
+			errMsg := "workflow exceeded maximum step hops"
+			err := e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusFailed, idx, def.Steps[idx].ID, marshalJSONMap(stepsState), doneAt, run.Attempts+1, errMsg, &doneAt)
+			if err == nil && e.OnRunFailed != nil {
+				e.OnRunFailed(ctx, run, def.Steps[idx].ID, errMsg)
+			}
+			return true, err
+		}
 
-	for idx := run.CurrentStepIndex; idx < len(def.Steps); idx++ {
 		step := def.Steps[idx]
+		action := strings.TrimSpace(step.Action)
 		stepStart := e.now()
 		vars := map[string]any{
 			"event": payload,
-			"steps": stepsState,
+			"steps": stepVars,
 			"run": map[string]any{
 				"id":          run.ID,
 				"workflow_id": run.WorkflowID,
@@ -167,13 +254,15 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 			delay   *delaySignal
 			execErr error
 		)
-		if strings.TrimSpace(step.When) != "" {
+
+		if action != "if_else" && action != "filter" && strings.TrimSpace(step.When) != "" {
 			matched, condErr := EvalCondition(step.When, vars)
 			if condErr != nil {
 				execErr = fmt.Errorf("evaluate when condition: %w", condErr)
 			} else if !matched {
 				skipOut := map[string]any{"skipped": true}
 				stepsState[step.ID] = skipOut
+				stepVars[step.ID] = skipOut
 				skippedAt := e.now()
 				_ = e.Store.UpsertStep(ctx, StepExecution{
 					ID:         newWorkflowID("wfs_"),
@@ -189,15 +278,60 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 					FinishedAt: &skippedAt,
 				})
 				run.Attempts = 0
+				idx = resolveNextStepIndex(def, idx, step.Next)
 				continue
 			}
 		}
 
-		if strings.TrimSpace(step.Action) == "approval" {
+		if action == "approval" {
 			return e.suspendForApproval(ctx, def, run, idx, step, payload, vars, stepsState, stepStart, token)
 		}
 
-		out, delay, execErr = e.executeStepOrError(ctx, step, vars, execErr)
+		var targetEdge = step.Next
+		switch action {
+		case "if_else":
+			matched, condErr := EvalCondition(step.When, vars)
+			if condErr != nil {
+				execErr = fmt.Errorf("evaluate if_else condition: %w", condErr)
+			} else {
+				branch := "false"
+				targetEdge = step.OnFalse
+				if matched {
+					branch = "true"
+					targetEdge = step.OnTrue
+				}
+				out = map[string]any{"branch": branch, "matched": matched}
+			}
+		case "filter":
+			matched, condErr := EvalCondition(step.When, vars)
+			if condErr != nil {
+				execErr = fmt.Errorf("evaluate filter condition: %w", condErr)
+			} else if !matched {
+				skipOut := map[string]any{"passed": false, "halted": true}
+				stepsState[step.ID] = skipOut
+				skippedAt := e.now()
+				_ = e.Store.UpsertStep(ctx, StepExecution{
+					ID:         newWorkflowID("wfs_"),
+					TenantID:   run.TenantID,
+					RunID:      run.ID,
+					StepIndex:  idx,
+					StepID:     step.ID,
+					Action:     step.Action,
+					Status:     StatusSkipped,
+					Attempt:    run.Attempts + 1,
+					OutputJSON: marshalJSONMap(skipOut),
+					StartedAt:  stepStart,
+					FinishedAt: &skippedAt,
+				})
+				doneAt := e.now()
+				return true, e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusCompleted, len(def.Steps), "", marshalJSONMap(stepsState), doneAt, 0, "", &doneAt)
+			} else {
+				out = map[string]any{"passed": true}
+			}
+		default:
+			out, delay, execErr = e.executeStepOrError(ctx, step, vars, execErr)
+		}
+
 		attempt := run.Attempts + 1
 
 		if execErr != nil {
@@ -236,6 +370,7 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 			out = map[string]any{}
 		}
 		stepsState[step.ID] = out
+		stepVars[step.ID] = out
 		finishedAt := e.now()
 		_ = e.Store.UpsertStep(ctx, StepExecution{
 			ID:         newWorkflowID("wfs_"),
@@ -251,20 +386,44 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 			FinishedAt: &finishedAt,
 		})
 
-		nextIdx := idx + 1
+		nextIdx := resolveNextStepIndex(def, idx, targetEdge)
 		run.Attempts = 0
 		if delay != nil {
 			nextStepID := ""
-			if nextIdx < len(def.Steps) {
+			if nextIdx >= 0 && nextIdx < len(def.Steps) {
 				nextStepID = def.Steps[nextIdx].ID
 			}
 			nextAt := e.now().Add(delay.Duration)
 			return true, e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusWaiting, nextIdx, nextStepID, marshalJSONMap(stepsState), nextAt, 0, "", nil)
 		}
+		idx = nextIdx
 	}
 
 	doneAt := e.now()
 	return true, e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusCompleted, len(def.Steps), "", marshalJSONMap(stepsState), doneAt, 0, "", &doneAt)
+}
+
+func (e Engine) resolveRunDefinition(ctx context.Context, workflowID string, stepsState map[string]any) (Definition, bool) {
+	if raw, ok := stepsState[draftDefStateKey]; ok && raw != nil {
+		if encoded, err := json.Marshal(raw); err == nil {
+			var def Definition
+			if uErr := json.Unmarshal(encoded, &def); uErr == nil && len(def.Steps) > 0 {
+				return def, true
+			}
+		}
+	}
+	return e.definitionByID(ctx, workflowID)
+}
+
+func stripInternalStepState(src map[string]any) map[string]any {
+	out := make(map[string]any, len(src))
+	for k, v := range src {
+		if k == draftDefStateKey {
+			continue
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // ReplayRun resets a failed run to pending at its failed step without re-running
@@ -286,21 +445,38 @@ func (e Engine) DecideApproval(ctx context.Context, approvalID string, principal
 	if normDecision != ApprovalDecisionApprove && normDecision != ApprovalDecisionReject {
 		return Approval{}, ApprovalDecision{}, Run{}, false, fmt.Errorf("invalid approval decision %q", decision)
 	}
-	var nextStepID string
+	var (
+		nextStepID    string
+		nextStepIndex int
+		hasNextIndex  bool
+	)
 	if existing, err := e.Approvals.GetApproval(ctx, approvalID); err == nil {
-		if def, found := e.definitionByID(existing.WorkflowID); found && existing.StepIndex+1 < len(def.Steps) {
-			nextStepID = def.Steps[existing.StepIndex+1].ID
+		var stateMap map[string]any
+		if e.Store != nil {
+			if run, rErr := e.Store.GetRun(ctx, existing.RunID); rErr == nil {
+				stateMap = decodeJSONMap(run.StateJSON)
+			}
+		}
+		if def, found := e.resolveRunDefinition(ctx, existing.WorkflowID, stateMap); found && existing.StepIndex >= 0 && existing.StepIndex < len(def.Steps) {
+			nextIdx := resolveNextStepIndex(def, existing.StepIndex, def.Steps[existing.StepIndex].Next)
+			nextStepIndex = nextIdx
+			hasNextIndex = true
+			if nextIdx >= 0 && nextIdx < len(def.Steps) {
+				nextStepID = def.Steps[nextIdx].ID
+			}
 		}
 	}
 	updated, dec, run, recorded, err := e.Approvals.RecordApprovalDecision(ctx, RecordDecisionParams{
-		ApprovalID:      approvalID,
-		Principal:       principal,
-		Decision:        normDecision,
-		Comment:         comment,
-		ExpectedVersion: expectedVersion,
-		IdempotencyKey:  idempotencyKey,
-		NextStepID:      nextStepID,
-		Now:             e.now(),
+		ApprovalID:       approvalID,
+		Principal:        principal,
+		Decision:         normDecision,
+		Comment:          comment,
+		ExpectedVersion:  expectedVersion,
+		IdempotencyKey:   idempotencyKey,
+		NextStepIndex:    nextStepIndex,
+		HasNextStepIndex: hasNextIndex,
+		NextStepID:       nextStepID,
+		Now:              e.now(),
 	})
 	if err != nil {
 		return Approval{}, ApprovalDecision{}, Run{}, false, err

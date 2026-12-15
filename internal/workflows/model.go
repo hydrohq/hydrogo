@@ -183,14 +183,16 @@ type ListApprovalsFilter struct {
 
 // RecordDecisionParams carries validated decision inputs to ApprovalStore.
 type RecordDecisionParams struct {
-	ApprovalID      string
-	Principal       ApproverPrincipal
-	Decision        string
-	Comment         string
-	ExpectedVersion int
-	IdempotencyKey  string
-	NextStepID      string
-	Now             time.Time
+	ApprovalID       string
+	Principal        ApproverPrincipal
+	Decision         string
+	Comment          string
+	ExpectedVersion  int
+	IdempotencyKey   string
+	NextStepIndex    int
+	HasNextStepIndex bool
+	NextStepID       string
+	Now              time.Time
 }
 
 // ApprovalTimeoutResult describes one approval affected by ExpireDueApprovals.

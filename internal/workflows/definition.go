@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hydrohq/hydrogo/internal/cron"
-	"github.com/hydrohq/hydrogo/internal/eventcatalog"
 	"gopkg.in/yaml.v3"
 )
 
@@ -56,11 +54,22 @@ type RetryPolicy struct {
 	Backoff     string `json:"backoff,omitempty" yaml:"backoff,omitempty"`
 }
 
-// Step defines one sequential action inside a workflow.
+// StepUI stores optional visual canvas coordinates for a workflow node.
+type StepUI struct {
+	X float64 `json:"x" yaml:"x"`
+	Y float64 `json:"y" yaml:"y"`
+}
+
+// Step defines one action or branching node inside a workflow.
 type Step struct {
 	ID                     string            `json:"id" yaml:"id"`
+	Label                  string            `json:"label,omitempty" yaml:"label,omitempty"`
 	Action                 string            `json:"action" yaml:"action"`
 	When                   string            `json:"when,omitempty" yaml:"when,omitempty"`
+	Next                   string            `json:"next,omitempty" yaml:"next,omitempty"`
+	OnTrue                 string            `json:"on_true,omitempty" yaml:"on_true,omitempty"`
+	OnFalse                string            `json:"on_false,omitempty" yaml:"on_false,omitempty"`
+	UI                     *StepUI           `json:"ui,omitempty" yaml:"ui,omitempty"`
 	Duration               string            `json:"duration,omitempty" yaml:"duration,omitempty"`
 	URL                    string            `json:"url,omitempty" yaml:"url,omitempty"`
 	Method                 string            `json:"method,omitempty" yaml:"method,omitempty"`
@@ -142,123 +151,22 @@ func LoadDir(dir string) ([]Definition, error) {
 	return defs, nil
 }
 
-// Validate checks structural, trigger, and action rules for a Definition.
-func (d Definition) Validate() error {
-	id := strings.TrimSpace(d.ID)
-	if !workflowIDPattern.MatchString(id) {
-		return fmt.Errorf("invalid workflow id %q", d.ID)
-	}
-	event := strings.TrimSpace(d.Trigger.Event)
-	cronExpr := strings.TrimSpace(d.Trigger.Cron)
-	if event == "" && cronExpr == "" && !d.Trigger.Manual {
-		return errors.New("trigger requires at least one of event, cron, or manual")
-	}
-	if event != "" {
-		if known, _ := eventcatalog.TopicPolicy(event); !known {
-			return fmt.Errorf("unknown trigger event %q", event)
+// IsGraph reports whether the definition uses explicit DAG edges or branching nodes.
+func (d Definition) IsGraph() bool {
+	for _, s := range d.Steps {
+		if strings.TrimSpace(s.Next) != "" ||
+			strings.TrimSpace(s.OnTrue) != "" ||
+			strings.TrimSpace(s.OnFalse) != "" ||
+			strings.TrimSpace(s.Action) == "if_else" {
+			return true
 		}
 	}
-	if cronExpr != "" {
-		if _, err := cron.Parse(cronExpr); err != nil {
-			return fmt.Errorf("invalid trigger cron %q: %w", cronExpr, err)
-		}
-	}
-	if len(d.Steps) == 0 || len(d.Steps) > MaxStepsPerWorkflow {
-		return fmt.Errorf("workflow must define 1-%d steps", MaxStepsPerWorkflow)
-	}
-	stepIDs := make(map[string]struct{}, len(d.Steps))
-	for i, step := range d.Steps {
-		sid := strings.TrimSpace(step.ID)
-		if !workflowIDPattern.MatchString(sid) {
-			return fmt.Errorf("step %d has invalid id %q", i, step.ID)
-		}
-		if _, dup := stepIDs[sid]; dup {
-			return fmt.Errorf("duplicate step id %q", sid)
-		}
-		stepIDs[sid] = struct{}{}
-		if err := validateStep(step); err != nil {
-			return fmt.Errorf("step %q: %w", sid, err)
-		}
-	}
-	return nil
+	return false
 }
 
-func validateStep(s Step) error {
-	if strings.TrimSpace(s.When) != "" {
-		if err := ValidateCondition(s.When); err != nil {
-			return fmt.Errorf("invalid when condition: %w", err)
-		}
-	}
-	if s.Retry.MaxAttempts < 0 || s.Retry.MaxAttempts > MaxRetryAttempts {
-		return fmt.Errorf("retry.max_attempts must be 0..%d", MaxRetryAttempts)
-	}
-	if strings.TrimSpace(s.Retry.Backoff) != "" {
-		d, err := time.ParseDuration(strings.TrimSpace(s.Retry.Backoff))
-		if err != nil || d <= 0 {
-			return fmt.Errorf("invalid retry.backoff %q", s.Retry.Backoff)
-		}
-	}
-	switch strings.TrimSpace(s.Action) {
-	case "delay":
-		dur, err := time.ParseDuration(strings.TrimSpace(s.Duration))
-		if err != nil || dur <= 0 || dur > MaxDelayDuration {
-			return fmt.Errorf("delay requires positive duration <= %s", MaxDelayDuration)
-		}
-	case "http.request", "http.post", "http.get":
-		if strings.TrimSpace(s.URL) == "" {
-			return errors.New("url is required")
-		}
-		if s.Method != "" {
-			switch strings.ToUpper(strings.TrimSpace(s.Method)) {
-			case "GET", "POST", "PUT", "PATCH", "DELETE":
-			default:
-				return fmt.Errorf("unsupported HTTP method %q", s.Method)
-			}
-		}
-	case "mail.send":
-		if strings.TrimSpace(s.To) == "" || strings.TrimSpace(s.Subject) == "" {
-			return errors.New("to and subject are required")
-		}
-	case "record.create":
-		if strings.TrimSpace(s.Collection) == "" {
-			return errors.New("collection is required")
-		}
-	case "record.update":
-		if strings.TrimSpace(s.Collection) == "" || strings.TrimSpace(s.RecordID) == "" {
-			return errors.New("collection and record_id are required")
-		}
-	case "go.handler":
-		if strings.TrimSpace(s.Handler) == "" {
-			return errors.New("handler name is required")
-		}
-	case "approval":
-		if len(cloneStrings(s.ApproverRoles)) == 0 && len(cloneStrings(s.ApproverPermissions)) == 0 && len(cloneStrings(s.ApproverUsers)) == 0 {
-			return errors.New("approval step requires at least one of approver_roles, approver_permissions, or approver_users")
-		}
-		if s.MinApprovals < 0 || s.MinApprovals > 100 {
-			return errors.New("min_approvals must be between 0 and 100")
-		}
-		if strings.TrimSpace(s.Timeout) != "" {
-			dur, err := time.ParseDuration(strings.TrimSpace(s.Timeout))
-			if err != nil || dur <= 0 || dur > MaxDelayDuration {
-				return fmt.Errorf("approval timeout requires positive duration <= %s", MaxDelayDuration)
-			}
-		}
-		onTimeout := strings.ToLower(strings.TrimSpace(s.OnTimeout))
-		switch onTimeout {
-		case "", "reject":
-		case "escalate":
-			if strings.TrimSpace(s.Timeout) == "" {
-				return errors.New("on_timeout=escalate requires timeout")
-			}
-			if len(cloneStrings(s.EscalateRoles)) == 0 {
-				return errors.New("on_timeout=escalate requires escalate_roles")
-			}
-		default:
-			return fmt.Errorf("unsupported on_timeout %q (expected reject or escalate)", s.OnTimeout)
-		}
-	default:
-		return fmt.Errorf("%w: %q", ErrUnknownAction, s.Action)
-	}
-	return nil
+// Validate checks structural, trigger, graph, and action rules for a Definition.
+func (d Definition) Validate() error {
+	return ValidateDefinition(d)
 }
+
+func UnusedPlaceholder() {}
