@@ -49,27 +49,28 @@ type setupPresetOption struct {
 	Description string `json:"description"`
 }
 
-var setupPresetIDs = []struct {
-	id    string
-	label string
-}{
-	{id: "minimal", label: "Minimal"},
-	{id: "blog", label: "Blog"},
-	{id: "commerce", label: "Commerce"},
-	{id: "crm", label: "CRM"},
+// setupPresetLabel turns a preset id such as "erp-lite" into a readable label.
+func setupPresetLabel(id string) string {
+	parts := strings.Split(strings.TrimSpace(id), "-")
+	for i, part := range parts {
+		if part == "" {
+			continue
+		}
+		parts[i] = strings.ToUpper(part[:1]) + part[1:]
+	}
+	return strings.Join(parts, " ")
 }
 
+// availableSetupPresets returns every scaffold preset so the setup wizard can
+// never drift from the CLI's preset registry.
 func availableSetupPresets() []setupPresetOption {
-	out := make([]setupPresetOption, 0, len(setupPresetIDs))
-	for _, entry := range setupPresetIDs {
-		desc := entry.label
-		if preset, err := scaffold.Lookup(entry.id); err == nil && preset.Description != "" {
-			desc = preset.Description
-		}
+	presets := scaffold.Presets()
+	out := make([]setupPresetOption, 0, len(presets))
+	for _, preset := range presets {
 		out = append(out, setupPresetOption{
-			ID:          entry.id,
-			Label:       entry.label,
-			Description: desc,
+			ID:          preset.Name,
+			Label:       setupPresetLabel(preset.Name),
+			Description: preset.Description,
 		})
 	}
 	return out
@@ -79,8 +80,27 @@ func isAllowedSetupPreset(id string) bool {
 	if id == "" {
 		return true
 	}
-	for _, entry := range setupPresetIDs {
-		if entry.id == id {
+	_, err := scaffold.Lookup(id)
+	return err == nil
+}
+
+// setupContentTypesPresent reports whether the project already owns content
+// type YAML files. Applying a preset then would mix two domains' schemas.
+func (a *serveApp) setupContentTypesPresent(ctx context.Context) bool {
+	dir := strings.TrimSpace(a.contentTypesDirForContext(ctx))
+	if dir == "" {
+		return false
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(entry.Name()))
+		if ext == ".yaml" || ext == ".yml" {
 			return true
 		}
 	}
@@ -201,11 +221,20 @@ func (a *serveApp) adminSetupStatusHandler(limiter security.RateLimiter) http.Ha
 			candidate := sha256.Sum256([]byte(rawToken))
 			tokenValid = subtle.ConstantTimeCompare(tokenHash[:], candidate[:]) == 1
 		}
+		contentTypesPresent := a.setupContentTypesPresent(r.Context())
+		presets := availableSetupPresets()
+		if contentTypesPresent {
+			// An existing project (for example one scaffolded with erp-lite)
+			// already has its schemas. Offer no preset instead of letting a
+			// second domain's content types get mixed into it.
+			presets = []setupPresetOption{}
+		}
 		api.WriteData(w, http.StatusOK, map[string]any{
-			"required":    true,
-			"token_valid": tokenValid,
-			"expired":     expired,
-			"presets":     availableSetupPresets(),
+			"required":              true,
+			"token_valid":           tokenValid,
+			"expired":               expired,
+			"content_types_present": contentTypesPresent,
+			"presets":               presets,
 		}, nil)
 	}
 }
@@ -281,6 +310,10 @@ func (a *serveApp) adminSetupCompleteHandler(limiter security.RateLimiter) http.
 			return
 		}
 
+		if presetName != "" && a.setupContentTypesPresent(r.Context()) {
+			api.WriteValidation(w, r, map[string]string{"preset": "this project already has content types; leave the preset empty"})
+			return
+		}
 		if presetName != "" {
 			if err := a.applySetupPreset(r.Context(), presetName); err != nil {
 				if a.logger != nil {

@@ -57,6 +57,9 @@
       }
       if (Array.isArray(data.presets)) {
         presets = data.presets;
+        if (!presets.some((preset) => preset.id === selectedPreset)) {
+          selectedPreset = '';
+        }
       }
       if (data.expired) {
         phase = 'expired';
