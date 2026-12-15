@@ -1,6 +1,7 @@
 package sdkdist_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"testing"
 
 	auth "github.com/hydrohq/hydrogo/internal/auth"
+	"github.com/hydrohq/hydrogo/internal/preview"
+	"github.com/hydrohq/hydrogo/internal/push"
 	memberTransport "github.com/hydrohq/hydrogo/modules/members/transport"
 	newsTransport "github.com/hydrohq/hydrogo/modules/news/transport"
 	pageTransport "github.com/hydrohq/hydrogo/modules/pages/transport"
@@ -25,16 +28,25 @@ func TestCheckedInOpenAPIPathsMatchRuntimeRouteContracts(t *testing.T) {
 			routes[strings.ToUpper(method)+" /api/v1"+strings.TrimPrefix(path, "/api")] = true
 		}
 	}
-	for _, route := range (pageTransport.Handler{}).Routes() {
+	for _, route := range (pageTransport.Handler{PreviewSigner: &preview.Signer{Key: bytes.Repeat([]byte("k"), 32)}}).Routes() {
 		add(route.Pattern)
 	}
-	for _, route := range (newsTransport.Handler{}).Routes() {
+	for _, route := range (newsTransport.Handler{PreviewSigner: &preview.Signer{Key: bytes.Repeat([]byte("k"), 32)}}).Routes() {
 		add(route.Pattern)
 	}
 	for _, route := range (auth.MobileHTTPHandler{}).RouterRoutes() {
 		add(route.Pattern)
 	}
-	for _, route := range (memberTransport.Handler{}).Routes() {
+	for _, route := range (memberTransport.Handler{Push: &push.Dispatcher{}}).Routes() {
+		add(route.Pattern)
+	}
+	for _, route := range (auth.HTTPHandler{}).Routes() {
+		add(route.Pattern)
+	}
+	for _, route := range (push.Handler{}).Routes() {
+		add(route.Pattern)
+	}
+	for _, route := range (auth.MobileHTTPHandler{}).RouterRoutes() {
 		add(route.Pattern)
 	}
 

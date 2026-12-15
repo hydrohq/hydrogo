@@ -15,4 +15,4 @@ go test -race ./...
 hydro pack validate .
 ```
 
-When compiling a custom server binary in production, stamp `-X github.com/hydrohq/hydrogo/internal/release.CustomBuild=true` (or pass `--custom-build` to `hydro build`) so `/admin/system` locks against overwriting your custom binary with a stock release.
+When compiling a custom server binary in production, build it with `hydro build --with .` (or stamp `-ldflags "-X main.customBuild=true -X main.edition=custom"` with `go build`) so `/admin/system` locks against overwriting your custom binary with a stock release.

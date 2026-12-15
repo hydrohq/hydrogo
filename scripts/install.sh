@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Install the hydro CLI on Linux or macOS.
 #   curl -fsSL https://github.com/hydrohq/hydrogo/releases/latest/download/install.sh | sh
-# Environment: HYDRO_VERSION (default: latest, e.g. v0.10.0), HYDRO_INSTALL_DIR
+# Environment: HYDRO_VERSION (default: latest, e.g. v0.16.0), HYDRO_INSTALL_DIR
 # (default: /usr/local/bin when writable, else ~/.local/bin),
 # HYDRO_INSTALL_GO (1 = install Go automatically if missing, 0 = skip prompt),
 # HYDRO_GO_VERSION (default: 1.27.5).

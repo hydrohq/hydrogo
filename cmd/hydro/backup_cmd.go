@@ -237,7 +237,7 @@ func validatePortableInputPath(path string) error {
 
 func backupCommand(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("backup command requires a subcommand (sqlite, postgres, auto, or prune)")
+		return errors.New("backup command requires a subcommand (sqlite, postgres, mysql, auto, or prune)")
 	}
 	if args[0] == "prune" {
 		return pruneBackups(args[1:], stdout, stderr)
@@ -245,7 +245,7 @@ func backupCommand(args []string, stdout, stderr io.Writer) error {
 	if args[0] == "auto" || args[0] == "now" {
 		return runAutoBackup(args[1:], stdout, stderr)
 	}
-	if args[0] != "sqlite" && args[0] != "postgres" {
+	if args[0] != "sqlite" && args[0] != "postgres" && args[0] != "mysql" {
 		return fmt.Errorf("unknown backup subcommand %q", args[0])
 	}
 	flags := flag.NewFlagSet("backup sqlite", flag.ContinueOnError)
@@ -287,6 +287,21 @@ func backupCommand(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("create PostgreSQL backup: %w", err)
 		}
 		_, err = fmt.Fprintf(stdout, "backup-created dialect=postgres destination=%s database-bytes=%d media-files=%d\n", *destination, manifest.Database.Bytes, len(manifest.Media))
+		return err
+	}
+	if args[0] == "mysql" {
+		if cfg.Database.Dialect != database.MySQL {
+			return errors.New("backup mysql requires --database-dialect mysql")
+		}
+		tools, err := backupstore.LocateMySQLTools()
+		if err != nil {
+			return err
+		}
+		manifest, err := backupstore.SnapshotMySQL(ctx, tools, cfg.Database.DSN, cfg.Media.Dir, *destination)
+		if err != nil {
+			return fmt.Errorf("create MySQL backup: %w", err)
+		}
+		_, err = fmt.Fprintf(stdout, "backup-created dialect=mysql destination=%s database-bytes=%d media-files=%d\n", *destination, manifest.Database.Bytes, len(manifest.Media))
 		return err
 	}
 	if cfg.Database.Dialect != database.SQLite {
@@ -338,6 +353,15 @@ func runAutoBackup(args []string, stdout, stderr io.Writer) error {
 		manifest, err = backupstore.SnapshotPostgres(ctx, tools, cfg.Database.DSN, cfg.Media.Dir, target)
 		if err != nil {
 			return fmt.Errorf("create PostgreSQL backup: %w", err)
+		}
+	} else if cfg.Database.Dialect == database.MySQL {
+		tools, err := backupstore.LocateMySQLTools()
+		if err != nil {
+			return err
+		}
+		manifest, err = backupstore.SnapshotMySQL(ctx, tools, cfg.Database.DSN, cfg.Media.Dir, target)
+		if err != nil {
+			return fmt.Errorf("create MySQL backup: %w", err)
 		}
 	} else if cfg.Database.Dialect == database.SQLite {
 		budget, err := capacity.Defaults(cfg.Profile)
@@ -435,7 +459,7 @@ func parsePinnedNames(value string) map[string]struct{} {
 
 func restoreCommand(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("restore command requires a subcommand (unpack, verify, stage, postgres or activate-media)")
+		return errors.New("restore command requires a subcommand (unpack, verify, stage, postgres, mysql or activate-media)")
 	}
 	switch args[0] {
 	case "unpack":
@@ -550,6 +574,45 @@ func restoreCommand(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("stage PostgreSQL restore: %w", err)
 		}
 		_, err = fmt.Fprintf(stdout, "restore-staged dialect=postgres destination=%s controls=sessions-revoked,egress-quarantined,old-writes-blocked\n", *destination)
+		return err
+	case "mysql":
+		flags := flag.NewFlagSet("restore mysql", flag.ContinueOnError)
+		flags.SetOutput(stderr)
+		values := addRuntimeFlags(flags)
+		snapshot := flags.String("snapshot", "", "Verified snapshot directory")
+		destination := flags.String("destination", "", "New inactive staging directory")
+		sessionsRevoked := flags.Bool("sessions-revoked", false, "Confirm all restored sessions are revoked")
+		egressQuarantined := flags.Bool("egress-quarantined", false, "Confirm outbound integrations are quarantined")
+		oldWritesBlocked := flags.Bool("old-writes-blocked", false, "Confirm old-version writes are blocked")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 {
+			return fmt.Errorf("unexpected arguments: %v", flags.Args())
+		}
+		if strings.TrimSpace(*snapshot) == "" || strings.TrimSpace(*destination) == "" {
+			return errors.New("--snapshot and --destination are required")
+		}
+		cfg, err := loadMaintenanceConfig(flags, values)
+		if err != nil {
+			return err
+		}
+		if cfg.Database.Dialect != database.MySQL {
+			return errors.New("restore mysql requires --database-dialect mysql")
+		}
+		tools, err := backupstore.LocateMySQLTools()
+		if err != nil {
+			return err
+		}
+		manifest, err := backupstore.ReadManifest(filepath.Join(*snapshot, "manifest.json"))
+		if err != nil {
+			return fmt.Errorf("read backup manifest: %w", err)
+		}
+		controls := backupstore.RestoreControls{SessionsRevoked: *sessionsRevoked, EgressQuarantined: *egressQuarantined, OldWritesBlocked: *oldWritesBlocked}
+		if err := backupstore.RestoreMySQLToStaging(context.Background(), tools, cfg.Database.DSN, *snapshot, *destination, manifest, controls); err != nil {
+			return fmt.Errorf("stage MySQL restore: %w", err)
+		}
+		_, err = fmt.Fprintf(stdout, "restore-staged dialect=mysql destination=%s controls=sessions-revoked,egress-quarantined,old-writes-blocked\n", *destination)
 		return err
 	case "activate-media":
 		flags := flag.NewFlagSet("restore activate-media", flag.ContinueOnError)

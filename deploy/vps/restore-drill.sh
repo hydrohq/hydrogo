@@ -8,7 +8,16 @@ set -euo pipefail
 
 HYDRO_BIN="${HYDRO_BIN:-/opt/hydro/bin/hydro}"
 HYDRO_BACKUP_DIR="${HYDRO_BACKUP_DIR:-/var/backups/hydro}"
+HYDRO_CONFIG="${HYDRO_CONFIG:-/opt/hydro/config.yaml}"
+HYDRO_ENV="${HYDRO_ENV:-/etc/hydro/hydro.env}"
 SNAPSHOT_DIR="${1:-}"
+
+if [[ -r "$HYDRO_ENV" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "$HYDRO_ENV"
+  set +a
+fi
 
 if [[ -z "$SNAPSHOT_DIR" ]]; then
   SNAPSHOT_DIR="$(find "$HYDRO_BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d | sort | tail -n 1)"
@@ -26,8 +35,9 @@ STAGE_DIR="${STAGE_PARENT}/staged"
 echo "[hydro-restore-drill] verifying ${SNAPSHOT_DIR}"
 "$HYDRO_BIN" restore verify --snapshot "$SNAPSHOT_DIR"
 
-echo "[hydro-restore-drill] staging into isolated directory ${STAGE_DIR}"
-"$HYDRO_BIN" restore stage \
+echo "[hydro-restore-drill] restoring postgres snapshot into staging ${STAGE_DIR}"
+"$HYDRO_BIN" restore postgres \
+  --config "$HYDRO_CONFIG" \
   --snapshot "$SNAPSHOT_DIR" \
   --destination "$STAGE_DIR" \
   --sessions-revoked \

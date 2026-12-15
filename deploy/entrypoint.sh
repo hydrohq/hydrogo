@@ -20,6 +20,8 @@ load_secret() {
 # intentionally reads the canonical HYDRO_* values below.
 load_secret HYDRO_DATABASE_DSN /run/secrets/db_url
 load_secret HYDRO_REDIS_URL /run/secrets/redis_url
+load_secret HYDRO_JWT_SECRET /run/secrets/jwt_secret
+load_secret RECOVER_SECRET /run/secrets/recover_secret
 load_secret HYDRO_MFA_MASTER_KEY /run/secrets/mfa_master_key
 load_secret HYDRO_MEDIA_S3_ACCESS_KEY /run/secrets/s3_access_key
 load_secret HYDRO_MEDIA_S3_SECRET_KEY /run/secrets/s3_secret_key

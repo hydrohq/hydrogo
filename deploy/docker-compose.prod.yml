@@ -41,6 +41,8 @@ services:
     secrets:
       - db_url
       - redis_url
+      - jwt_secret
+      - recover_secret
       - mfa_master_key
       - s3_access_key
       - s3_secret_key
@@ -121,6 +123,10 @@ secrets:
     file: ./secrets/db_url.txt
   redis_url:
     file: ./secrets/redis_url.txt
+  jwt_secret:
+    file: ./secrets/jwt_secret.txt
+  recover_secret:
+    file: ./secrets/recover_secret.txt
   mfa_master_key:
     file: ./secrets/mfa_master_key.txt
   s3_access_key:

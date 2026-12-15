@@ -11,9 +11,15 @@ services:
       HYDRO_DATABASE_DIALECT: postgres
       HYDRO_DATABASE_DSN: ${HYDRO_DATABASE_DSN:?set database DSN}
       HYDRO_PUBLIC_ORIGIN: https://${HYDRO_PUBLIC_HOST:?set public host}
+      HYDRO_SECURE_COOKIES: "true"
+      HYDRO_ENABLE_HSTS: "true"
+      HYDRO_JWT_SECRET: ${HYDRO_JWT_SECRET:?set JWT secret}
+      RECOVER_SECRET: ${RECOVER_SECRET:?set recovery secret}
+      HYDRO_MEDIA_DIR: /app/data/media
       HYDRO_OTEL_ENABLED: ${HYDRO_OTEL_ENABLED:-false}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.1}
+    volumes: [app_data:/app/data]
     depends_on:
       postgres: { condition: service_healthy }
     healthcheck:
@@ -44,5 +50,5 @@ services:
     depends_on: [app]
     networks: [hydro]
 
-volumes: { pg_data: {}, caddy_data: {}, caddy_config: {} }
+volumes: { pg_data: {}, app_data: {}, caddy_data: {}, caddy_config: {} }
 networks: { hydro: {} }

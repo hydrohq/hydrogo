@@ -15,8 +15,11 @@ CREATE DATABASE hydro_prod OWNER hydro_app;
 
 ```bash
 sudo useradd --system --home /opt/hydro --shell /usr/sbin/nologin hydro
-sudo install -d -o hydro -g hydro -m 0750 /opt/hydro /opt/hydro/data /opt/hydro/content-types /var/backups/hydro
+sudo install -d -o hydro -g hydro -m 0750 /opt/hydro /opt/hydro/bin /opt/hydro/data /opt/hydro/content-types /var/backups/hydro
 sudo install -d -o root -g hydro -m 0750 /etc/hydro
+# Install the hydro binary and config.yaml
+sudo install -o hydro -g hydro -m 0755 ./bin/hydro /opt/hydro/bin/hydro
+sudo install -o hydro -g hydro -m 0640 config.example.yaml /opt/hydro/config.yaml
 ```
 
 Place secrets only in `/etc/hydro/hydro.env` with `chmod 640` (`root:hydro`) or `chmod 600` (owned by `hydro`) — never commit secrets to git:
@@ -29,6 +32,8 @@ HYDRO_PUBLIC_ORIGIN=https://example.com
 HYDRO_SECURE_COOKIES=true
 HYDRO_ENABLE_HSTS=true
 HYDRO_MFA_MASTER_KEY=REPLACE_ME
+HYDRO_JWT_SECRET=REPLACE_WITH_32_BYTE_RANDOM_SECRET
+RECOVER_SECRET=REPLACE_WITH_SECOND_32_BYTE_RANDOM_SECRET
 ```
 
 When fronting Caddy with Cloudflare proxy, set `http.trust_cf_connecting_ip: true` (or `HYDRO_HTTP_TRUST_CF_CONNECTING_IP=true`) and restrict origin ports `80/443` in your firewall (`ufw`/`nftables`) to Cloudflare edge CIDRs plus admin SSH.
@@ -38,7 +43,7 @@ When fronting Caddy with Cloudflare proxy, set `http.trust_cf_connecting_ip: tru
 ```bash
 set -a; source /etc/hydro/hydro.env; set +a
 sudo -u hydro /opt/hydro/bin/hydro migrate --config /opt/hydro/config.yaml
-sudo -u hydro /opt/hydro/bin/hydro create-admin --config /opt/hydro/config.yaml --email admin@example.com
+printf '%s\n' 'REPLACE_WITH_ADMIN_PASSWORD' | sudo -u hydro /opt/hydro/bin/hydro create-admin --config /opt/hydro/config.yaml --email admin@example.com --password-stdin
 sudo -u hydro /opt/hydro/bin/hydro doctor --config /opt/hydro/config.yaml
 ```
 
@@ -53,7 +58,7 @@ sudo systemctl enable --now hydro caddy
 
 ## 4. Safe Update Sequence (Backup + Migrate + Doctor)
 
-Before upgrading the binary (or building a custom plugin binary with `--custom-build`):
+Before upgrading the binary (custom plugin binaries are built with `hydro build --with <module>`):
 
 ```bash
 sudo HYDRO_BACKUP_DIR=/var/backups/hydro HYDRO_CONFIG=/opt/hydro/config.yaml ./deploy/vps/backup.sh
@@ -65,7 +70,7 @@ curl -fsS http://127.0.0.1:8080/readyz
 
 ## 5. Automated Backup & Restore Drill
 
-Schedule `deploy/vps/backup.sh` via cron or systemd timer and test recovery regularly with `deploy/vps/restore-drill.sh` (verifies checksums and stages into an isolated temporary directory without modifying the live database or media):
+Schedule `deploy/vps/backup.sh` via cron or systemd timer and test recovery regularly with `deploy/vps/restore-drill.sh` (verifies checksums and restores the PostgreSQL dump into the configured staging target with restore controls enabled):
 
 ```bash
 sudo HYDRO_BIN=/opt/hydro/bin/hydro \
@@ -75,6 +80,8 @@ sudo HYDRO_BIN=/opt/hydro/bin/hydro \
      ./deploy/vps/backup.sh
 
 sudo HYDRO_BIN=/opt/hydro/bin/hydro \
+     HYDRO_ENV=/etc/hydro/hydro.env \
+     HYDRO_CONFIG=/opt/hydro/config.yaml \
      HYDRO_BACKUP_DIR=/var/backups/hydro \
      ./deploy/vps/restore-drill.sh
 ```

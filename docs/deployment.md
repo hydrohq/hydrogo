@@ -29,7 +29,7 @@ Restart=on-failure
 
 Building the image yourself needs BuildKit (`docker buildx`, included in current Docker releases); the classic builder cannot read `--platform=$BUILDPLATFORM` and stops at the first stage. Build from a clean `git clone`: `.dockerignore` keeps `node_modules` and `.svelte-kit` out of the context, but a checkout with its own `admin/node_modules` is the usual cause of a failing `npm run build` stage.
 
-Order matters on a new database: `hydro migrate`, then `hydro create-admin` (and, for staff who are not administrators, `hydro create-user --email ... --role viewer --permissions a,b --password-stdin`), then `hydro serve`. With Docker that is `docker compose run --rm -T hydrogo migrate --config /app/config.yaml` before `up`. `serve` refuses an unmigrated database and says so.
+Order matters on a new database: `hydro migrate`, then `hydro create-admin --email ... --password-stdin` (and, for staff who are not administrators, `hydro create-user --email ... --role viewer --permissions a,b --password-stdin`), then `hydro serve`. With Docker that is `docker compose run --rm -T hydrogo migrate --config /app/config.yaml` before `up`. `serve` refuses an unmigrated database and says so.
 
 Set `HYDRO_PUBLIC_ORIGIN` (or `http.public_origin`) to the address people use. HydroGo answers `421` to any other `Host` header, and the message names the host it expects; a service in the same Docker network that calls `http://hydrogo:8080` must send the public host in its `Host` header.
 
@@ -68,7 +68,7 @@ Any other Docker host (Koyeb, Northflank, a VPS with Docker) works with the same
 
 | Variable | Purpose |
 |---|---|
-| `HYDRO_HTTP_PUBLIC_ORIGIN` | the site's canonical https origin. Falls back to the platform URL on Fly, Render and Railway |
+| `HYDRO_PUBLIC_ORIGIN` | the site's canonical https origin. Falls back to the platform URL on Fly, Render and Railway |
 | `HYDRO_ADMIN_EMAIL`, `HYDRO_ADMIN_PASSWORD` | first admin, created only on a fresh SQLite database (or with `HYDRO_BOOTSTRAP_ADMIN=true`, which resets that user's password). Keep the password in the platform's secret store |
 | `HYDRO_JWT_SECRET`, `RECOVER_SECRET` | generated into the data directory when unset. Set them as secrets when the disk is ephemeral, otherwise every restart signs everyone out |
 | `LITESTREAM_REPLICA_URL` | `s3://bucket/path`. Replicates SQLite every second and restores it on boot. Also `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY`, `LITESTREAM_ENDPOINT` (R2 or other S3-compatible), `LITESTREAM_REGION` |
@@ -77,7 +77,7 @@ Any other Docker host (Koyeb, Northflank, a VPS with Docker) works with the same
 | `HYDRO_PAAS_TRUSTED_PROXIES` | CIDRs whose `X-Forwarded-For` is believed. Defaults to private address space, which is where platform proxies connect from |
 
 The server answers `421` to any `Host` other than the public origin. Attach a custom domain on the platform, then set
-`HYDRO_HTTP_PUBLIC_ORIGIN` to it; the platform's own hostname stops working. Health checks therefore use a TCP check
+`HYDRO_PUBLIC_ORIGIN` to it; the platform's own hostname stops working. Health checks therefore use a TCP check
 (Fly) or the platform's own probe; the image's built-in `HEALTHCHECK` calls `127.0.0.1`, which is exempt.
 
 ### Fly.io
@@ -85,7 +85,7 @@ The server answers `421` to any `Host` other than the public origin. Attach a cu
 ```bash
 cp deploy/fly/fly.toml fly.toml          # Fly builds from the directory holding fly.toml
 fly launch --no-deploy --copy-config --name my-site --region fra
-fly secrets set HYDRO_ADMIN_PASSWORD='...' HYDRO_HTTP_PUBLIC_ORIGIN=https://www.example.com
+fly secrets set HYDRO_ADMIN_PASSWORD='...' HYDRO_PUBLIC_ORIGIN=https://www.example.com
 fly deploy --ha=false                    # exactly one machine: SQLite has a single writer
 fly certs add www.example.com            # then a CNAME to my-site.fly.dev
 ```
@@ -126,7 +126,7 @@ the Cloudflare Worker (type check, `wrangler deploy --dry-run` including the ima
 
 Tested live on **Fly.io**: deploy from a clean checkout, `/healthz` and the admin panel over HTTPS, HSTS, data surviving a
 machine restart, an idle machine waking on the first request (about 2 seconds), and a custom domain with
-`HYDRO_HTTP_PUBLIC_ORIGIN` switched to it.
+`HYDRO_PUBLIC_ORIGIN` switched to it.
 
 Not tested live: Cloudflare Containers, Render and Railway. Report what you hit.
 
@@ -230,5 +230,15 @@ SQLite are exercised with concurrent writers.
 
 ## Backing up MySQL
 
-`hydro backup mysql` runs the client tools of the same family as the server: MySQL's `mysqldump` and `mysql` for a MySQL server. MariaDB's tools write the values of generated columns, which a MySQL server refuses on restore, so a backup made that way could not be restored; HydroGo stops before writing it and says so. Install the MySQL client, or point `HYDRO_MYSQLDUMP` and `HYDRO_MYSQL` at it. MariaDB tools against a MariaDB server are fine.
+`hydro backup mysql --config config.yaml --destination backups/mysql-1 --media-dir data/media` runs the client tools of the same family as the server: MySQL's `mysqldump` and `mysql` for a MySQL server. MariaDB's tools write the values of generated columns, which a MySQL server refuses on restore, so a backup made that way could not be restored; HydroGo stops before writing it and says so. Install the MySQL client, or point `HYDRO_MYSQLDUMP` and `HYDRO_MYSQL` at it. MariaDB tools against a MariaDB server are fine.
+
+Restore into an empty staging directory with the restore controls enabled:
+
+```bash
+hydro restore mysql --config config.yaml --snapshot backups/mysql-1 \
+  --destination backups/mysql-1.staging \
+  --sessions-revoked --egress-quarantined --old-writes-blocked
+```
+
+`hydro backup auto` and `hydro backup now` also support `--database-dialect mysql`.
 

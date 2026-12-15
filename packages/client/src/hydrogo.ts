@@ -15,16 +15,26 @@ export type MemberDevice = { device_id: string; device_name: string; platform: s
 export type MemberProfile = { id: string; email: string; active: boolean; email_verified_at?: string | null; last_login_at?: string | null; created_at: string; updated_at: string };
 export type MemberLoginInput = { email: string; password: string; device_id: string; device_name?: string; platform: string };
 
-export type HydroAPIErrorBody = { code?: string; message?: string; error?: string; request_id?: string };
+export type HydroAPIErrorNested = { code?: string; message?: string; request_id?: string; fields?: Record<string, string> };
+export type HydroAPIErrorBody = {
+  code?: string;
+  message?: string;
+  error?: string | HydroAPIErrorNested;
+  request_id?: string;
+  fields?: Record<string, string>;
+};
 
 export class HydroGoError extends Error {
   readonly code: string;
   readonly requestId: string;
+  readonly fields: Record<string, string>;
   constructor(readonly status: number, readonly body?: HydroAPIErrorBody, requestId = "") {
-    super(body?.message ?? body?.error ?? `HydroGo API returned ${status}`);
+    const nested = typeof body?.error === "object" && body.error !== null ? body.error : undefined;
+    super(body?.message ?? nested?.message ?? (typeof body?.error === "string" ? body.error : undefined) ?? `HydroGo API returned ${status}`);
     this.name = "HydroGoError";
-    this.code = body?.code ?? "api_error";
-    this.requestId = body?.request_id ?? requestId;
+    this.code = body?.code ?? nested?.code ?? "api_error";
+    this.requestId = body?.request_id ?? nested?.request_id ?? requestId;
+    this.fields = { ...(body?.fields ?? nested?.fields ?? {}) };
   }
 }
 
@@ -33,8 +43,41 @@ export type FilterOp = "ne" | "gt" | "gte" | "lt" | "lte" | "in" | "null";
 export type FilterValue = string | Partial<Record<FilterOp, string>>;
 // after is the next_cursor of the previous page (keyset paging; use it instead of offset on big lists).
 // expand names relation fields whose records come back under "expanded".
-export type ContentQuery = { limit?: number; offset?: number; after?: string; sort?: string; search?: string; locale?: string; expand?: string[]; filter?: Record<string, FilterValue> };
-export type ContentList<T> = { data: T[]; metadata: { limit: number; has_more: boolean; locale?: string; next_cursor?: string } };
+export type ContentQuery = {
+  limit?: number;
+  offset?: number;
+  after?: string;
+  sort?: string;
+  search?: string;
+  locale?: string;
+  expand?: string[];
+  filter?: Record<string, FilterValue>;
+  mine?: boolean;
+  aggregate?: string;
+  metrics?: string;
+  group_by?: string;
+  date_trunc?: string;
+};
+export type ContentListMetadata = { limit: number; offset?: number; total?: number; has_more: boolean; locale?: string; next_cursor?: string };
+export type ContentList<T> = { data: T[]; metadata: ContentListMetadata };
+export type ContentAggregateList<T> = { items: T[]; aggregates: unknown; metadata: ContentListMetadata };
+export type Attachment = {
+  id: string;
+  tenant_id?: string;
+  content_type: string;
+  record_id: string;
+  field_id: string;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  visibility: "private";
+  created_by?: string;
+  created_at: string;
+};
+export type BatchOperation = { op: "create" | "update" | "delete"; type: string; id?: string; version?: number; fields?: Record<string, unknown> };
+export type BatchResult<T = Record<string, unknown>> = { results: T[]; count: number };
+export type MemberOrder = { id: string; user_id?: string; status?: string; total?: number; currency?: string; created_at?: string; [key: string]: unknown };
+export type AutocompleteSuggestion = { title: string; kind: string; locale: string; slug: string };
 export type ContentEvent<T = Record<string, unknown>> = { action: "create" | "update" | "delete"; type: string; record: T };
 export type ConnectionState = "connecting" | "connected" | "disconnected" | "reconnecting";
 export type CollectionSearchQuery = {
@@ -84,9 +127,9 @@ export type ContentSubscribeOptions = {
   maxBackoffMs?: number;
   maxRetries?: number;
 };
-export type HydroGoRequestOptions = { signal?: AbortSignal };
+export type HydroGoRequestOptions = { signal?: AbortSignal; token?: string };
 export type ContentGetOptions = HydroGoRequestOptions & { locale?: string; expand?: string[] };
-export type ContentMutationOptions = HydroGoRequestOptions & { token?: string };
+export type ContentMutationOptions = HydroGoRequestOptions & { token?: string; idempotencyKey?: string };
 
 export interface AuthStore {
   token: string;
@@ -440,6 +483,18 @@ export class HydroGoClient {
     };
   }
 
+  async searchAutocomplete(
+    q: string,
+    locale?: string,
+    options?: HydroGoRequestOptions,
+  ): Promise<{ items: AutocompleteSuggestion[] }> {
+    const term = q.trim();
+    if (term.length < 2 || term.length > 80) throw new RangeError("autocomplete q must contain between 2 and 80 characters");
+    const params = new URLSearchParams({ q: term });
+    if (locale?.trim()) params.set("locale", locale.trim());
+    return this.request<{ items: AutocompleteSuggestion[] }>(`/api/v1/search/autocomplete?${params.toString()}`, {}, options);
+  }
+
   private subscribeRealtime<T = unknown>(
     channels: string | string[],
     callback: (event: RealtimeEvent<T>) => void,
@@ -663,12 +718,64 @@ export class HydroGoClient {
     if (query.sort) params.set("sort", query.sort);
     if (query.search) params.set("search", query.search);
     if (query.locale) params.set("locale", query.locale);
+    if (query.mine) params.set("mine", "1");
+    if (query.aggregate) params.set("aggregate", query.aggregate);
+    if (query.metrics) params.set("metrics", query.metrics);
+    if (query.group_by) params.set("group_by", query.group_by);
+    if (query.date_trunc) params.set("date_trunc", query.date_trunc);
     for (const [field, value] of Object.entries(query.filter ?? {})) {
       if (typeof value === "string") params.set(`filter[${field}]`, value);
       else for (const [op, operand] of Object.entries(value)) if (operand !== undefined) params.set(`filter[${field}][${op}]`, operand);
     }
     const suffix = params.size > 0 ? `?${params}` : "";
-    return this.request<ContentList<T>>(`/api/v1/content/${encodeURIComponent(type)}${suffix}`, {}, options);
+    const headers: Record<string, string> = {};
+    const effectiveToken = options?.token ?? (this.authStore.isValid ? this.authStore.token : undefined);
+    if (effectiveToken) headers["Authorization"] = `Bearer ${effectiveToken}`;
+    return this.request<ContentList<T>>(`/api/v1/content/${encodeURIComponent(type)}${suffix}`, { headers }, options);
+  }
+
+  // Runs an aggregate/group_by query. The public API wraps the result as
+  // {data: {items, aggregates}, metadata}; this returns the same fields flattened.
+  async aggregateContent<T = Record<string, unknown>>(
+    type: string,
+    query: ContentQuery = {},
+    options?: HydroGoRequestOptions,
+  ): Promise<ContentAggregateList<T>> {
+    const aggregating: ContentQuery = { ...query };
+    if (!aggregating.aggregate && !aggregating.metrics) aggregating.aggregate = "count";
+    const params = new URLSearchParams();
+    if (aggregating.limit !== undefined) {
+      if (!Number.isInteger(aggregating.limit) || aggregating.limit < 1 || aggregating.limit > 100) throw new RangeError("limit must be between 1 and 100");
+      params.set("limit", String(aggregating.limit));
+    }
+    if (aggregating.offset !== undefined) params.set("offset", String(aggregating.offset));
+    if (aggregating.after) params.set("after", aggregating.after);
+    if (aggregating.expand?.length) params.set("expand", aggregating.expand.join(","));
+    if (aggregating.sort) params.set("sort", aggregating.sort);
+    if (aggregating.search) params.set("search", aggregating.search);
+    if (aggregating.locale) params.set("locale", aggregating.locale);
+    if (aggregating.mine) params.set("mine", "1");
+    if (aggregating.aggregate) params.set("aggregate", aggregating.aggregate);
+    if (aggregating.metrics) params.set("metrics", aggregating.metrics);
+    if (aggregating.group_by) params.set("group_by", aggregating.group_by);
+    if (aggregating.date_trunc) params.set("date_trunc", aggregating.date_trunc);
+    for (const [field, value] of Object.entries(aggregating.filter ?? {})) {
+      if (typeof value === "string") params.set(`filter[${field}]`, value);
+      else for (const [op, operand] of Object.entries(value)) if (operand !== undefined) params.set(`filter[${field}][${op}]`, operand);
+    }
+    const suffix = params.size > 0 ? `?${params}` : "";
+    const headers: Record<string, string> = {};
+    const effectiveToken = options?.token ?? (this.authStore.isValid ? this.authStore.token : undefined);
+    if (effectiveToken) headers["Authorization"] = `Bearer ${effectiveToken}`;
+    const raw = await this.request<{
+      data: { items?: T[]; aggregates?: unknown };
+      metadata: ContentListMetadata;
+    }>(`/api/v1/content/${encodeURIComponent(type)}${suffix}`, { headers }, options);
+    return {
+      items: Array.isArray(raw.data?.items) ? raw.data.items : [],
+      aggregates: raw.data?.aggregates ?? null,
+      metadata: raw.metadata ?? { limit: aggregating.limit ?? 20, has_more: false },
+    };
   }
 
   async getContent<T = Record<string, unknown>>(
@@ -683,6 +790,13 @@ export class HydroGoClient {
     if (getOpts.expand?.length) params.set("expand", getOpts.expand.join(","));
     const suffix = params.size > 0 ? `?${params}` : "";
     return this.getData<T>(`/api/v1/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}${suffix}`, getOpts);
+  }
+
+  private idempotencyHeader(tokenOrOptions?: string | ContentMutationOptions): string | undefined {
+    if (typeof tokenOrOptions === "string" || tokenOrOptions === undefined) return undefined;
+    const key = tokenOrOptions.idempotencyKey;
+    if (key !== undefined && !key.trim()) throw new RangeError("idempotencyKey must not be empty");
+    return key;
   }
 
   private resolveMutationArgs(
@@ -706,6 +820,8 @@ export class HydroGoClient {
     const effectiveToken = token ?? (this.authStore.isValid ? this.authStore.token : undefined);
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (effectiveToken) headers["Authorization"] = `Bearer ${effectiveToken}`;
+    const mutationIdempotency = this.idempotencyHeader(tokenOrOptions);
+    if (mutationIdempotency) headers["Idempotency-Key"] = mutationIdempotency;
     const response = await this.request<{ data: T }>(`/api/v1/content/${encodeURIComponent(type)}`, {
       method: "POST",
       headers,
@@ -725,6 +841,8 @@ export class HydroGoClient {
     const effectiveToken = token ?? (this.authStore.isValid ? this.authStore.token : undefined);
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (effectiveToken) headers["Authorization"] = `Bearer ${effectiveToken}`;
+    const mutationIdempotency = this.idempotencyHeader(tokenOrOptions);
+    if (mutationIdempotency) headers["Idempotency-Key"] = mutationIdempotency;
     const response = await this.request<{ data: T }>(`/api/v1/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, {
       method: "PUT",
       headers,
@@ -743,6 +861,8 @@ export class HydroGoClient {
     const effectiveToken = token ?? (this.authStore.isValid ? this.authStore.token : undefined);
     const headers: Record<string, string> = {};
     if (effectiveToken) headers["Authorization"] = `Bearer ${effectiveToken}`;
+    const mutationIdempotency = this.idempotencyHeader(tokenOrOptions);
+    if (mutationIdempotency) headers["Idempotency-Key"] = mutationIdempotency;
     await this.request<{ data: { id: string } }>(`/api/v1/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, {
       method: "DELETE",
       headers,
@@ -861,6 +981,98 @@ export class HydroGoClient {
     };
   }
 
+  async batchContent<T = Record<string, unknown>>(
+    operations: BatchOperation[],
+    options?: ContentMutationOptions,
+  ): Promise<T[]> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (options?.token) headers["Authorization"] = `Bearer ${options.token}`;
+    if (options?.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+    // The server wraps the batch as {"data":{"results":[...],"count":N},"metadata":null}.
+    const response = await this.request<{ data: BatchResult<T> }>("/api/v1/content/batch", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ operations }),
+    }, options);
+    return response.data?.results ?? [];
+  }
+
+  async batchTypeContent<T = Record<string, unknown>>(
+    type: string,
+    operations: BatchOperation[],
+    options?: ContentMutationOptions,
+  ): Promise<T[]> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (options?.token) headers["Authorization"] = `Bearer ${options.token}`;
+    if (options?.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+    const response = await this.request<{ data: BatchResult<T> }>(`/api/v1/content/${encodeURIComponent(type)}/batch`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ operations }),
+    }, options);
+    return response.data?.results ?? [];
+  }
+
+  async listAttachments<T = Attachment>(type: string, id: string, options?: HydroGoRequestOptions): Promise<{ items: T[] }> {
+    // The server answers {"data":[...],"metadata":null}; there is no total field.
+    const response = await this.request<{ data: T[] }>(
+      `/api/v1/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}/attachments`,
+      {},
+      options,
+    );
+    return { items: response.data ?? [] };
+  }
+
+  async uploadAttachment(
+    type: string,
+    id: string,
+    fieldId: string,
+    file: Blob,
+    filename?: string,
+    options?: HydroGoRequestOptions,
+  ): Promise<Attachment> {
+    const form = new FormData();
+    form.set("field_id", fieldId);
+    if (filename) form.set("file", file, filename);
+    else form.set("file", file);
+    const headers: Record<string, string> = {};
+    if (options?.token) headers["Authorization"] = `Bearer ${options.token}`;
+    const response = await this.request<{ data: Attachment }>(
+      `/api/v1/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}/attachments`,
+      { method: "POST", headers, body: form },
+      options,
+    );
+    return response.data;
+  }
+
+  async downloadAttachment(type: string, id: string, attachmentId: string, options?: HydroGoRequestOptions): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const headers: Record<string, string> = {};
+    if (options?.token) headers["Authorization"] = `Bearer ${options.token}`;
+    try {
+      const response = await this.requestFetch(
+        `${this.origin}/api/v1/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`,
+        { headers, signal: options?.signal ?? controller.signal },
+      );
+      if (!response.ok) throw new HydroGoError(response.status, { code: "api_error", message: `HydroGo API returned ${response.status}` });
+      return response;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async deleteAttachment(type: string, id: string, attachmentId: string, options?: ContentMutationOptions): Promise<void> {
+    const headers: Record<string, string> = {};
+    if (options?.token) headers["Authorization"] = `Bearer ${options.token}`;
+    if (options?.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+    await this.request<void>(
+      `/api/v1/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`,
+      { method: "DELETE", headers },
+      options,
+    );
+  }
+
   // Member methods use only the explicit bearer passed by the host application.
   // They never opt into browser cookies, so a consumer client cannot silently
   // cross the browser-session/staff boundary.
@@ -891,6 +1103,170 @@ export class HydroGoClient {
     return this.request<MemberProfile>("/api/v1/mobile/member/me", { credentials: "omit", headers: this.memberHeaders(accessToken) }, options);
   }
 
+  async memberOrders(accessToken: string, limit = 100, options?: HydroGoRequestOptions): Promise<{ orders: MemberOrder[]; limit: number }> {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new RangeError("limit must be between 1 and 100");
+    return this.request<{ orders: MemberOrder[]; limit: number }>(
+      `/api/v1/mobile/member/orders?limit=${limit}`,
+      { credentials: "omit", headers: this.memberHeaders(accessToken) },
+      options,
+    );
+  }
+
+  async memberOrder(accessToken: string, orderId: string, options?: HydroGoRequestOptions): Promise<MemberOrder> {
+    if (!orderId.trim()) throw new RangeError("orderId is required");
+    return this.request<MemberOrder>(
+      `/api/v1/mobile/member/orders/${encodeURIComponent(orderId)}`,
+      { credentials: "omit", headers: this.memberHeaders(accessToken) },
+      options,
+    );
+  }
+
+  async listMobileDevices(accessToken: string, options?: HydroGoRequestOptions): Promise<MemberDevice[]> {
+    const response = await this.request<{ devices: MemberDevice[] }>(
+      "/api/v1/mobile/auth/devices",
+      { credentials: "omit", headers: this.memberHeaders(accessToken) },
+      options,
+    );
+    return response.devices;
+  }
+
+  async revokeMobileDevice(accessToken: string, deviceId: string, options?: HydroGoRequestOptions): Promise<void> {
+    if (!deviceId.trim()) throw new RangeError("deviceId is required");
+    await this.request<void>(
+      "/api/v1/mobile/auth/revoke",
+      {
+        method: "POST",
+        credentials: "omit",
+        headers: { ...this.memberHeaders(accessToken), "Content-Type": "application/json" },
+        body: JSON.stringify({ device_id: deviceId }),
+      },
+      options,
+    );
+  }
+
+  async revokeAllMobileDevices(accessToken: string, options?: HydroGoRequestOptions): Promise<void> {
+    await this.request<void>(
+      "/api/v1/mobile/auth/revoke-all",
+      { method: "POST", credentials: "omit", headers: this.memberHeaders(accessToken) },
+      options,
+    );
+  }
+
+  private adminRequest<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    options?: HydroGoRequestOptions & { idempotencyKey?: string },
+  ): Promise<T> {
+    const headers: Record<string, string> = {};
+    if (options?.token) headers["Authorization"] = `Bearer ${options.token}`;
+    if (options?.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    return this.request<T>(path, {
+      method,
+      headers,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    }, options);
+  }
+
+  get approvals() {
+    const req = this.adminRequest.bind(this);
+    return {
+      list: (query: Record<string, string | number | undefined> = {}, options?: HydroGoRequestOptions) => {
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(query)) if (v !== undefined) params.set(k, String(v));
+        return req<{ data: unknown }>("GET", `/api/v1/admin/approvals${params.size ? `?${params}` : ""}`, undefined, options);
+      },
+      get: (id: string, options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", `/api/v1/admin/approvals/${encodeURIComponent(id)}`, undefined, options),
+      approve: (id: string, body: Record<string, unknown> = {}, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("POST", `/api/v1/admin/approvals/${encodeURIComponent(id)}/approve`, body, options),
+      reject: (id: string, body: Record<string, unknown> = {}, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("POST", `/api/v1/admin/approvals/${encodeURIComponent(id)}/reject`, body, options),
+    };
+  }
+
+  get dashboards() {
+    const req = this.adminRequest.bind(this);
+    return {
+      list: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/dashboards", undefined, options),
+      get: (id: string, options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", `/api/v1/admin/dashboards/${encodeURIComponent(id)}`, undefined, options),
+      current: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/dashboard", undefined, options),
+    };
+  }
+
+  get ledger() {
+    const req = this.adminRequest.bind(this);
+    return {
+      listAccounts: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/ledger/accounts", undefined, options),
+      createAccount: (body: Record<string, unknown>, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("POST", "/api/v1/admin/ledger/accounts", body, options),
+      postJournal: (body: Record<string, unknown>, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("POST", "/api/v1/admin/ledger/journals", body, options),
+      getJournal: (id: string, options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", `/api/v1/admin/ledger/journals/${encodeURIComponent(id)}`, undefined, options),
+      reverseJournal: (id: string, body: Record<string, unknown> = {}, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("POST", `/api/v1/admin/ledger/journals/${encodeURIComponent(id)}/reverse`, body, options),
+      getBalance: (accountId: string, options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", `/api/v1/admin/ledger/accounts/${encodeURIComponent(accountId)}/balance`, undefined, options),
+      getStatement: (accountId: string, query: Record<string, string | number | undefined> = {}, options?: HydroGoRequestOptions) => {
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(query)) if (v !== undefined) params.set(k, String(v));
+        return req<{ data: unknown }>("GET", `/api/v1/admin/ledger/accounts/${encodeURIComponent(accountId)}/statement${params.size ? `?${params}` : ""}`, undefined, options);
+      },
+      reconcile: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/ledger/reconcile", undefined, options),
+    };
+  }
+
+  get commerce() {
+    const req = this.adminRequest.bind(this);
+    return {
+      listOrders: (query: Record<string, string | number | undefined> = {}, options?: HydroGoRequestOptions) => {
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(query)) if (v !== undefined) params.set(k, String(v));
+        return req<{ data: unknown }>("GET", `/api/v1/admin/commerce/orders${params.size ? `?${params}` : ""}`, undefined, options);
+      },
+      getOrder: (id: string, options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", `/api/v1/admin/commerce/orders/${encodeURIComponent(id)}`, undefined, options),
+      refundOrder: (id: string, body: Record<string, unknown> = {}, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("POST", `/api/v1/admin/commerce/orders/${encodeURIComponent(id)}/refund`, body, options),
+      cancelOrder: (id: string, body: Record<string, unknown> = {}, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("POST", `/api/v1/admin/commerce/orders/${encodeURIComponent(id)}/cancel`, body, options),
+      refundsRequired: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/commerce/refunds-required", undefined, options),
+      countRefundsRequired: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/commerce/refunds-required/count", undefined, options),
+      resolveRefundRequired: (id: string, body: Record<string, unknown> = {}, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("POST", `/api/v1/admin/commerce/refunds-required/${encodeURIComponent(id)}/resolve`, body, options),
+      listStock: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/commerce/stock", undefined, options),
+      setStock: (body: Record<string, unknown>, options?: HydroGoRequestOptions & { idempotencyKey?: string }) => req<{ data: unknown }>("POST", "/api/v1/admin/commerce/stock", body, options),
+      adjustStock: (body: Record<string, unknown>, options?: HydroGoRequestOptions & { idempotencyKey?: string }) => req<{ data: unknown }>("POST", "/api/v1/admin/commerce/stock/adjust", body, options),
+      lowStock: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/commerce/stock/low", undefined, options),
+      stockMovements: (variantId: string, options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", `/api/v1/admin/commerce/stock/${encodeURIComponent(variantId)}/movements`, undefined, options),
+      listDiscountCodes: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/commerce/discount-codes", undefined, options),
+      createDiscountCode: (body: Record<string, unknown>, options?: HydroGoRequestOptions & { idempotencyKey?: string }) => req<{ data: unknown }>("POST", "/api/v1/admin/commerce/discount-codes", body, options),
+      setDiscountCodeActive: (id: string, body: Record<string, unknown>, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("POST", `/api/v1/admin/commerce/discount-codes/${encodeURIComponent(id)}/active`, body, options),
+      shippingCarriers: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/commerce/shipping/carriers", undefined, options),
+      invoicingStatus: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/commerce/invoicing/status", undefined, options),
+      shipmentOffers: (orderId: string, body: Record<string, unknown> = {}, options?: HydroGoRequestOptions) =>
+        req<{ data: unknown }>("POST", `/api/v1/admin/commerce/orders/${encodeURIComponent(orderId)}/shipment/offers`, body, options),
+      createShipment: (orderId: string, body: Record<string, unknown>, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("POST", `/api/v1/admin/commerce/orders/${encodeURIComponent(orderId)}/shipment`, body, options),
+      cancelShipment: (orderId: string, body: Record<string, unknown> = {}, options?: HydroGoRequestOptions) =>
+        req<{ data: unknown }>("POST", `/api/v1/admin/commerce/orders/${encodeURIComponent(orderId)}/shipment/cancel`, body, options),
+      issueInvoice: (orderId: string, body: Record<string, unknown> = {}, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("POST", `/api/v1/admin/commerce/orders/${encodeURIComponent(orderId)}/invoice`, body, options),
+    };
+  }
+
+  get forms() {
+    const req = this.adminRequest.bind(this);
+    return {
+      list: (options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", "/api/v1/admin/site/forms", undefined, options),
+      get: (id: string, options?: HydroGoRequestOptions) => req<{ data: unknown }>("GET", `/api/v1/admin/site/forms/${encodeURIComponent(id)}`, undefined, options),
+      create: (body: Record<string, unknown>, options?: HydroGoRequestOptions & { idempotencyKey?: string }) => req<{ data: unknown }>("POST", "/api/v1/admin/site/forms", body, options),
+      update: (id: string, body: Record<string, unknown>, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<{ data: unknown }>("PUT", `/api/v1/admin/site/forms/${encodeURIComponent(id)}`, body, options),
+      delete: (id: string, options?: HydroGoRequestOptions & { idempotencyKey?: string }) =>
+        req<void>("DELETE", `/api/v1/admin/site/forms/${encodeURIComponent(id)}`, undefined, options),
+    };
+  }
+
   // Public content endpoints wrap their payload as {data, metadata}.
   private async getData<T>(path: string, options?: HydroGoRequestOptions): Promise<T> {
     const response = await this.request<{ data: T }>(path, {}, options);
@@ -912,7 +1288,13 @@ export class HydroGoClient {
       else externalSignal.addEventListener("abort", forwardAbort, { once: true });
     }
     try {
-      const response = await this.requestFetch(`${this.origin}${path}`, { ...init, signal: controller.signal });
+      const mergedInit: RequestInit = { ...init, signal: controller.signal };
+      if (options?.token) {
+        const requestHeaders = new Headers(init.headers);
+        if (!requestHeaders.has("Authorization")) requestHeaders.set("Authorization", `Bearer ${options.token}`);
+        mergedInit.headers = requestHeaders;
+      }
+      const response = await this.requestFetch(`${this.origin}${path}`, mergedInit);
       const declaredLength = Number(response.headers.get("content-length") || 0);
       if (declaredLength > 2 * 1024 * 1024) {
         throw new HydroGoError(response.status, { code: "response_too_large", message: "HydroGo API response is too large" }, response.headers.get("x-request-id") ?? "");

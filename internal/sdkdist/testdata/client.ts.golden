@@ -291,6 +291,53 @@ function subscribeSSE<T>(
   return () => controller.abort();
 }
 
+export type Attachment = {
+  "content_type": string;
+  "created_at": string;
+  "created_by"?: string;
+  "field_id": string;
+  "filename": string;
+  "id": string;
+  "mime_type": string;
+  "record_id": string;
+  "size_bytes": number;
+  "tenant_id"?: string;
+  "visibility": "private";
+};
+
+export type AttachmentList = {
+  "data": Attachment[];
+  "metadata": { [key: string]: JsonValue } | null;
+};
+
+export type AutocompleteResponse = {
+  "items": AutocompleteSuggestion[];
+};
+
+export type AutocompleteSuggestion = {
+  "kind": string;
+  "locale": string;
+  "slug": string;
+  "title": string;
+};
+
+export type BatchRequest = {
+  "operations": ({
+  "fields"?: { [key: string]: JsonValue };
+  "id"?: string;
+  "op": "create" | "update" | "delete";
+  "type": string;
+  "version"?: number;
+})[];
+};
+
+export type BatchResponse = {
+  "data": {
+  "count": number;
+  "results": { [key: string]: JsonValue }[];
+};
+};
+
 export type ErrorResponse = {
   "code": string;
   "fields"?: { [key: string]: string };
@@ -298,12 +345,77 @@ export type ErrorResponse = {
   "request_id": string;
 };
 
+export type MobileDevice = {
+  "created_at": string;
+  "device_id": string;
+  "device_name": string;
+  "is_current": boolean;
+  "last_used_at": string;
+  "platform": string;
+};
+
+export type MobileDeviceList = {
+  "devices": MobileDevice[];
+};
+
+export type MobileLoginRequest = {
+  "device_id": string;
+  "device_name"?: string;
+  "email": string;
+  "mfa_code"?: string;
+  "password": string;
+  "platform": string;
+};
+
+export type MobileRefreshRequest = {
+  "refresh_token": string;
+};
+
+export type MobileRevokeRequest = {
+  "device_id": string;
+};
+
+export type MobileTokenPair = {
+  "access_token": string;
+  "expires_at": string;
+  "expires_in": number;
+  "refresh_token": string;
+  "token_type": "Bearer";
+};
+
+export type ProductAggregateList = {
+  "data": {
+  "aggregates": { [key: string]: JsonValue };
+  "items": ProductRecord[];
+};
+  "metadata": {
+  "has_more": boolean;
+  "limit": number;
+  "locale"?: string;
+  "next_cursor"?: string;
+  "offset"?: number;
+  "total"?: number;
+};
+};
+
+export type ProductInput = {
+  "availability"?: "in_stock" | "backorder";
+  "category"?: string;
+  "in_stock"?: boolean;
+  "price": number;
+  "tags"?: string;
+  "title": string;
+};
+
 export type ProductList = {
   "data": ProductRecord[];
   "metadata": {
   "has_more": boolean;
   "limit": number;
+  "locale"?: string;
   "next_cursor"?: string;
+  "offset"?: number;
+  "total"?: number;
 };
 };
 
@@ -316,10 +428,48 @@ export type ProductRecord = {
   "locale"?: string;
   "price": number;
   "status"?: "draft" | "published";
-  "tags"?: string[];
+  "tags"?: string;
   "title": string;
   "updated_at"?: string;
   "version"?: number;
+};
+
+export type PushDevice = {
+  "created_at": string;
+  "device_name"?: string;
+  "id": string;
+  "last_seen_at": string;
+  "platform": string;
+  "principal_id": string;
+  "principal_type": string;
+  "tenant_id"?: string;
+  "token"?: string;
+};
+
+export type PushDeviceEnvelope = {
+  "data": {
+  "device": PushDevice;
+};
+};
+
+export type PushDeviceList = {
+  "data": {
+  "devices": PushDevice[];
+};
+};
+
+export type PushDeviceRegistration = {
+  "device_name"?: string;
+  "keys"?: { [key: string]: JsonValue };
+  "platform": "fcm" | "apns" | "webpush";
+  "token": string;
+};
+
+export type RealtimeEvent = {
+  "data"?: JsonValue;
+  "id": string;
+  "time": string;
+  "topic": string;
 };
 
 export type SearchHit = {
@@ -343,6 +493,7 @@ export type SearchResponse = {
 };
 
 export interface HydroCollections {
+  "batch": JsonValue;
   "product": ProductRecord;
 }
 export class HydroClient {
@@ -361,6 +512,7 @@ export class HydroClient {
     private readonly token?: string,
   ) {
     this.content = {
+      "batch": this.collection("batch"),
       "product": this.collection("product"),
     };
     this.realtime = {
@@ -436,29 +588,728 @@ export class HydroClient {
     return this.transport.request<HydroSearchResponse>("/api/v1/search?" + params.toString(), buildRequestInit("GET", options));
   }
 
-  listProduct(after?: string, expand?: string, limit?: number, locale?: string, offset?: number, search?: string, sort?: string, options?: HydroRequestOptions): Promise<ProductList> {
+  listApprovals(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/approvals";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  getApproval(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/approvals/" + "{id}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  approveApproval(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/approvals/" + "{id}" + "/approve";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  rejectApproval(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/approvals/" + "{id}" + "/reject";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  listDiscountCodes(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/discount-codes";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  createDiscountCode(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/discount-codes";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  setDiscountCodeActive(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/discount-codes/" + "{id}" + "/active";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  getInvoicingStatus(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/invoicing/status";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  listCommerceOrders(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/orders";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  getCommerceOrder(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/orders/" + "{id}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  cancelCommerceOrder(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/orders/" + "{id}" + "/cancel";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  issueOrderInvoice(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/orders/" + "{id}" + "/invoice";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  refundCommerceOrder(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/orders/" + "{id}" + "/refund";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  createShipment(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/orders/" + "{id}" + "/shipment";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  cancelShipment(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/orders/" + "{id}" + "/shipment/cancel";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  listShipmentOffers(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/orders/" + "{id}" + "/shipment/offers";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  listRefundsRequired(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/refunds-required";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  countRefundsRequired(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/refunds-required/count";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  resolveRefundRequired(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/refunds-required/" + "{id}" + "/resolve";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  listShippingCarriers(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/shipping/carriers";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  listCommerceStock(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/stock";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  setCommerceStock(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/stock";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  adjustCommerceStock(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/stock/adjust";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  listLowStock(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/stock/low";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  listStockMovements(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/commerce/stock/" + "{id}" + "/movements";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  listContentTypes(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content-types";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  createContentType(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content-types";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  deleteContentType(id: string, options?: HydroMutationOptions): Promise<void> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content-types/" + encodeURIComponent(id);
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<void>(path, buildRequestInit("DELETE", options));
+  }
+
+  updateContentType(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content-types/" + "{id}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("PUT", options));
+  }
+
+  adminBatchContent(body: BatchRequest, options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content/_batch";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options, body));
+  }
+
+  adminListContent(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content/" + "{type}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  adminCreateContent(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content/" + "{type}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  adminAggregateContent(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content/" + "{type}" + "/aggregate";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  adminDeleteContent(id: string, type: string, options?: HydroMutationOptions): Promise<void> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content/" + encodeURIComponent(type) + "/" + encodeURIComponent(id);
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<void>(path, buildRequestInit("DELETE", options));
+  }
+
+  adminGetContent(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content/" + "{type}" + "/" + "{id}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  adminUpdateContent(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content/" + "{type}" + "/" + "{id}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("PUT", options));
+  }
+
+  adminContentActivity(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content/" + "{type}" + "/" + "{id}" + "/activity";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  adminPrintContent(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content/" + "{type}" + "/" + "{id}" + "/print";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  adminRelatedContent(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content/" + "{type}" + "/" + "{id}" + "/related";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  adminContentRevisions(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/content/" + "{type}" + "/" + "{id}" + "/revisions";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  getAdminDashboard(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/dashboard";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  listDashboards(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/dashboards";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  getDashboard(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/dashboards/" + "{id}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  listLedgerAccounts(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/ledger/accounts";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  createLedgerAccount(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/ledger/accounts";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  getLedgerAccountBalance(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/ledger/accounts/" + "{id}" + "/balance";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  getLedgerAccountStatement(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/ledger/accounts/" + "{id}" + "/statement";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  postLedgerJournal(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/ledger/journals";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  getLedgerJournal(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/ledger/journals/" + "{id}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  reverseLedgerJournal(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/ledger/journals/" + "{id}" + "/reverse";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  reconcileLedger(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/ledger/reconcile";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  listForms(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/site/forms";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  createForm(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/site/forms";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  deleteForm(options?: HydroMutationOptions): Promise<void> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/site/forms/" + "{id}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<void>(path, buildRequestInit("DELETE", options));
+  }
+
+  getForm(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/site/forms/" + "{id}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  updateForm(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/site/forms/" + "{id}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("PUT", options));
+  }
+
+  listWorkflows(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/workflows";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  listWorkflowRuns(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/workflows/runs";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  getWorkflowRun(options?: HydroRequestOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/workflows/runs/" + "{id}";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("GET", options));
+  }
+
+  replayWorkflowRun(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/workflows/runs/" + "{id}" + "/replay";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  triggerWorkflow(options?: HydroMutationOptions): Promise<{
+  "data": { [key: string]: JsonValue };
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/admin/workflows/" + "{id}" + "/trigger";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": { [key: string]: JsonValue };
+}>(path, buildRequestInit("POST", options));
+  }
+
+  staffMobileCompatibilityLogin(body: MobileLoginRequest, options?: HydroMutationOptions): Promise<MobileTokenPair> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/auth/mobile/login";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<MobileTokenPair>(path, buildRequestInit("POST", options, body));
+  }
+
+  staffMobileCompatibilityLogout(body?: MobileRevokeRequest, options?: HydroMutationOptions): Promise<void> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/auth/mobile/logout";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<void>(path, buildRequestInit("POST", options, body));
+  }
+
+  staffMobileCompatibilityRefresh(body: MobileRefreshRequest, options?: HydroMutationOptions): Promise<MobileTokenPair> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/auth/mobile/refresh";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<MobileTokenPair>(path, buildRequestInit("POST", options, body));
+  }
+
+  batchContent(body: BatchRequest, options?: HydroMutationOptions): Promise<BatchResponse> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/content/batch";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<BatchResponse>(path, buildRequestInit("POST", options, body));
+  }
+
+  listProduct(after?: string, aggregate?: string, date_trunc?: string, expand?: string, filter_field_?: string, group_by?: string, limit?: number, locale?: string, metrics?: string, offset?: number, search?: string, sort?: string, options?: HydroRequestOptions): Promise<ProductList | ProductAggregateList> {
     const params = new URLSearchParams();
     if (after !== undefined) params.set("after", String(after));
+    if (aggregate !== undefined) params.set("aggregate", String(aggregate));
+    if (date_trunc !== undefined) params.set("date_trunc", String(date_trunc));
     if (expand !== undefined) params.set("expand", String(expand));
+    if (filter_field_ !== undefined) params.set("filter[field]", String(filter_field_));
+    if (group_by !== undefined) params.set("group_by", String(group_by));
     if (limit !== undefined) params.set("limit", String(limit));
     if (locale !== undefined) params.set("locale", String(locale));
+    if (metrics !== undefined) params.set("metrics", String(metrics));
     if (offset !== undefined) params.set("offset", String(offset));
     if (search !== undefined) params.set("search", String(search));
     if (sort !== undefined) params.set("sort", String(sort));
     const base = "/api/v1/content/product";
     const path = base + (params.size ? "?" + params.toString() : "");
-    return this.transport.request<ProductList>(path, buildRequestInit("GET", options));
+    return this.transport.request<ProductList | ProductAggregateList>(path, buildRequestInit("GET", options));
   }
 
-  createProduct(body: ProductRecord, options?: HydroMutationOptions): Promise<{
-  "data"?: ProductRecord;
+  createProduct(body: ProductInput, options?: HydroMutationOptions): Promise<{
+  "data": ProductRecord;
 }> {
     const params = new URLSearchParams();
     const base = "/api/v1/content/product";
     const path = base + (params.size ? "?" + params.toString() : "");
     return this.transport.request<{
-  "data"?: ProductRecord;
+  "data": ProductRecord;
 }>(path, buildRequestInit("POST", options, body));
+  }
+
+  batchProduct(body: BatchRequest, options?: HydroMutationOptions): Promise<BatchResponse> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/content/product/batch";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<BatchResponse>(path, buildRequestInit("POST", options, body));
   }
 
   deleteProduct(id: string, options?: HydroMutationOptions): Promise<void> {
@@ -469,7 +1320,7 @@ export class HydroClient {
   }
 
   getProduct(id: string, expand?: string, locale?: string, options?: HydroRequestOptions): Promise<{
-  "data"?: ProductRecord;
+  "data": ProductRecord;
 }> {
     const params = new URLSearchParams();
     if (expand !== undefined) params.set("expand", String(expand));
@@ -477,19 +1328,127 @@ export class HydroClient {
     const base = "/api/v1/content/product/" + encodeURIComponent(id);
     const path = base + (params.size ? "?" + params.toString() : "");
     return this.transport.request<{
-  "data"?: ProductRecord;
+  "data": ProductRecord;
 }>(path, buildRequestInit("GET", options));
   }
 
-  updateProduct(id: string, body: ProductRecord, options?: HydroMutationOptions): Promise<{
-  "data"?: ProductRecord;
+  updateProduct(id: string, body: ProductInput, options?: HydroMutationOptions): Promise<{
+  "data": ProductRecord;
 }> {
     const params = new URLSearchParams();
     const base = "/api/v1/content/product/" + encodeURIComponent(id);
     const path = base + (params.size ? "?" + params.toString() : "");
     return this.transport.request<{
-  "data"?: ProductRecord;
+  "data": ProductRecord;
 }>(path, buildRequestInit("PUT", options, body));
+  }
+
+  listProductAttachments(id: string, options?: HydroRequestOptions): Promise<AttachmentList> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/content/product/" + encodeURIComponent(id) + "/attachments";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<AttachmentList>(path, buildRequestInit("GET", options));
+  }
+
+  uploadProductAttachment(id: string, options?: HydroMutationOptions): Promise<{
+  "data": Attachment;
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/content/product/" + encodeURIComponent(id) + "/attachments";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "data": Attachment;
+}>(path, buildRequestInit("POST", options));
+  }
+
+  deleteProductAttachment(att_id: string, id: string, options?: HydroMutationOptions): Promise<void> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/content/product/" + encodeURIComponent(id) + "/attachments/" + encodeURIComponent(att_id);
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<void>(path, buildRequestInit("DELETE", options));
+  }
+
+  downloadProductAttachment(att_id: string, id: string, options?: HydroRequestOptions): Promise<string> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/content/product/" + encodeURIComponent(id) + "/attachments/" + encodeURIComponent(att_id);
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<string>(path, buildRequestInit("GET", options));
+  }
+
+  listStaffMobileDevices(options?: HydroRequestOptions): Promise<MobileDeviceList> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/mobile/auth/devices";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<MobileDeviceList>(path, buildRequestInit("GET", options));
+  }
+
+  staffMobileLogin(body: MobileLoginRequest, options?: HydroMutationOptions): Promise<MobileTokenPair> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/mobile/auth/login";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<MobileTokenPair>(path, buildRequestInit("POST", options, body));
+  }
+
+  staffMobileRefresh(body: MobileRefreshRequest, options?: HydroMutationOptions): Promise<MobileTokenPair> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/mobile/auth/refresh";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<MobileTokenPair>(path, buildRequestInit("POST", options, body));
+  }
+
+  revokeStaffMobileDevice(body: MobileRevokeRequest, options?: HydroMutationOptions): Promise<void> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/mobile/auth/revoke";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<void>(path, buildRequestInit("POST", options, body));
+  }
+
+  revokeAllStaffMobileDevices(options?: HydroMutationOptions): Promise<void> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/mobile/auth/revoke-all";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<void>(path, buildRequestInit("POST", options));
+  }
+
+  getPushConfig(options?: HydroRequestOptions): Promise<{
+  "public_key"?: string;
+}> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/push/config";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<{
+  "public_key"?: string;
+}>(path, buildRequestInit("GET", options));
+  }
+
+  listPushDevices(options?: HydroRequestOptions): Promise<PushDeviceList> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/push/devices";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<PushDeviceList>(path, buildRequestInit("GET", options));
+  }
+
+  registerPushDevice(body: PushDeviceRegistration, options?: HydroMutationOptions): Promise<PushDeviceEnvelope> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/push/devices";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<PushDeviceEnvelope>(path, buildRequestInit("POST", options, body));
+  }
+
+  unregisterPushDevice(id: string, options?: HydroMutationOptions): Promise<void> {
+    const params = new URLSearchParams();
+    const base = "/api/v1/push/devices/" + encodeURIComponent(id);
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<void>(path, buildRequestInit("DELETE", options));
+  }
+
+  subscribeRealtimeWebSocket(channels: string, last_event_id?: string, options?: HydroRequestOptions): Promise<void> {
+    const params = new URLSearchParams();
+    if (channels !== undefined) params.set("channels", String(channels));
+    if (last_event_id !== undefined) params.set("last_event_id", String(last_event_id));
+    const base = "/api/v1/realtime/ws";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<void>(path, buildRequestInit("GET", options));
   }
 
   searchContent(q: string, collections?: string, include_drafts?: boolean, limit?: number, locale?: string, offset?: number, options?: HydroRequestOptions): Promise<SearchResponse> {
@@ -505,12 +1464,29 @@ export class HydroClient {
     return this.transport.request<SearchResponse>(path, buildRequestInit("GET", options));
   }
 
+  searchAutocomplete(q: string, locale?: string, options?: HydroRequestOptions): Promise<AutocompleteResponse> {
+    const params = new URLSearchParams();
+    if (q !== undefined) params.set("q", String(q));
+    if (locale !== undefined) params.set("locale", String(locale));
+    const base = "/api/v1/search/autocomplete";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return this.transport.request<AutocompleteResponse>(path, buildRequestInit("GET", options));
+  }
+
   subscribeProduct(onEvent: (event: HydroContentEvent) => void, options?: HydroSubscribeOptions): () => void {
     const params = new URLSearchParams();
     if (options?.lastEventId !== undefined) params.set("last_event_id", options.lastEventId);
     const base = "/api/v1/content/product/subscribe";
     const path = base + (params.size ? "?" + params.toString() : "");
     return subscribeSSE<HydroContentEvent>(this.transport, this.baseUrl, this.token, path, onEvent, options);
+  }
+
+  subscribeRealtimeEvents(onEvent: (event: HydroRealtimeEvent) => void, options?: HydroSubscribeOptions): () => void {
+    const params = new URLSearchParams();
+    if (options?.lastEventId !== undefined) params.set("last_event_id", options.lastEventId);
+    const base = "/api/v1/realtime/events";
+    const path = base + (params.size ? "?" + params.toString() : "");
+    return subscribeSSE<HydroRealtimeEvent>(this.transport, this.baseUrl, this.token, path, onEvent, options);
   }
 
 }

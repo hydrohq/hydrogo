@@ -160,6 +160,9 @@ func Load(path string, lookup LookupEnv, overrides Overrides) (Config, error) {
 	if value, ok := lookup("HYDRO_WORKFLOWS_DIR"); ok && value != "" {
 		result.WorkflowsDir = value
 	}
+	if value, ok := lookup("HYDRO_DASHBOARDS_DIR"); ok && value != "" {
+		result.DashboardsDir = value
+	}
 	if value, ok := lookup("HYDRO_BACKUP_ENABLED"); ok && value != "" {
 		if enabled, err := strconv.ParseBool(value); err == nil {
 			result.Backup.Enabled = enabled

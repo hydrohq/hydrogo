@@ -1,5 +1,5 @@
 profile: compact
-modules: [core, auth, members, pages, media, site, news, collections, analytics]
+modules: [core, auth, members, pages, media, site, news, collections]
 http:
   address: "127.0.0.1:8080"
   # Set this to the canonical HTTPS origin in deployed environments.
@@ -44,6 +44,18 @@ tenancy:
   # hosts:
   #   customer-a.example.com: "tenant-a"
   #   customer-b.example.com: "tenant-b"
+workflows_dir: "workflows"
+dashboards_dir: "dashboards"
+print:
+  templates_dir: "print"
+  pdf_sidecar:
+    enabled: false
+    endpoint: ""
+    timeout_seconds: 0
+    auth_token: ""
+admin_extensions:
+  manifest_dir: ""
+  trusted_keys_file: ""
 database:
   dialect: "sqlite"
   # Prefer HYDRO_DATABASE_DSN or a protected deployment secret file.
@@ -81,25 +93,26 @@ admin_support:
 #     erp-suite/views/schedule.js: "sha256:0000...0000"
 # Optional: turn the admin workspace into a focused vertical / ERP app shell
 # by hiding stock CMS menus and configuring role-scoped navigation & landing routes.
-# admin_app:
-#   app_mode: true
-#   default_route: "/schedule"
-#   hide_quick_create: true
-#   show_system: false
-#   sidebar_config:
-#     show_collections: ["records"]
-#     groups:
-#       - id: operations
-#         label: "Operations"
-#         items:
-#           - id: schedule
-#             label: "Schedule"
-#             path: "/schedule"
-#             icon: "calendar"
-#             badge_key: "pending_tasks"
-#   roles:
-#     admin:
-#       show_system: true
+admin_app:
+  app_mode: false
+  default_route: ""
+  hide_quick_create: false
+  show_system: true
+  sidebar_config:
+    show_collections: []
+    groups: []
+  roles: {}
+  # Optional switchable workspaces and YAML dashboard definitions (v0.16).
+  # See docs/admin-app.md and dashboards_dir for full widget schema.
+  workspaces: []
+  dashboards: []
+search:
+  driver: ""
+  url: ""
+  api_key: ""
+  index: ""
+  # Instance-wide synonyms: {locale, term, synonyms} or {locale, term, synonyms: [...]}.
+  synonyms: []
 seo:
   fonts_dir: "public/fonts"
 # Optional Redis/Valkey endpoint. Leave empty for Compact/local mode.
@@ -145,6 +158,14 @@ security:
   # Optional explicit allowlist for credential-free published /api/v1 reads.
   # Browser writes remain same-site or BFF-only; wildcard origins are not supported.
   public_api_origins: []
+  # Outbound egress fence: mode open | allowlist | airgapped.
+  egress:
+    mode: "open"
+    allowed_hosts: []
+  admin_allowed_cidrs: []
+  admin_allowed_countries: []
+  node_id: ""
+  region: ""
 limits:
   # Most records one content type may hold per tenant. 0 keeps the built-in
   # default (100000); a negative value removes the cap.
@@ -180,85 +201,85 @@ commerce:
   max_pending_orders_per_ip: 25
 # Optional `shipping` module (add `shipping` to modules: next to `commerce`):
 # the carriers the admin Orders screen can hand a paid order to.
-carriers:
-  default: ""            # manual | yurtici | http | geliver; first configured if empty
-  manual:
-    enabled: false       # the operator types carrier + tracking number from the carrier's portal
-    tracking_url_template: ""   # e.g. a carrier's tracking page with {tracking_number}
-  yurtici:
-    ws_username: ""
-    ws_password: ""
-    base_url: ""         # SOAP endpoint from the carrier's integration documents
-    namespace: ""        # SOAP service namespace, same documents
-    tracking_url_template: ""   # public tracking page with {tracking_number}
-    language: "TR"
-  # Geliver shipping marketplace integration (official geliver-go SDK).
-  geliver:
-    token: ""                  # Geliver API token (keep it only in a config file outside git)
-    sender_address_id: ""      # if empty, the Geliver default sender address is used
-    base_url: ""               # optional custom API address; if empty, the SDK default is used
-    webhook_secret: ""         # secret used to verify /api/v1/commerce/shipping/geliver/webhook
-    provider_service_code: ""  # preferred service code for one-click shipping (e.g. SURAT_STANDART)
-    provider_account_id: ""    # optional ID of your own carrier contract account
-    default_length_cm: "10.0"
-    default_width_cm: "10.0"
-    default_height_cm: "10.0"
-    default_weight_kg: "1.0"
-    test_mode: true
-  # Any carrier or aggregator with an HTTP API, no code: Hydro renders body_template
-  # ({order_id} {name} {email} {phone} {address} {city} {district} {postal_code}
-  # {country} {currency} {total} {items}), sends it, and reads the tracking number
-  # from the JSON response at tracking_path (dot path, e.g. data.0.barcode).
-  http:
-    name: ""             # stored on the order, e.g. "Aras Kargo"
-    url: ""
-    method: "POST"
-    headers: {}          # credentials go here (untracked config only)
-    body_template: ""
-    tracking_path: ""
-    tracking_url_template: ""   # public tracking page with {tracking_number}
+# carriers:
+#   default: ""            # manual | yurtici | http | geliver; first configured if empty
+#   manual:
+#     enabled: false       # the operator types carrier + tracking number from the carrier's portal
+#     tracking_url_template: ""   # e.g. a carrier's tracking page with {tracking_number}
+#   yurtici:
+#     ws_username: ""
+#     ws_password: ""
+#     base_url: ""         # SOAP endpoint from the carrier's integration documents
+#     namespace: ""        # SOAP service namespace, same documents
+#     tracking_url_template: ""   # public tracking page with {tracking_number}
+#     language: "TR"
+#   # Geliver shipping marketplace integration (official geliver-go SDK).
+#   geliver:
+#     token: ""                  # Geliver API token (keep it only in a config file outside git)
+#     sender_address_id: ""      # if empty, the Geliver default sender address is used
+#     base_url: ""               # optional custom API address; if empty, the SDK default is used
+#     webhook_secret: ""         # secret used to verify /api/v1/commerce/shipping/geliver/webhook
+#     provider_service_code: ""  # preferred service code for one-click shipping (e.g. SURAT_STANDART)
+#     provider_account_id: ""    # optional ID of your own carrier contract account
+#     default_length_cm: "10.0"
+#     default_width_cm: "10.0"
+#     default_height_cm: "10.0"
+#     default_weight_kg: "1.0"
+#     test_mode: true
+#   # Any carrier or aggregator with an HTTP API, no code: Hydro renders body_template
+#   # ({order_id} {name} {email} {phone} {address} {city} {district} {postal_code}
+#   # {country} {currency} {total} {items}), sends it, and reads the tracking number
+#   # from the JSON response at tracking_path (dot path, e.g. data.0.barcode).
+#   http:
+#     name: ""             # stored on the order, e.g. "Aras Kargo"
+#     url: ""
+#     method: "POST"
+#     headers: {}          # credentials go here (untracked config only)
+#     body_template: ""
+#     tracking_path: ""
+#     tracking_url_template: ""   # public tracking page with {tracking_number}
 # Optional `payments` module (add `payments` to modules: next to `commerce`).
 # Each method turns on by its own key; secrets belong only in an untracked
 # copy of this file. In production (HYDRO_ENV/APP_ENV/GO_ENV=production),
 # startup halts if required secrets (HYDRO_JWT_SECRET, RECOVER_SECRET, webhook
 # secrets, and enabled payment secrets) are empty or set to CHANGE_ME.
 # In development, startup proceeds with a logged warning.
-payments:
-  default: ""            # paytr | iyzico | havale; first configured if empty
-  paytr:
-    merchant_id: ""
-    merchant_key: ""
-    merchant_salt: ""
-    base_url: ""         # gateway origin, from PayTR merchant docs
-    test_mode: true
-    no_installment: false
-    max_installment: 0
-    ok_url: ""           # storefront payment result page (?oid=<order> is appended)
-    fail_url: ""
-    timeout_limit: 20    # minutes; keep below the 30-minute stock reservation to prevent late-payment failures (valid: 5–29)
-  iyzico:
-    api_key: ""
-    secret_key: ""
-    base_url: ""         # API origin from iyzico docs (sandbox or live)
-    callback_url: ""     # https://<hydro host>/api/v1/payments/iyzico/callback
-    ok_url: ""
-    fail_url: ""
-    enabled_installments: []
-  havale:
-    iban: ""
-    bank_name: ""
-    account_holder: ""
-    whatsapp: ""         # where the shopper sends the receipt, e.g. 905551234567
-    discount_percent: 0  # taken off the subtotal when this method is chosen (no discount code)
+# payments:
+#   default: ""            # paytr | iyzico | havale; first configured if empty
+#   paytr:
+#     merchant_id: ""
+#     merchant_key: ""
+#     merchant_salt: ""
+#     base_url: ""         # gateway origin, from PayTR merchant docs
+#     test_mode: true
+#     no_installment: false
+#     max_installment: 0
+#     ok_url: ""           # storefront payment result page (?oid=<order> is appended)
+#     fail_url: ""
+#     timeout_limit: 20    # minutes; keep below the 30-minute stock reservation to prevent late-payment failures (valid: 5–29)
+#   iyzico:
+#     api_key: ""
+#     secret_key: ""
+#     base_url: ""         # API origin from iyzico docs (sandbox or live)
+#     callback_url: ""     # https://<hydro host>/api/v1/payments/iyzico/callback
+#     ok_url: ""
+#     fail_url: ""
+#     enabled_installments: []
+#   havale:
+#     iban: ""
+#     bank_name: ""
+#     account_holder: ""
+#     whatsapp: ""         # where the shopper sends the receipt, e.g. 905551234567
+#     discount_percent: 0  # taken off the subtotal when this method is chosen (no discount code)
 # Optional external e-Fatura / e-Arsiv invoicing (used with `commerce`).
-invoicing:
-  auto_issue_on_paid: false
-  bizimhesap:
-    firm_id: ""          # BizimHesap Firma ID (required when enabled)
-    endpoint_url: ""     # Accounting addinvoice API endpoint
-    api_key: ""          # optional API key sent as `Key` HTTP header
-    token: ""            # optional token sent as `Token` HTTP header
-# Operator alerts: a new order and a non-clean `hydro commerce reconcile`
+# invoicing:
+#   auto_issue_on_paid: false
+#   bizimhesap:
+#     firm_id: ""          # BizimHesap Firma ID (required when enabled)
+#     endpoint_url: ""     # Accounting addinvoice API endpoint
+#     api_key: ""          # optional API key sent as `Key` HTTP header
+#     token: ""            # optional token sent as `Token` HTTP header
+# # Operator alerts: a new order and a non-clean `hydro commerce reconcile`
 # report are posted here when configured. Both bot_token and chat_id are
 # required together. bot_token is a secret: set it only in an
 # untracked/protected copy of this file, as above -- there is no
@@ -267,3 +288,20 @@ notifications:
   telegram:
     bot_token: ""
     chat_id: ""
+# v0.15-v0.16 optional sections (all empty/disabled by default).
+sandbox:
+  enabled: false
+  reset_interval_minutes: 0
+  banner_message: ""
+  block_destructive: false
+residency:
+  country_code: ""
+  region: ""
+  datacenter: ""
+  node_id: ""
+  storage_region: ""
+  backup_region: ""
+update:
+  manifest_url: ""
+  public_key: ""
+  allow_private_host: false

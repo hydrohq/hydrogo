@@ -92,7 +92,7 @@ func TestRepositoryPublicOpenAPIContractGeneratesTypedResponses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"listPublishedNews(locale: string, limit?: number, options?: HydroRequestOptions): Promise<NewsItem[]>", "getPublishedPageBySlug(locale: string, slug: string, options?: HydroRequestOptions): Promise<Page>", `"payload": { [key: string]: JsonValue }`} {
+	for _, want := range []string{"listPublishedNews(locale: string, category?: string, limit?: number, options?: HydroRequestOptions): Promise<NewsList>", "getPublishedPageBySlug(locale: string, slug: string, options?: HydroRequestOptions): Promise<PageEnvelope>", "getPublishedPageByPath(locale: string, slug: string, options?: HydroRequestOptions): Promise<PageEnvelope>", "previewPage(id: string, token: string, options?: HydroRequestOptions): Promise<PageEnvelope>", "recordNewsView(body: ViewRecordRequest, options?: HydroMutationOptions): Promise<ViewCountEnvelope>", `"payload": { [key: string]: JsonValue }`} {
 		if !strings.Contains(string(ts), want) {
 			t.Errorf("generated public SDK missing %q:\n%s", want, ts)
 		}

@@ -284,7 +284,7 @@ func (a *serveApp) generateWorkspaceCopilotPlan(
 		provider = "gemini"
 	}
 
-	endpoint := strings.TrimSpace(os.Getenv("HYDRO_AI_BASE_URL"))
+	endpoint := aiEndpointFromEnv()
 	if apiKey != "" || provider == "ollama" || provider == "vllm" || provider == "local" || (provider == "openai_compatible" && endpoint != "") {
 		var auditSink aicore.AuditSink
 		if a.authHTTP.Audit != nil {

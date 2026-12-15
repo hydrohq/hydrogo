@@ -50,12 +50,18 @@ claude mcp add hydrogo -- hydro mcp
 
 ## 2. Available MCP Tools
 
+HydroGo exposes 8 MCP tools in total:
+
 | Tool Name | Aliases | Description |
 |:---|:---|:---|
 | `list_content_types` | `schema_list` | Introspects all active collection schemas, field validations, and declarative access rules. |
 | `define_content_type` | `schema_apply` | Dynamically creates or updates a collection schema at runtime without server restart. |
 | `query_collection` | `content_query` | Queries records in any collection with filtering, sorting, pagination, and full-text search. |
 | `mutate_record` | `content_mutate` | Creates, updates, or deletes records in dynamic collections with cryptographic audit logging. |
+| `system_info` | — | Reports runtime status, active content types, tenant and security configuration. |
+| `system_verify_audit` | — | Verifies SHA-256 hash-chain integrity across audit events. |
+| `workflow_list` | — | Lists loaded durable YAML workflows (when the workflows module is enabled). |
+| `workflow_runs` | — | Inspects workflow runs filtered by workflow id or status (when enabled). |
 
 ---
 
@@ -71,14 +77,14 @@ Give your AI coding assistant (Cursor / Claude Code) this prompt:
    ```json
    {
      "id": "vehicles",
-     "name": "Vehicle",
-     "plural": "Vehicles",
+     "label": "Vehicles",
      "public": true,
      "fields": [
-       {"id": "brand", "name": "Brand", "kind": "text", "required": true},
-       {"id": "model", "name": "Model", "kind": "text", "required": true},
-       {"id": "daily_rate", "name": "Daily Rate", "kind": "number", "required": true},
-       {"id": "available", "name": "Available", "kind": "boolean", "required": false}
+       {"id": "brand", "label": "Brand", "kind": "text", "required": true, "searchable": true},
+       {"id": "model", "label": "Model", "kind": "text", "required": true, "searchable": true},
+       {"id": "daily_rate", "label": "Daily Rate", "kind": "number", "required": true},
+       {"id": "available", "label": "Available", "kind": "boolean", "required": false},
+       {"id": "description", "label": "Description", "kind": "richtext"}
      ]
    }
    ```
@@ -90,4 +96,4 @@ Give your AI coding assistant (Cursor / Claude Code) this prompt:
 
 ## 4. Security & Audit Trail
 
-All tool calls executed by AI agents are authenticated and cryptographically recorded in the HydroGo audit log ledger (`hydro_audit_logs`) with SHA-256 hash chaining.
+All tool calls executed by AI agents are authenticated and cryptographically recorded in the `audit_events` ledger with SHA-256 hash chaining.

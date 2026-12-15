@@ -14,6 +14,8 @@ Auto-resetting evaluation deployment blueprint for Admin Studio, declarative YAM
 sudo useradd --system --home /opt/hydro-sandbox --shell /usr/sbin/nologin hydro-sandbox
 sudo install -d -o hydro-sandbox -g hydro-sandbox -m 0750 /opt/hydro-sandbox /opt/hydro-sandbox/bin /opt/hydro-sandbox/data /opt/hydro-sandbox/content-types
 sudo install -d -o root -g hydro-sandbox -m 0750 /etc/hydro-sandbox
+# Install the hydro binary (build from a checkout or copy the release binary)
+sudo install -o hydro-sandbox -g hydro-sandbox -m 0755 ./bin/hydro /opt/hydro-sandbox/bin/hydro
 ```
 
 Create `/etc/hydro-sandbox/sandbox.env` (`chmod 640`, owned by `root:hydro-sandbox`):

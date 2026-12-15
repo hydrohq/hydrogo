@@ -1,59 +1,204 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "HydroGo Public Content API", "version": "1.0.0", "description": "Unauthenticated published Pages and News projections for headless frontends." },
+  "info": { "title": "HydroGo Public Content API", "version": "1.0.0", "description": "Published Pages and News projections for headless frontends. Responses use the standard HydroGo JSON envelope {data, metadata?}, and errors use application/json ErrorResponse." },
   "servers": [{ "url": "/" }],
   "paths": {
     "/api/v1/pages": {
       "get": {
         "operationId": "listPublishedPages",
-        "parameters": [{ "name": "locale", "in": "query", "required": false, "schema": { "type": "string" } }, { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } }],
-        "responses": { "200": { "description": "Published page summaries.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/PageSummary" } } } } }, "400": { "$ref": "#/components/responses/InvalidRequest" }, "503": { "$ref": "#/components/responses/Unavailable" } }
+        "parameters": [
+          { "name": "locale", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Published page summaries.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PageSummaryList" } } } },
+          "400": { "$ref": "#/components/responses/InvalidRequest" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
       }
     },
     "/api/v1/pages/by-slug": {
       "get": {
         "operationId": "getPublishedPageBySlug",
-        "parameters": [{ "name": "locale", "in": "query", "required": true, "schema": { "type": "string" } }, { "name": "slug", "in": "query", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Published page.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Page" } } } }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/Unavailable" } }
+        "parameters": [
+          { "name": "locale", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "slug", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Published page envelope.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PageEnvelope" } } } },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/v1/pages/{locale}/{slug}": {
+      "get": {
+        "operationId": "getPublishedPageByPath",
+        "parameters": [
+          { "name": "locale", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Published page envelope.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PageEnvelope" } } } },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/v1/pages/{id}/preview": {
+      "get": {
+        "operationId": "previewPage",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "token", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Preview page envelope.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PageEnvelope" } } } },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
       }
     },
     "/api/v1/news": {
       "get": {
         "operationId": "listPublishedNews",
-        "parameters": [{ "name": "locale", "in": "query", "required": true, "schema": { "type": "string" } }, { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } }],
-        "responses": { "200": { "description": "Published news summaries.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/NewsItem" } } } } }, "400": { "$ref": "#/components/responses/InvalidRequest" }, "503": { "$ref": "#/components/responses/Unavailable" } }
+        "parameters": [
+          { "name": "locale", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
+          { "name": "category", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Published news summaries.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NewsList" } } } },
+          "400": { "$ref": "#/components/responses/InvalidRequest" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
       }
     },
     "/api/v1/news/by-slug": {
       "get": {
         "operationId": "getPublishedNewsBySlug",
-        "parameters": [{ "name": "locale", "in": "query", "required": true, "schema": { "type": "string" } }, { "name": "slug", "in": "query", "required": true, "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Published news item.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NewsItem" } } } }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/Unavailable" } }
+        "parameters": [
+          { "name": "locale", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "slug", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Published news item envelope.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NewsEnvelope" } } } },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/v1/news/{locale}/{slug}": {
+      "get": {
+        "operationId": "getPublishedNewsByPath",
+        "parameters": [
+          { "name": "locale", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Published news item envelope.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NewsEnvelope" } } } },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/v1/news/{id}/preview": {
+      "get": {
+        "operationId": "previewNews",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "token", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Preview news item envelope.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NewsEnvelope" } } } },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/v1/news/views": {
+      "get": {
+        "operationId": "getNewsViewCounts",
+        "parameters": [
+          { "name": "slug", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "slugs", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "locale", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "View count envelope.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ViewCountEnvelope" } } } },
+          "400": { "$ref": "#/components/responses/InvalidRequest" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      },
+      "post": {
+        "operationId": "recordNewsView",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ViewRecordRequest" } } } },
+        "responses": {
+          "200": { "description": "Incremented view count envelope.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ViewCountEnvelope" } } } },
+          "400": { "$ref": "#/components/responses/InvalidRequest" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
       }
     }
   },
   "components": {
     "responses": {
-      "InvalidRequest": { "description": "Invalid request.", "content": { "text/plain": { "schema": { "type": "string" } } } },
-      "NotFound": { "description": "Published resource not found.", "content": { "text/plain": { "schema": { "type": "string" } } } },
-      "Unavailable": { "description": "Content is temporarily unavailable.", "content": { "text/plain": { "schema": { "type": "string" } } } }
+      "InvalidRequest": { "description": "Invalid request.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+      "NotFound": { "description": "Published resource not found.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
+      "Unavailable": { "description": "Content is temporarily unavailable.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
     },
     "schemas": {
+      "ErrorResponse": {
+        "type": "object", "additionalProperties": false,
+        "required": ["code", "message", "request_id"],
+        "properties": {"code": {"type": "string"}, "message": {"type": "string"}, "fields": {"type": "object", "additionalProperties": {"type": "string"}}, "request_id": {"type": "string"}}
+      },
+      "ListMetadata": {
+        "type": "object", "additionalProperties": false,
+        "required": ["limit", "has_more"],
+        "properties": {"limit": {"type": "integer"}, "offset": {"type": "integer"}, "total": {"type": "integer"}, "has_more": {"type": "boolean"}, "locale": {"type": "string"}, "next_cursor": {"type": "string"}}
+      },
       "PageSummary": {
         "type": "object", "additionalProperties": false,
         "required": ["id", "locale", "slug", "title", "revision", "publication_generation", "updated_at"],
         "properties": {"id": {"type": "string"}, "locale": {"type": "string"}, "slug": {"type": "string"}, "title": {"type": "string"}, "revision": {"type": "integer"}, "publication_generation": {"type": "integer", "format": "int64"}, "updated_at": {"type": "string", "format": "date-time"}}
       },
+      "PageSummaryList": {
+        "type": "object", "additionalProperties": false, "required": ["data", "metadata"],
+        "properties": {"data": {"type": "array", "items": {"$ref": "#/components/schemas/PageSummary"}}, "metadata": {"$ref": "#/components/schemas/ListMetadata"}}
+      },
       "Page": {
         "type": "object", "additionalProperties": false,
         "required": ["id", "locale", "slug", "title", "body", "blocks", "status", "version", "revision", "publication_generation", "created_at", "updated_at"],
-        "properties": {"id": {"type": "string"}, "locale": {"type": "string"}, "slug": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"}, "blocks": {"type": "array", "items": {"$ref": "#/components/schemas/PageBlock"}}, "status": {"type": "string", "enum": ["published"]}, "version": {"type": "integer"}, "revision": {"type": "integer"}, "published_revision": {"type": "integer"}, "publication_generation": {"type": "integer", "format": "int64"}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}
+        "properties": {"id": {"type": "string"}, "locale": {"type": "string"}, "slug": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"}, "blocks": {"type": "array", "items": {"$ref": "#/components/schemas/PageBlock"}}, "status": {"type": "string", "enum": ["draft", "published"]}, "version": {"type": "integer"}, "revision": {"type": "integer"}, "published_revision": {"type": "integer"}, "publication_generation": {"type": "integer", "format": "int64"}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}
+      },
+      "PageEnvelope": {
+        "type": "object", "additionalProperties": false, "required": ["data"],
+        "properties": {"data": {"$ref": "#/components/schemas/Page"}, "metadata": {"$ref": "#/components/schemas/ListMetadata"}}
       },
       "PageBlock": {"type": "object", "additionalProperties": false, "required": ["type", "payload"], "properties": {"type": {"type": "string"}, "payload": {"type": "object", "additionalProperties": true}}},
       "NewsItem": {
         "type": "object", "additionalProperties": false,
         "required": ["id", "locale", "slug", "title", "body", "featured", "status", "version", "revision", "schedule_generation", "created_at", "updated_at"],
-        "properties": {"id": {"type": "string"}, "locale": {"type": "string"}, "slug": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"}, "cover_media_id": {"type": "string"}, "excerpt": {"type": "string"}, "key_takeaways": {"type": "string"}, "category": {"type": "string"}, "author_name": {"type": "string"}, "featured": {"type": "boolean"}, "tags": {"type": "string"}, "seo_title": {"type": "string"}, "seo_description": {"type": "string"}, "status": {"type": "string", "enum": ["published"]}, "version": {"type": "integer"}, "revision": {"type": "integer"}, "published_revision": {"type": "integer"}, "schedule_generation": {"type": "integer", "format": "int64"}, "scheduled_at": {"type": "string", "format": "date-time"}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}
+        "properties": {"id": {"type": "string"}, "locale": {"type": "string"}, "slug": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"}, "cover_media_id": {"type": "string"}, "excerpt": {"type": "string"}, "key_takeaways": {"type": "string"}, "category": {"type": "string"}, "author_name": {"type": "string"}, "featured": {"type": "boolean"}, "tags": {"type": "string"}, "seo_title": {"type": "string"}, "seo_description": {"type": "string"}, "status": {"type": "string", "enum": ["draft", "published", "scheduled", "retracted"]}, "version": {"type": "integer"}, "revision": {"type": "integer"}, "published_revision": {"type": "integer"}, "schedule_generation": {"type": "integer", "format": "int64"}, "scheduled_at": {"type": "string", "format": "date-time"}, "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}
+      },
+      "NewsList": {
+        "type": "object", "additionalProperties": false, "required": ["data", "metadata"],
+        "properties": {"data": {"type": "array", "items": {"$ref": "#/components/schemas/NewsItem"}}, "metadata": {"$ref": "#/components/schemas/ListMetadata"}}
+      },
+      "NewsEnvelope": {
+        "type": "object", "additionalProperties": false, "required": ["data"],
+        "properties": {"data": {"$ref": "#/components/schemas/NewsItem"}, "metadata": {"$ref": "#/components/schemas/ListMetadata"}}
+      },
+      "ViewRecordRequest": {
+        "type": "object", "additionalProperties": false, "required": ["slug"],
+        "properties": {"slug": {"type": "string"}, "type": {"type": "string", "enum": ["news", "page"]}, "id": {"type": "string"}}
+      },
+      "ViewCountData": {
+        "type": "object", "additionalProperties": false,
+        "properties": {"slug": {"type": "string"}, "views": {"type": "integer", "format": "int64"}}
+      },
+      "ViewCountEnvelope": {
+        "type": "object", "additionalProperties": false, "required": ["data"],
+        "properties": {"data": {"anyOf": [{"$ref": "#/components/schemas/ViewCountData"}, {"type": "object", "additionalProperties": {"type": "integer", "format": "int64"}}]}}
       }
     }
   }

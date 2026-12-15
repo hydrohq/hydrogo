@@ -12,6 +12,14 @@ import (
 	"github.com/hydrohq/hydrogo"
 )
 
+func init() {
+	hydrogo.Register(func(app *hydrogo.App) {
+		if err := Register(app, ""); err != nil {
+			panic(err)
+		}
+	})
+}
+
 // Register attaches invite-only signup, order tagging, a member quote route,
 // and an inventory sync cron job onto app.
 func Register(app *hydrogo.App, allowedDomain string) error {

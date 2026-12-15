@@ -11,12 +11,12 @@ Runnable editorial & knowledge-base starter demonstrating:
 
 ```bash
 hydro migrate --config config.yaml
-hydro create-admin --config config.yaml --email admin@example.com
+printf '%s\n' "$ADMIN_PASSWORD" | hydro create-admin --config config.yaml --email admin@example.com --password-stdin
 hydro serve --config config.yaml --dev
 ```
 
 Useful endpoints once running:
 
-- Public collection list & full-text search: `GET /api/v1/content/articles?q=hydrogo`
-- Category filter: `GET /api/v1/content/articles?category=guides`
-- Realtime stream: `GET /api/v1/content/articles/events`
+- Public collection list & full-text search: `GET /api/v1/content/articles?search=hydrogo`
+- Category filter: `GET /api/v1/content/articles?filter[category]=guides`
+- Realtime stream: `GET /api/v1/content/articles/subscribe`

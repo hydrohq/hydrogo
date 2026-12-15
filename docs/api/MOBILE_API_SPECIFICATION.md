@@ -125,3 +125,41 @@ All mobile errors return a standard JSON structure with HTTP 4xx/5xx status code
   resources such as form submissions require an
   `Idempotency-Key: <UUID>` header before they can be published.
 - Cached content payloads include `ETag` and support conditional `If-None-Match` requests to minimize mobile battery and data usage.
+
+---
+
+## 3. Compatibility Auth Routes (`/api/v1/auth/mobile/*`)
+
+Staff mobile clients may use the equivalent `/api/v1/auth/mobile/*` aliases:
+
+- `POST /api/v1/auth/mobile/login` — same request and response as `/api/v1/mobile/auth/login`.
+- `POST /api/v1/auth/mobile/refresh` — same request and response as `/api/v1/mobile/auth/refresh`.
+- `POST /api/v1/auth/mobile/logout` — bearer token required; optional JSON body `{"device_id": "..."}` revokes that device, otherwise the current device. Returns `204 No Content`.
+
+## 4. Push Device Registration (`/api/v1/push/devices*`)
+
+These routes use the authenticated staff/browser session (core `auth.User`):
+
+- `GET /api/v1/push/config` — public response with `{"public_key": "..."}` for web push.
+- `POST /api/v1/push/devices` — register or refresh a push device:
+  `{"platform": "fcm|apns|webpush", "token": "...", "device_name": "...", "keys": {...}}`.
+  Returns `201` with `{"data": {"device": {...}}}`. APNs device tokens must match
+  `^[A-Za-z0-9._-]{16,512}$`.
+- `GET /api/v1/push/devices` — returns `{"data": {"devices": [...]}}` for the current staff user.
+- `DELETE /api/v1/push/devices/{id}` — removes a registered mobile push device (`204 No Content`).
+- `POST /api/v1/push/web/subscription` and `DELETE /api/v1/push/web/subscription` manage browser web-push subscriptions.
+- `POST /api/v1/push/mobile/subscription` and `DELETE /api/v1/push/mobile/subscription` manage mobile push subscriptions `{"token": "..."}`.
+
+## 5. Admin Device Management
+
+The browser-session admin API exposes active device sessions for staff:
+
+- `GET /api/v1/admin/account/devices` — list the current user's active sessions.
+- `DELETE /api/v1/admin/account/devices/{deviceId}` — revoke one of the current user's sessions.
+- `POST /api/v1/admin/account/devices/revoke-all` — revoke all other sessions of the current user.
+- `GET /api/v1/admin/users/{id}` — user detail including active devices (where enabled).
+- `GET /api/v1/admin/users/{id}/devices` — list a staff user's active sessions.
+- `DELETE /api/v1/admin/users/{id}/devices/{deviceId}` — revoke a staff user's device session.
+
+Admin device routes require `admin.users.manage` (or an admin session) and return the
+standard flat error envelope `{"code", "message", "request_id"}`.
