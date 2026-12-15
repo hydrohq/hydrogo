@@ -257,6 +257,13 @@
       }
       return { view: 'commerce-categories-missing' };
     }
+    if (p.startsWith('/workflows/')) {
+      const parts = p.split('/');
+      const wfId = parts[2];
+      if (wfId) {
+        return { view: 'custom', module: 'workflows', workflowId: decodeURIComponent(wfId) };
+      }
+    }
     if (p.startsWith('/content-types')) {
       const parts = p.split('/');
       const action = parts[2];
@@ -333,7 +340,7 @@
       {:else if routeInfo.module === 'account'}
         <LazyView load={loadAccountView} />
       {:else if routeInfo.module === 'workflows'}
-        <LazyView load={loadWorkflowsView} />
+        <LazyView load={loadWorkflowsView} props={{ workflowId: routeInfo.workflowId }} />
       {:else if routeInfo.module === 'approvals'}
         <LazyView load={loadApprovalsView} />
       {:else if routeInfo.module === 'ledger'}

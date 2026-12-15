@@ -69,9 +69,10 @@ func (a *serveApp) initWorkflows() error {
 
 	notifier := a.operationalNotifier()
 	engine := &workflows.Engine{
-		Definitions: defs,
-		Store:       store,
-		Approvals:   store,
+		Definitions:     defs,
+		DefinitionStore: store,
+		Store:           store,
+		Approvals:       store,
 		Actions: workflows.ActionExecutor{
 			Mailer:    mailAdapter,
 			Records:   recordAdapter,
@@ -213,8 +214,15 @@ func (a *serveApp) workflowRoutes() []router.Route {
 	}
 	return []router.Route{
 		protected("GET /api/v1/admin/workflows", a.adminWorkflowsListHandler),
+		protected("POST /api/v1/admin/workflows", a.adminWorkflowCreateHandler),
 		protected("GET /api/v1/admin/workflows/runs", a.adminWorkflowRunsListHandler),
 		protected("GET /api/v1/admin/workflows/runs/{id}", a.adminWorkflowRunGetHandler),
+		protected("GET /api/v1/admin/workflows/{id}", a.adminWorkflowGetHandler),
+		protected("PUT /api/v1/admin/workflows/{id}", a.adminWorkflowUpdateDraftHandler),
+		protected("DELETE /api/v1/admin/workflows/{id}", a.adminWorkflowDeleteHandler),
+		protected("POST /api/v1/admin/workflows/{id}/publish", a.adminWorkflowPublishHandler),
+		protected("POST /api/v1/admin/workflows/{id}/toggle", a.adminWorkflowToggleHandler),
+		protected("POST /api/v1/admin/workflows/{id}/versions/{version}/restore", a.adminWorkflowRestoreVersionHandler),
 		protected("POST /api/v1/admin/workflows/{id}/trigger", a.adminWorkflowTriggerHandler),
 		protected("POST /api/v1/admin/workflows/runs/{id}/replay", a.adminWorkflowReplayHandler),
 		protected("GET /api/v1/admin/approvals", a.adminApprovalsListHandler),
@@ -231,18 +239,6 @@ func requireWorkflowAdmin(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	return true
-}
-
-func (a *serveApp) adminWorkflowsListHandler(w http.ResponseWriter, r *http.Request) {
-	if !requireWorkflowAdmin(w, r) {
-		return
-	}
-	defs := a.workflowDefs
-	if defs == nil {
-		defs = []workflows.Definition{}
-	}
-	w.Header().Set("Cache-Control", "private, no-store")
-	api.WriteData(w, http.StatusOK, map[string]any{"workflows": defs}, nil)
 }
 
 func (a *serveApp) adminWorkflowRunsListHandler(w http.ResponseWriter, r *http.Request) {
@@ -314,11 +310,41 @@ func (a *serveApp) adminWorkflowTriggerHandler(w http.ResponseWriter, r *http.Re
 		api.WriteError(w, r, http.StatusBadRequest, "workflow id is required", nil)
 		return
 	}
-	payload, err := decodeWorkflowTriggerPayload(r)
+	payload, useDraft, err := decodeWorkflowTriggerRequest(r)
 	if err != nil {
 		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
+	if useDraft {
+		var draftDef workflows.Definition
+		if staticDef, ok := a.isStaticWorkflow(id); ok {
+			draftDef = staticDef
+		} else {
+			stored, getErr := a.workflowStore.GetDefinition(r.Context(), id)
+			if getErr != nil {
+				if errors.Is(getErr, workflows.ErrDefinitionNotFound) {
+					api.WriteError(w, r, http.StatusNotFound, "workflow definition not found", nil)
+					return
+				}
+				api.WriteInternalError(w, r, "could not load workflow draft", getErr)
+				return
+			}
+			draftDef = stored.Draft
+		}
+		run, startErr := a.workflowEngine.StartDraftRun(r.Context(), draftDef, payload)
+		if startErr != nil {
+			var valErr *workflows.ValidationError
+			if errors.As(startErr, &valErr) {
+				api.WriteError(w, r, http.StatusUnprocessableEntity, valErr.Error(), validationFieldsFromIssues(valErr.Issues))
+				return
+			}
+			api.WriteError(w, r, http.StatusUnprocessableEntity, startErr.Error(), nil)
+			return
+		}
+		api.WriteData(w, http.StatusCreated, map[string]any{"run": run}, nil)
+		return
+	}
+
 	run, _, err := a.workflowEngine.StartRun(r.Context(), id, "manual", "", payload)
 	if err != nil {
 		msg := err.Error()
@@ -361,23 +387,30 @@ func (a *serveApp) adminWorkflowReplayHandler(w http.ResponseWriter, r *http.Req
 	api.WriteData(w, http.StatusOK, map[string]any{"run": run}, nil)
 }
 
-func decodeWorkflowTriggerPayload(r *http.Request) (map[string]any, error) {
+func decodeWorkflowTriggerRequest(r *http.Request) (map[string]any, bool, error) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxWorkflowTriggerBodyBytes))
 	if err != nil {
-		return nil, errors.New("could not read request body")
+		return nil, false, errors.New("could not read request body")
 	}
 	trimmed := strings.TrimSpace(string(body))
 	if trimmed == "" || trimmed == "{}" {
-		return map[string]any{}, nil
+		return map[string]any{}, false, nil
 	}
 	var decoded map[string]any
 	if err := json.Unmarshal([]byte(trimmed), &decoded); err != nil {
-		return nil, errors.New("request body must be a JSON object")
+		return nil, false, errors.New("request body must be a JSON object")
+	}
+	useDraft, hasUseDraft := decoded["use_draft"].(bool)
+	if hasUseDraft {
+		if nested, ok := decoded["payload"].(map[string]any); ok {
+			return nested, useDraft, nil
+		}
+		return map[string]any{}, useDraft, nil
 	}
 	if nested, ok := decoded["payload"].(map[string]any); ok && len(decoded) == 1 {
-		return nested, nil
+		return nested, false, nil
 	}
-	return decoded, nil
+	return decoded, false, nil
 }
 
 func runWorkflowWorker(ctx context.Context, engine *workflows.Engine, getScopes func() []tenant.Scope, requireTenantScope bool, logger *slog.Logger) {
@@ -424,11 +457,13 @@ func runWorkflowCronTriggers(ctx context.Context, engine *workflows.Engine, db *
 	if engine == nil || db == nil {
 		return
 	}
-	hasCron := false
-	for _, def := range engine.Definitions {
-		if def.IsEnabled() && strings.TrimSpace(def.Trigger.Cron) != "" {
-			hasCron = true
-			break
+	hasCron := engine.DefinitionStore != nil
+	if !hasCron {
+		for _, def := range engine.Definitions {
+			if def.IsEnabled() && strings.TrimSpace(def.Trigger.Cron) != "" {
+				hasCron = true
+				break
+			}
 		}
 	}
 	if !hasCron {
@@ -469,19 +504,26 @@ func fireWorkflowCronsAt(ctx context.Context, engine *workflows.Engine, db *sql.
 	slotKeySuffix := minuteUTC.Format("200601021504")
 	runContexts := workflowTenantContexts(ctx, getScopes, requireTenantScope)
 
-	for _, def := range engine.Definitions {
-		specRaw := strings.TrimSpace(def.Trigger.Cron)
-		if !def.IsEnabled() || specRaw == "" {
+	for _, runCtx := range runContexts {
+		defs, err := engine.ActiveDefinitions(runCtx)
+		if err != nil {
+			if logger != nil {
+				logger.WarnContext(runCtx, "list active workflow definitions failed", "error", err)
+			}
 			continue
 		}
-		spec, err := cron.Parse(specRaw)
-		if err != nil || !spec.Matches(minuteUTC) {
-			continue
+		tenantKey := "default"
+		if scope, err := tenant.FromContext(runCtx); err == nil && scope.TenantID != "" {
+			tenantKey = scope.TenantID
 		}
-		for _, runCtx := range runContexts {
-			tenantKey := "default"
-			if scope, err := tenant.FromContext(runCtx); err == nil && scope.TenantID != "" {
-				tenantKey = scope.TenantID
+		for _, def := range defs {
+			specRaw := strings.TrimSpace(def.Trigger.Cron)
+			if !def.IsEnabled() || specRaw == "" {
+				continue
+			}
+			spec, err := cron.Parse(specRaw)
+			if err != nil || !spec.Matches(minuteUTC) {
+				continue
 			}
 			slotID := "workflow:" + tenantKey + ":" + def.ID + ":" + slotKeySuffix
 			won, err := store.TryClaimCronSlot(ctx, db, slotID, def.ID, owner, minuteUTC, 24*time.Hour)

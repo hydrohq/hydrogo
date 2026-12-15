@@ -351,6 +351,9 @@ func (s Store) RecordApprovalDecision(ctx context.Context, params workflows.Reco
 				return err
 			}
 			nextIdx := approval.StepIndex + 1
+			if params.HasNextStepIndex {
+				nextIdx = params.NextStepIndex
+			}
 			qRun := `UPDATE workflow_runs
 				SET status = 'pending', current_step_index = ` + s.p(1) + `, current_step_id = ` + s.p(2) + `,
 					state_json = ` + s.p(3) + `, next_run_at = ` + s.p(4) + `, attempts = 0, last_error = '',
