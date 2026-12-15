@@ -1,5 +1,10 @@
 profile: compact
 modules: [core, auth, members, pages, media, site, news, collections]
+# Opt-in modules disabled by default (add to `modules:` above as needed):
+#   - workflows : YAML durable workflows in `workflows_dir` (source of truth) + approval inbox
+#   - ledger    : Double-entry ledger primitive (accounts, journals, immutable reversals, cash close)
+#   - push      : Unified push device registry (FCM/APNs/Web Push; requires provider keys)
+#   - commerce  : Catalog, stock movements, cart, checkout & orders (+ shipping, payments, seo, analytics)
 http:
   address: "127.0.0.1:8080"
   # Set this to the canonical HTTPS origin in deployed environments.

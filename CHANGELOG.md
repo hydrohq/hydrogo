@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-16
+
+### Positioning, Documentation & Onboarding Alignment
+- **Clearer ERP-Lite & Opt-In Boundaries (`README.md`, `docs/DOCS.md`, `config.example.yaml`):** Documented `workflows` (YAML as single source of truth), `ledger` (double-entry primitive), `push`, and `commerce` opt-in module switches directly in `config.example.yaml`; clarified ERP-lite primitive scope vs. external tax/e-invoice modules; aligned Enterprise add-on references with Early Access status; and replaced stale demo-credential notes with the zero-config setup flow and live browser sandbox link.
+- **Release & Demo Bump:** Updated CLI, `@hydrohq/client`, and client-side sandbox metadata to `0.18.1`.
+
 ## [0.18.0] - 2026-12-15
 
 ### Editable Dashboard Studio, Workspaces & Compound Filtering
@@ -47,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.15.0] - 2026-12-14
 
-HydroGo `0.15.0` transforms the single-binary CMS into a full-stack **declarative CMS, CRM, ERP, and Commerce engine** with strict security boundaries, air-gapped operations, and compliance tooling. Every SQL addition uses expand-and-contract migrations so existing `0.7.x`–`0.14.x` instances upgrade cleanly with `hydro migrate`.
+HydroGo `0.15.0` transforms the single-binary CMS into a full-stack **declarative CMS, CRM, ERP-lite primitives, and Commerce engine** with strict security boundaries, air-gapped operations, and compliance tooling. Every SQL addition uses expand-and-contract migrations so existing `0.7.x`–`0.14.x` instances upgrade cleanly with `hydro migrate`.
 
 ### Admin Studio & App Shell
 - **Customizable Shell, Themes & App Mode (#72, #151):** Added `admin_theme` presets (`default`, `soft-app`, `minimal-rail`), CSS token overrides (`force_light`, colors, radius), `app_mode` to hide CMS chrome for pure operational apps, and hybrid `admin_app.workspaces[]` so a single binary can serve separate CMS, CRM, and ERP navigation surfaces.
