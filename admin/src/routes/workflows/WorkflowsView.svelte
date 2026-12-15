@@ -12,7 +12,16 @@
   import Button from '$lib/components/ui/Button.svelte';
   import Modal from '$lib/components/ui/Modal.svelte';
   import PageSpinner from '$lib/components/ui/PageSpinner.svelte';
-  import { t } from '$lib/i18n/index.svelte';
+  import { i18n, t } from '$lib/i18n/index.svelte';
+  import { router } from '$lib/router.svelte';
+  import WorkflowEditorView from './WorkflowEditorView.svelte';
+  import { WORKFLOW_TEMPLATES, getActionMeta } from './workflowGraph';
+
+  interface Props {
+    workflowId?: string;
+  }
+
+  let { workflowId }: Props = $props();
 
   let definitions = $state<WorkflowDefinition[]>([]);
   let runs = $state<WorkflowRun[]>([]);
@@ -20,8 +29,19 @@
   let errorMessage = $state('');
   let errorRequestId = $state('');
 
+  let statusFilterTab = $state<'all' | 'on' | 'paused'>('all');
+  let searchQuery = $state('');
   let filterWorkflow = $state('');
   let filterStatus = $state('');
+  let togglingId = $state<string | null>(null);
+
+  let createModalOpen = $state(false);
+  let newName = $state('');
+  let newId = $state('');
+  let newIdTouched = $state(false);
+  let selectedTemplateId = $state<string>('chase_quiet_leads');
+  let creating = $state(false);
+  let createError = $state('');
 
   let triggerModalOpen = $state(false);
   let triggerTarget = $state<WorkflowDefinition | null>(null);
@@ -45,6 +65,7 @@
   }
 
   async function loadAll() {
+    if (workflowId) return;
     loading = true;
     clearError();
     try {
@@ -66,8 +87,104 @@
   }
 
   onMount(() => {
-    void loadAll();
+    if (!workflowId) {
+      void loadAll();
+    }
   });
+
+  const tabCounts = $derived.by(() => {
+    let on = 0;
+    let paused = 0;
+    for (const d of definitions) {
+      if (d.enabled !== false) on += 1;
+      else paused += 1;
+    }
+    return { all: definitions.length, on, paused };
+  });
+
+  const visibleDefinitions = $derived.by(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return definitions.filter((def) => {
+      if (statusFilterTab === 'on' && def.enabled === false) return false;
+      if (statusFilterTab === 'paused' && def.enabled !== false) return false;
+      if (!q) return true;
+      return (
+        def.id.toLowerCase().includes(q) ||
+        (def.name || '').toLowerCase().includes(q) ||
+        (def.description || '').toLowerCase().includes(q)
+      );
+    });
+  });
+
+  function slugifyWorkflowId(val: string): string {
+    const clean = val
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '_')
+      .replace(/^[^a-z]+/, '')
+      .replace(/_+$/g, '')
+      .slice(0, 62);
+    return clean || 'workflow_1';
+  }
+
+  function openCreateModal() {
+    newName = '';
+    newId = '';
+    newIdTouched = false;
+    selectedTemplateId = 'chase_quiet_leads';
+    createError = '';
+    createModalOpen = true;
+  }
+
+  async function submitCreate() {
+    createError = '';
+    const finalId = (newId || slugifyWorkflowId(newName)).trim();
+    if (!/^[a-z][a-z0-9_-]{0,62}$/.test(finalId)) {
+      createError = t('workflows.idHint');
+      return;
+    }
+    const tpl = WORKFLOW_TEMPLATES.find((item) => item.id === selectedTemplateId);
+    const body: Record<string, unknown> = tpl
+      ? {
+          id: finalId,
+          name: newName.trim() || tpl.name,
+          description: tpl.description,
+          trigger: tpl.definition.trigger,
+          steps: tpl.definition.steps,
+        }
+      : {
+          id: finalId,
+          name: newName.trim() || finalId,
+          trigger: { manual: true },
+          steps: [{ id: 'step_1', label: 'Wait', action: 'delay', duration: '5m', ui: { x: 64, y: 240 } }],
+        };
+
+    creating = true;
+    try {
+      await api.post('/api/v1/admin/workflows', body);
+      createModalOpen = false;
+      router.navigate(`/workflows/${encodeURIComponent(finalId)}`);
+    } catch (err: any) {
+      createError = err?.message || t('workflows.errorAction');
+    } finally {
+      creating = false;
+    }
+  }
+
+  async function toggleDefinition(def: WorkflowDefinition) {
+    if (def.read_only) return;
+    togglingId = def.id;
+    clearError();
+    try {
+      await api.post(`/api/v1/admin/workflows/${encodeURIComponent(def.id)}/toggle`, {
+        enabled: def.enabled === false,
+      });
+      await loadAll();
+    } catch (err: any) {
+      captureError(err, 'workflows.errorAction');
+    } finally {
+      togglingId = null;
+    }
+  }
 
   function statusVariant(status: WorkflowStatus): 'success' | 'danger' | 'warning' | 'info' | 'secondary' {
     switch (status) {
@@ -198,19 +315,27 @@
   }
 </script>
 
+{#if workflowId}
+  <WorkflowEditorView {workflowId} />
+{:else}
 <div class="space-y-6">
   <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
     <div>
       <h1 class="text-2xl font-semibold tracking-tight text-foreground">{t('workflows.title')}</h1>
       <p class="text-sm text-muted-foreground mt-1">{t('workflows.subtitle')}</p>
     </div>
-    <Button variant="outline" size="sm" onclick={() => void loadAll()} disabled={loading}>
-      <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-        <path d="M21 3v5h-5" />
-      </svg>
-      <span>{t('workflows.refresh')}</span>
-    </Button>
+    <div class="flex flex-wrap items-center gap-2">
+      <Button variant="outline" size="sm" onclick={() => void loadAll()} disabled={loading}>
+        <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+        </svg>
+        <span>{t('workflows.refresh')}</span>
+      </Button>
+      <Button variant="primary" size="sm" onclick={openCreateModal}>
+        + {t('workflows.newWorkflow')}
+      </Button>
+    </div>
   </div>
 
   {#if errorMessage}
@@ -229,36 +354,108 @@
   {:else}
     <!-- Definitions -->
     <section class="space-y-3">
-      <h2 class="text-sm font-semibold text-foreground uppercase tracking-wider">{t('workflows.definitions')}</h2>
-      {#if definitions.length === 0}
+      <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-center gap-1 rounded-lg border border-border bg-card p-1 w-fit">
+          <button
+            type="button"
+            onclick={() => { statusFilterTab = 'all'; }}
+            class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors {statusFilterTab === 'all' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground'}"
+          >
+            {t('workflows.tab.all')} {tabCounts.all}
+          </button>
+          <button
+            type="button"
+            onclick={() => { statusFilterTab = 'on'; }}
+            class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors {statusFilterTab === 'on' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground'}"
+          >
+            {t('workflows.tab.on')} {tabCounts.on}
+          </button>
+          <button
+            type="button"
+            onclick={() => { statusFilterTab = 'paused'; }}
+            class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors {statusFilterTab === 'paused' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground'}"
+          >
+            {t('workflows.tab.paused')} {tabCounts.paused}
+          </button>
+        </div>
+        <input
+          type="text"
+          bind:value={searchQuery}
+          placeholder={t('workflows.searchPlaceholder')}
+          class="h-8 w-full sm:w-64 rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+        />
+      </div>
+
+      {#if visibleDefinitions.length === 0}
         <div class="rounded-xl border border-dashed border-border bg-card p-6 text-center text-sm text-muted-foreground">
           {t('workflows.emptyDefinitions')}
         </div>
       {:else}
         <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          {#each definitions as def (def.id)}
-            <div class="rounded-xl border border-border bg-card p-4 flex flex-col justify-between gap-3 shadow-xs">
-              <div class="space-y-2">
+          {#each visibleDefinitions as def (def.id)}
+            {@const issuesCount = def.issues_count ?? def.issues?.length ?? 0}
+            <div class="rounded-xl border border-border bg-card p-4 flex flex-col justify-between gap-3 shadow-xs hover:border-foreground/25 transition-colors">
+              <div class="space-y-2.5">
                 <div class="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 class="text-sm font-semibold text-foreground">{def.name || def.id}</h3>
-                    <p class="text-xs font-mono text-muted-foreground">{def.id}</p>
+                  <button
+                    type="button"
+                    onclick={() => router.navigate(`/workflows/${encodeURIComponent(def.id)}`)}
+                    class="text-left min-w-0 group"
+                  >
+                    <h3 class="truncate text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{def.name || def.id}</h3>
+                    <p class="truncate text-xs font-mono text-muted-foreground">{def.id}</p>
+                  </button>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    {#if def.read_only}
+                      <Badge variant="outline" size="sm">YAML</Badge>
+                    {:else}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={def.enabled !== false}
+                        aria-label={def.id}
+                        disabled={togglingId === def.id || def.published_version === 0}
+                        onclick={() => void toggleDefinition(def)}
+                        class="inline-flex items-center gap-1 rounded-full border border-border px-1.5 py-0.5 text-[10px] font-medium disabled:opacity-50"
+                      >
+                        <span class="size-2 rounded-full {def.enabled !== false ? 'bg-emerald-500' : 'bg-muted-foreground/50'}"></span>
+                        <span>{def.enabled !== false ? t('workflows.enabled') : t('workflows.disabled')}</span>
+                      </button>
+                    {/if}
                   </div>
-                  <Badge variant={def.enabled !== false ? 'success' : 'secondary'} size="sm">
-                    {def.enabled !== false ? t('workflows.enabled') : t('workflows.disabled')}
-                  </Badge>
                 </div>
                 {#if def.description}
-                  <p class="text-xs text-muted-foreground">{def.description}</p>
+                  <p class="line-clamp-2 text-xs text-muted-foreground">{def.description}</p>
                 {/if}
-                <div class="flex flex-wrap gap-1.5 pt-1">
+                <!-- Step-Icon Chain -->
+                <div class="flex flex-wrap items-center gap-1 pt-0.5">
+                  <span class="inline-flex size-5 items-center justify-center rounded border border-amber-500/30 bg-amber-500/10 text-[9px] font-bold text-amber-500" title={t('workflows.triggerBadge')}>
+                    ⚡
+                  </span>
+                  {#each (def.steps || []).slice(0, 5) as st (st.id)}
+                    {@const meta = getActionMeta(st.action)}
+                    <span class="text-[10px] text-muted-foreground">→</span>
+                    <span class="inline-flex size-5 items-center justify-center rounded border text-[9px] font-bold {meta.accentClass}" title={st.id}>
+                      {meta.badgeText}
+                    </span>
+                  {/each}
+                  {#if (def.steps?.length || 0) > 5}
+                    <span class="text-[10px] text-muted-foreground">+{(def.steps?.length || 0) - 5}</span>
+                  {/if}
+                </div>
+                <div class="flex flex-wrap gap-1.5">
                   {#each formatTriggerBadges(def) as trig}
                     <Badge variant="outline" size="sm">{trig}</Badge>
                   {/each}
-                  <Badge variant="info" size="sm">{t('workflows.stepsCount', { count: def.steps?.length || 0 })}</Badge>
+                  {#if issuesCount > 0}
+                    <Badge variant="danger" size="sm">{t('workflows.toFix', { count: issuesCount })}</Badge>
+                  {/if}
                 </div>
               </div>
-              <div class="pt-2 border-t border-border/60 flex justify-end">
+              <div class="pt-2 border-t border-border/60 flex items-center justify-between gap-2">
+                <Button variant="ghost" size="sm" onclick={() => router.navigate(`/workflows/${encodeURIComponent(def.id)}`)}>
+                  {t('workflows.openEditor')}
+                </Button>
                 <Button variant="outline" size="sm" onclick={() => openTriggerModal(def)} disabled={def.enabled === false}>
                   <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <polygon points="6 3 20 12 6 21 6 3" />
@@ -362,6 +559,78 @@
   {/if}
 </div>
 
+<!-- Create Workflow Modal -->
+<Modal
+  bind:open={createModalOpen}
+  title={t('workflows.createTitle')}
+  description={t('workflows.createSubtitle')}
+  size="md"
+  onclose={() => { createModalOpen = false; }}
+>
+  <div class="space-y-4 text-xs">
+    <div class="grid gap-3 sm:grid-cols-2">
+      <div class="space-y-1">
+        <label for="wf-new-name" class="font-medium text-foreground">{t('workflows.nameLabel')}</label>
+        <input
+          id="wf-new-name"
+          type="text"
+          bind:value={newName}
+          placeholder="Chase quiet leads"
+          oninput={() => { if (!newIdTouched) newId = slugifyWorkflowId(newName); }}
+          class="h-8 w-full rounded-md border border-border bg-background px-2.5 text-xs text-foreground"
+        />
+      </div>
+      <div class="space-y-1">
+        <label for="wf-new-id" class="font-medium text-foreground">{t('workflows.idLabel')}</label>
+        <input
+          id="wf-new-id"
+          type="text"
+          bind:value={newId}
+          placeholder="chase_quiet_leads"
+          oninput={() => { newIdTouched = true; }}
+          class="h-8 w-full rounded-md border border-border bg-background px-2.5 font-mono text-xs text-foreground"
+        />
+      </div>
+    </div>
+
+    <div class="space-y-2">
+      <div class="font-medium text-foreground">{t('workflows.createFromTemplate')}</div>
+      <div class="space-y-2">
+        {#each WORKFLOW_TEMPLATES as tpl (tpl.id)}
+          <button
+            type="button"
+            onclick={() => { selectedTemplateId = tpl.id; }}
+            class="w-full rounded-lg border p-2.5 text-left transition-colors {selectedTemplateId === tpl.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/40'}"
+          >
+            <div class="font-medium text-foreground">{i18n.locale === 'tr' ? tpl.nameTr : tpl.name}</div>
+            <div class="text-[11px] text-muted-foreground">{i18n.locale === 'tr' ? tpl.descriptionTr : tpl.description}</div>
+          </button>
+        {/each}
+        <button
+          type="button"
+          onclick={() => { selectedTemplateId = 'blank'; }}
+          class="w-full rounded-lg border p-2.5 text-left transition-colors {selectedTemplateId === 'blank' ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/40'}"
+        >
+          <div class="font-medium text-foreground">{t('workflows.createBlank')}</div>
+        </button>
+      </div>
+    </div>
+
+    {#if createError}
+      <p class="text-xs text-destructive">{createError}</p>
+    {/if}
+  </div>
+  {#snippet footer()}
+    <div class="flex justify-end gap-2">
+      <Button variant="ghost" size="sm" onclick={() => { createModalOpen = false; }}>{t('workflows.cancel')}</Button>
+      <Button variant="primary" size="sm" onclick={() => void submitCreate()} disabled={creating}>
+        {t('workflows.newWorkflow')}
+      </Button>
+    </div>
+  {/snippet}
+</Modal>
+
+<!-- Trigger Run Modal -->
 <Modal
   bind:open={triggerModalOpen}
   title={triggerTarget ? `${t('workflows.triggerTitle')}: ${triggerTarget.id}` : t('workflows.triggerTitle')}
@@ -393,6 +662,7 @@
   {/snippet}
 </Modal>
 
+<!-- Run Inspect Modal -->
 <Modal
   bind:open={inspectModalOpen}
   title={inspectingRun ? `${t('workflows.inspectorTitle')} — ${inspectingRun.run.id}` : t('workflows.inspectorTitle')}
@@ -456,3 +726,4 @@
     </div>
   {/snippet}
 </Modal>
+{/if}
