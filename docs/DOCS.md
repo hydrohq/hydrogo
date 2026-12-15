@@ -24,6 +24,7 @@ HydroGo is built around a key architectural principle:
 - **Single Binary:** Everything is bundled together into one standalone binary, including database migrations, the Svelte 5 Admin Studio SPA, and the API engine.
 - **Multi-Database:** Supports SQLite (zero-config local dev or small sites), PostgreSQL, and MySQL / MariaDB.
 - **Extensible via YAML:** Adding new content structures (FAQs, Testimonials, Team Members, Events) requires zero Go or TypeScript code. Just create a YAML schema in `content-types/`.
+- **ERP-Lite Operational Primitives & Opt-In Modules:** Add `workflows` (with YAML files in `workflows/` as the single source of truth), `ledger` (double-entry account/journal primitive), `push`, and `commerce` only when your project needs them; country-specific tax, e-invoice, and bank integrations live in external modules.
 
 ---
 
@@ -46,9 +47,9 @@ This starts:
 - Admin Studio Vite HMR at `http://127.0.0.1:5173/admin/`
 - A reverse development proxy at `http://127.0.0.1:8090/` which proxies all services under a single port!
 
-### Local Admin Login
+### First-Run Admin Setup & Live Demo
 
-Navigate to [http://127.0.0.1:8090/admin/](http://127.0.0.1:8090/admin/) and log in with your demo credentials.
+On an empty SQLite database, `hydro serve` applies migrations automatically and prints a one-time setup link (`http://127.0.0.1:8080/admin/setup?token=...`) to create your first admin account. Want to explore first in your browser? Try the [Live Admin Demo](https://hydrogo.dev/demo/).
 
 ---
 
