@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-15
+
+### Visual Workflow Studio & Admin UX Polish
+- **Visual DAG Workflow Engine & Draft/Publish Lifecycle (`#189`):** Added 3-dialect RLS `workflow_definitions` storage, graph validation (`ValidateGraph`, cycle detection), `if_else` / `filter` branching actions, draft-safe `StartDraftRun`, and Admin CRUD / Publish / Toggle / Restore endpoints.
+- **Visual Workflow Builder, 3-Pane Runs & Versions UI (`#190`):** Added `/admin/workflows/:id` with an interactive node-and-branch DAG canvas, side Inspector, live validation badges (`N to fix`), Draft/Publish version history & restore, YAML export, and a 3-pane Test-Run step trace viewer.
+- **Collection KPI Strip, Exact-Decimal Calculate Footer & UI Polish (`#191`):** Added `CollectionKpiStrip` and persistent per-column `TableCalculateFooter` (`Count`, `Sum`, `Average`, `Min`, `Max` via `*big.Rat` Aggregate API), plus semantic `StatusPill` badges, right-aligned exact-decimal cells, custom `FilterMenuButton` & upward `Calculate` popovers, `ListOverflowMenu`, and slide-over `RecordPreviewDrawer`.
+- **Record State Stepper, One-Click Workflow Trigger, `1 of N` & `⌘K` Category Chips (`#192`):** Added clickable `FormStateStepper` with clean state labels and deduplicated sidebar buttons, `RecordWorkflowMenu` (`Run workflow`), `FormTopToolbar` with record title & `‹ i of N ›` sibling navigation, `SearchCommandModal` category filter chips (`All`, `Collections`, `Commerce`, `Settings`, `Records`), and disabled-module search guards.
+
+### Hardening & DX
+- **Security, Privacy, Concurrency & DX Parity (`#184`–`#188`):** Hardened security/privacy/concurrency checks, runtime QA UX/import/print/activity fixes, real MCP tool names in API previews, and OpenAPI/SDK/docs parity.
+
 ## [0.16.0] - 2026-12-14
 
 ### New ERP/CRM & Mobile Modules

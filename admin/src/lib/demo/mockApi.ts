@@ -395,7 +395,7 @@ export async function handleDemoRequest<T>(
       window_end_hour: 5,
       env_locked: false,
       last_outcome: 'applied',
-      last_applied_version: '0.16.0',
+      last_applied_version: '0.17.0',
     };
     if (method === 'POST' || method === 'PUT') {
       const next = {
@@ -415,15 +415,15 @@ export async function handleDemoRequest<T>(
   if (path.startsWith('/api/v1/admin/system/updates')) {
     return {
       data: {
-        current_version: '0.16.0',
-        latest_version: '0.16.0',
+        current_version: '0.17.0',
+        latest_version: '0.17.0',
         update_available: false,
         edition: 'core',
         runtime_mode: 'standalone',
         can_self_update: true,
         auto_update_allowed: false,
         change_type: 'none',
-        notes: '### HydroGo v0.16.0\n- Workflow approval inbox (`action: approval`) & live approval badges\n- Declarative exact-decimal dashboards (`views.dashboard`) via Aggregate API\n- Double-entry general ledger & end-of-day cash reconciliation\n- Atomic `+N/-N` stock delta adjustments & movement audit trail\n- Collection Kanban board, Room Calendar, Master-Detail lines, and Amend revisions',
+        notes: '### HydroGo v0.17.0\n- Workflow approval inbox (`action: approval`) & live approval badges\n- Declarative exact-decimal dashboards (`views.dashboard`) via Aggregate API\n- Double-entry general ledger & end-of-day cash reconciliation\n- Atomic `+N/-N` stock delta adjustments & movement audit trail\n- Collection Kanban board, Room Calendar, Master-Detail lines, and Amend revisions',
         checked_at: new Date().toISOString(),
       },
     } as T;
@@ -433,7 +433,7 @@ export async function handleDemoRequest<T>(
     const cur = state.telemetryState ?? { state: 'enabled', enabled: true, env_locked: false };
     const preview_payload = {
       install_id: 'demo-00000000-0000-4000-8000-000000000001',
-      version: '0.16.0',
+      version: '0.17.0',
       edition: 'core',
       os: 'linux',
       arch: 'arm64',
@@ -502,7 +502,7 @@ export async function handleDemoRequest<T>(
   if (path.startsWith('/api/v1/admin/system')) {
     return {
       data: {
-        version: '0.16.0',
+        version: '0.17.0',
         go_version: 'go1.27.5',
         dialect: 'sqlite',
         capacity_profile: 'standard',
