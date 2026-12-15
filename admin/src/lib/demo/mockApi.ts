@@ -2,7 +2,7 @@ import { createInitialDemoState, buildDashboardPayload, type DemoState } from '.
 import { handleErpDemoRequest } from './erpMockHandlers';
 import { filterDemoRecords } from './demoFiltersAndViews';
 
-const STORAGE_KEY = 'hydrogo_admin_demo_v6';
+const STORAGE_KEY = 'hydrogo_admin_demo_v7';
 
 function loadState(): DemoState {
   if (typeof window === 'undefined') return createInitialDemoState();

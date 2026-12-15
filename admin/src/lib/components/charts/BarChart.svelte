@@ -21,9 +21,9 @@
   const maxVal = $derived(Math.max(1, ...magnitudes));
 </script>
 
-<div class="flex h-full flex-col rounded-xl border border-border bg-card p-4 shadow-xs">
+<div class="flex h-full flex-col rounded-lg border border-border bg-card p-4">
   <div class="mb-3 flex items-center justify-between gap-2">
-    <h3 class="text-sm font-semibold text-foreground">{title}</h3>
+    <h3 class="text-xs font-medium text-foreground">{title}</h3>
     {#if hoveredIdx !== null && rows[hoveredIdx]}
       <span class="rounded bg-muted px-2 py-0.5 text-xs font-mono text-foreground tabular-nums">
         {rows[hoveredIdx].label}: {formatExactDecimal(rows[hoveredIdx].rawValue, format)}
@@ -46,6 +46,8 @@
         role="img"
         aria-label={title}
       >
+        <line x1="8" y1="12" x2={width - 8} y2="12" stroke="currentColor" class="text-border/50" stroke-width="1" />
+        <line x1="8" y1={Math.round(height / 2)} x2={width - 8} y2={Math.round(height / 2)} stroke="currentColor" class="text-border/50" stroke-width="1" />
         <line x1="8" y1={height} x2={width - 8} y2={height} stroke="currentColor" class="text-border" stroke-width="1" />
         {#each rows as row, idx (row.label + '-' + idx)}
           {@const mag = magnitudes[idx] ?? 0}

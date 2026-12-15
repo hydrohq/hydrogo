@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AdminAppWorkspace } from '$lib/api/types';
   import { t } from '$lib/i18n/index.svelte';
-  import { brandingStore } from '$lib/stores/branding.svelte';
+  import { BUILTIN_WS_ALL } from '$lib/stores/workspace.svelte';
 
   interface Props {
     workspaces: AdminAppWorkspace[];
@@ -17,10 +17,7 @@
   let triggerEl = $state<HTMLButtonElement | null>(null);
 
   const active = $derived(workspaces.find((ws) => ws.id === activeId) ?? workspaces[0]);
-  const brand = $derived(brandingStore.branding);
-  const displayName = $derived(
-    active?.id === '__all' ? (brand?.name?.trim() || 'HydroGo') : (active?.label || brand?.name?.trim() || 'HydroGo')
-  );
+  const displayName = $derived(active?.label || t('nav.workspace.all'));
 
   function handleWindowClick(e: MouseEvent) {
     if (!open || !containerEl) return;
@@ -62,15 +59,20 @@
       onclick={() => { open = !open; }}
       class="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground cursor-pointer {collapsed ? 'justify-center px-0' : ''}"
     >
-      {#if brand?.logo_url}
-        <img src={brand.logo_url} alt="" class="size-5 shrink-0 rounded-md object-contain" />
-      {:else}
-        <span
-          class="size-5 shrink-0 rounded-md bg-gradient-to-br {swatchGradient(active?.id || '')} text-[10px] font-semibold text-white inline-flex items-center justify-center shadow-xs"
-        >
+      <span
+        class="size-5 shrink-0 rounded-md bg-gradient-to-br {swatchGradient(active?.id || '')} text-[10px] font-semibold text-white inline-flex items-center justify-center shadow-xs"
+      >
+        {#if active?.id === BUILTIN_WS_ALL}
+          <svg class="size-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <rect x="2" y="2" width="5" height="5" rx="1" />
+            <rect x="9" y="2" width="5" height="5" rx="1" />
+            <rect x="2" y="9" width="5" height="5" rx="1" />
+            <rect x="9" y="9" width="5" height="5" rx="1" />
+          </svg>
+        {:else}
           {displayName.charAt(0).toUpperCase()}
-        </span>
-      {/if}
+        {/if}
+      </span>
       {#if !collapsed}
         <span class="truncate text-xs font-semibold text-sidebar-foreground flex-1">{displayName}</span>
         <svg class="size-3.5 shrink-0 text-sidebar-foreground/55" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -104,7 +106,16 @@
             <span
               class="size-4 shrink-0 rounded bg-gradient-to-br {swatchGradient(ws.id)} text-[9px] font-semibold text-white inline-flex items-center justify-center"
             >
-              {ws.label.charAt(0).toUpperCase()}
+              {#if ws.id === BUILTIN_WS_ALL}
+                <svg class="size-2.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  <rect x="2" y="2" width="5" height="5" rx="1" />
+                  <rect x="9" y="2" width="5" height="5" rx="1" />
+                  <rect x="2" y="9" width="5" height="5" rx="1" />
+                  <rect x="9" y="9" width="5" height="5" rx="1" />
+                </svg>
+              {:else}
+                {ws.label.charAt(0).toUpperCase()}
+              {/if}
             </span>
             <span class="truncate flex-1">{ws.label}</span>
             {#if selected}
