@@ -441,6 +441,7 @@ func (d Definition) adminActions() (recordActions, bulkActions []adminstudio.Act
 			Label:      action.Label,
 			Scope:      string(action.Scope),
 			Permission: action.Permission,
+			When:       action.When,
 			Inputs:     toAdminActionInputs(action.Inputs),
 		}
 		if action.Scope == collections.ActionScopeBulk {

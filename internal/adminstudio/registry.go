@@ -104,6 +104,7 @@ type Action struct {
 	ID         string        `json:"id,omitempty" yaml:"id,omitempty"`
 	Scope      string        `json:"scope,omitempty" yaml:"scope,omitempty"`
 	Permission string        `json:"permission,omitempty" yaml:"permission,omitempty"`
+	When       string        `json:"when,omitempty" yaml:"when,omitempty"`
 	Inputs     []ActionInput `json:"inputs,omitempty" yaml:"inputs,omitempty"`
 }
 

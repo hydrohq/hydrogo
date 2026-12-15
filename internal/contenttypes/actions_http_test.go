@@ -446,3 +446,22 @@ func TestBulkActionErrorMapping(t *testing.T) {
 		t.Fatalf("runner failure: %d %s", response.Code, response.Body)
 	}
 }
+
+func TestAdminMetadataExposesActionWhenCondition(t *testing.T) {
+	defs, err := loadDefinitionFile(t, actionsYAML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	collection := defs[0].AdminCollection()
+	var notify *adminstudioActionAlias
+	for i := range collection.Actions {
+		if collection.Actions[i].ID == "notify" {
+			notify = &adminstudioActionAlias{When: collection.Actions[i].When}
+		}
+	}
+	if notify == nil || notify.When != "status == 'draft'" {
+		t.Fatalf("admin action metadata lost when condition: %+v", collection.Actions)
+	}
+}
+
+type adminstudioActionAlias struct{ When string }
