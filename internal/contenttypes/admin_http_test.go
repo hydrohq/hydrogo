@@ -340,3 +340,65 @@ fields:
 		t.Fatalf("readonly transition with current version: %d %s", voided.Code, voided.Body)
 	}
 }
+
+func TestAdminContentAPICompoundFiltersContainsAndAggregate(t *testing.T) {
+	const dealsYAML = `id: deals
+label: Deals
+title_field: title
+fields:
+  - {id: title, label: Title, kind: text, required: true, filterable: true}
+  - {id: amount, label: Amount, kind: number, decimals: 2, filterable: true}
+  - {id: status, label: Status, kind: select, options: [lead, active, cancelled], filterable: true}
+  - {id: internal_cost, label: Internal Cost, kind: number, decimals: 2, filterable: true, read_permission: deals.cost.read}
+`
+	service, types := newServiceFor(t, dealsYAML)
+	restricted := adminMux(AdminAPI{
+		Service:   service,
+		Types:     types,
+		Authorize: allowAll,
+		Can:       func(_ *http.Request, perm string) bool { return false },
+	})
+	for _, payload := range []string{
+		`{"title":"Acme Renewal","amount":150.25,"status":"active","internal_cost":50.00}`,
+		`{"title":"Beta Expansion","amount":249.75,"status":"active","internal_cost":80.00}`,
+		`{"title":"Gamma Cancelled","amount":300.00,"status":"cancelled","internal_cost":100.00}`,
+		`{"title":"Delta Small","amount":50.00,"status":"lead","internal_cost":10.00}`,
+	} {
+		if resp, _ := call(t, restricted, http.MethodPost, AdminAPIPath+"/deals", payload); resp.Code != http.StatusCreated {
+			t.Fatalf("create failed: %d %s", resp.Code, resp.Body)
+		}
+	}
+
+	// 1. Compound range + ne filter works on list and aggregate with exact decimals.
+	listResp, listBody := call(t, restricted, http.MethodGet, AdminAPIPath+"/deals?filter[amount][gt]=100&filter[amount][lt]=500&filter[status][ne]=cancelled", "")
+	if listResp.Code != http.StatusOK {
+		t.Fatalf("compound list: %d %s", listResp.Code, listResp.Body)
+	}
+	if rows := listBody["data"].([]any); len(rows) != 2 {
+		t.Fatalf("expected 2 compound rows, got %d: %v", len(rows), rows)
+	}
+
+	aggResp, aggBody := call(t, restricted, http.MethodGet, AdminAPIPath+"/deals/_aggregate?filter[amount][gt]=100&filter[amount][lt]=500&filter[status][ne]=cancelled&sum=amount", "")
+	if aggResp.Code != http.StatusOK {
+		t.Fatalf("compound aggregate: %d %s", aggResp.Code, aggResp.Body)
+	}
+	aggData := data(t, aggBody)
+	total := aggData["total"].(map[string]any)
+	if total["count"] != float64(2) || total["sums"].(map[string]any)["amount"] != "400.00" {
+		t.Fatalf("unexpected aggregate total: %v", total)
+	}
+
+	// 2. contains matches case-insensitively on filterable text fields, rejects numbers.
+	containsResp, containsBody := call(t, restricted, http.MethodGet, AdminAPIPath+"/deals?filter[title][contains]=EXPANSION", "")
+	if containsResp.Code != http.StatusOK || len(containsBody["data"].([]any)) != 1 {
+		t.Fatalf("contains list: %d %v", containsResp.Code, containsBody)
+	}
+	if badNum, _ := call(t, restricted, http.MethodGet, AdminAPIPath+"/deals?filter[amount][contains]=150", ""); badNum.Code != http.StatusBadRequest {
+		t.Fatalf("contains on number: %d", badNum.Code)
+	}
+
+	// 3. Filtering on a field hidden by read_permission fails closed with 400.
+	if hiddenFilter, _ := call(t, restricted, http.MethodGet, AdminAPIPath+"/deals?filter[internal_cost][gt]=0", ""); hiddenFilter.Code != http.StatusBadRequest {
+		t.Fatalf("hidden read_permission filter: %d", hiddenFilter.Code)
+	}
+}

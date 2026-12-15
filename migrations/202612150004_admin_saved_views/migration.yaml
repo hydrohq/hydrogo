@@ -1,0 +1,28 @@
+id: "202612150004_admin_saved_views"
+module: "core"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "58c22bb79946696056ed665d1fd321cd646dc8d771b0df30c8b123cea8aa27a0"
+  postgres: "6f63a7e79e02ded667005d5de6a65fc9bea0521627b440e6f78feec592eff1ca"
+  mysql: "28b4fe907a6847dc3d69675cfdae5c529028ecdd591dee62264afd80ee5be7c5"
+dependencies:
+  - "202612140001_content_attachments"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "core content collections enabled"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Creates empty admin_saved_views table with owner/shared indexes and fail-closed PostgreSQL RLS policies"
+compatibility: "Additive expand-only migration; safe upgrade from v0.14.x and later releases"
+smoke:
+  - "Per-user and shared saved views persist per tenant and collection."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; drop or ignore unused table only on restore."

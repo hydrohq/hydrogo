@@ -121,6 +121,9 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 		if option.Idempotency != nil {
 			admin.Idempotency = option.Idempotency
 		}
+		if option.SavedViews != nil {
+			admin.SavedViews = option.SavedViews
+		}
 	}
 	routes := []router.Route{
 		{Pattern: "GET /api/v1/content/{type}", Access: router.Public, Handler: rateLimitedPublicContent(publicLimiter, http.HandlerFunc(public.List))},

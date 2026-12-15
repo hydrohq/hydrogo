@@ -76,6 +76,8 @@ type AdminAPI struct {
 	AttachmentBlobs AttachmentBlobStore
 	// ImportStore tracks dry-run tokens and Idempotency-Key leases for imports.
 	ImportStore *ImportIdempotencyStore
+	// SavedViews stores per-user and shared saved list views.
+	SavedViews *SavedViewStore
 }
 
 func (a AdminAPI) types() []Definition {
