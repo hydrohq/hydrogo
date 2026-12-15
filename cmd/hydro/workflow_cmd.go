@@ -220,6 +220,12 @@ func resolveWorkflowCLIDir(dir, configPath string) (string, error) {
 	if wfDir == "" {
 		wfDir = "workflows"
 	}
+	// HYDRO_WORKFLOWS_DIR is a caller/environment path. config.Load already
+	// applied it; keep its working-directory semantics instead of rebasing it
+	// onto the config file's directory.
+	if strings.TrimSpace(os.Getenv("HYDRO_WORKFLOWS_DIR")) != "" {
+		return wfDir, nil
+	}
 	if !filepath.IsAbs(wfDir) {
 		wfDir = filepath.Join(filepath.Dir(configPath), wfDir)
 	}

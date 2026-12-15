@@ -172,3 +172,49 @@ steps:
 		t.Fatalf("unexpected runs text output: %s", out.String())
 	}
 }
+
+func TestWorkflowCommandConfigKeepsEnvWorkflowsDirRelativeToCWD(t *testing.T) {
+	root := t.TempDir()
+	configDir := filepath.Join(root, "etc")
+	configWfDir := filepath.Join(configDir, "workflows")
+	cwdWfDir := filepath.Join(root, "cwd", "workflows")
+	for _, dir := range []string{configWfDir, cwdWfDir} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	configPath := filepath.Join(configDir, "config.yaml")
+	// No workflows_dir in YAML: without the fix, the default relative path would
+	// be rebased under configDir for commands using --config.
+	if err := os.WriteFile(configPath, []byte("database:\n  dialect: sqlite\n  dsn: data/app.db\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configWfDir, "from-config.yaml"), []byte("id: from-config\nname: Config\ntrigger: {manual: true}\nsteps: [{id: wait, action: delay, duration: 1m}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cwdWfDir, "from-env.yaml"), []byte("id: from-env\nname: Env\ntrigger: {manual: true}\nsteps: [{id: wait, action: delay, duration: 1m}]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("HYDRO_WORKFLOWS_DIR", "workflows")
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(filepath.Join(root, "cwd")); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(wd) }()
+
+	var out, errBuf bytes.Buffer
+	if err := run([]string{"workflow", "list", "--config", configPath, "--json"}, strings.NewReader(""), &out, &errBuf); err != nil {
+		t.Fatalf("workflow list with env failed: %v (stderr=%s)", err, errBuf.String())
+	}
+	var listed []workflows.Definition
+	if err := json.Unmarshal(out.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].ID != "from-env" {
+		t.Fatalf("HYDRO_WORKFLOWS_DIR should stay relative to cwd, got %+v", listed)
+	}
+}
