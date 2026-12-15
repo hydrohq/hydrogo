@@ -40,7 +40,7 @@ func contentTypeRoutes(ctx context.Context, dir string, service collections.Serv
 			return provider()
 		}
 	}
-	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil, nil, nil, nil, attachmentDeps{}, contentTimelineOptions{})
+	return contentTypeRoutesWithContext(ctx, dir, service, scopes, locales, presence, hook, publicLimiter, hub, principalResolver, provider, ctxProvider, nil, nil, nil, nil, nil, attachmentDeps{}, contentTimelineOptions{})
 }
 
 type attachmentDeps struct {
@@ -48,7 +48,7 @@ type attachmentDeps struct {
 	blobs contenttypes.AttachmentBlobStore
 }
 
-func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte, printEngine *printdoc.Engine, pdfConverter printdoc.PDFConverter, detailAudit audit.DetailRecorder, attDeps attachmentDeps, timelineOpts contentTimelineOptions, options ...contentActionOptions) ([]contenttypes.Definition, []router.Route, error) {
+func contentTypeRoutesWithContext(ctx context.Context, dir string, service collections.Service, scopes []tenant.Scope, locales contenttypes.Locales, presence *realtime.Presence, hook contenttypes.HookCaller, publicLimiter security.RateLimiter, hub *realtime.Hub, principalResolver func(r *http.Request) contenttypes.Principal, provider func() []contenttypes.Definition, ctxProvider func(context.Context) []contenttypes.Definition, openAPIBase []byte, activeModules map[string]bool, printEngine *printdoc.Engine, pdfConverter printdoc.PDFConverter, detailAudit audit.DetailRecorder, attDeps attachmentDeps, timelineOpts contentTimelineOptions, options ...contentActionOptions) ([]contenttypes.Definition, []router.Route, error) {
 	types, err := contenttypes.LoadDir(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("content types: %w", err)
@@ -149,6 +149,9 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 			if err != nil {
 				http.Error(w, "failed to generate openapi specification", http.StatusInternalServerError)
 				return
+			}
+			if len(activeModules) > 0 {
+				doc = openapi.ForModules(doc, activeModules)
 			}
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			_, _ = w.Write(doc)

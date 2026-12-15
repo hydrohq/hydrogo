@@ -6,10 +6,29 @@ import (
 )
 
 // moduleOf maps a path to the module that serves it; "" means always served.
+// Module-gated paths are omitted from the served spec when their module is off
+// so the document never advertises an endpoint that answers 404.
 func moduleOf(path string) string {
-	for _, module := range []string{"pages", "news"} {
+	for _, module := range []string{"pages", "news", "realtime"} {
 		if path == "/api/v1/"+module || strings.HasPrefix(path, "/api/v1/"+module+"/") {
 			return module
+		}
+	}
+	prefixes := []struct {
+		module string
+		prefix string
+	}{
+		{"commerce", "/api/v1/admin/commerce/"},
+		{"commerce", "/api/v1/commerce/"},
+		{"ledger", "/api/v1/admin/ledger/"},
+		{"workflows", "/api/v1/admin/workflows"},
+		{"workflows", "/api/v1/admin/approvals"},
+		{"push", "/api/v1/push/"},
+		{"site", "/api/v1/admin/site/"},
+	}
+	for _, entry := range prefixes {
+		if path == strings.TrimSuffix(entry.prefix, "/") || strings.HasPrefix(path, entry.prefix) {
+			return entry.module
 		}
 	}
 	return ""
