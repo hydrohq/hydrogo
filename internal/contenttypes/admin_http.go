@@ -448,10 +448,18 @@ func (a AdminAPI) delete(w http.ResponseWriter, r *http.Request) {
 	if !a.hookGuard(w, r, definition, HookEvent{On: "delete", ID: r.PathValue("id"), Fields: a.storedFields(r, definition, r.PathValue("id"))}) {
 		return
 	}
-	if err := a.Service.DeleteRecord(r.Context(), definition.ID, r.PathValue("id")); err != nil {
+	id := r.PathValue("id")
+	var auditBefore map[string]any
+	if a.Audit != nil {
+		if existing, getErr := a.Service.GetRecord(r.Context(), definition.ID, id); getErr == nil {
+			auditBefore = existing.Data
+		}
+	}
+	if err := a.Service.DeleteRecord(r.Context(), definition.ID, id); err != nil {
 		writeServiceError(w, r, err, collections.Schema{})
 		return
 	}
+	a.recordContentAudit(r, "content.delete", definition.ID, id, auditBefore, nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -754,9 +762,18 @@ func (a AdminAPI) state(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var auditBefore map[string]any
+	if a.Audit != nil {
+		if existing, getErr := a.Service.GetRecord(r.Context(), definition.ID, id); getErr == nil {
+			auditBefore = existing.Data
+		}
+	}
 	if _, err := a.Service.TransitionWithInputs(r.Context(), definition.ID, id, input.To, input.Version, input.Inputs, can); err != nil {
 		writeServiceError(w, r, err, schema)
 		return
+	}
+	if updated, getErr := a.Service.GetRecord(r.Context(), definition.ID, id); getErr == nil {
+		a.recordContentAudit(r, "content.state", definition.ID, id, auditBefore, updated.Data)
 	}
 	a.current(w, r, definition.ID, id)
 }

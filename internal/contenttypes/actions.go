@@ -282,6 +282,17 @@ func (a AdminAPI) runAction(w http.ResponseWriter, r *http.Request, bulk bool) {
 		api.WriteError(w, r, http.StatusBadGateway, "the action failed", map[string]string{"_action": err.Error()})
 		return
 	}
+	if !response.Replayed {
+		for _, before := range records {
+			var after map[string]any
+			if updated, getErr := a.Service.GetRecord(r.Context(), definition.ID, before.ID); getErr == nil {
+				after = updated.Data
+			} else {
+				after = before.Data
+			}
+			a.recordContentAudit(r, "content.action", definition.ID, before.ID, before.Data, after)
+		}
+	}
 	api.WriteData(w, http.StatusOK, response, nil)
 }
 
