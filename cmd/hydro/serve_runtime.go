@@ -216,7 +216,7 @@ func (a *serveApp) initOptionalModules() error {
 			apiKey = strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))
 		}
 		if apiKey != "" || strings.EqualFold(strings.TrimSpace(os.Getenv("HYDRO_AI_ENABLED")), "true") {
-			endpoint := strings.TrimSpace(os.Getenv("HYDRO_AI_ENDPOINT"))
+			endpoint := aiEndpointFromEnv()
 			if endpoint == "" {
 				endpoint = "https://api.openai.com/v1/chat/completions"
 			}

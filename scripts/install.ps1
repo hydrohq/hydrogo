@@ -1,6 +1,6 @@
 # Install the hydro CLI on Windows without the Setup.exe (per-user, adds to PATH):
 #   irm https://github.com/hydrohq/hydrogo/releases/latest/download/install.ps1 | iex
-# Set $env:HYDRO_VERSION (for example v0.10.0) to pin a version.
+# Set $env:HYDRO_VERSION (for example v0.16.0) to pin a version.
 # Set $env:HYDRO_INSTALL_GO='1' to install Go automatically if missing, or '0' to skip prompting.
 $ErrorActionPreference = 'Stop'
 $repo = 'hydrohq/hydrogo'

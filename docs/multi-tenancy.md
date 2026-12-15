@@ -17,10 +17,10 @@ this page for a normal single-site deployment.
 ```yaml
 tenancy:
   enabled: true
-  # true: an unrecognized Host header is refused (404) instead of falling
-  # through to a default tenant. Set this once every real host you serve
-  # is listed below.
-  require_host: false
+  # When tenancy.enabled is true HydroGo enforces require_host=true: an
+  # unrecognized Host header is refused (404) instead of falling through
+  # to a default tenant, so list every real host below.
+  require_host: true
   hosts:
     customer-a.example.com: "tenant-a"
     customer-b.example.com: "tenant-b"
@@ -75,6 +75,8 @@ hydro tenant list [--json]                                    # configured tenan
 hydro tenant validate                                          # config/schema sanity check
 hydro tenant provision --tenant-id ID --admin-email E --admin-password-stdin
 hydro tenant backfill (--tenant-id ID|--active) [--dry-run|--confirm]
+hydro tenant export <tenant-id> [--output snapshot.tar.gz] [--json]
+hydro tenant import <archive|-> [--new-tenant-id ID] [--json]
 ```
 
 `backfill` assigns pre-existing empty-tenant rows (e.g. after turning

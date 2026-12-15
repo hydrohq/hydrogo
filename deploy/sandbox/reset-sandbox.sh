@@ -31,10 +31,15 @@ TARGET_DB="${SANDBOX_DIR}/data/sandbox.db"
 
 mkdir -p "${SANDBOX_DIR}/data" "${SANDBOX_DIR}/data/media"
 
+STAGING_CONFIG="${STAGING_DIR}/config.yaml"
+# The sandbox config already contains database.dsn; passing --database-dsn as
+# well is rejected as two secret sources. Derive a staging config instead.
+sed "s|^  dsn:.*|  dsn: \"${STAGING_DB}\"|" "$HYDRO_CONFIG" > "$STAGING_CONFIG"
+
 echo "[hydro-sandbox-reset] preparing clean database"
-"$HYDRO_BIN" migrate --config "$HYDRO_CONFIG" --database-dialect sqlite --database-dsn "$STAGING_DB"
-"$HYDRO_BIN" seed --config "$HYDRO_CONFIG" --database-dialect sqlite --database-dsn "$STAGING_DB" --confirm-demo --clean --force-prod
-printf '%s\n' "$HYDRO_DEMO_PASSWORD" | "$HYDRO_BIN" create-admin --config "$HYDRO_CONFIG" --database-dialect sqlite --database-dsn "$STAGING_DB" --email "$HYDRO_DEMO_EMAIL" --password-stdin
+"$HYDRO_BIN" migrate --config "$STAGING_CONFIG"
+"$HYDRO_BIN" seed --config "$STAGING_CONFIG" --confirm-demo --clean --force-prod
+printf '%s\n' "$HYDRO_DEMO_PASSWORD" | "$HYDRO_BIN" create-admin --config "$STAGING_CONFIG" --email "$HYDRO_DEMO_EMAIL" --password-stdin
 
 echo "[hydro-sandbox-reset] swapping database and restarting ${SERVICE_NAME}"
 systemctl stop "$SERVICE_NAME" || true

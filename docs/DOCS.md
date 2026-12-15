@@ -90,28 +90,13 @@ To create a new content type, simply create a YAML file in `content-types/<id>.y
 
 ```yaml
 id: faq
-name: FAQ
-singular: Question
-plural: Questions
+label: FAQ
+title_field: question
 public: true
-list:
-  search: [question, answer]
-  default_sort: -created_at
 fields:
-  - id: question
-    name: Question
-    type: text
-    required: true
-    localized: true
-  - id: answer
-    name: Answer
-    type: rich_text
-    required: true
-    localized: true
-  - id: category
-    name: Category
-    type: select
-    options: [General, Billing, Technical]
+  - {id: question, label: Question, kind: text, required: true, list: true, searchable: true, localized: true}
+  - {id: answer, label: Answer, kind: richtext, required: true, searchable: true, localized: true}
+  - {id: category, label: Category, kind: select, options: [general, billing, technical], list: true, filterable: true}
 ```
 
 HydroGo automatically creates:
@@ -144,7 +129,11 @@ All successful API responses adhere to the standard envelope:
 | `GET` | `/api/v1/pages/by-slug` | Fetch page by slug (`?locale=en&slug=about`) |
 | `GET` | `/api/v1/news` | List published news articles (`?locale=en&limit=10`) |
 | `GET` | `/api/v1/news/by-slug` | Fetch news article by slug (`?locale=en&slug=...`) |
-| `GET` | `/api/v1/content/{type}` | Fetch custom content items (e.g. `/api/v1/content/faq`) |
+| `GET` | `/api/v1/pages/{locale}/{slug}` | Path form of a published page detail |
+| `GET` | `/api/v1/news/{locale}/{slug}` | Path form of a published news detail |
+| `GET` | `/api/v1/content/{type}` | Fetch custom content items with `?search=`, `?filter[field]=`, `?aggregate=` and `?group_by=` |
+| `GET` | `/api/v1/search` | Cross-collection full-text search (`?q=`) |
+| `GET` | `/api/v1/search/autocomplete` | Public page/news autocomplete (`?q=`) |
 | `GET` | `/media/{storage_key}` | Public media assets (images, PDFs) |
 | `GET` | `/readyz` | Health & readiness probe (`200 OK ready`) |
 
@@ -198,3 +187,69 @@ One Docker image (`deploy/paas/Dockerfile`) runs on Fly.io, Cloudflare Container
 [deployment.md](deployment.md#managed-container-platforms-flyio-cloudflare-containers-render-railway).
 
 More: [getting-started.md](getting-started.md), [deployment.md](deployment.md), [upgrading.md](upgrading.md).
+
+
+---
+
+## Complete Documentation Index (58 documents)
+
+| Document | Title |
+|---|---|
+| [docs/DEVELOPMENT.md](DEVELOPMENT.md) | Development |
+| [docs/DOCS.md](DOCS.md) | HydroGo Documentation |
+| [docs/HEADLESS_API.md](HEADLESS_API.md) | HydroGo v2 Headless API Guide |
+| [docs/PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | HydroGo Project Context |
+| [docs/README.md](README.md) | Documentation |
+| [docs/SECURITY.md](SECURITY.md) | Security Policy |
+| [docs/VISION.md](VISION.md) | HydroGo Architecture & Roadmap (HydroGo 2.0) |
+| [docs/admin-customization.md](admin-customization.md) | Customizing the Admin Workspace & App Mode |
+| [docs/api/MOBILE_API_SPECIFICATION.md](api/MOBILE_API_SPECIFICATION.md) | Staff Mobile API Specification & Integration Guide |
+| [docs/architecture/CODEMAP.md](architecture/CODEMAP.md) | Code map |
+| [docs/architecture/CONFIG_PRECEDENCE.md](architecture/CONFIG_PRECEDENCE.md) | Configuration and settings precedence |
+| [docs/architecture/MASTER_BRIEF.md](architecture/MASTER_BRIEF.md) | HydroGo Core Master Architecture Brief & Delivery Charter |
+| [docs/commerce.md](commerce.md) | Commerce |
+| [docs/content-types.md](content-types.md) | Content types |
+| [docs/decisions/0001-cms-focus.md](decisions/0001-cms-focus.md) | 0001: Refocus HydroGo as a CMS |
+| [docs/decisions/0002-content-types.md](decisions/0002-content-types.md) | 0002: One way to define a content type |
+| [docs/decisions/0003-social-sign-in.md](decisions/0003-social-sign-in.md) | 0003: Social sign-in for both admin staff and members |
+| [docs/decisions/0004-theme-appearance-css.md](decisions/0004-theme-appearance-css.md) | 0004: Theme contract carries the admin's Appearance CSS |
+| [docs/decisions/0005-admin-svelte-spa.md](decisions/0005-admin-svelte-spa.md) | 0005: Headless core, admin panel rebuilt as a Svelte SPA |
+| [docs/decisions/0006-freeze-legacy-peripherals-and-view-pipeline.md](decisions/0006-freeze-legacy-peripherals-and-view-pipeline.md) | 0006: Freeze legacy peripherals and native view pipeline |
+| [docs/decisions/0007-template-cms-distribution.md](decisions/0007-template-cms-distribution.md) | 0007: Distribute HydroGo as a template CMS |
+| [docs/decisions/0008-business-application-capabilities.md](decisions/0008-business-application-capabilities.md) | 0008: Business-application capabilities in core |
+| [docs/decisions/0009-core-owned-event-outbox-and-migration-baseline.md](decisions/0009-core-owned-event-outbox-and-migration-baseline.md) | 0009: Core-owned event outbox and a migration baseline for new databases |
+| [docs/decisions/0010-generic-reports-and-jobs.md](decisions/0010-generic-reports-and-jobs.md) | 0010: Generic reports and job visibility in core, not per project |
+| [docs/decisions/0011-generated-role-permission-tests.md](decisions/0011-generated-role-permission-tests.md) | 0011: Generate per-role permission tests from content types |
+| [docs/decisions/0012-commerce-catalog-as-content-types.md](decisions/0012-commerce-catalog-as-content-types.md) | 0012: Commerce catalog as content types, not a new engine feature |
+| [docs/decisions/0013-commerce-cart-checkout-module.md](decisions/0013-commerce-cart-checkout-module.md) | 0013: `modules/commerce` for stock, cart, checkout and orders |
+| [docs/decisions/0015-commerce-starter.md](decisions/0015-commerce-starter.md) | 0015: `examples/commerce-starter` |
+| [docs/decisions/0016-commerce-starter-catalog-sections.md](decisions/0016-commerce-starter-catalog-sections.md) | 0016: Commerce starter catalog sections (category pages, search, galleries) |
+| [docs/decisions/0017-commerce-tax-shipping-discounts-currencies.md](decisions/0017-commerce-tax-shipping-discounts-currencies.md) | 0017: Tax, shipping, discount codes and display currencies |
+| [docs/decisions/0018-commerce-reconciliation.md](decisions/0018-commerce-reconciliation.md) | 0018: Commerce reconciliation and drift alerting |
+| [docs/decisions/0019-commerce-order-notifications-and-member-login.md](decisions/0019-commerce-order-notifications-and-member-login.md) | 0019: Order notifications and storefront member login |
+| [docs/decisions/0021-commerce-admin-orders-and-payment-scope.md](decisions/0021-commerce-admin-orders-and-payment-scope.md) | 0021: Admin order screen, order district, and parking payment/carrier verification |
+| [docs/decisions/0022-audit-remediation.md](decisions/0022-audit-remediation.md) | 0022: 2026-10-24 audit remediation |
+| [docs/decisions/0023-frontend-toolchain-bump-and-sveltekit-3-blocker.md](decisions/0023-frontend-toolchain-bump-and-sveltekit-3-blocker.md) | 0023: Admin toolchain bump; SvelteKit 3 blocked by an env-folding regression |
+| [docs/decisions/0024-news-taxonomy-tenant-isolation.md](decisions/0024-news-taxonomy-tenant-isolation.md) | 0024: News taxonomy had no tenant isolation at all |
+| [docs/decisions/0025-sveltekit-cve-mitigation-without-the-major-bump.md](decisions/0025-sveltekit-cve-mitigation-without-the-major-bump.md) | 0025: Closing the two SvelteKit CVEs without the blocked version bump |
+| [docs/decisions/0026-sveltekit-starter-static-adapter.md](decisions/0026-sveltekit-starter-static-adapter.md) | 0026: `sveltekit-starter` converted to a static SPA (adapter-static) |
+| [docs/decisions/0027-realtime-baas-and-row-level-access-rules.md](decisions/0027-realtime-baas-and-row-level-access-rules.md) | 0027: Realtime BaaS (PocketBase Parity) and Row-Level Access Rules |
+| [docs/decisions/0028-ai-agent-control-plane-and-mcp.md](decisions/0028-ai-agent-control-plane-and-mcp.md) | 0028: AI-Agent Control Plane & Model Context Protocol (MCP) Architecture |
+| [docs/decisions/0029-platform-orchestrator-and-resource-governor.md](decisions/0029-platform-orchestrator-and-resource-governor.md) | 0029: Platform Orchestrator, Resource Governor & Multi-Tenant SaaS Control Plane |
+| [docs/decisions/0030-ai-workspace-copilot-and-boutique-factory.md](decisions/0030-ai-workspace-copilot-and-boutique-factory.md) | 0030. Multi-Adapter AI Workspace Copilot and Digital Boutique Factory |
+| [docs/decisions/0031-ai-generation-and-prompt-registry.md](decisions/0031-ai-generation-and-prompt-registry.md) | 0031. AI Generation Engine, Prompt Registry, and Section-Based Storefront |
+| [docs/decisions/0032-fail-closed-rls-and-zero-dependency-memory-engine.md](decisions/0032-fail-closed-rls-and-zero-dependency-memory-engine.md) | 0032. Fail-Closed PostgreSQL RLS, Zero-Dependency In-Memory Engine, and Storefront Resilience |
+| [docs/decisions/0035-framework-like-application-engine-vision.md](decisions/0035-framework-like-application-engine-vision.md) | 0035: Realigning HydroGo as a Framework-like Go CMS & Application Engine |
+| [docs/decisions/0036-config-extensions-for-add-on-modules.md](decisions/0036-config-extensions-for-add-on-modules.md) | 0036: Config extensions for add-on modules |
+| [docs/decisions/0037-first-run-locale-and-translated-labels.md](decisions/0037-first-run-locale-and-translated-labels.md) | 0037: English first run and translated content type labels |
+| [docs/decisions/0038-telemetry-opt-out.md](decisions/0038-telemetry-opt-out.md) | 0038. Installation telemetry is on by default and opt-out |
+| [docs/decisions/0039-go-extensibility-api.md](decisions/0039-go-extensibility-api.md) | ADR 0039: Public Go Extensibility API (`github.com/hydrohq/hydrogo`) |
+| [docs/decisions/0040-durable-workflows.md](decisions/0040-durable-workflows.md) | ADR 0040: Declarative Durable Workflows |
+| [docs/decisions/0041-admin-extension-integrity.md](decisions/0041-admin-extension-integrity.md) | 0041: Optional SHA-256 pinning for Admin extension assets |
+| [docs/decisions/README.md](decisions/README.md) | Decision records |
+| [docs/deployment.md](deployment.md) | Deployment |
+| [docs/getting-started.md](getting-started.md) | Getting started |
+| [docs/guides/mcp-agent-guide.md](guides/mcp-agent-guide.md) | HydroGo AI Agent Guide (Model Context Protocol) |
+| [docs/multi-tenancy.md](multi-tenancy.md) | Multi-tenancy |
+| [docs/telemetry.md](telemetry.md) | Telemetry |
+| [docs/upgrading.md](upgrading.md) | Upgrading and versions |

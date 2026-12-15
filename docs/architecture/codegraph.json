@@ -1087,7 +1087,7 @@
     {
       "id": "internal/openapi",
       "layer": "internal",
-      "files": 2,
+      "files": 3,
       "fan_in": 2,
       "fan_out": 1,
       "imports": [

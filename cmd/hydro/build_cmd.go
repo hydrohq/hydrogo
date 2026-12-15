@@ -24,7 +24,7 @@ type buildPluginSpec struct {
 
 type buildCoreSource struct {
 	Dir     string
-	Version string // resolved semver like "v0.12.0" when fetched from module cache; empty for local checkout
+	Version string // resolved semver like "v0.16.0" when fetched from module cache; empty for local checkout
 }
 
 type customBuildOptions struct {
@@ -46,7 +46,7 @@ func buildCommand(args []string, stdout, stderr io.Writer) error {
 	var withSpecs repeatedFlag
 	outputFlag := fs.String("output", "", "output binary path (defaults to hydro.build.yaml output or hydro)")
 	manifestFlag := fs.String("manifest", "", "path to hydro.build.yaml (auto-detected in current directory if present)")
-	coreVerFlag := fs.String("core", "", "HydroGo module version (e.g. v0.12.0 or latest) when building outside a core checkout")
+	coreVerFlag := fs.String("core", "", "HydroGo module version (e.g. v0.16.0 or latest) when building outside a core checkout")
 	coreDirFlag := fs.String("core-dir", "", "path to a local HydroGo core checkout")
 	goBinFlag := fs.String("go-bin", "", "path to go binary or bin directory (defaults to HYDRO_GO_BIN or PATH)")
 	goosFlag := fs.String("goos", "", "optional target GOOS for cross-compilation (e.g. linux)")

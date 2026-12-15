@@ -126,7 +126,19 @@ func minUint8(a, b uint8) uint8 {
 	return b
 }
 
-func seedDemo(args []string, stdout, stderr io.Writer) error {
+func seedSchemaHint(err error) error {
+	if err == nil {
+		return nil
+	}
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "no such table") || strings.Contains(msg, "doesn't exist") || strings.Contains(msg, "unknown table") {
+		return fmt.Errorf("%w\nhint: database schema is missing or outdated; run \"hydro migrate\" first (with the same --config/--database-dialect/--database-dsn) and retry", err)
+	}
+	return err
+}
+
+func seedDemo(args []string, stdout, stderr io.Writer) (retErr error) {
+	defer func() { retErr = seedSchemaHint(retErr) }()
 	flags := flag.NewFlagSet("seed-demo", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	confirmDemo := flags.Bool("confirm-demo", false, "Confirm that this database is a local demo target")

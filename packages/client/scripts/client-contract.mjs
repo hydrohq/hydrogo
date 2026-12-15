@@ -746,3 +746,143 @@ console.log("PASS: v0.14.1 search and realtime (SSE + WebSocket) SDK contract");
 
 
 
+
+// --- v0.16 API/SDK parity additions ---
+// Nested error envelope from staff mobile auth endpoints
+const nestedErrorClient = createHydroGoClient({
+  origin: "https://hydrogo.example",
+  fetch: async () => new Response(JSON.stringify({ error: { code: "UNAUTHORIZED", message: "Token expired", request_id: "req-nested-1" } }), { status: 401 }),
+});
+await assert.rejects(() => nestedErrorClient.listNews("tr"), (error) => {
+  assert.ok(error instanceof HydroGoError);
+  assert.equal(error.code, "UNAUTHORIZED");
+  assert.equal(error.message, "Token expired");
+  assert.equal(error.requestId, "req-nested-1");
+  assert.ok(!String(error.message).includes("[object Object]"));
+  return true;
+});
+
+const parityUrls = [];
+const parityClient = createHydroGoClient({
+  origin: "https://hydrogo.example",
+  authStore: new MemoryAuthStore("member_addr_token"),
+  fetch: async (url, init) => {
+    const u = String(url);
+    parityUrls.push({ url: u, method: init?.method || "GET", headers: new Headers(init?.headers), body: init?.body });
+    if (u.includes("/api/v1/content/leads") && u.includes("aggregate=count")) {
+      return new Response(JSON.stringify({ data: { items: [{ id: "l1" }], aggregates: [{ count: 4 }] }, metadata: { limit: 20, has_more: false } }));
+    }
+    if (u.endsWith("/api/v1/content/leads") && init?.method === "POST") {
+      return new Response(JSON.stringify({ data: { id: "l1" } }));
+    }
+    if (u.endsWith("/batch") && init?.method === "POST") {
+      // Real server envelope: {"data":{"results":[...],"count":N},"metadata":null}.
+      return new Response(JSON.stringify({ data: { results: [{ id: "l1" }], count: 1 }, metadata: null }));
+    }
+    if (u.includes("/attachments") && init?.method === "POST") {
+      return new Response(JSON.stringify({ data: { id: "att_1", content_type: "leads", record_id: "l1", field_id: "doc", filename: "a.txt", mime_type: "text/plain", size_bytes: 3, visibility: "private", created_at: "2026-12-14T00:00:00Z" } }), { status: 201 });
+    }
+    if (u.includes("/attachments") && init?.method === "DELETE") return new Response(null, { status: 204 });
+    if (u.includes("/attachments") && (!init?.method || init.method === "GET")) {
+      // The server returns {"data":[...],"metadata":null}; there is no total field.
+      return new Response(JSON.stringify({ data: [{ id: "att_1" }], metadata: null }));
+    }
+    if (u.includes("/api/v1/search/autocomplete")) {
+      return new Response(JSON.stringify({ items: [{ title: "News", kind: "news", locale: "en", slug: "news" }] }));
+    }
+    if (u.includes("/api/v1/mobile/auth/devices")) {
+      return new Response(JSON.stringify({ devices: [{ device_id: "d1", device_name: "iPhone", platform: "ios", created_at: "2026-12-14T00:00:00Z", last_used_at: "2026-12-14T00:00:00Z", is_current: true }] }));
+    }
+    if (u.includes("/api/v1/mobile/auth/revoke")) return new Response(null, { status: 204 });
+    if (u.endsWith("/api/v1/mobile/member/orders/o1")) {
+      return new Response(JSON.stringify({ id: "o1", status: "paid" }));
+    }
+    if (u.includes("/api/v1/mobile/member/orders")) {
+      return new Response(JSON.stringify({ orders: [{ id: "o1", status: "paid" }], limit: 100 }));
+    }
+    if (u.includes("/api/v1/admin/")) {
+      if (init?.method === "DELETE") return new Response(null, { status: 204 });
+      return new Response(JSON.stringify({ data: { ok: true } }));
+    }
+    return new Response(JSON.stringify({ data: { id: "x" } }));
+  },
+});
+
+const agg = await parityClient.aggregateContent("leads", { aggregate: "count", group_by: "status", filter: { status: "open" } });
+assert.equal(agg.items[0].id, "l1");
+assert.deepEqual(agg.aggregates, [{ count: 4 }]);
+assert.ok(parityUrls.at(-1).url.includes("filter[status]=open".replace("[", "%5B").replace("]", "%5D")) || parityUrls.at(-1).url.includes("filter%5Bstatus%5D=open"));
+assert.ok(parityUrls.at(-1).url.includes("group_by=status"));
+
+await parityClient.listContent("leads", { mine: true });
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/content/leads?mine=1"));
+assert.equal(parityUrls.at(-1).headers.get("authorization"), "Bearer member_addr_token");
+
+await parityClient.createContent("leads", { title: "x" }, { idempotencyKey: "idem-1" });
+assert.equal(parityUrls.at(-1).headers.get("idempotency-key"), "idem-1");
+const batchRes = await parityClient.batchContent([{ op: "create", type: "leads", fields: { title: "x" } }], { token: "staff_t", idempotencyKey: "idem-b" });
+assert.equal(batchRes[0].id, "l1");
+const batchBody = JSON.parse(String(parityUrls.at(-1).body));
+assert.deepEqual(batchBody.operations[0], { op: "create", type: "leads", fields: { title: "x" } });
+assert.equal(batchBody.operations[0].record, undefined);
+assert.equal(parityUrls.at(-1).headers.get("idempotency-key"), "idem-b");
+assert.equal(parityUrls.at(-1).headers.get("authorization"), "Bearer staff_t");
+
+const typeBatchRes = await parityClient.batchTypeContent("leads", [{ op: "update", type: "leads", id: "l1", fields: { title: "y" } }], { token: "staff_t" });
+assert.equal(typeBatchRes[0].id, "l1");
+
+const atts = await parityClient.listAttachments("leads", "l1");
+assert.equal(atts.items.length, 1);
+assert.equal(atts.items[0].id, "att_1");
+assert.equal(atts.total, undefined);
+const uploaded = await parityClient.uploadAttachment("leads", "l1", "doc", new Blob(["abc"]), "a.txt");
+assert.equal(uploaded.id, "att_1");
+await parityClient.deleteAttachment("leads", "l1", "att_1", { idempotencyKey: "del-1" });
+assert.equal(parityUrls.at(-1).headers.get("idempotency-key"), "del-1");
+
+const auto = await parityClient.searchAutocomplete("news", "en");
+assert.equal(auto.items[0].slug, "news");
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/search/autocomplete?q=news&locale=en"));
+await assert.rejects(() => parityClient.searchAutocomplete("n"), RangeError);
+
+const devices2 = await parityClient.listMobileDevices("staff_token");
+assert.equal(devices2[0].device_id, "d1");
+assert.equal(parityUrls.at(-1).headers.get("authorization"), "Bearer staff_token");
+await parityClient.revokeMobileDevice("staff_token", "d1");
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/mobile/auth/revoke"));
+assert.deepEqual(JSON.parse(String(parityUrls.at(-1).body)), { device_id: "d1" });
+await parityClient.revokeAllMobileDevices("staff_token");
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/mobile/auth/revoke-all"));
+
+const memberOrders = await parityClient.memberOrders("member_token", 25);
+assert.equal(memberOrders.orders[0].id, "o1");
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/mobile/member/orders?limit=25"));
+const memberOrder = await parityClient.memberOrder("member_token", "o1");
+assert.equal(memberOrder.id, "o1");
+
+await parityClient.approvals.list({ status: "pending" });
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/admin/approvals?status=pending"));
+await parityClient.approvals.approve("ap1", { note: "ok" }, { token: "staff_t" });
+assert.equal(parityUrls.at(-1).headers.get("authorization"), "Bearer staff_t");
+await parityClient.approvals.reject("ap1");
+await parityClient.dashboards.list();
+await parityClient.dashboards.get("dash1");
+await parityClient.ledger.listAccounts();
+await parityClient.ledger.postJournal({ lines: [] }, { idempotencyKey: "j-1" });
+assert.equal(parityUrls.at(-1).headers.get("idempotency-key"), "j-1");
+await parityClient.ledger.getStatement("acc1", { limit: 20 });
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/admin/ledger/accounts/acc1/statement?limit=20"));
+await parityClient.ledger.reverseJournal("j1");
+await parityClient.commerce.listOrders({ status: "paid" });
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/admin/commerce/orders?status=paid"));
+await parityClient.commerce.refundOrder("o1", { reason: "damaged" });
+await parityClient.commerce.listStock();
+await parityClient.commerce.createDiscountCode({ code: "SAVE" });
+await parityClient.commerce.invoicingStatus();
+await parityClient.forms.list();
+await parityClient.forms.create({ name: "Contact" });
+await parityClient.forms.update("f1", { name: "Contact 2" });
+await parityClient.forms.delete("f1");
+const adminCount = parityUrls.filter((x) => x.url.includes("/api/v1/admin/")).length;
+assert.ok(adminCount >= 18, `expected admin module calls, got ${adminCount}`);
+console.log("PASS: v0.16 nested errors, aggregates, batch, attachments, mobile devices/orders, modules");

@@ -1,7 +1,7 @@
 # HydroGo Content + Search + Realtime Starter Blueprint
 # Run: hydro migrate --config config.yaml && hydro serve --config config.yaml
 profile: compact
-modules: [core, auth, members, pages, media, site, collections]
+modules: [core, auth, members, pages, media, site, collections, realtime]
 
 http:
   address: "127.0.0.1:8080"

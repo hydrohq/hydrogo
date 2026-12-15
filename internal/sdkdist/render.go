@@ -2,6 +2,7 @@ package sdkdist
 
 import (
 	"bytes"
+	"encoding/json"
 	"sort"
 	"strconv"
 	"strings"
@@ -543,10 +544,7 @@ func buildSDKTemplateData(doc openAPIDocument, operations []sdkOperation) sdkTem
 			continue
 		}
 		item := doc.Paths[p]
-		recordType := "JsonValue"
-		if bodySchema := item.Post.RequestBody.Content["application/json"].Schema; len(bodySchema) > 0 {
-			recordType = schemaTypeScript(bodySchema)
-		}
+		recordType := collectionRecordType(item)
 		data.Collections = append(data.Collections, sdkCollection{
 			TSName:     strconv.Quote(slug),
 			RecordType: recordType,
@@ -642,6 +640,68 @@ func buildSDKTemplateData(doc openAPIDocument, operations []sdkOperation) sdkTem
 		data.Operations = append(data.Operations, item)
 	}
 	return data
+}
+
+func collectionRecordType(item openAPIPathItem) string {
+	for _, resp := range []openAPIResponse{item.Get.Responses["200"], item.Post.Responses["201"], item.Get.Responses["201"]} {
+		for _, media := range resp.Content {
+			if len(media.Schema) == 0 {
+				continue
+			}
+			var schema map[string]any
+			if json.Unmarshal(media.Schema, &schema) != nil {
+				continue
+			}
+			if ref := schemaRecordRef(schema); ref != "" {
+				return typeName(ref)
+			}
+		}
+	}
+	return "JsonValue"
+}
+
+func schemaRecordRef(schema map[string]any) string {
+	refOf := func(v any) string {
+		m, _ := v.(map[string]any)
+		if m == nil {
+			return ""
+		}
+		ref, _ := m["$ref"].(string)
+		return ref
+	}
+	ref := refOf(schema)
+	if ref == "" {
+		if oneOf, ok := schema["oneOf"].([]any); ok && len(oneOf) > 0 {
+			ref = refOf(oneOf[0])
+		}
+	}
+	if ref == "" {
+		if props, ok := schema["properties"].(map[string]any); ok {
+			if data, ok := props["data"].(map[string]any); ok {
+				ref = refOf(data)
+			}
+		}
+	}
+	if ref == "" {
+		if props, ok := schema["properties"].(map[string]any); ok {
+			if data, ok := props["data"].(map[string]any); ok {
+				if items, ok := data["items"].(map[string]any); ok {
+					ref = refOf(items)
+				}
+			}
+		}
+	}
+	if ref == "" {
+		return ""
+	}
+	name := strings.TrimPrefix(ref, "#/components/schemas/")
+	if strings.HasSuffix(name, "AggregateList") {
+		return "#/components/schemas/" + strings.TrimSuffix(name, "AggregateList") + "Record"
+	}
+	if strings.HasSuffix(name, "List") {
+		return "#/components/schemas/" + strings.TrimSuffix(name, "List") + "Record"
+	}
+	return ref
 }
 
 func clientPath(path string, params []sdkParameter) (string, string) {

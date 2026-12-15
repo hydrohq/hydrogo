@@ -9,6 +9,14 @@ import (
 	"github.com/hydrohq/hydrogo"
 )
 
+func init() {
+	hydrogo.Register(func(app *hydrogo.App) {
+		if err := register(app); err != nil {
+			panic(err)
+		}
+	})
+}
+
 type createItemRequest struct {
 	Title string `json:"title"`
 }
@@ -19,7 +27,13 @@ type createItemRequest struct {
 //   - Route attaches a member-authenticated HTTP endpoint
 func NewApp() (*hydrogo.App, error) {
 	app := hydrogo.New()
+	if err := register(app); err != nil {
+		return nil, err
+	}
+	return app, nil
+}
 
+func register(app *hydrogo.App) error {
 	if err := app.RegisterMigration("starter_demo", []hydrogo.MigrationStep{{
 		ID:     "0001_init_items",
 		SQLite: "CREATE TABLE IF NOT EXISTS ext_starter_demo_items (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, title TEXT NOT NULL, created_at TEXT NOT NULL);",
@@ -33,7 +47,7 @@ func NewApp() (*hydrogo.App, error) {
 		ALTER TABLE ext_starter_demo_items FORCE ROW LEVEL SECURITY;`,
 		MySQL: "CREATE TABLE IF NOT EXISTS ext_starter_demo_items (id VARCHAR(64) PRIMARY KEY, tenant_id VARCHAR(64) NOT NULL, title VARCHAR(255) NOT NULL, created_at VARCHAR(64) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
 	}}); err != nil {
-		return nil, err
+		return err
 	}
 
 	app.OnBeforeRecordCreate("custom_items", func(_ context.Context, event *hydrogo.RecordEvent) error {
@@ -59,8 +73,8 @@ func NewApp() (*hydrogo.App, error) {
 			"title":     strings.TrimSpace(req.Title),
 		}, nil)
 	}); err != nil {
-		return nil, err
+		return err
 	}
 
-	return app, nil
+	return nil
 }

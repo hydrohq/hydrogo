@@ -5,13 +5,13 @@ Runnable storefront & back-office blueprint demonstrating:
 - `core`, `auth`, `media`, `collections`, and `commerce` modules wired together
 - Catalog, cart, checkout, tax (`inclusive: true`), shipping threshold, and display currency conversion
 - Atomic inventory adjustments (`+N` / `-N` stock delta APIs + Stock ledger in Admin Studio)
-- Declarative `campaigns` collection alongside built-in commerce tables
+- Catalog content types (`categories`, `products`, `variants`, `product_images`) and a declarative `campaigns` collection alongside built-in commerce tables
 
 ## Quickstart
 
 ```bash
 hydro migrate --config config.yaml
-hydro create-admin --config config.yaml --email admin@example.com
+printf '%s\n' "$ADMIN_PASSWORD" | hydro create-admin --config config.yaml --email admin@example.com --password-stdin
 hydro serve --config config.yaml --dev
 ```
 

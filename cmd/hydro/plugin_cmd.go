@@ -185,7 +185,7 @@ func pluginListCommand(args []string, stdout, stderr io.Writer) error {
 func defaultPluginCoreVersion() string {
 	v := strings.TrimSpace(version)
 	if v == "" || v == "dev" || strings.EqualFold(v, "unknown") {
-		return "v0.12.0"
+		return "v0.16.0"
 	}
 	return normalizeCoreModuleVersion(v)
 }

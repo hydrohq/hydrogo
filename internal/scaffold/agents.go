@@ -119,7 +119,7 @@ This project is a single-binary Go headless backend powered by **HydroGo** (pres
 ## Focused agent skills
 Read the matching skill under `+"`.agents/skills/`"+` before editing schemas, auth, API clients, or deploy config:
 - `+"`.agents/skills/hydrogo-schemas/SKILL.md`"+` — `+"`content-types/*.yaml`"+`, fields, singletons, `+"`access_rules`"+`
-- `+"`.agents/skills/hydrogo-api-and-sdk/SKILL.md`"+` — REST queries, SSE `+"`subscribe`"+`, `+"`@hydrogo/client`"+`, CSRF
+- `+"`.agents/skills/hydrogo-api-and-sdk/SKILL.md`"+` — REST queries, SSE `+"`subscribe`"+`, `+"`@hydrohq/client`"+`, CSRF
 - `+"`.agents/skills/hydrogo-auth-and-security/SKILL.md`"+` — OAuth2, RBAC, PostgreSQL forced RLS, secret boundaries
 - `+"`.agents/skills/hydrogo-databases-and-deploy/SKILL.md`"+` — SQLite WAL / Postgres / MySQL, `+"`--ssl=auto`"+`, `+"`hydro backup`"+`, rollback
 - `+"`.agents/skills/hydrogo-mcp-and-testing/SKILL.md`"+` — MCP tools (`+"`define_content_type`"+`, etc.) and Playwright tests
@@ -159,17 +159,17 @@ description: Author, validate, and live-sync HydroGo collection schemas (content
 
 const skillAPIAndSDK = `---
 name: hydrogo-api-and-sdk
-description: Query HydroGo REST APIs, SSE realtime streams, fluent @hydrogo/client TypeScript SDK, OpenAPI specs, and cookie CSRF rules.
+description: Query HydroGo REST APIs, SSE realtime streams, fluent @hydrohq/client TypeScript SDK, OpenAPI specs, and cookie CSRF rules.
 ---
 
-# HydroGo API, Realtime & @hydrogo/client
+# HydroGo API, Realtime & @hydrohq/client
 
 1. Public collection endpoints (when allowed by ` + "`public`" + ` or ` + "`access_rules`" + `):
    - ` + "`GET /api/v1/content/{type}`" + ` (` + "`limit`" + `, ` + "`after`" + ` keyset cursor, ` + "`sort`" + `, ` + "`search`" + `, ` + "`locale`" + `, ` + "`expand`" + `, ` + "`filter[field]=value`" + `)
    - ` + "`GET /api/v1/content/{type}/{id}`" + `
    - ` + "`GET /api/v1/content/{type}/subscribe`" + ` (SSE realtime events supporting ` + "`Last-Event-ID`" + ` resume)
    - ` + "`GET /api/v1/pages/by-slug?locale=en&slug=<slug>`" + ` and ` + "`GET /api/v1/news?locale=en`" + `
-2. Prefer the fluent ` + "`@hydrogo/client`" + ` helpers (` + "`createHydroClient`" + `):
+2. Prefer the fluent ` + "`@hydrohq/client`" + ` helpers (` + "`createHydroGoClient`" + `):
    - ` + "`client.collection<T>('posts').list({ filter, expand, after, limit })`" + `, ` + "`.get(id)`" + `, ` + "`.create(data)`" + `, ` + "`.update(id, data)`" + `, ` + "`.delete(id)`" + `, ` + "`.iterate(...)`" + `, ` + "`.subscribe(...)`" + `.
 3. OpenAPI 3.1 lives at ` + "`GET /api/v1/openapi.json`" + `. Generate matching typed client models with ` + "`hydro sdk generate --out sdk`" + `.
 4. Cookie-authenticated mutating calls MUST obtain a token from ` + "`GET /csrf-token`" + ` and send ` + "`X-CSRF-Token`" + `. Keep admin/service tokens (` + "`hyd_...`" + `) strictly server-side.
@@ -183,7 +183,7 @@ description: Configure HydroGo authentication, OAuth2 providers, RBAC permission
 # HydroGo Auth & Security Rules
 
 1. Never store secrets, API keys, service-account tokens, or database passwords in ` + "`config.yaml`" + `, git commits, or frontend bundles. Use ` + "`HYDRO_*`" + ` environment variables.
-2. OAuth2 (Google, GitHub, Apple PKCE/JWT) works in dev via env vars (` + "`HYDRO_OAUTH_GOOGLE_CLIENT_ID`" + `, ` + "`HYDRO_OAUTH_GOOGLE_SECRET`" + `, ` + "`HYDRO_OAUTH_GITHUB_CLIENT_ID`" + `, ` + "`HYDRO_OAUTH_GITHUB_SECRET`" + `) and can be toggled live in Admin Studio under **Site -> Auth & OAuth2** (` + "`/api/v1/admin/site/oauth`" + `).
+2. OAuth2 (Google, GitHub, Apple PKCE/JWT) works in dev via env vars (` + "`HYDRO_OAUTH_GOOGLE_CLIENT_ID`" + `, ` + "`HYDRO_OAUTH_GOOGLE_CLIENT_SECRET`" + `, ` + "`HYDRO_OAUTH_GITHUB_CLIENT_ID`" + `, ` + "`HYDRO_OAUTH_GITHUB_CLIENT_SECRET`" + `) and can be toggled live in Admin Studio under **Site -> Auth & OAuth2** (` + "`/api/v1/admin/site/oauth`" + `).
 3. On PostgreSQL multi-tenant deployments, ensure the application DB role is ` + "`NOSUPERUSER NOBYPASSRLS`" + ` so row-level security (` + "`app.tenant_id`" + `) fails closed.
 4. Keep ` + "`HYDRO_API_ORIGIN`" + ` and bearer tokens on the SSR/API server, never inside client-side browser JavaScript.
 5. Verify hash-chained audit logs anytime with ` + "`hydro audit verify --config config.yaml`" + `.
