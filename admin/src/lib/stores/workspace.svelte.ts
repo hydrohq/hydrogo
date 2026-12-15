@@ -35,11 +35,24 @@ export type BuiltinWorkspaceLabelKey =
   | 'nav.workspace.store'
   | 'nav.workspace.content';
 
-/** Synthesizes perspective workspaces when admin_app.workspaces is not configured. */
+/** Collections promoted to dedicated Store/Customer navigation, not Documents. */
+function hasDedicatedNav(id: string, mods: Record<string, boolean>): boolean {
+  if ((id === 'products' || id === 'variants' || id === 'product_images') && mods.commerce === true) return true;
+  if ((id === 'categories' || id === 'return_requests') && mods.commerce === true) return true;
+  if (id === 'reviews' || id === 'leads') return true;
+  return false;
+}
+
+/**
+ * Synthesizes perspective workspaces when admin_app.workspaces is not configured.
+ * Only perspectives with at least one menu item the signed-in user may open are
+ * returned, and each default_route is the first visible route of that perspective.
+ */
 export function buildDefaultWorkspaces(
   modules: Record<string, boolean> | undefined,
   collections: Collection[],
-  tFn: (key: BuiltinWorkspaceLabelKey) => string
+  tFn: (key: BuiltinWorkspaceLabelKey) => string,
+  can: (permission: string) => boolean = () => true
 ): AdminAppWorkspace[] {
   const mods = modules ?? {};
   const list: AdminAppWorkspace[] = [
@@ -51,30 +64,52 @@ export function buildDefaultWorkspaces(
       show_system: true,
     },
   ];
-  if (collections.length > 0 || mods.workflows === true || mods.ledger === true) {
+
+  const opsCollections = collections.filter((c) => !hasDedicatedNav(c.id, mods));
+  const canOperations = mods.workflows === true && can('admin.operations.manage');
+  const opsRoute = canOperations
+    ? '/approvals'
+    : opsCollections[0]
+      ? `/content/${opsCollections[0].id}`
+      : '';
+  if (opsRoute) {
     list.push({
       id: BUILTIN_WS_OPERATIONS,
       label: tFn('nav.workspace.operations'),
       app_mode: false,
-      default_route: collections[0] ? `/content/${collections[0].id}` : '/workflows',
+      default_route: opsRoute,
       show_system: true,
     });
   }
-  if (mods.commerce === true) {
+
+  const canStore = can('admin.commerce.read');
+  const storeRoutes: string[] = [];
+  if (canStore && mods.ledger === true) storeRoutes.push('/ledger');
+  if (canStore && mods.commerce === true) {
+    const hasProducts = collections.length === 0 || collections.some((c) => c.id === 'products');
+    storeRoutes.push(hasProducts ? '/commerce/products' : '/commerce');
+  }
+  if (mods.members === true && can('admin.members.manage')) storeRoutes.push('/members');
+  if (collections.some((c) => c.id === 'reviews')) storeRoutes.push('/content/reviews');
+  if (collections.some((c) => c.id === 'leads')) storeRoutes.push('/content/leads');
+  if (storeRoutes.length > 0) {
     list.push({
       id: BUILTIN_WS_STORE,
       label: tFn('nav.workspace.store'),
       app_mode: false,
-      default_route: '/commerce/orders',
+      default_route: storeRoutes[0],
       show_system: false,
     });
   }
-  if (mods.pages === true || mods.news === true || mods.media === true) {
+
+  const canMedia = mods.media === true && can('admin.media.manage');
+  const contentRoute = mods.pages === true ? '/pages' : mods.news === true ? '/news' : canMedia ? '/media' : '';
+  if (contentRoute) {
     list.push({
       id: BUILTIN_WS_CONTENT,
       label: tFn('nav.workspace.content'),
       app_mode: false,
-      default_route: mods.pages === true ? '/pages' : mods.news === true ? '/news' : '/media',
+      default_route: contentRoute,
       show_system: false,
     });
   }

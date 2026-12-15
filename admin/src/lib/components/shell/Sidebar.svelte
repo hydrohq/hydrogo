@@ -142,7 +142,7 @@
       ? configuredWorkspaces
       : appShell?.app_mode
         ? []
-        : buildDefaultWorkspaces(schema.schema?.modules, schema.collections, t)
+        : buildDefaultWorkspaces(schema.schema?.modules, schema.collections, t, can)
   );
   const activeWorkspace = $derived(workspaceStore.resolve(workspaces));
   const isBuiltinWorkspace = $derived(Boolean(activeWorkspace?.id.startsWith('__')));
@@ -259,12 +259,23 @@
   <!-- SidebarHeader: Integrated Accordee-style Workspace Switcher / Brand -->
   <div class="flex h-12 shrink-0 items-center justify-between border-b border-sidebar-border px-2.5 gap-1">
     {#if !isConsoleMode && workspaces.length > 1}
-      <WorkspaceSwitcher
-        {workspaces}
-        activeId={activeWorkspace?.id ?? ''}
-        collapsed={!sidebar.open}
-        onselect={handleWorkspaceSelect}
-      />
+      <div class="flex min-w-0 flex-1 items-center gap-1">
+        <a
+          href="/admin{defaultHomeRoute === '/' ? '' : defaultHomeRoute}"
+          onclick={() => handleNavigate(defaultHomeRoute)}
+          aria-label={t('nav.dashboard')}
+          title={t('nav.dashboard')}
+          class="shrink-0 rounded-md p-1 transition-colors hover:bg-sidebar-accent"
+        >
+          <BrandLogo size="sm" showText={false} />
+        </a>
+        <WorkspaceSwitcher
+          {workspaces}
+          activeId={activeWorkspace?.id ?? ''}
+          collapsed={!sidebar.open}
+          onselect={handleWorkspaceSelect}
+        />
+      </div>
     {:else}
       <a
         href="/admin{defaultHomeRoute === '/' ? '' : defaultHomeRoute}"

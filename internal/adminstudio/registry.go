@@ -127,14 +127,18 @@ type Collection struct {
 	Hidden      bool              `json:"hidden,omitempty"`
 	// Source says who serves the collection (SourceContentType or
 	// SourceModule) and APIPath where its admin JSON API is mounted.
-	Source       string    `json:"source,omitempty"`
-	APIPath      string    `json:"api_path,omitempty"`
-	TitleField   string    `json:"title_field,omitempty"`
-	Versioned    bool      `json:"versioned,omitempty"`
-	Revisions    bool      `json:"revisions,omitempty"`
-	Drafts       bool      `json:"drafts,omitempty"`
-	Localization bool      `json:"localization,omitempty"`
-	Workflow     *Workflow `json:"workflow,omitempty"`
+	Source  string `json:"source,omitempty"`
+	APIPath string `json:"api_path,omitempty"`
+	// WritePermission is the collection-level permission for writes when the
+	// content type declares its own permissions.write (empty means the generic
+	// admin.content.write). The admin UI uses it to gate saved-view sharing.
+	WritePermission string    `json:"write_permission,omitempty"`
+	TitleField      string    `json:"title_field,omitempty"`
+	Versioned       bool      `json:"versioned,omitempty"`
+	Revisions       bool      `json:"revisions,omitempty"`
+	Drafts          bool      `json:"drafts,omitempty"`
+	Localization    bool      `json:"localization,omitempty"`
+	Workflow        *Workflow `json:"workflow,omitempty"`
 	// StateMachine describes a state machine on one select field; the admin
 	// offers the allowed steps as buttons (POST <api_path>/<id>/state).
 	StateMachine *StateMachine `json:"state_machine,omitempty"`

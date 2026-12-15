@@ -155,7 +155,7 @@
         ? 'grid-cols-1 sm:grid-cols-3'
         : tiles.length === 2
           ? 'grid-cols-2'
-          : 'grid-cols-1 sm:grid-cols-2'
+          : 'grid-cols-1'
   );
 </script>
 

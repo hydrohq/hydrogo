@@ -264,15 +264,13 @@ func (s SavedViewStore) Update(ctx context.Context, id, collectionID, actor, nam
 			SET name = %s, shared = %s, config_json = %s, updated_at = %s
 			WHERE id = %s AND tenant_id = %s AND collection_id = %s AND owner_actor = %s`,
 			s.p(1), s.p(2), s.p(3), s.p(4), s.p(5), s.p(6), s.p(7), s.p(8))
-		res, execErr := tx.ExecContext(ctx, updQ,
+		// Do not infer not-found from RowsAffected: MySQL reports 0 when a PATCH
+		// writes the same values. The SELECT below is authoritative.
+		if _, execErr := tx.ExecContext(ctx, updQ,
 			name, s.boolArg(shared), string(cfgBytes), now,
 			id, tid, collectionID, actor,
-		)
-		if execErr != nil {
+		); execErr != nil {
 			return execErr
-		}
-		if n, nErr := res.RowsAffected(); nErr == nil && n == 0 {
-			return ErrSavedViewNotFound
 		}
 		selQ := fmt.Sprintf(`SELECT id, tenant_id, collection_id, owner_actor, name, shared, config_json, created_at, updated_at
 			FROM admin_saved_views

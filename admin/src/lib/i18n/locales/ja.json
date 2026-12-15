@@ -2637,10 +2637,10 @@
   "schema.savedViews.update": "Save changes",
   "schema.savedViews.saveFailed": "Could not save view.",
   "schema.savedViews.deleteFailed": "Could not delete view.",
-  "nav.workspace.switch": "Switch workspace",
-  "nav.workspace.group": "Workspaces",
-  "nav.workspace.all": "All Workspace",
-  "nav.workspace.operations": "Operations",
-  "nav.workspace.store": "Store",
-  "nav.workspace.content": "Content"
+  "nav.workspace.switch": "ワークスペースを切り替え",
+  "nav.workspace.group": "ワークスペース",
+  "nav.workspace.all": "すべてのワークスペース",
+  "nav.workspace.operations": "運用",
+  "nav.workspace.store": "ストア",
+  "nav.workspace.content": "コンテンツ"
 }

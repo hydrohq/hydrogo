@@ -2637,10 +2637,10 @@
   "schema.savedViews.update": "Save changes",
   "schema.savedViews.saveFailed": "Could not save view.",
   "schema.savedViews.deleteFailed": "Could not delete view.",
-  "nav.workspace.switch": "Switch workspace",
-  "nav.workspace.group": "Workspaces",
-  "nav.workspace.all": "All Workspace",
-  "nav.workspace.operations": "Operations",
-  "nav.workspace.store": "Store",
-  "nav.workspace.content": "Content"
+  "nav.workspace.switch": "Cambiar espacio de trabajo",
+  "nav.workspace.group": "Espacios de trabajo",
+  "nav.workspace.all": "Todos los espacios",
+  "nav.workspace.operations": "Operaciones",
+  "nav.workspace.store": "Tienda",
+  "nav.workspace.content": "Contenido"
 }

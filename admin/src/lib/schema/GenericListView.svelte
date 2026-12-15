@@ -90,6 +90,15 @@
   });
 
   const canReadPerm = (p?: string) => !p || auth.hasPermission(p);
+  const canShareViews = $derived.by(() => {
+    if (!collection) return false;
+    if (collection.source === 'content_type') {
+      return collection.write_permission
+        ? auth.hasPermission(collection.write_permission)
+        : auth.hasPermission('admin.content.write');
+    }
+    return auth.hasPermission('admin.content.write');
+  });
   const allListableFields = $derived(
     readableListableFields(collection, canReadPerm, hiddenStatusField(collection))
   );
@@ -118,6 +127,9 @@
     visibleColumnKeys = view?.config?.columns?.length ? [...view.config.columns] : null;
     if (hasStatus) statusFilter = view?.config?.status ?? '';
     page = 1;
+    // Columns may be the only difference from the current view (and relation
+    // columns need their expanded labels), so always refresh the list.
+    void loadItems();
   }
 
   const filterableFields = $derived.by(() => {
@@ -210,8 +222,13 @@
   }
 
   let loadedKey = '';
+  const visibleColumnSignature = $derived(
+    visibleColumnKeys !== null
+      ? visibleColumnKeys.join(',')
+      : activeListFields.map((f) => getFieldKey(f)).join(',')
+  );
   const queryKey = () =>
-    `${type}|${statusFilter}|${hasServerSearch ? search.trim() : ''}|${sortField}|${activeTabId ?? ''}|${viewMode}|${JSON.stringify(fieldFilters)}|${JSON.stringify(filterRules)}`;
+    `${type}|${statusFilter}|${hasServerSearch ? search.trim() : ''}|${sortField}|${activeTabId ?? ''}|${viewMode}|${visibleColumnSignature}|${JSON.stringify(fieldFilters)}|${JSON.stringify(filterRules)}`;
 
   const aggregateFilterParams = $derived(
     buildAggregateFilterParams({
@@ -531,7 +548,7 @@
             endpoint={csvBase}
             activeViewId={activeSavedViewId}
             currentConfig={currentSavedViewConfig}
-            canShare={auth.hasPermission('admin.content.write')}
+            canShare={canShareViews}
             onSelect={applySavedView}
           />
         {/if}
@@ -597,7 +614,11 @@
               allFields={allListableFields}
               visibleKeys={activeListFields.map(getFieldKey)}
               hasCustomColumns={visibleColumnKeys !== null}
-              onchange={(nextKeys) => { visibleColumnKeys = nextKeys; }}
+              onchange={(nextKeys) => {
+                visibleColumnKeys = nextKeys;
+                page = 1;
+                void loadItems();
+              }}
             />
           {/if}
 

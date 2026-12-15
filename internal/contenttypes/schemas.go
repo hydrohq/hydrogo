@@ -90,9 +90,10 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		ID: d.ID, Label: d.Label, Labels: d.Labels, Description: d.Description, Group: d.Group, Icon: d.Icon,
 		TitleField: d.TitleField, Versioned: true, Revisions: d.Revisions, Localization: d.Localized(),
 		Source: adminstudio.SourceContentType, APIPath: AdminAPIPath + "/" + d.ID,
-		Actions:     recordActions,
-		BulkActions: bulkActions,
-		Views:       d.adminViews(),
+		WritePermission: d.Permissions.For(true),
+		Actions:         recordActions,
+		BulkActions:     bulkActions,
+		Views:           d.adminViews(),
 	}
 	if d.Singleton {
 		collection.Type = "global"

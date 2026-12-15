@@ -151,6 +151,16 @@ describe('Sidebar', () => {
     expect(screen.queryByTitle(t('nav.subscription'))).toBeNull();
   });
 
+  it('keeps a brand home link next to the workspace switcher', () => {
+    schema.schema = { modules: { pages: true, commerce: true }, resources: [] } as any;
+    auth.user = { role: 'admin' } as any;
+    const { unmount } = render(Sidebar, { props: {} });
+    expect(screen.getByTestId('workspace-switcher-trigger')).toBeTruthy();
+    const home = screen.getByLabelText(t('nav.dashboard'));
+    expect(home.getAttribute('href')).toBe('/admin/dashboard');
+    unmount();
+  });
+
   it('hides console and subscription items before schema is loaded (prevents flash)', () => {
     // Arrange
     schema.schema = null as any;

@@ -24,6 +24,9 @@
   let saving = $state(false);
   let errorMsg = $state('');
   let containerEl = $state<HTMLDivElement | null>(null);
+  let saveTriggerEl = $state<HTMLButtonElement | null>(null);
+  let editTriggerEl = $state<HTMLButtonElement | null>(null);
+  let popoverPos = $state<{ left: number; top: number } | null>(null);
 
   const activeView = $derived(views.find((v) => v.id === activeViewId) ?? null);
 
@@ -54,11 +57,26 @@
     }
   }
 
+  function closePopovers() {
+    saveOpen = false;
+    editOpen = false;
+  }
+
   function handleWindowKey(e: KeyboardEvent) {
-    if ((saveOpen || editOpen) && e.key === 'Escape') {
-      saveOpen = false;
-      editOpen = false;
+    if ((saveOpen || editOpen) && e.key === 'Escape') closePopovers();
+  }
+
+  // Fixed popovers clamped to the viewport so they never slide off-screen on
+  // a 390px phone even when the trigger sits near the right edge.
+  function placePopover(trigger: HTMLElement | null) {
+    if (!trigger || typeof window === 'undefined') {
+      popoverPos = null;
+      return;
     }
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.min(272, window.innerWidth - 16);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    popoverPos = { left, top: rect.bottom + 6 };
   }
 
   function openSavePopover() {
@@ -67,6 +85,7 @@
     draftName = '';
     draftShared = false;
     saveOpen = !saveOpen;
+    if (saveOpen) placePopover(saveTriggerEl);
   }
 
   function openEditPopover() {
@@ -76,6 +95,7 @@
     draftName = activeView.name;
     draftShared = activeView.shared;
     editOpen = !editOpen;
+    if (editOpen) placePopover(editTriggerEl);
   }
 
   async function createView(e: Event) {
@@ -114,7 +134,9 @@
       const cfg = JSON.parse(JSON.stringify(currentConfig)) as SavedViewConfig;
       const res = await api.patch<ApiResponse<SavedView>>(`${endpoint}/saved-views/${activeView.id}`, {
         name: cleanName,
-        shared: canShare && draftShared,
+        // Losing write permission must not silently turn an existing shared
+        // view into a personal one.
+        shared: canShare ? draftShared : activeView.shared,
         config: cfg,
       });
       if (res?.data) {
@@ -147,7 +169,7 @@
   }
 </script>
 
-<svelte:window onclick={handleWindowClick} onkeydown={handleWindowKey} />
+<svelte:window onclick={handleWindowClick} onkeydown={handleWindowKey} onresize={closePopovers} onscroll={closePopovers} />
 
 <div class="flex items-center gap-1 min-w-0 max-w-full" bind:this={containerEl}>
   {#if views.length > 0}
@@ -187,6 +209,7 @@
     <div class="relative inline-flex items-center shrink-0">
       <button
         type="button"
+        bind:this={editTriggerEl}
         data-testid="edit-saved-view-trigger"
         onclick={openEditPopover}
         class="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-transparent hover:border-border bg-transparent hover:bg-muted/60 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
@@ -204,7 +227,8 @@
         <div
           role="dialog"
           aria-label={t('schema.savedViews.manage')}
-          class="absolute right-0 sm:right-auto sm:left-0 top-full mt-1.5 z-40 w-[min(17rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-3"
+          style={popoverPos ? `left:${popoverPos.left}px;top:${popoverPos.top}px` : ''}
+          class="fixed z-50 w-[min(17rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-3"
         >
         <form onsubmit={updateView} class="space-y-2.5">
           <div class="space-y-1">
@@ -259,6 +283,7 @@
   <div class="relative inline-flex items-center shrink-0">
     <button
       type="button"
+      bind:this={saveTriggerEl}
       data-testid="save-view-trigger"
       onclick={openSavePopover}
       aria-label={t('schema.savedViews.save')}
@@ -277,7 +302,8 @@
       <div
         role="dialog"
         aria-label={t('schema.savedViews.save')}
-        class="absolute right-0 sm:right-auto sm:left-0 top-full mt-1.5 z-40 w-[min(17rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-3"
+        style={popoverPos ? `left:${popoverPos.left}px;top:${popoverPos.top}px` : ''}
+        class="fixed z-50 w-[min(17rem,calc(100vw-2rem))] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-3"
       >
       <form onsubmit={createView} class="space-y-2.5">
         <div class="space-y-1">

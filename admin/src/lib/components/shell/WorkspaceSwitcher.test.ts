@@ -27,6 +27,21 @@ describe('WorkspaceSwitcher', () => {
     unmount();
   });
 
+  it('names the active workspace in the trigger and returns focus on Escape', async () => {
+    const { unmount } = render(WorkspaceSwitcher, {
+      props: { workspaces, activeId: 'cms', onselect: vi.fn() },
+    });
+    const trigger = screen.getByTestId('workspace-switcher-trigger');
+    expect(trigger.getAttribute('aria-label')).toContain('CMS');
+
+    await fireEvent.click(trigger);
+    expect(screen.getByRole('menu')).toBeTruthy();
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    unmount();
+  });
+
   it('renders nothing when fewer than 2 workspaces exist', () => {
     const { unmount } = render(WorkspaceSwitcher, {
       props: { workspaces: [workspaces[0]], activeId: 'cms', onselect: vi.fn() },

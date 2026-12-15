@@ -14,6 +14,7 @@
 
   let open = $state(false);
   let containerEl = $state<HTMLDivElement | null>(null);
+  let triggerEl = $state<HTMLButtonElement | null>(null);
 
   const active = $derived(workspaces.find((ws) => ws.id === activeId) ?? workspaces[0]);
   const brand = $derived(brandingStore.branding);
@@ -27,7 +28,10 @@
   }
 
   function handleWindowKey(e: KeyboardEvent) {
-    if (open && e.key === 'Escape') open = false;
+    if (open && e.key === 'Escape') {
+      open = false;
+      triggerEl?.focus();
+    }
   }
 
   function pick(ws: AdminAppWorkspace) {
@@ -49,10 +53,11 @@
   <div class="relative min-w-0 flex-1" bind:this={containerEl}>
     <button
       type="button"
+      bind:this={triggerEl}
       data-testid="workspace-switcher-trigger"
       aria-haspopup="menu"
       aria-expanded={open}
-      aria-label={t('nav.workspace.switch')}
+      aria-label={`${t('nav.workspace.switch')}: ${displayName}`}
       title={displayName}
       onclick={() => { open = !open; }}
       class="flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground cursor-pointer {collapsed ? 'justify-center px-0' : ''}"
