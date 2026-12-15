@@ -4,6 +4,7 @@ import { buildAggregateFilterParams } from './aggregateQuery';
 import {
   applyFilterRules,
   buildSharedFilterParams,
+  canShareCollectionViews,
   formatFilterRuleChip,
   operatorsForField,
   readableFilterableFields,
@@ -85,6 +86,36 @@ describe('filterRules', () => {
 
     const listable = readableListableFields(col, (perm) => perm !== 'deals.margin');
     expect(listable.map((f) => f.id)).toEqual(['title', 'notes']);
+  });
+
+  it('checks share permission for collection write permissions and content writes', () => {
+    const contentCollection = { id: 'deals', label: 'Deals', fields: [] } as unknown as Collection;
+    expect(canShareCollectionViews(contentCollection, (p) => p === 'admin.content.write')).toBe(true);
+    const custom = {
+      id: 'tickets',
+      label: 'Tickets',
+      fields: [],
+      source: 'content_type',
+      write_permission: 'support.tickets.write',
+    } as unknown as Collection;
+    expect(canShareCollectionViews(custom, (p) => p === 'support.tickets.write')).toBe(true);
+    expect(canShareCollectionViews(custom, (p) => p === 'admin.content.write')).toBe(false);
+    const plain = { id: 'notes', label: 'Notes', fields: [], source: 'collection' } as unknown as Collection;
+    expect(canShareCollectionViews(plain, (p) => p === 'admin.content.write')).toBe(true);
+    expect(canShareCollectionViews(undefined, () => true)).toBe(false);
+  });
+
+  it('keeps method receiver when the caller wraps auth.hasPermission in an arrow function', () => {
+    // Regression: passing `auth.hasPermission` directly detached its receiver and threw.
+    const auth = {
+      user: { id: 'u1' },
+      hasPermission(perm: string) {
+        return Boolean(this.user) && perm === 'admin.content.write';
+      },
+    };
+    const col = { id: 'deals', label: 'Deals', fields: [] } as unknown as Collection;
+    expect(() => canShareCollectionViews(col, auth.hasPermission)).toThrow(TypeError);
+    expect(canShareCollectionViews(col, (p) => auth.hasPermission(p))).toBe(true);
   });
 
   it('formats human-readable chip labels', () => {
