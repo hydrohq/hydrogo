@@ -58,7 +58,7 @@
   });
 </script>
 
-<div class="flex h-full flex-col rounded-lg border border-border bg-card">
+<div class="@container flex h-full flex-col rounded-lg border border-border bg-card">
   <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
     <h3 class="truncate text-xs font-medium text-foreground">{title}</h3>
     {#if actionLabel && actionHref}
@@ -76,7 +76,7 @@
     {#if computed.total <= 0}
       <div class="flex flex-1 items-center justify-center py-8 text-xs text-muted-foreground">{emptyLabel ?? t('dashboard.studio.noItems')}</div>
     {:else}
-      <div class="flex w-full flex-col items-center gap-5 sm:flex-row">
+      <div class="flex w-full flex-col items-center gap-5 @[20rem]:flex-row">
         <div class="relative size-32 shrink-0">
           <svg viewBox="0 0 128 128" class="size-full" role="img" aria-label={title}>
             <circle cx="64" cy="64" r={radius} fill="none" stroke="currentColor" class="text-muted/35" stroke-width={strokeW} />
