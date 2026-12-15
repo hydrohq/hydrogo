@@ -26,6 +26,7 @@
   import { hiddenStatusField, setPublication, usesDrafts } from './publication';
   import { confirmAction } from '$lib/confirm';
   import { collectionLabel, statusLabel } from '$lib/i18n/labels';
+  import { formatFieldCell } from './format';
 
   interface Props {
     type: string;
@@ -423,8 +424,8 @@
 {:else}
   <div class="flex flex-1 flex-col gap-4 md:gap-6">
     <!-- Toolbar -->
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         {#if hasStatus}
           <div class="inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground">
             <button
@@ -479,8 +480,8 @@
       </div>
 
       <!-- Search & Action Buttons -->
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="relative w-full sm:w-56">
+      <div class="flex flex-wrap items-center justify-end gap-2 xl:flex-nowrap">
+        <div class="relative w-full sm:w-48 xl:w-52 shrink-0">
           <svg class="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -590,6 +591,8 @@
           <CalendarGridView
             {collection}
             endpoint={csvBase}
+            tabFilter={activeTab ? (activeTab.resolved_filter || activeTab.filter) : null}
+            {fieldFilters}
             onOpenRecord={(id) => openEdit(id)}
             onChanged={() => {
               tabCountsRefresh++;
@@ -714,7 +717,7 @@
                         </span>
                       {:else}
                         <span class="font-medium text-foreground">
-                          {item[key] === undefined || item[key] === null || item[key] === '' ? '—' : String(item[key])}
+                          {formatFieldCell(field.kind, field.widget, item[key])}
                         </span>
                       {/if}
                     </td>

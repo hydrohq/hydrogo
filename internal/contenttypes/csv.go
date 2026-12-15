@@ -2,6 +2,7 @@ package contenttypes
 
 import (
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -472,6 +473,12 @@ func csvValue(field Field, cell string) (any, bool, error) {
 			}
 			return ids, true, nil
 		}
+	case "lines":
+		var rows []map[string]any
+		if err := json.Unmarshal([]byte(cell), &rows); err != nil || rows == nil {
+			return invalid()
+		}
+		return rows, true, nil
 	}
 	return cell, true, nil
 }

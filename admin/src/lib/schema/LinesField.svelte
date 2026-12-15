@@ -82,7 +82,7 @@
     </div>
   {:else}
     <div class="overflow-x-auto rounded-lg border border-border bg-background">
-      <table class="w-full text-xs">
+      <table class="w-full min-w-[640px] text-xs">
         <thead class="bg-muted/40 border-b border-border text-muted-foreground">
           <tr>
             <th class="px-2.5 py-2 text-left font-medium w-8">#</th>

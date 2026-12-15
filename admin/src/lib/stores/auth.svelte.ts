@@ -24,7 +24,9 @@ class AuthState {
     this.isLoading = true;
     this.error = null;
     try {
-      const res = await api.get<ApiResponse<MeResponse>>('/api/v1/admin/me');
+      const res = await api.get<ApiResponse<MeResponse>>('/api/v1/admin/me', {
+        headers: { 'X-Hydro-Auth-Probe': '1' },
+      });
       if (res && res.data) {
         this.user = res.data.user;
         this.permissions = res.data.permissions || [];

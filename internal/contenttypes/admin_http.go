@@ -219,14 +219,12 @@ func (a AdminAPI) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Records written before drafts were enabled have no status and count as
-	// drafts when read, but cannot be matched by an equality filter.
-	switch status := values.Get("status"); {
-	case status == "":
-	case !definition.Drafts || (status != StatusDraft && status != StatusPublished):
-		api.WriteError(w, r, http.StatusBadRequest, "invalid list query", nil)
+	// drafts when read, but cannot be matched by an equality filter. On types
+	// without drafts, "status" may be a user field; parsePublicQuery has
+	// already handled it as a field filter when it is filterable.
+	if err := applyStatusFilter(&query, definition, values); err != nil {
+		writeServiceError(w, r, err, collections.Schema{})
 		return
-	default:
-		query.Where = append(query.Where, collections.Condition{Field: StatusField, Op: collections.Equals, Value: status})
 	}
 	locale, translate, ok := a.listLocale(values, definition)
 	if !ok {

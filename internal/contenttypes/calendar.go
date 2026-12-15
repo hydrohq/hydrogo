@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -304,6 +305,30 @@ func (a AdminAPI) calendar(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		query.Where = append(query.Where, collections.Condition{Field: view.ResourceField, Op: collections.Equals, Value: resource})
+	}
+	// Saved view tabs and field filters stay applied in the Schedule view:
+	// everything except the calendar window envelope is read with the same
+	// rules as the list endpoint.
+	filterValues := url.Values{}
+	for key, entries := range values {
+		switch key {
+		case "from", "to", "resource", "limit", "offset":
+			continue
+		}
+		filterValues[key] = entries
+	}
+	if len(filterValues) > 0 {
+		parsed, parseErr := parsePublicQuery(filterValues, definition)
+		if parseErr != nil {
+			writeServiceError(w, r, parseErr, collections.Schema{})
+			return
+		}
+		if err := applyStatusFilter(&parsed, definition, filterValues); err != nil {
+			writeServiceError(w, r, err, collections.Schema{})
+			return
+		}
+		query.Where = append(query.Where, parsed.Where...)
+		query.AnyOf = append(query.AnyOf, parsed.AnyOf...)
 	}
 	if err := a.checkFilters(r, definition, query); err != nil {
 		writeServiceError(w, r, err, collections.Schema{})

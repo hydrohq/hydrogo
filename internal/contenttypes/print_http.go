@@ -125,6 +125,30 @@ func (a AdminAPI) printRecord(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, r, err, collections.Schema{})
 		return
 	}
+	// Print shows relation labels instead of raw record IDs. Resolve every
+	// readable relation field, not only when the caller remembered ?expand=.
+	relationFields := make([]Field, 0)
+	for _, field := range definition.Fields {
+		if (field.Kind == "relation" || (field.Kind == "text" && field.Widget == "relation")) && !field.Private {
+			relationFields = append(relationFields, field)
+		}
+	}
+	if len(relationFields) > 0 {
+		resolved, relErr := a.expansion(r).load(r.Context(), relationFields, []collections.Record{record})
+		if relErr == nil {
+			if expanded == nil {
+				expanded = map[string]map[string]any{}
+			}
+			if expanded[record.ID] == nil {
+				expanded[record.ID] = map[string]any{}
+			}
+			for key, value := range resolved[record.ID] {
+				if _, exists := expanded[record.ID][key]; !exists {
+					expanded[record.ID][key] = value
+				}
+			}
+		}
+	}
 	if related, ok := expanded[record.ID]; ok {
 		item["expanded"] = related
 	}
@@ -153,7 +177,7 @@ func (a AdminAPI) printRecord(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	docData := buildDocumentData(definition, id, locale, tenantLabel, item)
+	docData := buildDocumentData(definition, id, locale, tenantLabel, item, expanded[record.ID])
 	rendered, meta, err := engine.Render(r.Context(), templateName, profile, docData)
 	if err != nil {
 		if errors.Is(err, printdoc.ErrTemplateNotFound) {
@@ -223,13 +247,28 @@ func writePrintHTMLHeaders(w http.ResponseWriter, rendered []byte) {
 	w.Header().Set("Content-Security-Policy", csp)
 }
 
-func buildDocumentData(def Definition, recordID, locale, tenantID string, item map[string]any) printdoc.DocumentData {
-	title := def.Label
+func buildDocumentData(def Definition, recordID, locale, tenantID string, item map[string]any, related map[string]any) printdoc.DocumentData {
+	title := recordTitleFromItem(def, item)
+	if title == "" {
+		title = def.Label
+	}
 	if title == "" {
 		title = def.ID
 	}
+	collectionLabel := def.Label
+	if collectionLabel == "" {
+		collectionLabel = def.ID
+	}
 	fields := make([]printdoc.FieldEntry, 0, len(def.Fields))
-	for _, f := range def.Fields {
+	var linesField *Field
+	for index := range def.Fields {
+		f := def.Fields[index]
+		if f.Kind == "lines" {
+			if linesField == nil {
+				linesField = &def.Fields[index]
+			}
+			continue
+		}
 		val, exists := item[f.ID]
 		if !exists {
 			continue
@@ -241,30 +280,183 @@ func buildDocumentData(def Definition, recordID, locale, tenantID string, item m
 		fields = append(fields, printdoc.FieldEntry{
 			ID:    f.ID,
 			Label: label,
-			Value: printdoc.FormatValue(val),
+			Value: printFieldValue(f, val, related),
 			Kind:  string(f.Kind),
 		})
 	}
 	var items []any
-	for _, key := range []string{"items", "lines", "line_items"} {
-		if raw, ok := item[key]; ok {
-			if slice, isSlice := raw.([]any); isSlice && len(slice) > 0 {
-				items = slice
-				break
+	columns := []printdoc.ItemColumn{}
+	if linesField != nil {
+		if raw, ok := item[linesField.ID]; ok {
+			if rows, okRows := lineRows(raw); okRows && len(rows) > 0 {
+				items = rowsValue(rows)
+				for _, cell := range linesField.Fields {
+					label := cell.Label
+					if label == "" {
+						label = cell.ID
+					}
+					columns = append(columns, printdoc.ItemColumn{ID: cell.ID, Label: label})
+				}
 			}
 		}
 	}
-	return printdoc.DocumentData{
-		Title:      title,
-		Collection: def.ID,
-		RecordID:   recordID,
-		Locale:     locale,
-		PrintedAt:  time.Now().UTC().Format("2006-01-02 15:04 UTC"),
-		Tenant:     tenantID,
-		Fields:     fields,
-		Record:     item,
-		Items:      items,
+	if items == nil {
+		for _, key := range []string{"items", "lines", "line_items"} {
+			if raw, ok := item[key]; ok {
+				if slice, isSlice := raw.([]any); isSlice && len(slice) > 0 {
+					items = slice
+					break
+				}
+			}
+		}
 	}
+	var rows [][]string
+	if len(items) > 0 && len(columns) > 0 {
+		for _, rawRow := range items {
+			rowMap, _ := rawRow.(map[string]any)
+			row := make([]string, 0, len(columns))
+			for _, column := range columns {
+				value := rowMap[column.ID]
+				if cell, ok := lineCellByID(*linesField, column.ID); ok {
+					row = append(row, printFieldValue(cell, value, nil))
+				} else {
+					row = append(row, printdoc.FormatValue(value))
+				}
+			}
+			rows = append(rows, row)
+		}
+	}
+	return printdoc.DocumentData{
+		Title:           title,
+		Collection:      def.ID,
+		CollectionLabel: collectionLabel,
+		RecordID:        recordID,
+		Locale:          locale,
+		PrintedAt:       time.Now().UTC().Format("2006-01-02 15:04 UTC"),
+		Tenant:          tenantID,
+		Fields:          fields,
+		Record:          item,
+		Items:           items,
+		ItemColumns:     columns,
+		ItemRows:        rows,
+	}
+}
+
+// recordTitleFromItem picks the human label of a record: its declared title
+// field, then the common title-ish fields, never the internal record ID.
+func recordTitleFromItem(def Definition, item map[string]any) string {
+	if key := strings.TrimSpace(def.TitleField); key != "" {
+		if text := printScalarText(item[key]); text != "" {
+			return text
+		}
+	}
+	for _, key := range []string{"title", "name", "number", "code", "subject", "label", "slug", "email"} {
+		if text := printScalarText(item[key]); text != "" {
+			return text
+		}
+	}
+	return ""
+}
+
+func printScalarText(value any) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return strings.TrimSpace(typed)
+	case float64, bool, int, int64:
+		return fmt.Sprint(typed)
+	default:
+		return ""
+	}
+}
+
+func printRelatedTitle(item map[string]any) string {
+	if item == nil {
+		return ""
+	}
+	for _, key := range []string{"title", "name", "number", "code", "subject", "label", "sku", "email", "slug"} {
+		if text := printScalarText(item[key]); text != "" {
+			return text
+		}
+	}
+	if id := printScalarText(item["id"]); id != "" {
+		return id
+	}
+	return ""
+}
+
+// printFieldValue renders one field for a printed document: relation IDs become
+// readable labels, datetimes become readable UTC dates, lists are joined.
+func printFieldValue(field Field, value any, related map[string]any) string {
+	if field.Kind == "relation" || field.Widget == "relation" {
+		if related != nil {
+			if raw, ok := related[field.ID]; ok {
+				switch typed := raw.(type) {
+				case map[string]any:
+					if title := printRelatedTitle(typed); title != "" {
+						return title
+					}
+				case []any:
+					labels := make([]string, 0, len(typed))
+					for _, entry := range typed {
+						if row, okRow := entry.(map[string]any); okRow {
+							if title := printRelatedTitle(row); title != "" {
+								labels = append(labels, title)
+							}
+						}
+					}
+					if len(labels) > 0 {
+						return strings.Join(labels, ", ")
+					}
+				case []map[string]any:
+					labels := make([]string, 0, len(typed))
+					for _, row := range typed {
+						if title := printRelatedTitle(row); title != "" {
+							labels = append(labels, title)
+						}
+					}
+					if len(labels) > 0 {
+						return strings.Join(labels, ", ")
+					}
+				}
+			}
+		}
+		return printdoc.FormatValue(value)
+	}
+	switch field.Kind {
+	case "datetime":
+		if text, ok := value.(string); ok {
+			return formatPrintDateTime(text)
+		}
+	case "date":
+		if text, ok := value.(string); ok {
+			for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04"} {
+				if parsed, err := time.Parse(layout, text); err == nil {
+					return parsed.UTC().Format("2006-01-02")
+				}
+			}
+			return text
+		}
+	}
+	return printdoc.FormatValue(value)
+}
+
+func formatPrintDateTime(text string) string {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return "—"
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04"} {
+		if parsed, err := time.Parse(layout, trimmed); err == nil {
+			parsed = parsed.UTC()
+			if parsed.Second() != 0 || parsed.Nanosecond() != 0 {
+				return parsed.Format("2006-01-02 15:04:05 UTC")
+			}
+			return parsed.Format("2006-01-02 15:04 UTC")
+		}
+	}
+	return trimmed
 }
 
 func sanitizeFilenameToken(raw string) string {

@@ -146,7 +146,9 @@
       {:else if loadingRows}
         <div class="text-xs text-muted-foreground">{t('schema.related.loading')}</div>
       {:else if rows.length === 0}
-        <div class="text-xs text-muted-foreground">{t('schema.related.empty')}</div>
+        <div class="text-xs text-muted-foreground">
+          {activeTab ? t('schema.related.emptyTab', { label: activeTab.label || activeTab.id }) : t('schema.related.empty')}
+        </div>
       {:else if activeTab}
         <div class="divide-y divide-border rounded-lg border border-border bg-background">
           {#each rows as row (row.id)}
