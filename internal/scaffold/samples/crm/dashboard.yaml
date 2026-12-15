@@ -1,0 +1,31 @@
+id: crm_pipeline
+title: Sales pipeline
+description: Deals by stage and open follow-up activities.
+icon: chart
+default_range: all
+widgets:
+  - id: total_deals
+    type: kpi
+    title: Deals
+    collection: deals
+    metric: count
+  - id: open_activities
+    type: kpi
+    title: Open activities
+    collection: activities
+    metric: count
+    filters:
+      done: "false"
+  - id: deals_by_stage
+    type: bar
+    title: Deals by stage
+    collection: deals
+    metric: count
+    group_by: stage
+  - id: amount_by_stage
+    type: bar
+    title: Deal amount by stage
+    collection: deals
+    metric: sum
+    field: amount
+    group_by: stage

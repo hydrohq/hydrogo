@@ -1,0 +1,28 @@
+id: commerce_overview
+title: Commerce overview
+description: Catalog size and assortment by currency and colour.
+icon: chart
+default_range: all
+widgets:
+  - id: products
+    type: kpi
+    title: Products
+    collection: products
+    metric: count
+  - id: variants
+    type: kpi
+    title: Variants
+    collection: variants
+    metric: count
+  - id: products_by_currency
+    type: bar
+    title: Products by currency
+    collection: products
+    metric: count
+    group_by: currency
+  - id: variants_by_color
+    type: bar
+    title: Variants by colour
+    collection: variants
+    metric: count
+    group_by: color

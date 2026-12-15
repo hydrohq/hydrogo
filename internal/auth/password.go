@@ -18,7 +18,7 @@ var (
 	ErrInvalidHash         = errors.New("invalid password hash format")
 	ErrIncompatibleVersion = errors.New("incompatible argon2 version")
 	ErrInvalidArgonParams  = errors.New("invalid argon2 parameters")
-	ErrWeakPassword        = errors.New("password does not meet strength requirements")
+	ErrWeakPassword        = errors.New("password is too weak: use at least 8 characters, mix letters, numbers or symbols, and avoid common words such as \"password\" or \"admin\"")
 )
 
 type Argon2Params struct {

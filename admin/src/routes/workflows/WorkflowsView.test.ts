@@ -79,7 +79,7 @@ describe('WorkflowsView', () => {
     render(WorkflowsView, { props: {} });
 
     await waitFor(() => {
-      expect(screen.getByText('No workflow YAML definitions loaded.')).toBeTruthy();
+      expect(screen.getByText(/Add a YAML file under workflows/)).toBeTruthy();
       expect(screen.getByText('No workflow runs match the current filters.')).toBeTruthy();
     });
   });
