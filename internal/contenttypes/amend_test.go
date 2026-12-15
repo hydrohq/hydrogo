@@ -125,11 +125,17 @@ func TestAmendHTTPFlowAndAuditChain(t *testing.T) {
 		t.Fatalf("unexpected cancelled meta: %v", meta)
 	}
 
-	// Audit trail check.
-	if len(auditSpy.entries) != 1 {
-		t.Fatalf("expected 1 audit entry, got %d", len(auditSpy.entries))
+	// Audit trail check (record CRUD/state events may also be present).
+	var amendEntries []recordedAudit
+	for _, recorded := range auditSpy.entries {
+		if recorded.action == "content.amend" {
+			amendEntries = append(amendEntries, recorded)
+		}
 	}
-	entry := auditSpy.entries[0]
+	if len(amendEntries) != 1 {
+		t.Fatalf("expected 1 amend audit entry, got %d (all: %+v)", len(amendEntries), auditSpy.entries)
+	}
+	entry := amendEntries[0]
 	if entry.action != "content.amend" || entry.targetID != "amend_invoices/"+v2ID {
 		t.Fatalf("unexpected audit entry: %+v", entry)
 	}
@@ -218,7 +224,13 @@ func TestAmendHTTPConcurrentDoubleAmend(t *testing.T) {
 	if created != 1 || conflicts != workers-1 || len(other) != 0 {
 		t.Fatalf("concurrent HTTP amend: created=%d conflicts=%d other=%v", created, conflicts, other)
 	}
-	if len(auditSpy.entries) != 1 {
-		t.Fatalf("expected 1 audit entry for winning amend, got %d", len(auditSpy.entries))
+	amendCount := 0
+	for _, recorded := range auditSpy.entries {
+		if recorded.action == "content.amend" {
+			amendCount++
+		}
+	}
+	if amendCount != 1 {
+		t.Fatalf("expected 1 amend audit entry for winning amend, got %d (all: %+v)", amendCount, auditSpy.entries)
 	}
 }

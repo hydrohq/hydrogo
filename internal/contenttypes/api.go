@@ -2,6 +2,7 @@ package contenttypes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -219,6 +220,12 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 			}
 		}
 	}
+	var auditBefore map[string]any
+	if a.Audit != nil && id != "" {
+		if existing, getErr := a.Service.GetRecord(r.Context(), schema.ID, id); getErr == nil {
+			auditBefore = existing.Data
+		}
+	}
 	persist := func(service collections.Service) (collections.Record, error) {
 		if copyLines {
 			// The source read and the write share one transaction.
@@ -248,7 +255,35 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 	if err != nil {
 		return nil, &saveError{err: err, data: toStorage(schema, payload)}
 	}
+	auditAction := "content.create"
+	if id != "" {
+		auditAction = "content.update"
+	}
+	// Revisioned types already expose creates and updates on the unified
+	// timeline through their stored revisions; a second content.* audit entry
+	// would show every save twice.
+	if !schema.Revisions {
+		a.recordContentAudit(r, auditAction, schema.ID, record.ID, auditBefore, record.Data)
+	}
 	return a.present(r, schema.ID, Flatten(record)), nil
+}
+
+// recordContentAudit writes a detailed audit event targeted at "type/id" so
+// the record's unified activity timeline can show field changes even for types
+// without revisions. Audit failures never fail the content write (the
+// admin.request audit row still exists).
+func (a AdminAPI) recordContentAudit(r *http.Request, action, typeID, id string, before, after map[string]any) {
+	if a.Audit == nil || id == "" {
+		return
+	}
+	var beforeJSON, afterJSON []byte
+	if before != nil {
+		beforeJSON, _ = json.Marshal(before)
+	}
+	if after != nil {
+		afterJSON, _ = json.Marshal(after)
+	}
+	_ = a.Audit.RecordDetails(r.Context(), action, typeID+"/"+id, beforeJSON, afterJSON)
 }
 
 // saveError carries the submitted data so validation failures can name the
