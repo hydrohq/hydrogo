@@ -11,7 +11,11 @@ import (
 
 type ExplorerFilter struct {
 	Actor, Action, Resource, Target, From, Until string
-	Limit, Offset                                int
+	// ExcludeAction drops one action from both the page and the total, so a
+	// record timeline can keep meaningful audit events without the generic
+	// admin.request noise and still page accurately.
+	ExcludeAction string
+	Limit, Offset int
 }
 
 type ExplorerEvent struct {
@@ -37,7 +41,7 @@ func (s Store) Explore(ctx context.Context, filter ExplorerFilter) (ExplorerResu
 	if filter.Offset < 0 || filter.Offset > 1_000_000 {
 		return ExplorerResult{}, errors.New("audit page is out of range")
 	}
-	for _, value := range []string{filter.Actor, filter.Action, filter.Resource, filter.Target, filter.From, filter.Until} {
+	for _, value := range []string{filter.Actor, filter.Action, filter.ExcludeAction, filter.Resource, filter.Target, filter.From, filter.Until} {
 		if len(value) > 256 || strings.ContainsRune(value, '\x00') {
 			return ExplorerResult{}, errors.New("audit filter is invalid")
 		}
@@ -84,6 +88,9 @@ func (s Store) explorerWhere(ctx context.Context, filter ExplorerFilter) (string
 	}
 	if filter.Action != "" {
 		appendArg("a.action LIKE %s", "%"+filter.Action+"%")
+	}
+	if filter.ExcludeAction != "" {
+		appendArg("a.action <> %s", filter.ExcludeAction)
 	}
 	if filter.Resource != "" {
 		appendArg("a.resource_type = %s", filter.Resource)

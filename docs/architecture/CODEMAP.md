@@ -59,7 +59,7 @@ Changing one of these touches the most code.
 | `internal/pathguard` | 8 | 0 |
 | `internal/realtime` | 8 | 2 |
 | `internal/audit` | 7 | 5 |
-| `internal/collections` | 6 | 3 |
+| `internal/collections` | 7 | 3 |
 | `internal/observability` | 6 | 2 |
 
 ## Packages that import the most
@@ -118,7 +118,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/cache`: (no package comment) (in 3, out 3)
 - `internal/canonical`: (no package comment) (in 14, out 0)
 - `internal/capacity`: Package capacity defines topology profiles and their bounded local budgets. (in 2, out 0)
-- `internal/collections`: Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables. (in 6, out 3)
+- `internal/collections`: Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables. (in 7, out 3)
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
 - `internal/config`: (no package comment) (in 2, out 7)
 - `internal/content`: (no package comment) (in 1, out 0)
@@ -128,7 +128,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
 - `internal/database`: (no package comment) (in 56, out 3)
 - `internal/database/baselinegen`: Package baselinegen builds and verifies the schema baseline (ADR 0009). (in 2, out 1)
-- `internal/erasure`: Package erasure stores durable, replayable deletion intents outside the application DB. (in 2, out 2)
+- `internal/erasure`: Package erasure stores durable, replayable deletion intents outside the application DB. (in 2, out 3)
 - `internal/eventcatalog`: Package eventcatalog defines the stable event names that may cross the HydroGo Core boundary through the durable outbox and signed webhook layer. (in 4, out 0)
 - `internal/forms`: Package forms defines a bounded, provider-neutral form contract. (in 4, out 0)
 - `internal/forms/sqlstore`: (no package comment) (in 2, out 3)

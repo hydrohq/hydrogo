@@ -82,29 +82,37 @@ func (a *serveApp) countEligiblePendingApprovals(ctx context.Context, user *auth
 	if a == nil || !a.modules["workflows"] || a.workflowEngine == nil || a.workflowEngine.Approvals == nil || user == nil || !user.Active {
 		return 0
 	}
-	items, err := a.workflowEngine.Approvals.ListApprovals(ctx, workflows.ListApprovalsFilter{
-		Status: workflows.ApprovalPending,
-		Limit:  200,
-	})
-	if err != nil || len(items) == 0 {
-		return 0
-	}
-	principal := a.approvalPrincipalFor(user, items...)
+	const pageSize = 200
 	count := 0
-	for _, item := range items {
-		if item.AllowsPrincipal(principal) {
-			count++
+	for offset := 0; ; offset += pageSize {
+		items, err := a.workflowEngine.Approvals.ListApprovals(ctx, workflows.ListApprovalsFilter{
+			Status: workflows.ApprovalPending,
+			Limit:  pageSize,
+			Offset: offset,
+		})
+		if err != nil {
+			return count
+		}
+		if len(items) == 0 {
+			return count
+		}
+		principal := a.approvalPrincipalFor(user, items...)
+		for _, item := range items {
+			if item.AllowsPrincipal(principal) {
+				count++
+			}
+		}
+		if len(items) < pageSize {
+			return count
 		}
 	}
-	return count
 }
 
 func (a *serveApp) adminApprovalsListHandler(w http.ResponseWriter, r *http.Request) {
-	user := auth.UserFromContext(r.Context())
-	if user == nil || !user.Active {
-		api.WriteError(w, r, http.StatusUnauthorized, "unauthorized", nil)
+	if !requireWorkflowAdmin(w, r) {
 		return
 	}
+	user := auth.UserFromContext(r.Context())
 	limit := 50
 	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
 		parsed, err := strconv.Atoi(raw)
@@ -151,11 +159,10 @@ func (a *serveApp) adminApprovalsListHandler(w http.ResponseWriter, r *http.Requ
 }
 
 func (a *serveApp) adminApprovalGetHandler(w http.ResponseWriter, r *http.Request) {
-	user := auth.UserFromContext(r.Context())
-	if user == nil || !user.Active {
-		api.WriteError(w, r, http.StatusUnauthorized, "unauthorized", nil)
+	if !requireWorkflowAdmin(w, r) {
 		return
 	}
+	user := auth.UserFromContext(r.Context())
 	id := strings.TrimSpace(r.PathValue("id"))
 	if id == "" {
 		api.WriteError(w, r, http.StatusBadRequest, "approval id is required", nil)
@@ -184,11 +191,10 @@ func (a *serveApp) adminApprovalGetHandler(w http.ResponseWriter, r *http.Reques
 
 func (a *serveApp) adminApprovalDecideHandler(decision string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		user := auth.UserFromContext(r.Context())
-		if user == nil || !user.Active {
-			api.WriteError(w, r, http.StatusUnauthorized, "unauthorized", nil)
+		if !requireWorkflowAdmin(w, r) {
 			return
 		}
+		user := auth.UserFromContext(r.Context())
 		id := strings.TrimSpace(r.PathValue("id"))
 		if id == "" {
 			api.WriteError(w, r, http.StatusBadRequest, "approval id is required", nil)

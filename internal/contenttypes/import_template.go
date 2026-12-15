@@ -2,6 +2,7 @@ package contenttypes
 
 import (
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,9 +17,7 @@ import (
 var errUnsupportedTemplateFormat = errors.New("unsupported template format")
 
 func isImportableField(definition Definition, field Field) bool {
-	if field.Kind == "lines" || field.Computed != "" || field.Sequence != nil || field.Rollup != nil {
-		// A lines field is a nested row set, which a flat CSV/XLSX cell cannot
-		// carry.
+	if field.Computed != "" || field.Sequence != nil || field.Rollup != nil {
 		return false
 	}
 	if definition.States != nil && definition.States.Field == field.ID {
@@ -59,7 +58,18 @@ func BuildImportTemplate(definition Definition, includeExamples bool, readable f
 	for sampleIndex := 1; sampleIndex <= 2; sampleIndex++ {
 		row := make([]string, 0, len(columns))
 		for _, field := range columns {
-			row = append(row, exampleCellValue(field, sampleIndex))
+			value := exampleCellValue(field, sampleIndex)
+			// A calendar's example slot must be a forward interval or the
+			// product's own template would fail its own dry-run.
+			if cal := definition.calendarView(); cal != nil && field.Kind == "datetime" {
+				switch field.ID {
+				case cal.StartsAt:
+					value = fmt.Sprintf("2026-01-%02dT10:00", 14+sampleIndex)
+				case cal.EndsAt:
+					value = fmt.Sprintf("2026-01-%02dT11:00", 14+sampleIndex)
+				}
+			}
+			row = append(row, value)
 		}
 		rows = append(rows, row)
 	}
@@ -124,6 +134,17 @@ func exampleCellValue(field Field, sampleIndex int) string {
 		return fmt.Sprintf("2026-01-%02d", 14+sampleIndex)
 	case "datetime":
 		return fmt.Sprintf("2026-01-%02dT10:00", 14+sampleIndex)
+	case "lines":
+		rowCount := 1
+		if field.MinRows != nil && *field.MinRows > rowCount {
+			rowCount = *field.MinRows
+		}
+		rows := make([]map[string]any, 0, rowCount)
+		for i := 0; i < rowCount; i++ {
+			rows = append(rows, exampleLineRow(field, sampleIndex+i))
+		}
+		encoded, _ := json.Marshal(rows)
+		return string(encoded)
 	case "select":
 		if len(field.Options) == 0 {
 			return ""
@@ -132,12 +153,57 @@ func exampleCellValue(field Field, sampleIndex int) string {
 	case "media":
 		return fmt.Sprintf("media_example_%d", sampleIndex)
 	case "relation":
-		if field.Many {
-			return fmt.Sprintf("example_%d_a;example_%d_b", sampleIndex, sampleIndex)
-		}
-		return fmt.Sprintf("example_%d", sampleIndex)
+		// Related record IDs are specific to a project, so a generated example
+		// leaves the relation empty instead of a placeholder that would fail
+		// its own dry-run. The column stays in the header for real IDs.
+		return ""
 	default:
 		return fmt.Sprintf("example_%d", sampleIndex)
+	}
+}
+
+// exampleLineRow builds one valid nested row for a lines field example. The
+// server-calculated total cell is left out, as a client cannot set it.
+func exampleLineRow(field Field, sampleIndex int) map[string]any {
+	row := make(map[string]any, len(field.Fields))
+	for _, cell := range field.Fields {
+		if cell.ID == field.TotalField {
+			continue
+		}
+		row[cell.ID] = exampleLineCellValue(cell, sampleIndex)
+	}
+	return row
+}
+
+func exampleLineCellValue(cell Field, sampleIndex int) any {
+	switch cell.Kind {
+	case "number":
+		val := float64(sampleIndex * 10)
+		if cell.Min != nil && val < *cell.Min {
+			val = *cell.Min
+		}
+		if cell.Max != nil && val > *cell.Max {
+			val = *cell.Max
+		}
+		return val
+	case "boolean":
+		return sampleIndex%2 == 1
+	case "date":
+		return fmt.Sprintf("2026-01-%02d", 14+sampleIndex)
+	case "datetime":
+		return fmt.Sprintf("2026-01-%02dT10:00", 14+sampleIndex)
+	case "select":
+		if len(cell.Options) == 0 {
+			return ""
+		}
+		return cell.Options[(sampleIndex-1)%len(cell.Options)]
+	case "multi_select":
+		if len(cell.Options) == 0 {
+			return []any{}
+		}
+		return []any{cell.Options[(sampleIndex-1)%len(cell.Options)]}
+	default:
+		return exampleCellValue(cell, sampleIndex)
 	}
 }
 

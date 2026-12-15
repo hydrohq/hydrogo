@@ -93,7 +93,11 @@ func (a AdminAPI) simulateImport(r *http.Request, definition Definition, schema 
 			value, present, err := csvValue(field, rawCell)
 			if err != nil {
 				rowHasError = true
-				recordError(rowIndex, field.ID, "invalid", fmt.Sprintf("invalid %s value for %q", field.Kind, field.ID))
+				message := fmt.Sprintf("invalid %s value for %q", field.Kind, field.ID)
+				if field.Kind == "lines" {
+					message = fmt.Sprintf("%q must be a JSON array of row objects, for example [{\"description\":\"Item\",\"quantity\":1}]", field.ID)
+				}
+				recordError(rowIndex, field.ID, "invalid", message)
 				continue
 			}
 			if present {
@@ -126,6 +130,11 @@ func (a AdminAPI) simulateImport(r *http.Request, definition Definition, schema 
 						recordError(rowIndex, sf.ID, "required", fmt.Sprintf("field %q is required", sf.ID))
 					}
 				}
+				continue
+			}
+			if sf.Kind == collections.Lines {
+				// DryRunCreate below validates the nested rows, their required
+				// cells, totals and rollups through the collections schema.
 				continue
 			}
 			if sf.Kind == collections.DateTime {

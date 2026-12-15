@@ -63,6 +63,7 @@ func openArtifactStream(
 		}
 		client = &http.Client{Timeout: timeout}
 	}
+	client = updateHTTPClient(client, baseManifest, allowInternalMirror)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		return nil, err
@@ -85,6 +86,40 @@ func openArtifactStream(
 		return nil, fmt.Errorf("update HTTP %d", resp.StatusCode)
 	}
 	return resp.Body, nil
+}
+
+// updateHTTPClient clones client and revalidates every redirect target against
+// the egress policy (or the explicit internal mirror allowance), so a mirror
+// cannot bounce the updater toward link-local metadata or an unauthorized host.
+func updateHTTPClient(client *http.Client, manifestURL string, allowInternalMirror bool) *http.Client {
+	base := &http.Client{}
+	if client != nil {
+		*base = *client
+	}
+	previous := base.CheckRedirect
+	base.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("update redirect limit exceeded")
+		}
+		if req == nil || req.URL == nil {
+			return fmt.Errorf("%w: missing redirect target", security.ErrEgressBlocked)
+		}
+		scheme := strings.ToLower(req.URL.Scheme)
+		if scheme != "http" && scheme != "https" {
+			return fmt.Errorf("%w: unsupported redirect scheme %q", security.ErrEgressBlocked, req.URL.Scheme)
+		}
+		target := req.URL.String()
+		if !(allowInternalMirror && strings.TrimSpace(manifestURL) != "" && sameOriginURL(manifestURL, target)) {
+			if err := security.DefaultEgressPolicy().CheckURL(target); err != nil {
+				return err
+			}
+		}
+		if previous != nil {
+			return previous(req, via)
+		}
+		return nil
+	}
+	return base
 }
 
 func fileURLToPath(parsed *url.URL) (string, error) {

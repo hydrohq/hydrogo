@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -27,6 +28,8 @@ var (
 	ErrInvalidDevice  = errors.New("invalid push device registration")
 	ErrDeviceNotFound = errors.New("push device not found")
 )
+
+var apnsDeviceTokenPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{16,512}$`)
 
 type Device struct {
 	ID            string          `json:"id"`
@@ -62,8 +65,15 @@ func (d *Device) NormalizeAndValidate() error {
 	}
 
 	switch d.Platform {
-	case DevicePlatformFCM, DevicePlatformAPNs:
+	case DevicePlatformFCM:
 		if len(d.Token) < 16 || len(d.Token) > 512 || strings.ContainsAny(d.Token, " \t\r\n") {
+			return ErrInvalidDevice
+		}
+		if len(d.Keys) == 0 {
+			d.Keys = json.RawMessage(`{}`)
+		}
+	case DevicePlatformAPNs:
+		if len(d.Token) < 16 || len(d.Token) > 512 || !apnsDeviceTokenPattern.MatchString(d.Token) {
 			return ErrInvalidDevice
 		}
 		if len(d.Keys) == 0 {

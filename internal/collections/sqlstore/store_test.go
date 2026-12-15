@@ -34,6 +34,8 @@ func TestStaticStoreSupportsSchemasUniqueValuesRelationsAndCRUD(t *testing.T) {
 	runReferenceContract(t, db, database.SQLite)
 	runRevisionContract(t, db, database.SQLite)
 	runTranslationContract(t, db, database.SQLite)
+	runCalendarGuardPagingContract(t, db, database.SQLite)
+	runCalendarGuardOuterTransactionContract(t, db, database.SQLite)
 }
 
 func TestPostgresStaticStoreSupportsSchemasUniqueValuesRelationsAndCRUD(t *testing.T) {
@@ -83,6 +85,8 @@ func TestPostgresStaticStoreSupportsSchemasUniqueValuesRelationsAndCRUD(t *testi
 	runRollupContract(t, db, database.Postgres)
 	runRollupConcurrencyContract(t, db, database.Postgres)
 	runIndexContract(t, db)
+	runCalendarGuardPagingContract(t, db, database.Postgres)
+	runCalendarGuardOuterTransactionContract(t, db, database.Postgres)
 }
 
 func runStaticStoreContract(t *testing.T, db database.Executor, dialect database.Dialect) {

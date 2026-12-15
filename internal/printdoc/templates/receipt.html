@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>Receipt — {{.RecordID}}</title>
   <style>
     {{if eq .Profile "A4"}}@page { size: A4 portrait; margin: 14mm; }{{else if eq .Profile "A5"}}@page { size: A5 portrait; margin: 10mm; }{{else}}@page { size: 80mm auto; margin: 3mm; }{{end}}
@@ -38,12 +39,12 @@
       <span class="val">{{.Value}}</span>
     </div>
     {{end}}
-    {{if .Items}}
+    {{if .ItemRows}}
     <div class="divider"></div>
-    {{range $idx, $item := .Items}}
+    {{range $idx, $row := .ItemRows}}
     <div class="row">
       <span class="label">#{{add $idx 1}}</span>
-      <span class="val">{{formatVal $item}}</span>
+      <span class="val">{{range $i, $cell := $row}}{{if $i}} · {{end}}{{$cell}}{{end}}</span>
     </div>
     {{end}}
     {{end}}

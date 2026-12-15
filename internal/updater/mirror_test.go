@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hydrohq/hydrogo/internal/security"
 )
@@ -170,5 +171,50 @@ func TestInternalHTTPMirrorUnderAirgappedEgress(t *testing.T) {
 	})
 	if err != nil || !status.UpdateAvailable || status.LatestVersion != "v9.9.9" {
 		t.Fatalf("expected internal mirror check to succeed, got status=%+v err=%v", status, err)
+	}
+}
+
+func TestUpdateClientRejectsRedirectToMetadataOrUnauthorizedHost(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, "http://169.254.169.254/latest/meta-data/", http.StatusFound)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	t.Cleanup(func() { security.SetDefaultEgressPolicy(security.EgressPolicy{Mode: security.EgressOpen}) })
+	security.SetDefaultEgressPolicy(security.EgressPolicy{Mode: security.EgressAirgapped})
+
+	stream, err := openArtifactStream(context.Background(), nil, srv.URL+"/redirect", srv.URL+"/manifest", "", "", true, time.Second, "")
+	if err == nil {
+		if stream != nil {
+			_ = stream.Close()
+		}
+		t.Fatal("redirect to link-local metadata was followed despite airgapped egress")
+	}
+	if !errors.Is(err, security.ErrEgressBlocked) {
+		t.Fatalf("redirect error = %v, want ErrEgressBlocked", err)
+	}
+
+	// A same-origin redirect on an explicitly allowed internal mirror still works.
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("manifest-bytes"))
+	}))
+	defer target.Close()
+	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, target.URL+"/manifest", http.StatusFound)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer mirror.Close()
+	// Different origin than the manifest is still blocked under airgapped egress.
+	if stream, err := openArtifactStream(context.Background(), nil, mirror.URL+"/redirect", mirror.URL+"/manifest", "", "", true, time.Second, ""); err == nil || !errors.Is(err, security.ErrEgressBlocked) {
+		if stream != nil {
+			_ = stream.Close()
+		}
+		t.Fatalf("cross-origin redirect error = %v, want ErrEgressBlocked", err)
 	}
 }

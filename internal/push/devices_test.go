@@ -12,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -230,5 +231,27 @@ func TestHTTPUnifiedPushDeviceEndpoints(t *testing.T) {
 	mux.ServeHTTP(delRes, delReq)
 	if delRes.Code != http.StatusNoContent {
 		t.Fatalf("DELETE /api/v1/push/devices/{id} = %d: %s", delRes.Code, delRes.Body.String())
+	}
+}
+
+func TestAPNsDeviceTokenValidationAndPathEscape(t *testing.T) {
+	for _, bad := range []string{
+		"short-token",
+		"valid.prefix/../escape-token",
+		"valid-token-with?query=1",
+		"valid token with spaces",
+		"valid-token-with-#fragment",
+	} {
+		device := Device{Platform: DevicePlatformAPNs, PrincipalID: "staff-1", Token: bad}
+		if err := device.NormalizeAndValidate(); !errors.Is(err, ErrInvalidDevice) {
+			t.Fatalf("APNs token %q error = %v, want ErrInvalidDevice", bad, err)
+		}
+	}
+	valid := Device{Platform: DevicePlatformAPNs, PrincipalID: "staff-1", Token: "apns_valid.Token-1234567890"}
+	if err := valid.NormalizeAndValidate(); err != nil {
+		t.Fatalf("valid APNs token rejected: %v", err)
+	}
+	if escaped := url.PathEscape("/../?x=1"); strings.Contains(escaped, "/") || strings.Contains(escaped, "?") {
+		t.Fatalf("path escape did not neutralize token: %q", escaped)
 	}
 }

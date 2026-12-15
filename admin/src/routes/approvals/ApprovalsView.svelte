@@ -276,11 +276,15 @@
                 {/if}
               </div>
               {#if entries.length > 0}
-                <div class="flex flex-wrap gap-2 pt-1">
+                <div class="flex w-full min-w-0 flex-col gap-1.5 pt-1">
                   {#each entries as [key, val]}
-                    <div class="rounded-md border border-border bg-background px-2.5 py-1 text-xs">
+                    <div class="min-w-0 max-w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs">
                       <span class="font-medium text-muted-foreground">{key}:</span>
-                      <span class="ml-1 font-mono text-foreground">{val}</span>
+                      {#if val.length > 80}
+                        <pre class="mt-1 max-h-40 max-w-full overflow-auto whitespace-pre-wrap break-all rounded bg-muted/40 p-2 font-mono text-[11px] text-foreground">{val}</pre>
+                      {:else}
+                        <span class="ml-1 break-all font-mono text-foreground">{val}</span>
+                      {/if}
                     </div>
                   {/each}
                 </div>

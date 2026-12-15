@@ -2,6 +2,7 @@
   import { api, ApiClientError } from '$lib/api/client';
   import { t } from '$lib/i18n/index.svelte';
   import Badge from '$lib/components/ui/Badge.svelte';
+  import { formatDateTime, isDateTimeString } from './format';
 
   export interface ActivityChangeItem {
     field: string;
@@ -40,6 +41,7 @@
   function formatValue(val: unknown): string {
     if (val === null || val === undefined || val === '') return '—';
     if (typeof val === 'object') return JSON.stringify(val);
+    if (isDateTimeString(val)) return formatDateTime(val);
     return String(val);
   }
 

@@ -153,7 +153,11 @@ func privacyDSARCommand(args []string, stdout, stderr io.Writer) error {
 		}
 		specs = append(specs, erasure.DSARSpec{CollectionID: def.ID, SubjectFields: fields})
 	}
-	bundle, err := erasure.ExportDSARBundle(ctx, db, cfg.Database.Dialect, *tenantID, *subject, specs)
+	keyProvider, err := fieldEncryptionKeyProvider()
+	if err != nil {
+		return err
+	}
+	bundle, err := erasure.ExportDSARBundle(ctx, db, cfg.Database.Dialect, *tenantID, *subject, specs, keyProvider)
 	if err != nil {
 		return err
 	}
