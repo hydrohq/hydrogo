@@ -38,46 +38,92 @@ export function isFieldReadOnly(
  * Fails closed to `false` (editable); the server also enforces read_only_when on write.
  */
 export function evalConditionExpr(expr: string, values: Record<string, unknown>): boolean {
+  return evalConditionExprOrNull(expr, values) ?? false;
+}
+
+/**
+ * Evaluates a `when` condition for a declarative record action. An action whose
+ * condition cannot be evaluated yet stays visible (the server still enforces
+ * it); only a condition that clearly evaluates to false hides the button.
+ */
+export function isActionAvailable(
+  action: Pick<{ when?: string }, 'when'>,
+  values: Record<string, unknown>
+): boolean {
+  const when = (action.when ?? '').trim();
+  if (!when) return true;
+  const result = evalConditionExprOrNull(when, values);
+  return result === null ? true : result;
+}
+
+function evalConditionExprOrNull(expr: string, values: Record<string, unknown>): boolean | null {
   const trimmed = expr.trim();
-  if (!trimmed) return false;
+  if (!trimmed) return null;
 
   const orParts = splitTopLevel(trimmed, '||');
   if (orParts.length > 1) {
-    return orParts.some((part) => evalConditionExpr(part, values));
+    const results = orParts.map((part) => evalConditionExprOrNull(part, values));
+    if (results.some((result) => result === true)) return true;
+    if (results.some((result) => result === null)) return null;
+    return false;
   }
 
   const andParts = splitTopLevel(trimmed, '&&');
   if (andParts.length > 1) {
-    return andParts.every((part) => evalConditionExpr(part, values));
+    const results = andParts.map((part) => evalConditionExprOrNull(part, values));
+    if (results.some((result) => result === false)) return false;
+    if (results.some((result) => result === null)) return null;
+    return true;
   }
 
   if (trimmed.startsWith('(') && trimmed.endsWith(')')) {
-    return evalConditionExpr(trimmed.slice(1, -1), values);
+    return evalConditionExprOrNull(trimmed.slice(1, -1), values);
   }
 
   if (trimmed.startsWith('!')) {
-    return !evalConditionExpr(trimmed.slice(1), values);
+    const inner = evalConditionExprOrNull(trimmed.slice(1), values);
+    return inner === null ? null : !inner;
   }
 
-  const eqMatch = trimmed.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*(==|!=)\s*(.+)$/);
-  if (eqMatch) {
-    const [, fieldName, op, rawLiteral] = eqMatch;
+  const emptyMatch = trimmed.match(/^empty\(([a-zA-Z_][a-zA-Z0-9_]*)\)$/);
+  if (emptyMatch) {
+    const value = values[emptyMatch[1]];
+    return value === undefined || value === null || value === '';
+  }
+
+  const cmpMatch = trimmed.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*(==|!=|>=|<=|>|<)\s*(.+)$/);
+  if (cmpMatch) {
+    const [, fieldName, op, rawLiteral] = cmpMatch;
     const left = values[fieldName];
     const right = parseLiteral(rawLiteral.trim());
-    const equal =
-      right === ''
-        ? left === undefined || left === null || left === ''
-        : typeof right === 'boolean'
-          ? Boolean(left) === right
-          : String(left ?? '') === String(right);
-    return op === '==' ? equal : !equal;
+    if (op === '==' || op === '!=') {
+      const equal =
+        right === ''
+          ? left === undefined || left === null || left === ''
+          : typeof right === 'boolean'
+            ? Boolean(left) === right
+            : String(left ?? '') === String(right);
+      return op === '==' ? equal : !equal;
+    }
+    if (typeof right !== 'number' && typeof right !== 'string') return null;
+    const leftNumber = typeof left === 'number' ? left : Number(left);
+    const rightNumber = typeof right === 'number' ? right : Number(right);
+    const bothNumeric =
+      left !== '' && left !== null && left !== undefined && !Number.isNaN(leftNumber) && !Number.isNaN(rightNumber);
+    const l = bothNumeric ? leftNumber : String(left ?? '');
+    const r = bothNumeric ? rightNumber : String(right);
+    if (!bothNumeric && (typeof l !== 'string' || typeof r !== 'string' || l === '')) return null;
+    if (op === '>') return l > r;
+    if (op === '>=') return l >= r;
+    if (op === '<') return l < r;
+    return l <= r;
   }
 
   if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(trimmed)) {
     return Boolean(values[trimmed]);
   }
 
-  return false;
+  return null;
 }
 
 function splitTopLevel(expr: string, op: '&&' | '||'): string[] {

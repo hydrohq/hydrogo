@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evalConditionExpr, isFieldReadOnly, isFieldVisible } from './fieldConditions';
+import { evalConditionExpr, isActionAvailable, isFieldReadOnly, isFieldVisible } from './fieldConditions';
 
 describe('isFieldVisible', () => {
   it('shows fields without conditional_field', () => {
@@ -43,5 +43,26 @@ describe('isFieldReadOnly', () => {
       )
     ).toBe(true);
     expect(evalConditionExpr('invalid ==', {})).toBe(false);
+  });
+});
+
+
+describe('isActionAvailable', () => {
+  it('hides a record action whose when condition is false', () => {
+    expect(isActionAvailable({ when: "status == 'draft'" }, { status: 'posted' })).toBe(false);
+    expect(isActionAvailable({ when: "status == 'draft'" }, { status: 'draft' })).toBe(true);
+  });
+
+  it('supports comparisons, empty() and boolean logic', () => {
+    expect(isActionAvailable({ when: 'total > 0 && status != \'void\'' }, { total: 40.28, status: 'draft' })).toBe(true);
+    expect(isActionAvailable({ when: 'total > 0 && status != \'void\'' }, { total: 0, status: 'draft' })).toBe(false);
+    expect(isActionAvailable({ when: 'empty(approved_by)' }, {})).toBe(true);
+    expect(isActionAvailable({ when: 'empty(approved_by)' }, { approved_by: 'me' })).toBe(false);
+  });
+
+  it('keeps actions visible without a condition or with syntax it cannot evaluate', () => {
+    expect(isActionAvailable({}, {})).toBe(true);
+    expect(isActionAvailable({ when: "status == 'draft'" }, {})).toBe(false);
+    expect(isActionAvailable({ when: 'some_unknown_fn(x) == 1' }, { x: 1 })).toBe(true);
   });
 });
