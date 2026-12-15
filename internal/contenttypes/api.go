@@ -167,6 +167,33 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 				payload[fieldID] = value
 			}
 		}
+		// A PUT/PATCH on an existing record may carry only the fields being
+		// changed (the documented view-tab and API-client usage). Fill the
+		// omitted plain fields from the stored record after the permission
+		// carries above have bound their reads/versions, so a partial update
+		// does not fail with "starts_at required" or wipe untouched columns.
+		// Sending null or "" still clears a field explicitly.
+		if id != "" && (r.Method == http.MethodPut || r.Method == http.MethodPatch) {
+			existing, err := a.Service.GetRecord(r.Context(), schema.ID, id)
+			if err != nil {
+				return nil, err
+			}
+			for _, field := range definition.Fields {
+				if _, present := payload[field.ID]; present {
+					continue
+				}
+				// Hidden and protected fields keep their dedicated carry-over
+				// path (keepHidden / checkWritePermissions / line cell carry-over),
+				// which also binds the save to the version it read. Filling them
+				// here would bypass that check or look like a forbidden write.
+				if !a.fieldReadable(r, field) || !a.fieldWritable(r, field) {
+					continue
+				}
+				if value, ok := existing.Data[field.ID]; ok {
+					payload[field.ID] = value
+				}
+			}
+		}
 		if !a.hooksDone {
 			on := "create"
 			if id != "" {

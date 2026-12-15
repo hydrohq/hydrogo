@@ -41,7 +41,8 @@ func parsePublicQuery(values url.Values, definition Definition) (collections.Que
 	for _, key := range keys {
 		entries := values[key]
 		switch {
-		case key == "sort" || key == "search" || key == "after" || strings.HasPrefix(key, "filter["):
+		case key == "sort" || key == "search" || key == "after" || strings.HasPrefix(key, "filter[") ||
+			(identifier.MatchString(key) && filterable[key] && !reservedListViewKey(key)):
 			if len(entries) != 1 {
 				return collections.Query{}, fmt.Errorf("%w: repeated parameter %q", collections.ErrInvalidQuery, key)
 			}
@@ -84,6 +85,21 @@ func parsePublicQuery(values url.Values, definition Definition) (collections.Que
 				return collections.Query{}, fmt.Errorf("%w: %q is not filterable", collections.ErrInvalidQuery, field)
 			}
 			query.Where = append(query.Where, collections.Condition{Field: field, Op: op, Value: value})
+		case identifier.MatchString(key) && filterable[key] && !reservedListViewKey(key):
+			// View tabs use the field=value shorthand (owner=@auth.id,
+			// status=open, created_at=@today, in(...), from..to). It is the
+			// same read filter as filter[field], limited to filterable fields.
+			if len(entries) != 1 {
+				return collections.Query{}, fmt.Errorf("%w: repeated parameter %q", collections.ErrInvalidQuery, key)
+			}
+			if strings.TrimSpace(value) == "" {
+				continue
+			}
+			conditions, condErr := viewFilterValue(key, value)
+			if condErr != nil {
+				return collections.Query{}, fmt.Errorf("%w: %v", collections.ErrInvalidQuery, condErr)
+			}
+			query.Where = append(query.Where, conditions...)
 		default:
 			return collections.Query{}, fmt.Errorf("%w: unsupported parameter %q", collections.ErrInvalidQuery, key)
 		}
@@ -93,6 +109,16 @@ func parsePublicQuery(values url.Values, definition Definition) (collections.Que
 		return collections.Query{}, fmt.Errorf("%w: too many conditions", collections.ErrInvalidQuery)
 	}
 	return query, nil
+}
+
+// reservedListViewKey reports keys that belong to the list envelope or to
+// another list handler (locale, expand), never to a field shorthand filter.
+func reservedListViewKey(key string) bool {
+	switch key {
+	case "locale", "expand", "sort", "search", "after", "limit", "offset", "filter":
+		return true
+	}
+	return false
 }
 
 // filterOperators maps the operator suffix of filter[field][op] to its

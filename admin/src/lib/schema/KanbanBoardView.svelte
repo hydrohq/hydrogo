@@ -3,6 +3,8 @@
   import type { ApiResponse, Collection, ContentItem, KanbanView } from '$lib/api/types';
   import { t } from '$lib/i18n/index.svelte';
   import { kanbanCardTitle, kanbanColumns } from './views';
+  import { makeIdempotencyKey } from './calendar';
+  import { formatFieldCell } from './format';
 
   interface Props {
     collection: Collection;
@@ -48,15 +50,18 @@
     const usesStateMachine = collection.state_machine?.field === kanban.field;
 
     try {
+      const headers = { 'Idempotency-Key': makeIdempotencyKey() };
       if (usesStateMachine) {
         await api.post<ApiResponse<Record<string, unknown>>>(
           `${endpoint}/${encodeURIComponent(id)}/state`,
-          { to: targetCol, version }
+          { to: targetCol, version },
+          { headers }
         );
       } else {
         await api.put<ApiResponse<Record<string, unknown>>>(
           `${endpoint}/${encodeURIComponent(id)}`,
-          { [kanban.field]: targetCol, version }
+          { [kanban.field]: targetCol, version },
+          { headers }
         );
       }
       onMoved?.();
@@ -160,8 +165,9 @@
                     <div class="mt-1.5 flex flex-wrap gap-1.5">
                       {#each kanban.card_fields as cf (cf)}
                         {#if item[cf] !== undefined && item[cf] !== null && item[cf] !== ''}
+                          {@const cardField = (collection.fields ?? []).find((f) => (f.id || f.name) === cf)}
                           <span class="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground font-mono truncate max-w-full">
-                            {String(item[cf])}
+                            {formatFieldCell(cardField?.kind, cardField?.widget, item[cf])}
                           </span>
                         {/if}
                       {/each}

@@ -18,6 +18,14 @@ func (h HTTPHandler) adminMe(w http.ResponseWriter, r *http.Request) {
 	noStoreAuthResponse(w)
 	user := UserFromContext(r.Context())
 	if user == nil || !user.Active {
+		// The admin SPA asks before sign-in whether a session exists. With
+		// this probe header an anonymous answer is a normal 200 {data:null}
+		// instead of a red 401 in the browser console; every other caller
+		// still gets 401.
+		if r.Header.Get("X-Hydro-Auth-Probe") == "1" {
+			api.WriteJSON(w, http.StatusOK, map[string]any{"data": nil})
+			return
+		}
 		api.WriteError(w, r, http.StatusUnauthorized, "authentication required", nil)
 		return
 	}

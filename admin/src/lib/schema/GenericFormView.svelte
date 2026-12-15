@@ -26,6 +26,7 @@
   import { isFieldReadOnly, isFieldVisible } from './fieldConditions';
   import LinesField from './LinesField.svelte';
   import { emptyLineRow, sanitizeLinesRows } from './lines';
+  import { dateTimeInputStep, toDateTimeLocalValue } from './format';
   import { makeIdempotencyKey } from './calendar';
   import SelectOptionsModal from './SelectOptionsModal.svelte';
   import ContentRevisionsModal from './ContentRevisionsModal.svelte';
@@ -111,7 +112,9 @@
     for (const field of collection?.fields ?? []) {
       const key = getFieldKey(field);
       if (data[key] !== undefined && data[key] !== null) {
-        initialized[key] = data[key];
+        initialized[key] = (field.kind === 'datetime' || field.widget === 'datetime-local')
+          ? toDateTimeLocalValue(data[key])
+          : data[key];
       } else if (field.kind === 'boolean' || field.widget === 'checkbox') {
         initialized[key] = false;
       } else if (field.kind === 'number') {
@@ -593,8 +596,16 @@
       </label>
     {:else if field.kind === 'number'}
       <Input id={`field-${key}`} type="number" label={field.label || key} bind:value={formData[key]} required={field.required} error={err} />
-    {:else if field.kind === 'date' || field.kind === 'datetime'}
-      <Input id={`field-${key}`} type={field.kind === 'date' ? 'date' : 'datetime-local'} label={field.label || key} bind:value={formData[key]} required={field.required} error={err} />
+    {:else if field.kind === 'date' || field.kind === 'datetime' || field.widget === 'datetime-local'}
+      <Input
+        id={`field-${key}`}
+        type={field.kind === 'datetime' || field.widget === 'datetime-local' ? 'datetime-local' : 'date'}
+        step={field.kind === 'datetime' || field.widget === 'datetime-local' ? dateTimeInputStep(formData[key]) : undefined}
+        label={field.label || key}
+        bind:value={formData[key]}
+        required={field.required}
+        error={err}
+      />
     {:else}
       <div class="flex items-end gap-2">
         <div class="flex-1">

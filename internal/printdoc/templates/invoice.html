@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>Invoice — {{.RecordID}}</title>
   <style>
     {{if eq .Profile "80mm"}}@page { size: 80mm auto; margin: 4mm; }{{else if eq .Profile "A5"}}@page { size: A5 portrait; margin: 10mm; }{{else}}@page { size: A4 portrait; margin: 14mm; }{{end}}
@@ -33,7 +34,7 @@
     <header class="header">
       <div>
         <h1 class="doc-type">INVOICE</h1>
-        <div class="subtitle">{{.Title}} ({{.Collection}})</div>
+        <div class="subtitle">{{.Title}}{{if .CollectionLabel}} · {{.CollectionLabel}}{{end}}</div>
       </div>
       <div class="meta">
         <div><strong>Reference:</strong> #{{.RecordID}}</div>
@@ -54,20 +55,20 @@
       </tbody>
     </table>
 
-    {{if .Items}}
+{{if .ItemRows}}
     <div class="section-title">Line Items</div>
-    <table class="grid items">
+    <table class="items">
       <thead>
         <tr>
           <th>#</th>
-          <th>Item</th>
+          {{range .ItemColumns}}<th>{{.Label}}</th>{{end}}
         </tr>
       </thead>
       <tbody>
-        {{range $idx, $item := .Items}}
+        {{range $idx, $row := .ItemRows}}
         <tr>
           <td>{{add $idx 1}}</td>
-          <td>{{formatVal $item}}</td>
+          {{range $row}}<td>{{.}}</td>{{end}}
         </tr>
         {{end}}
       </tbody>

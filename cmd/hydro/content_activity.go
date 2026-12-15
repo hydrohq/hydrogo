@@ -30,12 +30,22 @@ func (r contentActivityReader) ListRecordActivity(ctx context.Context, target st
 		return nil, 0, nil
 	}
 	store := auditstore.Store{DB: r.app.db, Dialect: r.app.cfg.Database.Dialect, RequireTenantScope: r.app.requireTenantScope}
-	result, err := store.Explore(ctx, auditstore.ExplorerFilter{Target: target, Limit: limit, Offset: offset})
+	result, err := store.Explore(ctx, auditstore.ExplorerFilter{
+		Target: target, Limit: limit, Offset: offset,
+		// The request middleware logs every admin write as admin.request
+		// with HTTP status details. Those rows are request noise on a record
+		// timeline (and their "status" is an HTTP code, not the record
+		// field), so the timeline shows revisions and meaningful audit events.
+		ExcludeAction: "admin.request",
+	})
 	if err != nil {
 		return nil, 0, err
 	}
 	entries := make([]contenttypes.ActivityEntry, 0, len(result.Events))
 	for _, event := range result.Events {
+		if event.Action == "admin.request" {
+			continue
+		}
 		actor := strings.TrimSpace(event.ActorEmail)
 		if actor == "" {
 			actor = strings.TrimSpace(event.ActorID)

@@ -67,10 +67,48 @@ describe('KanbanBoardView', () => {
     await fireEvent.change(select, { target: { value: 'doing' } });
 
     await waitFor(() => {
-      expect(api.post).toHaveBeenCalledWith('/api/v1/admin/content/tickets/t1/state', {
-        to: 'doing',
-        version: 1,
-      });
+      expect(api.post).toHaveBeenCalledWith(
+        '/api/v1/admin/content/tickets/t1/state',
+        { to: 'doing', version: 1 },
+        { headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }) }
+      );
+      expect(onMoved).toHaveBeenCalled();
+    });
+  });
+
+  it('sends Idempotency-Key on a PUT move for a type without a state machine', async () => {
+    const plainCollection: Collection = {
+      ...ticketsCollection,
+      state_machine: undefined,
+      views: {
+        kanban: {
+          id: 'board',
+          label: 'Board',
+          field: 'status',
+          title_field: 'subject',
+          columns: ['open', 'active', 'done'],
+        },
+      },
+    };
+    vi.mocked(api.put).mockResolvedValue({ data: { id: 'p1', status: 'active', version: 2 } });
+    const onMoved = vi.fn();
+    const { container } = render(KanbanBoardView, {
+      props: {
+        collection: plainCollection,
+        endpoint: '/api/v1/admin/content/projects',
+        items: [{ id: 'p1', subject: 'Brand refresh', status: 'open', version: 1 }],
+        onOpenRecord: vi.fn(),
+        onMoved,
+      },
+    });
+    const select = container.querySelector('[data-kanban-card="p1"] select') as HTMLSelectElement;
+    await fireEvent.change(select, { target: { value: 'active' } });
+    await waitFor(() => {
+      expect(api.put).toHaveBeenCalledWith(
+        '/api/v1/admin/content/projects/p1',
+        { status: 'active', version: 1 },
+        { headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }) }
+      );
       expect(onMoved).toHaveBeenCalled();
     });
   });

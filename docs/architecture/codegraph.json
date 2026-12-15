@@ -611,7 +611,7 @@
       "id": "internal/contenttypes",
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
-      "files": 42,
+      "files": 43,
       "fan_in": 8,
       "fan_out": 14,
       "imports": [
