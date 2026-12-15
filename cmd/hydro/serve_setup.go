@@ -49,38 +49,71 @@ type setupPresetOption struct {
 	Description string `json:"description"`
 }
 
-var setupPresetIDs = []struct {
-	id    string
-	label string
-}{
-	{id: "minimal", label: "Minimal"},
-	{id: "blog", label: "Blog"},
-	{id: "commerce", label: "Commerce"},
-	{id: "crm", label: "CRM"},
+// setupPresetLabel turns a preset id such as "erp-lite" into a readable label.
+func setupPresetLabel(id string) string {
+	parts := strings.Split(strings.TrimSpace(id), "-")
+	for i, part := range parts {
+		if part == "" {
+			continue
+		}
+		parts[i] = strings.ToUpper(part[:1]) + part[1:]
+	}
+	return strings.Join(parts, " ")
 }
 
-func availableSetupPresets() []setupPresetOption {
-	out := make([]setupPresetOption, 0, len(setupPresetIDs))
-	for _, entry := range setupPresetIDs {
-		desc := entry.label
-		if preset, err := scaffold.Lookup(entry.id); err == nil && preset.Description != "" {
-			desc = preset.Description
+// setupPresetSupported reports whether the setup wizard can safely apply this
+// preset to the already-running server. Its modules must already be enabled
+// (the server wires optional modules and their schema at startup, so flipping
+// modules here cannot take effect), and presets that need extra config sections
+// such as audit.chain are left to `hydro new` / config edits + restart.
+func (a *serveApp) setupPresetSupported(preset scaffold.Preset) bool {
+	if strings.TrimSpace(preset.Config) != "" {
+		return false
+	}
+	for _, module := range preset.Modules {
+		if !a.modules[strings.ToLower(strings.TrimSpace(module))] {
+			return false
+		}
+	}
+	return true
+}
+
+// availableSetupPresets lists the scaffold presets this server can actually
+// apply as-is, so the wizard never offers a choice that would leave its module
+// or config requirements unmet.
+func (a *serveApp) availableSetupPresets() []setupPresetOption {
+	presets := scaffold.Presets()
+	out := make([]setupPresetOption, 0, len(presets))
+	for _, preset := range presets {
+		if !a.setupPresetSupported(preset) {
+			continue
 		}
 		out = append(out, setupPresetOption{
-			ID:          entry.id,
-			Label:       entry.label,
-			Description: desc,
+			ID:          preset.Name,
+			Label:       setupPresetLabel(preset.Name),
+			Description: preset.Description,
 		})
 	}
 	return out
 }
 
-func isAllowedSetupPreset(id string) bool {
-	if id == "" {
-		return true
+// setupContentTypesPresent reports whether the project already owns content
+// type YAML files. Applying a preset then would mix two domains' schemas.
+func (a *serveApp) setupContentTypesPresent(ctx context.Context) bool {
+	dir := strings.TrimSpace(a.contentTypesDirForContext(ctx))
+	if dir == "" {
+		return false
 	}
-	for _, entry := range setupPresetIDs {
-		if entry.id == id {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(entry.Name()))
+		if ext == ".yaml" || ext == ".yml" {
 			return true
 		}
 	}
@@ -201,11 +234,20 @@ func (a *serveApp) adminSetupStatusHandler(limiter security.RateLimiter) http.Ha
 			candidate := sha256.Sum256([]byte(rawToken))
 			tokenValid = subtle.ConstantTimeCompare(tokenHash[:], candidate[:]) == 1
 		}
+		contentTypesPresent := a.setupContentTypesPresent(r.Context())
+		presets := a.availableSetupPresets()
+		if contentTypesPresent {
+			// An existing project (for example one scaffolded with erp-lite)
+			// already has its schemas. Offer no preset instead of letting a
+			// second domain's content types get mixed into it.
+			presets = []setupPresetOption{}
+		}
 		api.WriteData(w, http.StatusOK, map[string]any{
-			"required":    true,
-			"token_valid": tokenValid,
-			"expired":     expired,
-			"presets":     availableSetupPresets(),
+			"required":              true,
+			"token_valid":           tokenValid,
+			"expired":               expired,
+			"content_types_present": contentTypesPresent,
+			"presets":               presets,
 		}, nil)
 	}
 }
@@ -232,10 +274,6 @@ func (a *serveApp) adminSetupCompleteHandler(limiter security.RateLimiter) http.
 		}
 
 		presetName := strings.ToLower(strings.TrimSpace(req.Preset))
-		if !isAllowedSetupPreset(presetName) {
-			api.WriteValidation(w, r, map[string]string{"preset": "unsupported starter preset"})
-			return
-		}
 
 		a.setupState.mu.Lock()
 		defer a.setupState.mu.Unlock()
@@ -260,6 +298,17 @@ func (a *serveApp) adminSetupCompleteHandler(limiter security.RateLimiter) http.
 		if rawToken == "" || subtle.ConstantTimeCompare(a.setupState.tokenHash[:], candidate[:]) != 1 {
 			api.WriteError(w, r, http.StatusForbidden, "invalid setup token", nil)
 			return
+		}
+		if presetName != "" {
+			preset, lookupErr := scaffold.Lookup(presetName)
+			if lookupErr != nil || !a.setupPresetSupported(preset) {
+				api.WriteValidation(w, r, map[string]string{"preset": "this starter preset needs modules or config not enabled on this server; create a new project with hydro new instead"})
+				return
+			}
+			if a.setupContentTypesPresent(r.Context()) {
+				api.WriteValidation(w, r, map[string]string{"preset": "this project already has content types; leave the preset empty"})
+				return
+			}
 		}
 
 		user, err := a.authSvc.CreateUser(r.Context(), req.Email, req.Password, auth.RoleAdmin)
@@ -315,6 +364,8 @@ func (a *serveApp) adminSetupCompleteHandler(limiter security.RateLimiter) http.
 	}
 }
 
+// applySetupPreset copies a supported preset's content types. Callers reject
+// presets whose modules/config this running server does not already have.
 func (a *serveApp) applySetupPreset(ctx context.Context, presetName string) error {
 	preset, err := scaffold.Lookup(presetName)
 	if err != nil {

@@ -19,6 +19,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/database"
+	"github.com/hydrohq/hydrogo/internal/scaffold"
 	"github.com/hydrohq/hydrogo/internal/security"
 	"github.com/hydrohq/hydrogo/internal/server"
 	"github.com/hydrohq/hydrogo/internal/testdb"
@@ -263,12 +264,12 @@ func TestFirstRunSetupLifecycle(t *testing.T) {
 		t.Fatalf("wrong token POST status = %d, want 403", rec.Code)
 	}
 
-	// Valid token submit creates admin, copies preset YAMLs, sets session cookie
+	// Valid token submit creates admin, copies a preset this server supports, sets session cookie
 	goodBody, _ := json.Marshal(map[string]string{
 		"token":    token,
 		"email":    "founder@example.com",
 		"password": "Amber-River7!Cedar",
-		"preset":   "blog",
+		"preset":   "minimal",
 	})
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, csrfRequest(http.MethodPost, "/api/v1/admin/setup", goodBody))
@@ -284,8 +285,8 @@ func TestFirstRunSetupLifecycle(t *testing.T) {
 	if !hasSession {
 		t.Fatalf("expected %s cookie after setup", auth.SessionCookieName)
 	}
-	if _, err := os.Stat(filepath.Join(app.cfg.ContentTypesDir, "faq.yaml")); err != nil {
-		t.Fatalf("expected blog preset content type faq.yaml to be created: %v", err)
+	if _, err := os.Stat(filepath.Join(app.cfg.ContentTypesDir, "site_settings.yaml")); err != nil {
+		t.Fatalf("expected minimal preset content type site_settings.yaml to be created: %v", err)
 	}
 
 	// Replay protection: both status and POST return 410 Gone
@@ -348,5 +349,100 @@ func TestFirstRunSetupRateLimit(t *testing.T) {
 	handler.ServeHTTP(rec, csrfRequest(http.MethodGet, "/api/v1/admin/setup/status?token="+token, nil))
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("11th request status = %d, want 429", rec.Code)
+	}
+}
+
+func TestSetupPresetsFollowScaffoldRegistry(t *testing.T) {
+	app, handler, token := newTestSetupApp(t, false)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, csrfRequest(http.MethodGet, "/api/v1/admin/setup/status?token="+token, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	var status struct {
+		Data struct {
+			ContentTypesPresent bool `json:"content_types_present"`
+			Presets             []struct {
+				ID    string `json:"id"`
+				Label string `json:"label"`
+			} `json:"presets"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if status.Data.ContentTypesPresent {
+		t.Fatalf("fresh setup should report content_types_present=false")
+	}
+	got := map[string]bool{}
+	for _, option := range status.Data.Presets {
+		if option.ID == "" || option.Label == "" {
+			t.Fatalf("preset missing id or label: %+v", option)
+		}
+		preset, err := scaffold.Lookup(option.ID)
+		if err != nil || !app.setupPresetSupported(preset) {
+			t.Fatalf("wizard offered preset %q that this server cannot apply: %+v (err=%v)", option.ID, option, err)
+		}
+		got[option.ID] = true
+	}
+	// This test server only enables core/auth/pages/media/site/collections.
+	for _, want := range []string{"minimal", "corporate", "docs", "boutique", "restaurant", "saas"} {
+		if !got[want] {
+			t.Fatalf("setup status is missing supported preset %q (got %v)", want, got)
+		}
+	}
+	for _, unsupported := range []string{"commerce", "crm", "erp-lite", "blog", "news", "tr-news"} {
+		if got[unsupported] {
+			t.Fatalf("setup status offered %q although its modules/config are not enabled (got %v)", unsupported, got)
+		}
+	}
+
+	// A preset that needs a module or config this server does not have must be
+	// rejected instead of quietly applying only its content types.
+	body, _ := json.Marshal(map[string]string{
+		"token":    token,
+		"email":    "founder@example.com",
+		"password": "Amber-River7!Cedar",
+		"preset":   "commerce",
+	})
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, csrfRequest(http.MethodPost, "/api/v1/admin/setup", body))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("unsupported preset = %d, want 422 (%s)", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(app.cfg.ContentTypesDir, "categories.yaml")); err == nil {
+		t.Fatalf("unsupported commerce preset copied content types without enabling its module")
+	}
+
+	// An existing project with content types must not be offered or accept a
+	// second preset that would mix two domains' schemas.
+	existingDir := app.cfg.ContentTypesDir
+	if err := os.MkdirAll(existingDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(existingDir, "accounts.yaml"), []byte("id: accounts\nlabel: Accounts\nfields:\n  - {id: name, label: Name, kind: text}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, csrfRequest(http.MethodGet, "/api/v1/admin/setup/status?token="+token, nil))
+	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if !status.Data.ContentTypesPresent || len(status.Data.Presets) != 0 {
+		t.Fatalf("expected content_types_present=true and no presets, got present=%v presets=%+v", status.Data.ContentTypesPresent, status.Data.Presets)
+	}
+	body, _ = json.Marshal(map[string]string{
+		"token":    token,
+		"email":    "founder@example.com",
+		"password": "Amber-River7!Cedar",
+		"preset":   "crm",
+	})
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, csrfRequest(http.MethodPost, "/api/v1/admin/setup", body))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("preset on existing project = %d, want 422 (%s)", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(existingDir, "companies.yaml")); err == nil {
+		t.Fatalf("crm preset content type leaked into existing project")
 	}
 }
