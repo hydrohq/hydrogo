@@ -453,15 +453,15 @@ func TestAdminMetadataExposesActionWhenCondition(t *testing.T) {
 		t.Fatal(err)
 	}
 	collection := defs[0].AdminCollection()
-	var notify *adminstudioActionAlias
+	var notifyWhen string
+	found := false
 	for i := range collection.Actions {
 		if collection.Actions[i].ID == "notify" {
-			notify = &adminstudioActionAlias{When: collection.Actions[i].When}
+			found = true
+			notifyWhen = collection.Actions[i].When
 		}
 	}
-	if notify == nil || notify.When != "status == 'draft'" {
+	if !found || notifyWhen != "status == 'draft'" {
 		t.Fatalf("admin action metadata lost when condition: %+v", collection.Actions)
 	}
 }
-
-type adminstudioActionAlias struct{ When string }
