@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/hydrohq/hydrogo/internal/adminstudio"
+	"github.com/hydrohq/hydrogo/internal/auth"
 	"github.com/hydrohq/hydrogo/internal/collections"
 )
 
@@ -82,6 +83,13 @@ func AdminCollections(definitions []Definition, localize bool) []adminstudio.Col
 	return result
 }
 
+func readPermissionOr(d Definition, fallback string) string {
+	if perm := d.Permissions.For(false); perm != "" {
+		return perm
+	}
+	return fallback
+}
+
 // AdminCollection returns the metadata the admin renders its generic
 // screens from.
 func (d Definition) AdminCollection() adminstudio.Collection {
@@ -90,6 +98,7 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		ID: d.ID, Label: d.Label, Labels: d.Labels, Description: d.Description, Group: d.Group, Icon: d.Icon,
 		TitleField: d.TitleField, Versioned: true, Revisions: d.Revisions, Localization: d.Localized(),
 		Source: adminstudio.SourceContentType, APIPath: AdminAPIPath + "/" + d.ID,
+		ReadPermission:  readPermissionOr(d, auth.PermissionContentRead),
 		WritePermission: d.Permissions.For(true),
 		Actions:         recordActions,
 		BulkActions:     bulkActions,

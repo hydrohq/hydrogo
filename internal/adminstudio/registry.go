@@ -129,6 +129,10 @@ type Collection struct {
 	// SourceModule) and APIPath where its admin JSON API is mounted.
 	Source  string `json:"source,omitempty"`
 	APIPath string `json:"api_path,omitempty"`
+	// ReadPermission is the collection-level permission a caller needs to see
+	// and open the collection. Content types default to admin.content.read when
+	// they do not declare permissions.read.
+	ReadPermission string `json:"read_permission,omitempty"`
 	// WritePermission is the collection-level permission for writes when the
 	// content type declares its own permissions.write (empty means the generic
 	// admin.content.write). The admin UI uses it to gate saved-view sharing.

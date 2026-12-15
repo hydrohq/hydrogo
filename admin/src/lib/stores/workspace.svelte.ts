@@ -65,7 +65,14 @@ export function buildDefaultWorkspaces(
     },
   ];
 
-  const opsCollections = collections.filter((c) => !hasDedicatedNav(c.id, mods));
+  const canReadCollection = (c: Collection): boolean => {
+    if (c.read_permission) return can(c.read_permission);
+    if (c.source === 'content_type' || !c.source) return can('admin.content.read');
+    return true;
+  };
+  const opsCollections = collections.filter(
+    (c) => !hasDedicatedNav(c.id, mods) && canReadCollection(c)
+  );
   const canOperations = mods.workflows === true && can('admin.operations.manage');
   const opsRoute = canOperations
     ? '/approvals'
@@ -90,8 +97,10 @@ export function buildDefaultWorkspaces(
     storeRoutes.push(hasProducts ? '/commerce/products' : '/commerce');
   }
   if (mods.members === true && can('admin.members.manage')) storeRoutes.push('/members');
-  if (collections.some((c) => c.id === 'reviews')) storeRoutes.push('/content/reviews');
-  if (collections.some((c) => c.id === 'leads')) storeRoutes.push('/content/leads');
+  const reviews = collections.find((c) => c.id === 'reviews');
+  if (reviews && canReadCollection(reviews)) storeRoutes.push('/content/reviews');
+  const leads = collections.find((c) => c.id === 'leads');
+  if (leads && canReadCollection(leads)) storeRoutes.push('/content/leads');
   if (storeRoutes.length > 0) {
     list.push({
       id: BUILTIN_WS_STORE,
@@ -102,14 +111,17 @@ export function buildDefaultWorkspaces(
     });
   }
 
-  const canMedia = mods.media === true && can('admin.media.manage');
-  const contentRoute = mods.pages === true ? '/pages' : mods.news === true ? '/news' : canMedia ? '/media' : '';
-  if (contentRoute) {
+  const contentRoutes: string[] = [];
+  const canContent = can('admin.content.read');
+  if (mods.pages === true && canContent) contentRoutes.push('/pages');
+  if (mods.news === true && canContent) contentRoutes.push('/news');
+  if (mods.media === true && can('admin.media.manage')) contentRoutes.push('/media');
+  if (contentRoutes.length > 0) {
     list.push({
       id: BUILTIN_WS_CONTENT,
       label: tFn('nav.workspace.content'),
       app_mode: false,
-      default_route: contentRoute,
+      default_route: contentRoutes[0],
       show_system: false,
     });
   }

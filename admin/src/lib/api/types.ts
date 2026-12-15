@@ -198,6 +198,7 @@ export interface Collection {
   icon?: string;
   source?: 'content_type' | 'module' | string;
   api_path?: string;
+  read_permission?: string;
   write_permission?: string;
   title_field?: string;
   versioned?: boolean;

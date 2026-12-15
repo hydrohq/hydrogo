@@ -8,7 +8,7 @@ import {
 import type { Collection } from '$lib/api/types';
 
 const tFn = (key: string) => key;
-const col = (id: string) => ({ id, label: id, fields: [] }) as Collection;
+const col = (id: string) => ({ id, label: id, source: 'content_type', read_permission: 'admin.content.read', fields: [] }) as Collection;
 
 describe('buildDefaultWorkspaces', () => {
   it('hides the Store workspace without admin.commerce.read', () => {
@@ -73,7 +73,78 @@ describe('buildDefaultWorkspaces', () => {
     );
     expect(withWorkflows.find((w) => w.id === BUILTIN_WS_OPERATIONS)?.default_route).toBe('/approvals');
 
-    const collectionOnly = buildDefaultWorkspaces({ workflows: false }, [col('tickets')], tFn, () => false);
+    const collectionOnly = buildDefaultWorkspaces(
+      { workflows: false },
+      [col('tickets')],
+      tFn,
+      (perm) => perm === 'admin.content.read'
+    );
     expect(collectionOnly.find((w) => w.id === BUILTIN_WS_OPERATIONS)?.default_route).toBe('/content/tickets');
+  });
+
+  it('filters unreadable collections out of Operations instead of routing to a 403', () => {
+    const workspaces = buildDefaultWorkspaces(
+      { workflows: false },
+      [col('tickets'), { ...col('secret_deals'), read_permission: 'deals.read' }],
+      tFn,
+      () => false
+    );
+    expect(workspaces.map((w) => w.id)).not.toContain(BUILTIN_WS_OPERATIONS);
+
+    const customOnly = buildDefaultWorkspaces(
+      { workflows: false },
+      [{ ...col('tickets'), source: 'content_type' }, { ...col('secret_deals'), read_permission: 'deals.read' }],
+      tFn,
+      (perm) => perm === 'deals.read'
+    );
+    expect(customOnly.find((w) => w.id === BUILTIN_WS_OPERATIONS)?.default_route).toBe('/content/secret_deals');
+
+    const genericDenied = buildDefaultWorkspaces(
+      { workflows: false },
+      [col('tickets')],
+      tFn,
+      (perm) => perm === 'deals.read'
+    );
+    expect(genericDenied.map((w) => w.id)).not.toContain(BUILTIN_WS_OPERATIONS);
+  });
+
+  it('filters reviews and leads from Store when the collection is unreadable', () => {
+    const withoutContentRead = buildDefaultWorkspaces(
+      { commerce: true, members: true },
+      [col('products'), col('reviews'), col('leads')],
+      tFn,
+      (perm) => perm === 'admin.commerce.read'
+    );
+    const store = withoutContentRead.find((w) => w.id === BUILTIN_WS_STORE);
+    expect(store?.default_route).toBe('/commerce/products');
+
+    const withContentRead = buildDefaultWorkspaces(
+      { commerce: false },
+      [col('reviews'), { ...col('leads'), read_permission: 'leads.read' }],
+      tFn,
+      (perm) => perm === 'admin.commerce.read' || perm === 'leads.read'
+    );
+    expect(withContentRead.find((w) => w.id === BUILTIN_WS_STORE)?.default_route).toBe('/content/leads');
+  });
+
+  it('requires content read for pages/news and media permission for Content', () => {
+    const noContent = buildDefaultWorkspaces({ pages: true, news: true, media: true }, [], tFn, () => false);
+    expect(noContent.map((w) => w.id)).not.toContain(BUILTIN_WS_CONTENT);
+
+    const reader = buildDefaultWorkspaces(
+      { pages: true, news: true, media: true },
+      [],
+      tFn,
+      (perm) => perm === 'admin.content.read'
+    );
+    expect(reader.find((w) => w.id === BUILTIN_WS_CONTENT)?.default_route).toBe('/pages');
+
+    const newsOnly = buildDefaultWorkspaces(
+      { pages: false, news: true, media: false },
+      [],
+      tFn,
+      (perm) => perm === 'admin.content.read'
+    );
+    expect(newsOnly.find((w) => w.id === BUILTIN_WS_CONTENT)?.default_route).toBe('/news');
   });
 });
