@@ -1,4 +1,9 @@
 import type { DemoState } from './seedData';
+import {
+  computeDemoAggregate,
+  computeDemoViewCounts,
+  handleDemoSavedViews,
+} from './demoFiltersAndViews';
 
 export interface DemoHandlerHelpers {
   save: (state: DemoState) => void;
@@ -15,58 +20,6 @@ function notFound(label: string): Error {
   const err: Error & { status?: number } = new Error(`${label} not found`);
   err.status = 404;
   return err;
-}
-
-function parseCents(raw: unknown): number {
-  const n = Number(raw ?? 0);
-  return Number.isFinite(n) ? Math.round(n * 100) : 0;
-}
-
-function formatCents(cents: number): string {
-  return (cents / 100).toFixed(2);
-}
-
-function computeAggregate(
-  records: Array<Record<string, any>>,
-  params: URLSearchParams,
-): { total: Record<string, any>; groups?: Array<Record<string, any>> } {
-  const metricsRaw = (params.get('metrics') || 'count').split(',').map((s) => s.trim()).filter(Boolean);
-  const groupBy = params.get('group_by') || '';
-  const dateTrunc = params.get('date_trunc') || '';
-
-  const summarize = (rows: Array<Record<string, any>>) => {
-    const out: Record<string, any> = { count: rows.length, sums: {} as Record<string, string> };
-    for (const metric of metricsRaw) {
-      if (metric.startsWith('sum:')) {
-        const field = metric.slice(4);
-        const totalCents = rows.reduce((acc, row) => acc + parseCents(row[field]), 0);
-        out.sums[field] = formatCents(totalCents);
-      }
-    }
-    return out;
-  };
-
-  const total = summarize(records);
-  if (!groupBy) {
-    return { total };
-  }
-
-  const buckets = new Map<string, Array<Record<string, any>>>();
-  for (const row of records) {
-    let key = String(row[groupBy] ?? '—');
-    if (dateTrunc === 'day' && key.length >= 10) {
-      key = key.slice(0, 10);
-    }
-    const list = buckets.get(key) ?? [];
-    list.push(row);
-    buckets.set(key, list);
-  }
-
-  const groups = Array.from(buckets.entries())
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([key, rows]) => ({ key, ...summarize(rows) }));
-
-  return { total, groups };
 }
 
 function handleWorkflowsAndApprovals(
@@ -706,8 +659,15 @@ export function handleErpDemoRequest(
     const typeId = parts[5];
     const subId = parts[6];
     const action = parts[7];
-    if (subId === 'aggregate') {
-      return { handled: true, response: { data: computeAggregate(state.content[typeId] ?? [], params) } };
+    if (subId === 'aggregate' || subId === '_aggregate') {
+      return { handled: true, response: { data: computeDemoAggregate(state.content[typeId] ?? [], params) } };
+    }
+    if (subId === 'views' && action === 'counts') {
+      return { handled: true, response: { data: computeDemoViewCounts(state, typeId) } };
+    }
+    if (subId === 'saved-views') {
+      const svRes = handleDemoSavedViews(state, typeId, action, method, payload, h);
+      return { handled: true, response: svRes.response };
     }
     if (subId && action === 'activity') {
       return { handled: true, response: { data: state.contentActivity[subId] ?? [], metadata: { has_more: false } } };

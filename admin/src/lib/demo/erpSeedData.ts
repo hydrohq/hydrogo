@@ -11,6 +11,7 @@ import type {
   WorkflowDefinition,
   WorkflowRun,
 } from '$lib/api/types';
+import type { SavedView } from '$lib/schema/filterRules';
 
 export interface ErpDemoData {
   dashboards: AdminDashboardConfig[];
@@ -28,6 +29,7 @@ export interface ErpDemoData {
   devices: Array<Record<string, any>>;
   tokens: Array<Record<string, any>>;
   contentActivity: Record<string, Array<Record<string, any>>>;
+  savedViews: Record<string, SavedView[]>;
   aiAccess: AIAccessOverview;
   content: Record<string, Array<Record<string, any>>>;
 }
@@ -77,9 +79,9 @@ export const ERP_COMMERCE_RESOURCES: Collection[] = [
       { id: 'room', name: 'room', label: 'Room / Resource', kind: 'select', options: ['Room A', 'Room B', 'Room C'], required: true, list: true, filterable: true },
       { id: 'specialist', name: 'specialist', label: 'Specialist', kind: 'select', options: ['Dr. Claire Bennett', 'Samir Patel'], list: true, filterable: true },
       { id: 'status', name: 'status', label: 'Status', kind: 'select', options: ['planned', 'confirmed', 'done'], list: true, filterable: true },
-      { id: 'starts_at', name: 'starts_at', label: 'Starts At', kind: 'datetime', required: true, list: true },
+      { id: 'starts_at', name: 'starts_at', label: 'Starts At', kind: 'datetime', required: true, list: true, filterable: true },
       { id: 'ends_at', name: 'ends_at', label: 'Ends At', kind: 'datetime', required: true, list: true },
-      { id: 'fee', name: 'fee', label: 'Fee', kind: 'number', list: true },
+      { id: 'fee', name: 'fee', label: 'Fee', kind: 'number', list: true, filterable: true },
     ],
   },
   {
@@ -137,8 +139,8 @@ export const ERP_COMMERCE_RESOURCES: Collection[] = [
       { id: 'invoice_no', name: 'invoice_no', label: 'Invoice No', kind: 'text', required: true, unique: true, list: true, filterable: true },
       { id: 'customer_name', name: 'customer_name', label: 'Customer', kind: 'text', required: true, list: true, filterable: true },
       { id: 'status', name: 'status', label: 'Status', kind: 'select', options: ['draft', 'approved', 'paid', 'cancelled'], list: true, filterable: true },
-      { id: 'issue_date', name: 'issue_date', label: 'Issue Date', kind: 'date', list: true },
-      { id: 'total', name: 'total', label: 'Total', kind: 'number', list: true },
+      { id: 'issue_date', name: 'issue_date', label: 'Issue Date', kind: 'date', list: true, filterable: true },
+      { id: 'total', name: 'total', label: 'Total', kind: 'number', list: true, filterable: true },
       { id: 'locked_code', name: 'locked_code', label: 'Accounting Code', kind: 'text', read_only_when: "status != 'draft'" },
       { id: 'amended_from', name: 'amended_from', label: 'Amended From', kind: 'relation', relation: { collection: 'invoices', cardinality: 'one' } },
       {
@@ -472,6 +474,42 @@ export function createErpDemoData(daysAgoIso: (days: number) => string): ErpDemo
       inv_002: [
         { kind: 'audit', id: 'act_01', action: 'content.create', actor: 'admin@example.com', at: daysAgoIso(2), version: 1, changes: [{ field: 'status', to: 'draft' }] },
         { kind: 'audit', id: 'act_02', action: 'content.state', actor: 'admin@example.com', at: daysAgoIso(1), version: 2, changes: [{ field: 'status', from: 'draft', to: 'approved' }] },
+      ],
+    },
+    savedViews: {
+      invoices: [
+        {
+          id: 'sv_demo_high_val',
+          collection_id: 'invoices',
+          owner_actor: 'admin@example.com',
+          is_owner: true,
+          name: 'High Value Active',
+          shared: true,
+          config: {
+            filters: [
+              { field: 'total', op: 'gte', value: '1200' },
+              { field: 'status', op: 'ne', value: 'draft' },
+            ],
+            columns: ['invoice_no', 'customer_name', 'status', 'total'],
+          },
+          created_at: daysAgoIso(2),
+          updated_at: daysAgoIso(1),
+        },
+      ],
+      appointments: [
+        {
+          id: 'sv_demo_confirmed_apts',
+          collection_id: 'appointments',
+          owner_actor: 'admin@example.com',
+          is_owner: true,
+          name: 'Confirmed Only',
+          shared: true,
+          config: {
+            filters: [{ field: 'status', op: 'eq', value: 'confirmed' }],
+          },
+          created_at: daysAgoIso(2),
+          updated_at: daysAgoIso(1),
+        },
       ],
     },
     aiAccess: {

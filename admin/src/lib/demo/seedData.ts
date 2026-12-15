@@ -11,6 +11,7 @@ import type {
   WorkflowDefinition,
   WorkflowRun,
 } from '$lib/api/types';
+import type { SavedView } from '$lib/schema/filterRules';
 import {
   ERP_COMMERCE_RESOURCES,
   ERP_DASHBOARD_SUMMARIES,
@@ -45,6 +46,7 @@ export interface DemoState {
   devices: Array<Record<string, any>>;
   tokens: Array<Record<string, any>>;
   contentActivity: Record<string, Array<Record<string, any>>>;
+  savedViews: Record<string, SavedView[]>;
   aiAccess: AIAccessOverview;
   autoUpdatePolicy?: {
     channel: 'off' | 'patch' | 'minor';
@@ -459,6 +461,7 @@ export function createInitialDemoState(): DemoState {
     devices: erp.devices,
     tokens: erp.tokens,
     contentActivity: erp.contentActivity,
+    savedViews: erp.savedViews,
     aiAccess: erp.aiAccess,
     autoUpdatePolicy: {
       channel: 'off',
