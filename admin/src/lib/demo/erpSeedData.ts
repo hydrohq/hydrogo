@@ -43,6 +43,7 @@ export const ERP_COMMERCE_RESOURCES: Collection[] = [
     plural: 'Appointments',
     source: 'content_type',
     type: 'collection',
+    api_path: '/api/v1/admin/content/appointments',
     title_field: 'client_name',
     state_machine: {
       field: 'status',
@@ -92,6 +93,7 @@ export const ERP_COMMERCE_RESOURCES: Collection[] = [
     plural: 'Clients',
     source: 'content_type',
     type: 'collection',
+    api_path: '/api/v1/admin/content/clients',
     title_field: 'name',
     fields: [
       { id: 'name', name: 'name', label: 'Name / Company', kind: 'text', required: true, list: true, filterable: true },
@@ -109,6 +111,7 @@ export const ERP_COMMERCE_RESOURCES: Collection[] = [
     plural: 'Invoices',
     source: 'content_type',
     type: 'collection',
+    api_path: '/api/v1/admin/content/invoices',
     title_field: 'invoice_no',
     versioned: true,
     state_machine: {
@@ -171,6 +174,7 @@ export const ERP_COMMERCE_RESOURCES: Collection[] = [
     plural: 'Categories',
     source: 'content_type',
     type: 'collection',
+    api_path: '/api/v1/admin/content/clients',
     title_field: 'name',
     fields: [
       { id: 'name', name: 'name', label: 'Name', kind: 'text', required: true, list: true },
@@ -185,6 +189,7 @@ export const ERP_COMMERCE_RESOURCES: Collection[] = [
     plural: 'Products',
     source: 'content_type',
     type: 'collection',
+    api_path: '/api/v1/admin/content/clients',
     title_field: 'name',
     fields: [
       { id: 'name', name: 'name', label: 'Name', kind: 'text', required: true, list: true },
