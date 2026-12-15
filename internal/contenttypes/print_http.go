@@ -129,7 +129,7 @@ func (a AdminAPI) printRecord(w http.ResponseWriter, r *http.Request) {
 	// readable relation field, not only when the caller remembered ?expand=.
 	relationFields := make([]Field, 0)
 	for _, field := range definition.Fields {
-		if field.Kind == "relation" && !field.Private {
+		if (field.Kind == "relation" || (field.Kind == "text" && field.Widget == "relation")) && !field.Private {
 			relationFields = append(relationFields, field)
 		}
 	}
@@ -389,8 +389,7 @@ func printRelatedTitle(item map[string]any) string {
 // printFieldValue renders one field for a printed document: relation IDs become
 // readable labels, datetimes become readable UTC dates, lists are joined.
 func printFieldValue(field Field, value any, related map[string]any) string {
-	switch field.Kind {
-	case "relation":
+	if field.Kind == "relation" || field.Widget == "relation" {
 		if related != nil {
 			if raw, ok := related[field.ID]; ok {
 				switch typed := raw.(type) {
@@ -423,6 +422,9 @@ func printFieldValue(field Field, value any, related map[string]any) string {
 				}
 			}
 		}
+		return printdoc.FormatValue(value)
+	}
+	switch field.Kind {
 	case "datetime":
 		if text, ok := value.(string); ok {
 			return formatPrintDateTime(text)

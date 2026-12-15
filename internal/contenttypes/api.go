@@ -178,6 +178,10 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 			if err != nil {
 				return nil, err
 			}
+			if expectedVersion > 0 && expectedVersion != existing.Version {
+				return nil, &saveError{err: collections.ErrVersionConflict, data: toStorage(schema, payload)}
+			}
+			filled := false
 			for _, field := range definition.Fields {
 				if _, present := payload[field.ID]; present {
 					continue
@@ -191,7 +195,16 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 				}
 				if value, ok := existing.Data[field.ID]; ok {
 					payload[field.ID] = value
+					filled = true
 				}
+			}
+			// Bind a true partial write to the version we just read so two
+			// concurrent partial PUTs cannot silently overwrite each other's
+			// fields with values read before the other save committed. Types
+			// with require_version or a calendar guard keep demanding an
+			// explicit version from the caller.
+			if filled && expectedVersion == 0 && !definition.RequireVersion && schema.Calendar == nil {
+				expectedVersion = existing.Version
 			}
 		}
 		if !a.hooksDone {

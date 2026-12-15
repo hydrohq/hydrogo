@@ -1,12 +1,16 @@
 package contenttypes
 
 import (
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/hydrohq/hydrogo/internal/collections"
 )
 
 const uiFixProjectYAML = `id: qa_projects
@@ -244,5 +248,142 @@ func TestPrintRelationShowsTitleNotRawID(t *testing.T) {
 	}
 	if strings.Contains(html, "<td>"+companyID+"</td>") {
 		t.Fatalf("raw relation id printed:\n%s", html)
+	}
+}
+
+type partialPutBarrierRepo struct {
+	collections.Repository
+	mu       sync.Mutex
+	blocking bool
+	entered  int
+	arrived  chan struct{}
+	release  chan struct{}
+}
+
+func (r *partialPutBarrierRepo) InTransaction(ctx context.Context, fn func(collections.Repository) error) error {
+	tr, ok := r.Repository.(collections.Transactional)
+	if !ok {
+		return collections.ErrNoTransactions
+	}
+	return tr.InTransaction(ctx, fn)
+}
+
+func (r *partialPutBarrierRepo) GetRecord(ctx context.Context, collectionID, id string) (collections.Record, error) {
+	r.mu.Lock()
+	wait := r.blocking && r.entered < 2
+	if wait {
+		r.entered++
+	}
+	r.mu.Unlock()
+	if wait {
+		r.arrived <- struct{}{}
+		<-r.release
+	}
+	return r.Repository.GetRecord(ctx, collectionID, id)
+}
+
+const uiFixPartialItemsYAML = `id: partial_items
+label: Partial Items
+fields:
+  - {id: title, label: Title, kind: text, required: true}
+  - {id: status, label: Status, kind: select, options: [planning, active, done]}
+  - {id: notes, label: Notes, kind: text}
+`
+
+func TestConcurrentPartialPutRejectsLostUpdate(t *testing.T) {
+	service, types := newServiceFor(t, uiFixPartialItemsYAML)
+	createdRecord, err := service.CreateRecord(context.Background(), "partial_items", map[string]any{
+		"title": "Original", "status": "planning", "notes": "keep me",
+	})
+	if err != nil {
+		t.Fatalf("seed record: %v", err)
+	}
+	id := createdRecord.ID
+	barrier := &partialPutBarrierRepo{Repository: service.Repository, arrived: make(chan struct{}, 2), release: make(chan struct{})}
+	service.Repository = barrier
+	admin := adminMux(AdminAPI{Service: service, Types: types, Authorize: allowAll, WriteIdempotency: NewIdempotencyStore(8), CalendarLocks: NewKeyedMutex()})
+	base := AdminAPIPath + "/partial_items"
+	barrier.mu.Lock()
+	barrier.blocking = true
+	barrier.mu.Unlock()
+
+	responses := make(chan int, 2)
+	var wg sync.WaitGroup
+	put := func(key, payload string) {
+		defer wg.Done()
+		rec, _ := callHeaders(t, admin, http.MethodPut, base+"/"+id, payload, map[string]string{"Idempotency-Key": key})
+		responses <- rec.Code
+	}
+	wg.Add(2)
+	go put("put-title", `{"title":"Changed title"}`)
+	go put("put-status", `{"status":"active"}`)
+	<-barrier.arrived
+	<-barrier.arrived
+	close(barrier.release)
+	wg.Wait()
+	close(responses)
+	var codes []int
+	for code := range responses {
+		codes = append(codes, code)
+	}
+	ok, conflict := 0, 0
+	for _, code := range codes {
+		switch code {
+		case http.StatusOK:
+			ok++
+		case http.StatusConflict:
+			conflict++
+		}
+	}
+	if ok != 1 || conflict != 1 {
+		t.Fatalf("concurrent partial PUT statuses = %v, want one 200 and one 409", codes)
+	}
+	got, err := service.GetRecord(context.Background(), "partial_items", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != 2 {
+		t.Fatalf("stored version = %d, want 2 (no lost update)", got.Version)
+	}
+}
+
+const uiFixLinesMinRowsYAML = `id: multi_lines
+label: Multi Lines
+fields:
+  - {id: title, label: Title, kind: text, required: true}
+  - id: lines
+    label: Lines
+    kind: lines
+    required: true
+    min_rows: 2
+    fields:
+      - {id: description, label: Description, kind: text, required: true}
+      - {id: quantity, label: Quantity, kind: number, required: true}
+`
+
+func TestLinesTemplateHonorsMinRowsAndPassesDryRun(t *testing.T) {
+	service, types := newServiceFor(t, uiFixLinesMinRowsYAML)
+	admin := adminMux(AdminAPI{Service: service, Types: types, Authorize: allowAll, ImportStore: NewImportStore()})
+	base := AdminAPIPath + "/multi_lines"
+	template := rawCall(t, admin, http.MethodGet, base+"/_template?format=csv&examples=1", "")
+	if template.Code != http.StatusOK {
+		t.Fatalf("template: %d %s", template.Code, template.Body)
+	}
+	rows, err := csv.NewReader(strings.NewReader(template.Body.String())).ReadAll()
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("template rows=%d err=%v, want header + 2 example rows", len(rows), err)
+	}
+	dry := rawCall(t, admin, http.MethodPost, base+"/_import?dry_run=1", template.Body.String())
+	if dry.Code != http.StatusOK {
+		t.Fatalf("dry run: %d %s", dry.Code, dry.Body)
+	}
+	var envelope struct {
+		Data ImportDryRunReport `json:"data"`
+	}
+	if err := json.Unmarshal(dry.Body.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	if !envelope.Data.Valid {
+		t.Fatalf("own min_rows=2 template failed dry-run: %+v", envelope.Data)
 	}
 }

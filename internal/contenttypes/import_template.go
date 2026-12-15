@@ -135,7 +135,14 @@ func exampleCellValue(field Field, sampleIndex int) string {
 	case "datetime":
 		return fmt.Sprintf("2026-01-%02dT10:00", 14+sampleIndex)
 	case "lines":
-		rows := []map[string]any{exampleLineRow(field, sampleIndex)}
+		rowCount := 1
+		if field.MinRows != nil && *field.MinRows > rowCount {
+			rowCount = *field.MinRows
+		}
+		rows := make([]map[string]any, 0, rowCount)
+		for i := 0; i < rowCount; i++ {
+			rows = append(rows, exampleLineRow(field, sampleIndex+i))
+		}
 		encoded, _ := json.Marshal(rows)
 		return string(encoded)
 	case "select":

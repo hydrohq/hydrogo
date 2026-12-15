@@ -16,6 +16,22 @@ import (
 	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
+const printCompanyYAML = `id: print_companies
+label: Companies
+title_field: name
+fields:
+  - {id: name, label: Name, kind: text, required: true}
+  - {id: slug, label: Slug, kind: text, required: true, unique: true}
+`
+
+const printRelationWidgetYAML = `id: print_jobs
+label: Print Jobs
+title_field: title
+fields:
+  - {id: title, label: Title, kind: text, required: true}
+  - {id: client, label: Client, kind: text, widget: relation, to: print_companies, value_field: slug}
+`
+
 const printInvoiceYAML = `id: invoices
 label: Invoices
 title_field: number
@@ -305,5 +321,30 @@ func TestAdminPrintPDFSidecar(t *testing.T) {
 	}
 	if !strings.HasPrefix(recPDF.Body.String(), "%PDF-") {
 		t.Fatalf("expected PDF bytes")
+	}
+}
+
+func TestAdminPrintResolvesRelationWidgetValueField(t *testing.T) {
+	service, types := newServiceFor(t, printCompanyYAML, printRelationWidgetYAML)
+	admin := adminMux(AdminAPI{Service: service, Types: types, Authorize: allowAll})
+
+	company, body := call(t, admin, http.MethodPost, AdminAPIPath+"/print_companies", `{"name":"Acme Corp","slug":"acme-co"}`)
+	if company.Code != http.StatusCreated {
+		t.Fatalf("create company: %d %s", company.Code, company.Body)
+	}
+	_ = data(t, body)
+	job, body := call(t, admin, http.MethodPost, AdminAPIPath+"/print_jobs", `{"title":"Installation","client":"acme-co"}`)
+	if job.Code != http.StatusCreated {
+		t.Fatalf("create job: %d %s", job.Code, job.Body)
+	}
+	id := data(t, body)["id"].(string)
+	req := httptest.NewRequest(http.MethodGet, AdminAPIPath+"/print_jobs/"+id+"/print", nil)
+	rec := httptest.NewRecorder()
+	admin.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("print job: %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Acme Corp") {
+		t.Fatalf("print output did not resolve relation widget client to company name: %s", rec.Body.String())
 	}
 }
