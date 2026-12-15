@@ -3,16 +3,16 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { handleDemoRequest } from './mockApi';
 import { ERP_COMMERCE_RESOURCES } from './erpSeedData';
 
-describe('demo mockApi v0.17.0 showcase', () => {
+describe('demo mockApi v0.18.0 showcase', () => {
   beforeEach(() => {
     localStorage.clear();
   });
 
-  it('serves v0.17.0 metadata, declarative dashboards, and live collection aggregates', async () => {
+  it('serves v0.18.0 metadata, declarative dashboards, and live collection aggregates', async () => {
     await handleDemoRequest('/auth/login', { method: 'POST', body: '{}' });
 
     const sys = await handleDemoRequest<{ data: { version: string; modules: Record<string, boolean> } }>('/api/v1/admin/system/info');
-    expect(sys.data.version).toBe('0.17.0');
+    expect(sys.data.version).toBe('0.18.0');
     expect(sys.data.modules.workflows).toBe(true);
     expect(sys.data.modules.ledger).toBe(true);
     expect(sys.data.modules.commerce).toBe(true);
