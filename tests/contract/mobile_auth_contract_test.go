@@ -90,6 +90,24 @@ func runMobileAuthContract(t *testing.T, db *sql.DB, dialect database.Dialect) {
 		testConcurrentPostgresRefresh(t, mobile, userID)
 	}
 
+	gracePair, err := mobile.IssueTokenPair(ctx, userID, "device-revoked-grace", "Contract phone", "iOS")
+	if err != nil {
+		t.Fatalf("issue grace revocation session: %v", err)
+	}
+	graceRotated, err := mobile.RefreshTokenPair(ctx, gracePair.RefreshToken)
+	if err != nil {
+		t.Fatalf("rotate grace revocation session: %v", err)
+	}
+	if err := mobile.RevokeDevice(ctx, userID, "device-revoked-grace"); err != nil {
+		t.Fatalf("revoke grace device: %v", err)
+	}
+	if _, err := mobile.RefreshTokenPair(ctx, gracePair.RefreshToken); !errors.Is(err, auth.ErrTokenReused) {
+		t.Fatalf("grace retry after device revoke = %v, want ErrTokenReused", err)
+	}
+	if _, _, err := mobile.ValidateAccessToken(ctx, graceRotated.AccessToken); !errors.Is(err, auth.ErrDeviceRevoked) {
+		t.Fatalf("grace revoked replacement access token = %v, want ErrDeviceRevoked", err)
+	}
+
 	pair, err = mobile.IssueTokenPair(ctx, userID, "disabled-user-device", "Contract phone", "iOS")
 	if err != nil {
 		t.Fatalf("issue disabled-user session: %v", err)

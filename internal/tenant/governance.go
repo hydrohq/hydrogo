@@ -129,6 +129,7 @@ func ApplyPlanPreset(gov *Governance, plan string) {
 		gov.MaxConcurrentReqs = 60
 		gov.MaxUploadBytes = 50 * 1024 * 1024 // 50 MiB
 		gov.AIMonthlyTokenLimit = 10000000
+		gov.AIBudget = defaultAIBudget(PlanVIP, gov.AIMonthlyTokenLimit)
 	case PlanPro:
 		gov.Plan = PlanPro
 		gov.MaxStorageBytes = 2 * 1024 * 1024 * 1024 // 2 GiB
@@ -137,8 +138,13 @@ func ApplyPlanPreset(gov *Governance, plan string) {
 		gov.MaxConcurrentReqs = 30
 		gov.MaxUploadBytes = 25 * 1024 * 1024 // 25 MiB
 		gov.AIMonthlyTokenLimit = 2000000
+		gov.AIBudget = defaultAIBudget(PlanPro, gov.AIMonthlyTokenLimit)
 	case PlanCustom:
 		gov.Plan = PlanCustom
+		if gov.AIMonthlyTokenLimit <= 0 {
+			gov.AIMonthlyTokenLimit = 2000000
+		}
+		gov.AIBudget = defaultAIBudget(PlanCustom, gov.AIMonthlyTokenLimit)
 	default:
 		gov.Plan = PlanStarter
 		gov.MaxStorageBytes = 512 * 1024 * 1024 // 512 MiB
@@ -147,6 +153,7 @@ func ApplyPlanPreset(gov *Governance, plan string) {
 		gov.MaxConcurrentReqs = 15
 		gov.MaxUploadBytes = 10 * 1024 * 1024 // 10 MiB
 		gov.AIMonthlyTokenLimit = 500000
+		gov.AIBudget = defaultAIBudget(PlanStarter, gov.AIMonthlyTokenLimit)
 	}
 }
 
@@ -219,6 +226,7 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 	if strings.TrimSpace(gov.AIModel) == "" {
 		gov.AIModel = "gemini-2.5-flash"
 	}
+	resolveAIBudget(&gov)
 	now := time.Now().UTC()
 	if gov.CreatedAt.IsZero() {
 		gov.CreatedAt = now
@@ -244,10 +252,11 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 		trial_ends_at, subscription_ends_at, max_storage_bytes, max_records, rate_limit_rps,
 		max_concurrent_reqs, max_upload_bytes, ai_enabled, ai_provider, ai_model,
 		ai_encrypted_api_key, ai_monthly_token_limit, ai_tokens_used, ai_token_period, owner_phone, notes,
-		created_at, updated_at, dns_verified, version, archived_at`
+		created_at, updated_at, dns_verified, version, archived_at,
+		ai_budget_daily_tokens, ai_budget_monthly_tokens, ai_budget_monthly_micro_usd`
 
 	var ph []string
-	for i := 1; i <= 28; i++ {
+	for i := 1; i <= 31; i++ {
 		ph = append(ph, placeholder(dialect, i))
 	}
 	valuesClause := strings.Join(ph, ", ")
@@ -277,6 +286,9 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 				ai_monthly_token_limit = VALUES(ai_monthly_token_limit),
 				ai_tokens_used = VALUES(ai_tokens_used),
 				ai_token_period = VALUES(ai_token_period),
+				ai_budget_daily_tokens = VALUES(ai_budget_daily_tokens),
+				ai_budget_monthly_tokens = VALUES(ai_budget_monthly_tokens),
+				ai_budget_monthly_micro_usd = VALUES(ai_budget_monthly_micro_usd),
 				owner_phone = VALUES(owner_phone),
 				notes = VALUES(notes),
 				updated_at = VALUES(updated_at),
@@ -306,6 +318,9 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 				ai_monthly_token_limit = excluded.ai_monthly_token_limit,
 				ai_tokens_used = excluded.ai_tokens_used,
 				ai_token_period = excluded.ai_token_period,
+				ai_budget_daily_tokens = excluded.ai_budget_daily_tokens,
+				ai_budget_monthly_tokens = excluded.ai_budget_monthly_tokens,
+				ai_budget_monthly_micro_usd = excluded.ai_budget_monthly_micro_usd,
 				owner_phone = excluded.owner_phone,
 				notes = excluded.notes,
 				updated_at = excluded.updated_at,
@@ -351,6 +366,9 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 		dnsVerifiedVal,
 		gov.Version,
 		archivedRaw,
+		gov.AIBudget.MaxDailyTokens,
+		gov.AIBudget.MaxMonthlyTokens,
+		gov.AIBudget.MaxMonthlyMicroUSD,
 	)
 	return err
 }
@@ -360,7 +378,7 @@ const selectGovernanceColumns = `tenant_id, display_name, subdomain, custom_doma
 	max_concurrent_reqs, max_upload_bytes, ai_enabled, ai_provider, ai_model,
 	COALESCE(ai_encrypted_api_key, ''), ai_monthly_token_limit, ai_tokens_used,
 	COALESCE(ai_token_period, ''), owner_phone, COALESCE(notes, ''), created_at, updated_at, dns_verified,
-	version, archived_at`
+	version, archived_at, ai_budget_daily_tokens, ai_budget_monthly_tokens, ai_budget_monthly_micro_usd`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -399,6 +417,9 @@ func scanGovernance(scanner rowScanner, now time.Time) (Governance, error) {
 		&dnsVerifiedRaw,
 		&gov.Version,
 		&archivedRaw,
+		&gov.AIBudget.MaxDailyTokens,
+		&gov.AIBudget.MaxMonthlyTokens,
+		&gov.AIBudget.MaxMonthlyMicroUSD,
 	)
 	if err != nil {
 		return Governance{}, err
@@ -429,6 +450,7 @@ func scanGovernance(scanner rowScanner, now time.Time) (Governance, error) {
 		gov.ArchivedAt = &t
 	}
 	gov.EffectiveState = gov.ComputeEffectiveState(now)
+	resolveAIBudget(&gov)
 	return gov, nil
 }
 

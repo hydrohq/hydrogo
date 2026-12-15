@@ -39,29 +39,51 @@ func (s Store) AdvisoryLock(ctx context.Context, key string) (func(), error) {
 		if err := database.RequireExecutor(s.DB); err != nil {
 			return func() {}, err
 		}
-		name := mysqlAdvisoryLockName(key)
-		// A plain *sql.DB has no pinned connection: keep the lock on a dedicated
-		// connection so release runs on the same session.
-		if pool, ok := s.DB.(*sql.DB); ok {
-			conn, err := pool.Conn(ctx)
-			if err != nil {
-				return func() {}, err
-			}
-			release, err := acquireMySQLAdvisoryLock(ctx, conn, name, key)
-			if err != nil {
-				_ = conn.Close()
-				return func() {}, err
-			}
-			return func() {
-				release()
-				_ = conn.Close()
-			}, nil
+		// A MySQL GET_LOCK is session scoped: inside a transaction callback it
+		// would be released before the transaction commits, leaving a race
+		// window. Callers must take AdvisoryLockSession before InTransaction.
+		if _, ok := s.DB.(*sql.DB); !ok {
+			return func() {}, fmt.Errorf("mysql advisory lock for %s must be acquired outside the transaction with AdvisoryLockSession", key)
 		}
-		// Inside a transaction s.DB is the pinned *sql.Tx connection.
-		return acquireMySQLAdvisoryLock(ctx, s.DB, name, key)
+		release, _, err := s.AdvisoryLockSession(ctx, key)
+		return release, err
 	default:
 		return func() {}, nil
 	}
+}
+
+// AdvisoryLockSession pins a dedicated MySQL connection and holds GET_LOCK on
+// it until the returned release runs. Calendar/amend call it before opening
+// the transaction and release it after the commit or rollback, so the next
+// writer cannot enter the slot check before the previous write is durable.
+// Other dialects return held=false and use their transaction-scoped path.
+func (s Store) AdvisoryLockSession(ctx context.Context, key string) (release func(), held bool, err error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if s.Dialect != database.MySQL {
+		return func() {}, false, nil
+	}
+	if err := database.RequireExecutor(s.DB); err != nil {
+		return func() {}, true, err
+	}
+	pool, ok := s.DB.(*sql.DB)
+	if !ok {
+		return func() {}, true, fmt.Errorf("mysql session advisory lock for %s requires a database pool outside the transaction", key)
+	}
+	conn, err := pool.Conn(ctx)
+	if err != nil {
+		return func() {}, true, err
+	}
+	releaseLock, err := acquireMySQLAdvisoryLock(ctx, conn, mysqlAdvisoryLockName(key), key)
+	if err != nil {
+		_ = conn.Close()
+		return func() {}, true, err
+	}
+	return func() {
+		releaseLock()
+		_ = conn.Close()
+	}, true, nil
 }
 
 func mysqlAdvisoryLockName(key string) string {

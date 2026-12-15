@@ -79,6 +79,15 @@ type AdvisoryLocker interface {
 	AdvisoryLock(ctx context.Context, key string) (release func(), err error)
 }
 
+// SessionAdvisoryLocker is implemented by repositories (MySQL) whose advisory
+// lock is session scoped rather than transaction scoped. The lock must be
+// acquired before InTransaction and released only after the transaction has
+// committed or rolled back, so another writer cannot enter the critical
+// section while the first commit is still in flight.
+type SessionAdvisoryLocker interface {
+	AdvisoryLockSession(ctx context.Context, key string) (release func(), held bool, err error)
+}
+
 // calendarLocks orders calendar writers inside this process when the Service
 // does not carry its own registry.
 var calendarLocks = NewKeyedMutex()
@@ -206,14 +215,30 @@ func (s Service) saveCalendar(ctx context.Context, schema Schema, id string, dat
 	unlock := s.calendarLocks().Lock(lockKey)
 	defer unlock()
 
+	// MySQL GET_LOCK is session scoped and must outlive the transaction; take it
+	// before opening the transaction and defer release until after commit.
+	var sessionUnlock func()
+	if sessionLocker, ok := s.Repository.(SessionAdvisoryLocker); ok {
+		release, held, err := sessionLocker.AdvisoryLockSession(ctx, lockKey)
+		if err != nil {
+			return Record{}, err
+		}
+		if held {
+			sessionUnlock = release
+			defer sessionUnlock()
+		}
+	}
+
 	var saved Record
 	err = s.InTransaction(ctx, func(tx Service) error {
-		if locker, ok := tx.Repository.(AdvisoryLocker); ok {
-			release, err := locker.AdvisoryLock(ctx, lockKey)
-			if err != nil {
-				return err
+		if sessionUnlock == nil {
+			if locker, ok := tx.Repository.(AdvisoryLocker); ok {
+				release, err := locker.AdvisoryLock(ctx, lockKey)
+				if err != nil {
+					return err
+				}
+				defer release()
 			}
-			defer release()
 		}
 		if err := tx.checkCalendarSlot(ctx, schema, id, data); err != nil {
 			return err
@@ -242,9 +267,14 @@ func (s Service) checkCalendarSlot(ctx context.Context, schema Schema, id string
 	}
 	// Only parameterized conditions: field ids come from the validated schema
 	// and values are bound by the store.
+	// Legacy rows written before datetime normalization may still carry an
+	// offset (+03:00 etc.) in their text value. Widen the SQL pre-filter by a
+	// day on each side (the largest UTC offset is under 14 hours) and decide
+	// the real overlap in Go with parsed instants below.
+	const legacyOffsetWindow = 24 * time.Hour
 	query := Query{Limit: calendarScan, Where: []Condition{
-		{Field: guard.StartsAt, Op: LessThan, Value: end.UTC().Format(time.RFC3339Nano)},
-		{Field: guard.EndsAt, Op: GreaterThan, Value: start.UTC().Format(time.RFC3339Nano)},
+		{Field: guard.StartsAt, Op: LessThan, Value: end.UTC().Add(legacyOffsetWindow).Format(time.RFC3339Nano)},
+		{Field: guard.EndsAt, Op: GreaterThan, Value: start.UTC().Add(-legacyOffsetWindow).Format(time.RFC3339Nano)},
 	}}
 	if guard.ResourceField != "" {
 		query.Where = append(query.Where, Condition{Field: guard.ResourceField, Op: Equals, Value: resource})
@@ -264,6 +294,13 @@ func (s Service) checkCalendarSlot(ctx context.Context, schema Schema, id string
 		if other.ID == id {
 			continue
 		}
+		otherStart, otherEnd, ok := calendarStoredWindow(other.Data, guard)
+		if ok && (!start.Before(otherEnd) || !otherStart.Before(end)) {
+			continue
+		}
+		if guard.ResourceField != "" && other.Data[guard.ResourceField] != resource {
+			continue
+		}
 		return &CalendarConflictError{
 			RecordID: other.ID,
 			StartsAt: calendarText(other.Data, guard.StartsAt),
@@ -272,6 +309,27 @@ func (s Service) checkCalendarSlot(ctx context.Context, schema Schema, id string
 		}
 	}
 	return nil
+}
+
+// calendarStoredWindow parses the stored slot bounds of a record, accepting
+// both normalized UTC RFC 3339 and legacy offset spellings.
+func calendarStoredWindow(data map[string]any, guard *CalendarGuard) (time.Time, time.Time, bool) {
+	parse := func(field string) (time.Time, bool) {
+		raw, _ := data[field].(string)
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return time.Time{}, false
+		}
+		for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04"} {
+			if parsed, err := time.Parse(layout, raw); err == nil {
+				return parsed.UTC(), true
+			}
+		}
+		return time.Time{}, false
+	}
+	start, okStart := parse(guard.StartsAt)
+	end, okEnd := parse(guard.EndsAt)
+	return start, end, okStart && okEnd
 }
 
 func calendarText(data map[string]any, field string) string {

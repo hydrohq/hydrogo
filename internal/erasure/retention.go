@@ -145,11 +145,7 @@ func ApplyRetention(ctx context.Context, db *sql.DB, dialect database.Dialect, t
 			report.Deleted++
 			continue
 		}
-		for _, fieldID := range policy.PIIFields {
-			if _, exists := rec.data[fieldID]; exists {
-				rec.data[fieldID] = "[redacted]"
-			}
-		}
+		redactPIIFields(rec.data, policy.PIIFields)
 		rec.data["_anonymized_at"] = stamp
 		if !dryRun {
 			encoded, err := json.Marshal(rec.data)
@@ -202,13 +198,7 @@ func redactRetentionRevisions(ctx context.Context, db *sql.DB, dialect database.
 		if err := json.Unmarshal([]byte(raw), &data); err != nil || data == nil {
 			continue
 		}
-		changed := false
-		for _, fieldID := range fields {
-			if _, exists := data[fieldID]; exists {
-				data[fieldID] = "[redacted]"
-				changed = true
-			}
-		}
+		changed := redactPIIFields(data, fields)
 		if !changed {
 			continue
 		}
@@ -234,6 +224,29 @@ func redactRetentionRevisions(ctx context.Context, db *sql.DB, dialect database.
 		}
 	}
 	return nil
+}
+
+// redactPIIFields masks each PII field and removes its blind-index shadow
+// key (_bidx_<field>) from the same JSON object. Leaving the HMAC digest behind
+// would let a waiter link the anonymized row to a known plaintext guess even
+// though the encrypted value itself was redacted.
+func redactPIIFields(data map[string]any, fields []string) bool {
+	changed := false
+	for _, fieldID := range fields {
+		if fieldID == "" {
+			continue
+		}
+		if _, exists := data[fieldID]; exists {
+			data[fieldID] = "[redacted]"
+			changed = true
+		}
+		shadow := "_bidx_" + fieldID
+		if _, exists := data[shadow]; exists {
+			delete(data, shadow)
+			changed = true
+		}
+	}
+	return changed
 }
 
 func parseRecordTimestamp(raw string) (time.Time, error) {

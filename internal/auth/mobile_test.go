@@ -111,8 +111,8 @@ func TestMobileAuthService_RefreshRetryWithinGraceWindowKeepsFamily(t *testing.T
 	if retried.RefreshToken == first.RefreshToken || retried.RefreshToken == rotated.RefreshToken {
 		t.Fatal("grace-window retry must issue a fresh refresh token")
 	}
-	if _, _, err := svc.ValidateAccessToken(ctx, rotated.AccessToken); err != nil {
-		t.Fatalf("first rotated token must remain valid after grace retry: %v", err)
+	if _, _, err := svc.ValidateAccessToken(ctx, rotated.AccessToken); !errors.Is(err, auth.ErrDeviceRevoked) {
+		t.Fatalf("previous replacement token must be revoked after grace retry, got: %v", err)
 	}
 	if _, _, err := svc.ValidateAccessToken(ctx, retried.AccessToken); err != nil {
 		t.Fatalf("retried access token invalid: %v", err)
@@ -132,6 +132,75 @@ func TestMobileAuthService_RefreshRetryWithinGraceWindowKeepsFamily(t *testing.T
 	}
 	if _, err := svc.RefreshTokenPair(ctx, manual.RefreshToken); err != auth.ErrTokenReused {
 		t.Fatalf("manually revoked token refresh = %v, want ErrTokenReused", err)
+	}
+}
+
+func TestMobileAuthService_GraceRetryCannotBypassDeviceRevocation(t *testing.T) {
+	db, dialect := setupTestDB(t)
+	svc := auth.NewMobileAuthService(db, dialect)
+	ctx := context.Background()
+
+	first, err := svc.IssueTokenPair(ctx, "usr-123", "device-revoked-grace", "iPhone", "iOS")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated, err := svc.RefreshTokenPair(ctx, first.RefreshToken)
+	if err != nil {
+		t.Fatalf("first refresh: %v", err)
+	}
+	if err := svc.RevokeDevice(ctx, "usr-123", "device-revoked-grace"); err != nil {
+		t.Fatalf("revoke device: %v", err)
+	}
+	if _, err := svc.RefreshTokenPair(ctx, first.RefreshToken); !errors.Is(err, auth.ErrTokenReused) {
+		t.Fatalf("grace retry after device revoke = %v, want ErrTokenReused", err)
+	}
+	if _, _, err := svc.ValidateAccessToken(ctx, rotated.AccessToken); !errors.Is(err, auth.ErrDeviceRevoked) {
+		t.Fatalf("revoked device access token = %v, want ErrDeviceRevoked", err)
+	}
+	var live int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM mobile_device_sessions WHERE device_id = ? AND revoked_at IS NULL`, "device-revoked-grace").Scan(&live); err != nil {
+		t.Fatal(err)
+	}
+	if live != 0 {
+		t.Fatalf("grace retry left %d live sessions after device revocation, want 0", live)
+	}
+}
+
+func TestMobileAuthService_RepeatedGraceRetryKeepsSingleLiveSession(t *testing.T) {
+	db, dialect := setupTestDB(t)
+	svc := auth.NewMobileAuthService(db, dialect)
+	ctx := context.Background()
+
+	first, err := svc.IssueTokenPair(ctx, "usr-123", "device-single-live", "iPhone", "iOS")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.RefreshTokenPair(ctx, first.RefreshToken)
+	if err != nil {
+		t.Fatalf("first refresh: %v", err)
+	}
+	third, err := svc.RefreshTokenPair(ctx, first.RefreshToken)
+	if err != nil {
+		t.Fatalf("first grace retry: %v", err)
+	}
+	fourth, err := svc.RefreshTokenPair(ctx, first.RefreshToken)
+	if err != nil {
+		t.Fatalf("second grace retry: %v", err)
+	}
+	for name, pair := range map[string]*auth.TokenPair{"second": second, "third": third} {
+		if _, _, err := svc.ValidateAccessToken(ctx, pair.AccessToken); !errors.Is(err, auth.ErrDeviceRevoked) {
+			t.Fatalf("%s session must be revoked, got %v", name, err)
+		}
+	}
+	if _, _, err := svc.ValidateAccessToken(ctx, fourth.AccessToken); err != nil {
+		t.Fatalf("latest session must be valid: %v", err)
+	}
+	var live int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM mobile_device_sessions WHERE device_id = ? AND revoked_at IS NULL`, "device-single-live").Scan(&live); err != nil {
+		t.Fatal(err)
+	}
+	if live != 1 {
+		t.Fatalf("live sessions after repeated grace retries = %d, want 1", live)
 	}
 }
 

@@ -1576,7 +1576,7 @@
       "id": "internal/tenant",
       "layer": "internal",
       "doc": "Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters.",
-      "files": 9,
+      "files": 10,
       "fan_in": 43,
       "fan_out": 0,
       "imports": [],

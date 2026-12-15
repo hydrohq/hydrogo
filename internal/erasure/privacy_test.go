@@ -296,3 +296,56 @@ func fmtAny(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+func TestRetentionAnonymizationStripsBlindIndexShadowsFromRecordsAndRevisions(t *testing.T) {
+	ctx := context.Background()
+	db := openPrivacyTestDB(t, "erasure-retention-bidx")
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	expired := now.Add(-100 * 24 * time.Hour).Format(time.RFC3339)
+	seedPrivacyRecord(t, db, "tenant-a", "rec-bidx", expired, map[string]any{
+		"email":       "alice@example.com",
+		"_bidx_email": "hmac-digest-record",
+		"_bidx_phone": "hmac-digest-phone",
+		"note":        "regular",
+	})
+	seedPrivacyRevision(t, db, "tenant-a", "rec-bidx", 1, expired, map[string]any{
+		"email":       "alice@example.com",
+		"_bidx_email": "hmac-digest-revision",
+		"note":        "old",
+	})
+	report, err := ApplyRetention(ctx, db, database.SQLite, "tenant-a", RetentionPolicy{
+		CollectionID: "patients", RetentionDays: 30, PIIFields: []string{"email", "phone"}, Mode: RetentionAnonymize,
+	}, now, false)
+	if err != nil {
+		t.Fatalf("ApplyRetention: %v", err)
+	}
+	if report.Anonymized != 1 {
+		t.Fatalf("expected 1 anonymized record, got %+v", report)
+	}
+	var raw string
+	var data map[string]any
+	if err := db.QueryRowContext(ctx, `SELECT data_json FROM hydro_collection_records WHERE tenant_id = 'tenant-a' AND id = 'rec-bidx'`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	_ = json.Unmarshal([]byte(raw), &data)
+	if data["email"] != "[redacted]" || data["note"] != "regular" {
+		t.Fatalf("PII not redacted: %+v", data)
+	}
+	if _, exists := data["_bidx_email"]; exists {
+		t.Fatalf("record blind-index shadow survived anonymization: %+v", data)
+	}
+	if _, exists := data["_bidx_phone"]; exists {
+		t.Fatalf("record phone blind-index shadow survived anonymization: %+v", data)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT data_json FROM hydro_collection_revisions WHERE tenant_id = 'tenant-a' AND collection_id = 'patients' AND record_id = 'rec-bidx' AND version = 1`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	data = nil
+	_ = json.Unmarshal([]byte(raw), &data)
+	if data["email"] != "[redacted]" {
+		t.Fatalf("revision PII not redacted: %+v", data)
+	}
+	if _, exists := data["_bidx_email"]; exists {
+		t.Fatalf("revision blind-index shadow survived anonymization: %+v", data)
+	}
+}
