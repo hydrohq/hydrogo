@@ -128,4 +128,25 @@ describe('SetupView', () => {
       expect(screen.getByText('Setup link expired')).toBeTruthy();
     });
   });
+
+  it('shows only the no-preset option when the server offers no presets', async () => {
+    mocks.get.mockResolvedValue({
+      data: {
+        required: true,
+        token_valid: true,
+        expired: false,
+        content_types_present: true,
+        presets: [],
+      },
+    });
+
+    render(SetupView);
+
+    await waitFor(() => {
+      expect(screen.getByText('Create your admin account')).toBeTruthy();
+    });
+    const options = screen.getAllByRole('option').map((option) => option.textContent || '');
+    expect(options).toHaveLength(1);
+    expect(options[0]).not.toMatch(/Minimal|Blog|Commerce|CRM/);
+  });
 });

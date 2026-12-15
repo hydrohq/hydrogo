@@ -249,16 +249,9 @@
               class="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
             >
               <option value="">{t('setup.presetNone')}</option>
-              {#if presets.length > 0}
-                {#each presets as preset (preset.id)}
-                  <option value={preset.id}>{preset.label} — {presetDescription(preset)}</option>
-                {/each}
-              {:else}
-                <option value="minimal">Minimal</option>
-                <option value="blog">Blog</option>
-                <option value="commerce">Commerce</option>
-                <option value="crm">CRM</option>
-              {/if}
+              {#each presets as preset (preset.id)}
+                <option value={preset.id}>{preset.label} — {presetDescription(preset)}</option>
+              {/each}
             </select>
           </div>
 

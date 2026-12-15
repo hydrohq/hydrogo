@@ -61,12 +61,33 @@ func setupPresetLabel(id string) string {
 	return strings.Join(parts, " ")
 }
 
-// availableSetupPresets returns every scaffold preset so the setup wizard can
-// never drift from the CLI's preset registry.
-func availableSetupPresets() []setupPresetOption {
+// setupPresetSupported reports whether the setup wizard can safely apply this
+// preset to the already-running server. Its modules must already be enabled
+// (the server wires optional modules and their schema at startup, so flipping
+// modules here cannot take effect), and presets that need extra config sections
+// such as audit.chain are left to `hydro new` / config edits + restart.
+func (a *serveApp) setupPresetSupported(preset scaffold.Preset) bool {
+	if strings.TrimSpace(preset.Config) != "" {
+		return false
+	}
+	for _, module := range preset.Modules {
+		if !a.modules[strings.ToLower(strings.TrimSpace(module))] {
+			return false
+		}
+	}
+	return true
+}
+
+// availableSetupPresets lists the scaffold presets this server can actually
+// apply as-is, so the wizard never offers a choice that would leave its module
+// or config requirements unmet.
+func (a *serveApp) availableSetupPresets() []setupPresetOption {
 	presets := scaffold.Presets()
 	out := make([]setupPresetOption, 0, len(presets))
 	for _, preset := range presets {
+		if !a.setupPresetSupported(preset) {
+			continue
+		}
 		out = append(out, setupPresetOption{
 			ID:          preset.Name,
 			Label:       setupPresetLabel(preset.Name),
@@ -74,14 +95,6 @@ func availableSetupPresets() []setupPresetOption {
 		})
 	}
 	return out
-}
-
-func isAllowedSetupPreset(id string) bool {
-	if id == "" {
-		return true
-	}
-	_, err := scaffold.Lookup(id)
-	return err == nil
 }
 
 // setupContentTypesPresent reports whether the project already owns content
@@ -222,7 +235,7 @@ func (a *serveApp) adminSetupStatusHandler(limiter security.RateLimiter) http.Ha
 			tokenValid = subtle.ConstantTimeCompare(tokenHash[:], candidate[:]) == 1
 		}
 		contentTypesPresent := a.setupContentTypesPresent(r.Context())
-		presets := availableSetupPresets()
+		presets := a.availableSetupPresets()
 		if contentTypesPresent {
 			// An existing project (for example one scaffolded with erp-lite)
 			// already has its schemas. Offer no preset instead of letting a
@@ -261,10 +274,6 @@ func (a *serveApp) adminSetupCompleteHandler(limiter security.RateLimiter) http.
 		}
 
 		presetName := strings.ToLower(strings.TrimSpace(req.Preset))
-		if !isAllowedSetupPreset(presetName) {
-			api.WriteValidation(w, r, map[string]string{"preset": "unsupported starter preset"})
-			return
-		}
 
 		a.setupState.mu.Lock()
 		defer a.setupState.mu.Unlock()
@@ -290,6 +299,17 @@ func (a *serveApp) adminSetupCompleteHandler(limiter security.RateLimiter) http.
 			api.WriteError(w, r, http.StatusForbidden, "invalid setup token", nil)
 			return
 		}
+		if presetName != "" {
+			preset, lookupErr := scaffold.Lookup(presetName)
+			if lookupErr != nil || !a.setupPresetSupported(preset) {
+				api.WriteValidation(w, r, map[string]string{"preset": "this starter preset needs modules or config not enabled on this server; create a new project with hydro new instead"})
+				return
+			}
+			if a.setupContentTypesPresent(r.Context()) {
+				api.WriteValidation(w, r, map[string]string{"preset": "this project already has content types; leave the preset empty"})
+				return
+			}
+		}
 
 		user, err := a.authSvc.CreateUser(r.Context(), req.Email, req.Password, auth.RoleAdmin)
 		if err != nil {
@@ -310,10 +330,6 @@ func (a *serveApp) adminSetupCompleteHandler(limiter security.RateLimiter) http.
 			return
 		}
 
-		if presetName != "" && a.setupContentTypesPresent(r.Context()) {
-			api.WriteValidation(w, r, map[string]string{"preset": "this project already has content types; leave the preset empty"})
-			return
-		}
 		if presetName != "" {
 			if err := a.applySetupPreset(r.Context(), presetName); err != nil {
 				if a.logger != nil {
@@ -348,6 +364,8 @@ func (a *serveApp) adminSetupCompleteHandler(limiter security.RateLimiter) http.
 	}
 }
 
+// applySetupPreset copies a supported preset's content types. Callers reject
+// presets whose modules/config this running server does not already have.
 func (a *serveApp) applySetupPreset(ctx context.Context, presetName string) error {
 	preset, err := scaffold.Lookup(presetName)
 	if err != nil {
