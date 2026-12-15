@@ -137,7 +137,12 @@ func TestMobileBearerMiddlewareAdminDevicesAndReuseAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Replay old refresh token -> 401 + mobile_auth.token_reused audit + entire family revoked!
+	// Replay old refresh token outside the retry grace window -> 401 +
+	// mobile_auth.token_reused audit + entire family revoked!
+	staleRevokedAt := time.Now().UTC().Add(-2 * time.Minute).Format(time.RFC3339)
+	if _, err := db.ExecContext(context.Background(), `UPDATE mobile_device_sessions SET revoked_at = ? WHERE refresh_token_hash = ?`, staleRevokedAt, tokenHashForTest(pair.RefreshToken)); err != nil {
+		t.Fatalf("age old refresh session: %v", err)
+	}
 	reuseReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/mobile/refresh", bytes.NewBufferString(`{"refresh_token":"`+pair.RefreshToken+`"}`))
 	reuseReq.Header.Set("Content-Type", "application/json")
 	reuseRec := httptest.NewRecorder()

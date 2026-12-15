@@ -34,33 +34,42 @@ var (
 	ErrAIDisabled        = errors.New("tenant AI assistant is disabled")
 )
 
+// AIBudget mirrors the AI metering caps (daily/monthly tokens and monthly micro-USD)
+// without importing the AI package into tenant governance.
+type AIBudget struct {
+	MaxDailyTokens     int64 `json:"max_daily_tokens,omitempty"`
+	MaxMonthlyTokens   int64 `json:"max_monthly_tokens,omitempty"`
+	MaxMonthlyMicroUSD int64 `json:"max_monthly_micro_usd,omitempty"`
+}
+
 // Governance holds the platform orchestrator's resource, lifecycle, domain, and AI controls for a tenant workspace.
 type Governance struct {
-	TenantID            string `json:"tenant_id"`
-	DisplayName         string `json:"display_name"`
-	Subdomain           string `json:"subdomain"`
-	CustomDomain        string `json:"custom_domain"`
-	DNSVerified         bool   `json:"dns_verified"`
-	Slug                string `json:"slug,omitempty"`
-	Status              string `json:"status,omitempty"`
-	Blueprint           string `json:"blueprint"`
-	Plan                string `json:"plan"`
-	LifecycleState      string `json:"lifecycle_state"`
-	EffectiveState      string `json:"effective_state"`
-	TrialEndsAt         string `json:"trial_ends_at,omitempty"`
-	SubscriptionEndsAt  string `json:"subscription_ends_at,omitempty"`
-	MaxStorageBytes     int64  `json:"max_storage_bytes"`
-	MaxRecords          int    `json:"max_records"`
-	RateLimitRPS        int    `json:"rate_limit_rps"`
-	MaxConcurrentReqs   int    `json:"max_concurrent_reqs"`
-	MaxUploadBytes      int64  `json:"max_upload_bytes"`
-	AIEnabled           bool   `json:"ai_enabled"`
-	AIProvider          string `json:"ai_provider"`
-	AIModel             string `json:"ai_model"`
-	AIEncryptedAPIKey   string `json:"-"`
-	HasCustomAPIKey     bool   `json:"has_custom_api_key"`
-	AIMonthlyTokenLimit int64  `json:"ai_monthly_token_limit"`
-	AITokensUsed        int64  `json:"ai_tokens_used"`
+	TenantID            string   `json:"tenant_id"`
+	DisplayName         string   `json:"display_name"`
+	Subdomain           string   `json:"subdomain"`
+	CustomDomain        string   `json:"custom_domain"`
+	DNSVerified         bool     `json:"dns_verified"`
+	Slug                string   `json:"slug,omitempty"`
+	Status              string   `json:"status,omitempty"`
+	Blueprint           string   `json:"blueprint"`
+	Plan                string   `json:"plan"`
+	LifecycleState      string   `json:"lifecycle_state"`
+	EffectiveState      string   `json:"effective_state"`
+	TrialEndsAt         string   `json:"trial_ends_at,omitempty"`
+	SubscriptionEndsAt  string   `json:"subscription_ends_at,omitempty"`
+	MaxStorageBytes     int64    `json:"max_storage_bytes"`
+	MaxRecords          int      `json:"max_records"`
+	RateLimitRPS        int      `json:"rate_limit_rps"`
+	MaxConcurrentReqs   int      `json:"max_concurrent_reqs"`
+	MaxUploadBytes      int64    `json:"max_upload_bytes"`
+	AIEnabled           bool     `json:"ai_enabled"`
+	AIProvider          string   `json:"ai_provider"`
+	AIModel             string   `json:"ai_model"`
+	AIEncryptedAPIKey   string   `json:"-"`
+	HasCustomAPIKey     bool     `json:"has_custom_api_key"`
+	AIMonthlyTokenLimit int64    `json:"ai_monthly_token_limit"`
+	AITokensUsed        int64    `json:"ai_tokens_used"`
+	AIBudget            AIBudget `json:"ai_budget,omitempty"`
 	// AITokenPeriod is the "YYYY-MM" bucket AITokensUsed belongs to; crossing
 	// into a new calendar month resets the counter instead of requiring a job.
 	AITokenPeriod string    `json:"ai_token_period"`
@@ -120,6 +129,7 @@ func ApplyPlanPreset(gov *Governance, plan string) {
 		gov.MaxConcurrentReqs = 60
 		gov.MaxUploadBytes = 50 * 1024 * 1024 // 50 MiB
 		gov.AIMonthlyTokenLimit = 10000000
+		gov.AIBudget = defaultAIBudget(PlanVIP, gov.AIMonthlyTokenLimit)
 	case PlanPro:
 		gov.Plan = PlanPro
 		gov.MaxStorageBytes = 2 * 1024 * 1024 * 1024 // 2 GiB
@@ -128,8 +138,13 @@ func ApplyPlanPreset(gov *Governance, plan string) {
 		gov.MaxConcurrentReqs = 30
 		gov.MaxUploadBytes = 25 * 1024 * 1024 // 25 MiB
 		gov.AIMonthlyTokenLimit = 2000000
+		gov.AIBudget = defaultAIBudget(PlanPro, gov.AIMonthlyTokenLimit)
 	case PlanCustom:
 		gov.Plan = PlanCustom
+		if gov.AIMonthlyTokenLimit <= 0 {
+			gov.AIMonthlyTokenLimit = 2000000
+		}
+		gov.AIBudget = defaultAIBudget(PlanCustom, gov.AIMonthlyTokenLimit)
 	default:
 		gov.Plan = PlanStarter
 		gov.MaxStorageBytes = 512 * 1024 * 1024 // 512 MiB
@@ -138,6 +153,7 @@ func ApplyPlanPreset(gov *Governance, plan string) {
 		gov.MaxConcurrentReqs = 15
 		gov.MaxUploadBytes = 10 * 1024 * 1024 // 10 MiB
 		gov.AIMonthlyTokenLimit = 500000
+		gov.AIBudget = defaultAIBudget(PlanStarter, gov.AIMonthlyTokenLimit)
 	}
 }
 
@@ -210,6 +226,7 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 	if strings.TrimSpace(gov.AIModel) == "" {
 		gov.AIModel = "gemini-2.5-flash"
 	}
+	resolveAIBudget(&gov)
 	now := time.Now().UTC()
 	if gov.CreatedAt.IsZero() {
 		gov.CreatedAt = now
@@ -235,10 +252,11 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 		trial_ends_at, subscription_ends_at, max_storage_bytes, max_records, rate_limit_rps,
 		max_concurrent_reqs, max_upload_bytes, ai_enabled, ai_provider, ai_model,
 		ai_encrypted_api_key, ai_monthly_token_limit, ai_tokens_used, ai_token_period, owner_phone, notes,
-		created_at, updated_at, dns_verified, version, archived_at`
+		created_at, updated_at, dns_verified, version, archived_at,
+		ai_budget_daily_tokens, ai_budget_monthly_tokens, ai_budget_monthly_micro_usd`
 
 	var ph []string
-	for i := 1; i <= 28; i++ {
+	for i := 1; i <= 31; i++ {
 		ph = append(ph, placeholder(dialect, i))
 	}
 	valuesClause := strings.Join(ph, ", ")
@@ -268,6 +286,9 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 				ai_monthly_token_limit = VALUES(ai_monthly_token_limit),
 				ai_tokens_used = VALUES(ai_tokens_used),
 				ai_token_period = VALUES(ai_token_period),
+				ai_budget_daily_tokens = VALUES(ai_budget_daily_tokens),
+				ai_budget_monthly_tokens = VALUES(ai_budget_monthly_tokens),
+				ai_budget_monthly_micro_usd = VALUES(ai_budget_monthly_micro_usd),
 				owner_phone = VALUES(owner_phone),
 				notes = VALUES(notes),
 				updated_at = VALUES(updated_at),
@@ -297,6 +318,9 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 				ai_monthly_token_limit = excluded.ai_monthly_token_limit,
 				ai_tokens_used = excluded.ai_tokens_used,
 				ai_token_period = excluded.ai_token_period,
+				ai_budget_daily_tokens = excluded.ai_budget_daily_tokens,
+				ai_budget_monthly_tokens = excluded.ai_budget_monthly_tokens,
+				ai_budget_monthly_micro_usd = excluded.ai_budget_monthly_micro_usd,
 				owner_phone = excluded.owner_phone,
 				notes = excluded.notes,
 				updated_at = excluded.updated_at,
@@ -342,6 +366,9 @@ func UpsertGovernance(ctx context.Context, db SQLExecutor, dialect string, gov G
 		dnsVerifiedVal,
 		gov.Version,
 		archivedRaw,
+		gov.AIBudget.MaxDailyTokens,
+		gov.AIBudget.MaxMonthlyTokens,
+		gov.AIBudget.MaxMonthlyMicroUSD,
 	)
 	return err
 }
@@ -351,7 +378,7 @@ const selectGovernanceColumns = `tenant_id, display_name, subdomain, custom_doma
 	max_concurrent_reqs, max_upload_bytes, ai_enabled, ai_provider, ai_model,
 	COALESCE(ai_encrypted_api_key, ''), ai_monthly_token_limit, ai_tokens_used,
 	COALESCE(ai_token_period, ''), owner_phone, COALESCE(notes, ''), created_at, updated_at, dns_verified,
-	version, archived_at`
+	version, archived_at, ai_budget_daily_tokens, ai_budget_monthly_tokens, ai_budget_monthly_micro_usd`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -390,6 +417,9 @@ func scanGovernance(scanner rowScanner, now time.Time) (Governance, error) {
 		&dnsVerifiedRaw,
 		&gov.Version,
 		&archivedRaw,
+		&gov.AIBudget.MaxDailyTokens,
+		&gov.AIBudget.MaxMonthlyTokens,
+		&gov.AIBudget.MaxMonthlyMicroUSD,
 	)
 	if err != nil {
 		return Governance{}, err
@@ -420,6 +450,7 @@ func scanGovernance(scanner rowScanner, now time.Time) (Governance, error) {
 		gov.ArchivedAt = &t
 	}
 	gov.EffectiveState = gov.ComputeEffectiveState(now)
+	resolveAIBudget(&gov)
 	return gov, nil
 }
 

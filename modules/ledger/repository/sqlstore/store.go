@@ -345,7 +345,7 @@ func (s Store) ReverseJournal(ctx context.Context, journalID, actorID, reason st
 		if err != nil {
 			return err
 		}
-		if orig.ReversedBy != "" {
+		if orig.ReversedBy != "" || orig.ReversesID != "" {
 			return ledger.ErrAlreadyReversed
 		}
 
@@ -490,22 +490,51 @@ func (s Store) GetStatement(ctx context.Context, q ledger.StatementQuery) (ledge
 			return err
 		}
 
+		offset := q.Offset
+		if offset < 0 {
+			offset = 0
+		}
+		limit := q.Limit
+		if limit < 0 {
+			limit = 0
+		}
+		pageOpeningMinor := openingMinor
+		if offset > 0 {
+			openingArgs := append([]any(nil), args...)
+			openingArgs = append(openingArgs, offset)
+			qPageOpening := `SELECT COALESCE(SUM(debit_minor), 0), COALESCE(SUM(credit_minor), 0) FROM (
+				SELECT l.debit_minor AS debit_minor, l.credit_minor AS credit_minor
+				FROM ledger_lines l
+				JOIN ledger_journals j ON j.id = l.journal_id AND j.tenant_id = l.tenant_id
+				WHERE ` + where + `
+				ORDER BY j.posted_at ASC, l.created_at ASC, l.id ASC
+				LIMIT ` + s.p(idx) + `
+			) page_rows`
+			var offsetDebit, offsetCredit int64
+			if err := qExec.QueryRowContext(ctx, qPageOpening, openingArgs...).Scan(&offsetDebit, &offsetCredit); err != nil {
+				return err
+			}
+			pageOpeningMinor += ledger.NormalBalanceMinor(acc.Type, offsetDebit, offsetCredit)
+		}
+
+		rowArgs := append([]any(nil), args...)
+		rowArgs = append(rowArgs, limit, offset)
 		qRows := `SELECT l.id, l.journal_id, j.posted_at, j.reference_type, j.reference_id,
 			j.memo, l.memo, COALESCE(j.reversed_by,''), COALESCE(j.reverses_id,''),
 			l.debit_minor, l.credit_minor
 			FROM ledger_lines l
 			JOIN ledger_journals j ON j.id = l.journal_id AND j.tenant_id = l.tenant_id
 			WHERE ` + where + `
-			ORDER BY j.posted_at ASC, l.created_at ASC, l.id ASC`
-		rows, err := qExec.QueryContext(ctx, qRows, args...)
+			ORDER BY j.posted_at ASC, l.created_at ASC, l.id ASC
+			LIMIT ` + s.p(idx) + ` OFFSET ` + s.p(idx+1)
+		rows, err := qExec.QueryContext(ctx, qRows, rowArgs...)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 
-		running := openingMinor
-		entries := make([]ledger.StatementEntry, 0, q.Limit)
-		rowIdx := 0
+		running := pageOpeningMinor
+		entries := make([]ledger.StatementEntry, 0, limit)
 		for rows.Next() {
 			var e ledger.StatementEntry
 			var postedRaw any
@@ -521,10 +550,7 @@ func (s Store) GetStatement(ctx context.Context, q ledger.StatementQuery) (ledge
 			}
 			running += ledger.NormalBalanceMinor(acc.Type, e.DebitMinor, e.CreditMinor)
 			e.BalanceAfterMinor = running
-			if rowIdx >= q.Offset && len(entries) < q.Limit {
-				entries = append(entries, e)
-			}
-			rowIdx++
+			entries = append(entries, e)
 		}
 		if err := rows.Err(); err != nil {
 			return err
@@ -537,7 +563,7 @@ func (s Store) GetStatement(ctx context.Context, q ledger.StatementQuery) (ledge
 			TotalCount:          totalCount,
 			Limit:               q.Limit,
 			Offset:              q.Offset,
-			HasMore:             q.Offset+len(entries) < totalCount,
+			HasMore:             offset+len(entries) < totalCount,
 		}
 		return nil
 	})

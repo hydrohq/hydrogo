@@ -33,9 +33,7 @@ func Open(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	databaseName := "hydro_contract_" + hex.EncodeToString(suffix[:])
-	adminConfig := *cfg
-	adminConfig.DBName = "mysql"
-	admin, err := database.Open(context.Background(), database.MySQL, adminConfig.FormatDSN())
+	admin, err := database.Open(context.Background(), database.MySQL, cfg.FormatDSN())
 	if err != nil {
 		t.Fatalf("open MySQL admin connection: %v", err)
 	}
@@ -48,9 +46,7 @@ func Open(t *testing.T) *sql.DB {
 		if err := admin.Close(); err != nil {
 			t.Errorf("close MySQL admin connection: %v", err)
 		}
-		cleanupConfig := *cfg
-		cleanupConfig.DBName = "mysql"
-		cleanup, err := database.Open(context.Background(), database.MySQL, cleanupConfig.FormatDSN())
+		cleanup, err := database.Open(context.Background(), database.MySQL, cfg.FormatDSN())
 		if err != nil {
 			t.Errorf("open MySQL cleanup connection: %v", err)
 			return

@@ -1,0 +1,29 @@
+id: "202612150002_governance_ai_budget"
+module: "core"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "4d05178b8af7c1b90b005b976db6f5dc4b60e2205f384c57bc4d9fb79f5bcc1c"
+  postgres: "7bae4c47de29371b1168d6043c8e0c3dfd9d0bb53c4a7b329d8b3758ce946f4f"
+  mysql: "7bae4c47de29371b1168d6043c8e0c3dfd9d0bb53c4a7b329d8b3758ce946f4f"
+dependencies:
+  - "202612100001_tenant_lifecycle_version"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "tenant_governance exists"
+lock_timeout: "Not certified; three additive ALTER TABLE statements"
+disk_estimate: "Three 64-bit budget columns per workspace"
+compatibility: "Additive only. Existing rows start with zero budget caps and are filled from the plan preset on read/write."
+smoke:
+  - "UpsertGovernance persists AIBudget daily/monthly tokens and monthly micro-USD"
+  - "GetGovernance reads the persisted caps back"
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; restore or forward migration only."

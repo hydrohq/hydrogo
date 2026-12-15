@@ -178,6 +178,7 @@ type ListApprovalsFilter struct {
 	WorkflowID string
 	RunID      string
 	Limit      int
+	Offset     int
 }
 
 // RecordDecisionParams carries validated decision inputs to ApprovalStore.
