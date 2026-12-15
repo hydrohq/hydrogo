@@ -40,7 +40,10 @@ describe('ApiPreviewModal', () => {
     expect(screen.getByText(/\.subscribe\(\(event\) =>/)).toBeTruthy();
 
     await fireEvent.click(screen.getByRole('tab', { name: 'MCP' }));
-    expect(screen.getByText(/"name":"schema_get"/)).toBeTruthy();
-    expect(screen.getByText(/"name":"content_create"/)).toBeTruthy();
+    expect(screen.getByText(/"name":"list_content_types"/)).toBeTruthy();
+    expect(screen.getByText(/"name":"query_collection"/)).toBeTruthy();
+    expect(screen.getByText(/"name":"mutate_record"/)).toBeTruthy();
+    expect(screen.getByText(/"operation":"create"/)).toBeTruthy();
+    expect(screen.queryByText(/schema_get|content_list|content_create/)).toBeNull();
   });
 });
