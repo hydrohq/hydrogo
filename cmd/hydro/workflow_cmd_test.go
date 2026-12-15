@@ -61,6 +61,35 @@ steps:
 		t.Fatalf("unexpected validate --json result: %+v", valRes)
 	}
 
+	// --config resolves workflows_dir relative to the config file directory,
+	// so the command works from outside the project.
+	configPath := filepath.Join(root, "config.yaml")
+	if err := os.WriteFile(configPath, []byte("database:\n  dialect: sqlite\n  dsn: data/app.db\nworkflows_dir: workflows\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	if err := os.Chdir(other); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	err = run([]string{"workflow", "list", "--config", configPath, "--json"}, strings.NewReader(""), &out, &errBuf)
+	_ = os.Chdir(wd)
+	if err != nil {
+		t.Fatalf("workflow list --config from another directory failed: %v (stderr=%s)", err, errBuf.String())
+	}
+	var configListed []workflows.Definition
+	if err := json.Unmarshal(out.Bytes(), &configListed); err != nil || len(configListed) != 1 || configListed[0].ID != "welcome-email" {
+		t.Fatalf("workflow list --config returned %v (err=%v)", configListed, err)
+	}
+	out.Reset()
+	if err := run([]string{"workflow", "validate", "--config", configPath}, strings.NewReader(""), &out, &errBuf); err != nil {
+		t.Fatalf("workflow validate --config failed: %v", err)
+	}
+
 	// list (text + json)
 	out.Reset()
 	if err := run([]string{"workflow", "list", "--dir", wfDir}, strings.NewReader(""), &out, &errBuf); err != nil {

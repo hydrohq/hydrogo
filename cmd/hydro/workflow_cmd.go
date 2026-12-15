@@ -7,9 +7,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/tenant"
 	"github.com/hydrohq/hydrogo/internal/workflows"
 	workflowstore "github.com/hydrohq/hydrogo/internal/workflows/sqlstore"
@@ -34,16 +37,20 @@ func workflowCommand(args []string, stdout, stderr io.Writer) error {
 func workflowValidateCommand(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("workflow validate", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	dir := flags.String("dir", "workflows", "workflows YAML directory")
+	dir := flags.String("dir", "", "workflows YAML directory (default: workflows_dir from config, or workflows)")
+	configPath := flags.String("config", "", "path to config.yaml (uses its workflows_dir)")
 	jsonOutput := flags.Bool("json", false, "output JSON format")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("usage: hydro workflow validate [--dir workflows] [--json]")
+		return errors.New("usage: hydro workflow validate [--dir workflows] [--config config.yaml] [--json]")
 	}
-
-	defs, err := workflows.LoadDir(*dir)
+	wfDir, err := resolveWorkflowCLIDir(*dir, *configPath)
+	if err != nil {
+		return err
+	}
+	defs, err := workflows.LoadDir(wfDir)
 	if err != nil {
 		if *jsonOutput {
 			enc := json.NewEncoder(stdout)
@@ -73,23 +80,27 @@ func workflowValidateCommand(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 	}
-	_, err = fmt.Fprintf(stdout, "%d workflows valid in %s\n", len(defs), *dir)
+	_, err = fmt.Fprintf(stdout, "%d workflows valid in %s\n", len(defs), wfDir)
 	return err
 }
 
 func workflowListCommand(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("workflow list", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	dir := flags.String("dir", "workflows", "workflows YAML directory")
+	dir := flags.String("dir", "", "workflows YAML directory (default: workflows_dir from config, or workflows)")
+	configPath := flags.String("config", "", "path to config.yaml (uses its workflows_dir)")
 	jsonOutput := flags.Bool("json", false, "output JSON format")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("usage: hydro workflow list [--dir workflows] [--json]")
+		return errors.New("usage: hydro workflow list [--dir workflows] [--config config.yaml] [--json]")
 	}
-
-	defs, err := workflows.LoadDir(*dir)
+	wfDir, err := resolveWorkflowCLIDir(*dir, *configPath)
+	if err != nil {
+		return err
+	}
+	defs, err := workflows.LoadDir(wfDir)
 	if err != nil {
 		if *jsonOutput {
 			_ = json.NewEncoder(stdout).Encode(map[string]any{"error": "load_failed", "details": err.Error()})
@@ -188,4 +199,29 @@ func formatWorkflowTrigger(tr workflows.Trigger) string {
 		return "-"
 	}
 	return strings.Join(parts, ",")
+}
+
+// resolveWorkflowCLIDir picks the workflows directory for the workflow validate
+// and list commands: an explicit --dir wins; otherwise --config uses the
+// project's workflows_dir resolved against the config file's directory; with
+// neither, ./workflows is used as before.
+func resolveWorkflowCLIDir(dir, configPath string) (string, error) {
+	if strings.TrimSpace(dir) != "" {
+		return strings.TrimSpace(dir), nil
+	}
+	if strings.TrimSpace(configPath) == "" {
+		return "workflows", nil
+	}
+	cfg, err := config.Load(configPath, os.LookupEnv, config.Overrides{SkipDeliverySecrets: true})
+	if err != nil {
+		return "", err
+	}
+	wfDir := strings.TrimSpace(cfg.WorkflowsDir)
+	if wfDir == "" {
+		wfDir = "workflows"
+	}
+	if !filepath.IsAbs(wfDir) {
+		wfDir = filepath.Join(filepath.Dir(configPath), wfDir)
+	}
+	return wfDir, nil
 }
