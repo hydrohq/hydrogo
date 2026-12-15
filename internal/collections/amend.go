@@ -65,14 +65,31 @@ func (s Service) Amend(ctx context.Context, collectionID, id string, expectedVer
 	// needs the stored resource), the transaction advisory lock, and the
 	// overlap check on the new draft.
 	unlock := func() {}
+	var sessionUnlock func()
 	if schema.Calendar != nil {
 		if stored, err := s.Repository.GetRecord(ctx, collectionID, id); err == nil {
 			if _, _, resource, err := schema.Calendar.slot(stored.Data); err == nil {
-				unlock = s.calendarLocks().Lock(schema.Calendar.lockKey(ctx, schema.ID, resource))
+				lockKey := schema.Calendar.lockKey(ctx, schema.ID, resource)
+				unlock = s.calendarLocks().Lock(lockKey)
+				if sessionLocker, ok := s.Repository.(SessionAdvisoryLocker); ok {
+					release, held, lockErr := sessionLocker.AdvisoryLockSession(ctx, lockKey)
+					if lockErr != nil {
+						unlock()
+						return AmendResult{}, lockErr
+					}
+					if held {
+						sessionUnlock = release
+					}
+				}
 			}
 		}
 	}
 	defer unlock()
+	defer func() {
+		if sessionUnlock != nil {
+			sessionUnlock()
+		}
+	}()
 
 	var result AmendResult
 	var cancelledChanged bool
@@ -81,7 +98,7 @@ func (s Service) Amend(ctx context.Context, collectionID, id string, expectedVer
 		if err != nil {
 			return err
 		}
-		if schema.Calendar != nil {
+		if schema.Calendar != nil && sessionUnlock == nil {
 			_, _, resource, _ := schema.Calendar.slot(stored.Data)
 			if locker, ok := tx.Repository.(AdvisoryLocker); ok {
 				release, err := locker.AdvisoryLock(ctx, schema.Calendar.lockKey(ctx, schema.ID, resource))

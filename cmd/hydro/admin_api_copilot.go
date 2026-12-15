@@ -296,6 +296,14 @@ func (a *serveApp) generateWorkspaceCopilotPlan(
 		if user := auth.UserFromContext(ctx); user != nil {
 			actorID = user.ID
 		}
+		budget := aicore.BudgetPolicy{
+			MaxDailyTokens:     gov.AIBudget.MaxDailyTokens,
+			MaxMonthlyTokens:   gov.AIBudget.MaxMonthlyTokens,
+			MaxMonthlyMicroUSD: gov.AIBudget.MaxMonthlyMicroUSD,
+		}
+		if budget.MaxMonthlyTokens == 0 {
+			budget.MaxMonthlyTokens = gov.AIMonthlyTokenLimit
+		}
 		adapter := aicore.AuditedAdapter{
 			Inner: aicore.NewAdapter(aicore.AdapterConfig{
 				Provider: provider,
@@ -308,6 +316,8 @@ func (a *serveApp) generateWorkspaceCopilotPlan(
 			TenantID: gov.TenantID,
 			ActorID:  actorID,
 			Endpoint: endpoint,
+			Budget:   budget,
+			Ledger:   a.getAILedger(),
 			Audit:    auditSink,
 		}
 		sysPrompt := aicore.BuildCopilotSystemPrompt(gov.DisplayName, schemasJSON, recordsJSON)

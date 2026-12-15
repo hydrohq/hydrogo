@@ -12,6 +12,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/api"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/erasure"
+	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
 func (h HTTPHandler) changeCredentials(w http.ResponseWriter, r *http.Request) {
@@ -301,9 +302,14 @@ func (h HTTPHandler) requestErasure(w http.ResponseWriter, r *http.Request) {
 		editionID = "default"
 	}
 
+	tenantID := ""
+	if scope, scopeErr := tenant.FromContext(r.Context()); scopeErr == nil {
+		tenantID = scope.TenantID
+	}
 	intent := erasure.Intent{
 		ID:        intentID,
 		EditionID: editionID,
+		TenantID:  tenantID,
 		TargetID:  user.ID,
 		Kind:      "user_erasure",
 		CreatedAt: time.Now().UTC(),

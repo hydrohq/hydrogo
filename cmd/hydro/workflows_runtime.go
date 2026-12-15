@@ -217,10 +217,10 @@ func (a *serveApp) workflowRoutes() []router.Route {
 		protected("GET /api/v1/admin/workflows/runs/{id}", a.adminWorkflowRunGetHandler),
 		protected("POST /api/v1/admin/workflows/{id}/trigger", a.adminWorkflowTriggerHandler),
 		protected("POST /api/v1/admin/workflows/runs/{id}/replay", a.adminWorkflowReplayHandler),
-		{Pattern: "GET /api/v1/admin/approvals", Access: router.Protected, Handler: http.HandlerFunc(a.adminApprovalsListHandler)},
-		{Pattern: "GET /api/v1/admin/approvals/{id}", Access: router.Protected, Handler: http.HandlerFunc(a.adminApprovalGetHandler)},
-		{Pattern: "POST /api/v1/admin/approvals/{id}/approve", Access: router.Protected, Handler: http.HandlerFunc(a.adminApprovalDecideHandler(workflows.ApprovalDecisionApprove))},
-		{Pattern: "POST /api/v1/admin/approvals/{id}/reject", Access: router.Protected, Handler: http.HandlerFunc(a.adminApprovalDecideHandler(workflows.ApprovalDecisionReject))},
+		protected("GET /api/v1/admin/approvals", a.adminApprovalsListHandler),
+		protected("GET /api/v1/admin/approvals/{id}", a.adminApprovalGetHandler),
+		protected("POST /api/v1/admin/approvals/{id}/approve", a.adminApprovalDecideHandler(workflows.ApprovalDecisionApprove)),
+		protected("POST /api/v1/admin/approvals/{id}/reject", a.adminApprovalDecideHandler(workflows.ApprovalDecisionReject)),
 	}
 }
 

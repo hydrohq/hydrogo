@@ -91,6 +91,11 @@ steps:
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Approval endpoints require PermissionOperations; the editor is an
+	// operations-authorized approver via a per-user override.
+	if err := app.userStore.ReplacePermissionOverrides(context.Background(), editor.ID, map[string]bool{auth.PermissionOperations: true}); err != nil {
+		t.Fatal(err)
+	}
 	admin, err := app.authSvc.CreateUser(context.Background(), "app-admin@example.com", "Amber-River7!Cedar", auth.RoleAdmin)
 	if err != nil {
 		t.Fatal(err)
@@ -126,20 +131,12 @@ steps:
 		t.Fatal("timed out waiting for approval.requested event")
 	}
 
-	// Viewer cannot see editor's pending approval or request scope=all, and badge is absent.
+	// Viewer lacks PermissionOperations, so every approval endpoint is forbidden,
+	// even without scope=all and regardless of approver selectors.
 	vList := doStaffRequest(t, client, http.MethodGet, ts.URL+"/api/v1/admin/approvals?status=pending", viewerTok, "")
-	if vList.StatusCode != http.StatusOK {
-		t.Fatalf("viewer list status = %d", vList.StatusCode)
-	}
-	var vBody struct {
-		Data struct {
-			Approvals []approvalItemPayload `json:"approvals"`
-		} `json:"data"`
-	}
-	_ = json.NewDecoder(vList.Body).Decode(&vBody)
 	vList.Body.Close()
-	if len(vBody.Data.Approvals) != 0 {
-		t.Fatalf("viewer should see 0 eligible approvals, got %d", len(vBody.Data.Approvals))
+	if vList.StatusCode != http.StatusForbidden {
+		t.Fatalf("viewer list status = %d, want 403", vList.StatusCode)
 	}
 	vScopeAll := doStaffRequest(t, client, http.MethodGet, ts.URL+"/api/v1/admin/approvals?scope=all", viewerTok, "")
 	vScopeAll.Body.Close()

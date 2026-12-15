@@ -11,6 +11,7 @@ import (
 
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/erasure"
+	"github.com/hydrohq/hydrogo/internal/tenant"
 	"github.com/hydrohq/hydrogo/migrations"
 )
 
@@ -53,13 +54,17 @@ func TestPostgresSQLAdapterReplayIsIdempotentForPagesAndMedia(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := db.ExecContext(ctx, `INSERT INTO pages (id,title,version,locale,slug,body,status,revision,publication_generation,created_at,updated_at) VALUES ('pg-erase-page','Title',1,'en','erase','body','draft',1,0,NOW(),NOW())`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO page_revisions (id,page_id,revision,locale,slug,title,body,created_at) VALUES ('pg-erase-rev','pg-erase-page',1,'en','erase','Title','body',NOW())`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO media_assets (id,storage_key,original_filename,mime_type,size_bytes,width,height,visibility,status,created_at,updated_at) VALUES ('pg-erase-media','erase/key','x.png','image/png',1,0,0,'private','ready',NOW(),NOW())`); err != nil {
+	tenantCtx := tenant.WithScope(ctx, tenant.Scope{TenantID: "tenant-a", Slug: "tenant-a"})
+	if err := database.NewTenantTransactor(db, database.Postgres, true).Within(tenantCtx, func(tx database.Executor) error {
+		if _, err := tx.ExecContext(tenantCtx, `INSERT INTO pages (id,title,version,locale,slug,body,status,revision,publication_generation,created_at,updated_at,tenant_id) VALUES ('pg-erase-page','Title',1,'en','erase','body','draft',1,0,NOW(),NOW(),'tenant-a')`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(tenantCtx, `INSERT INTO page_revisions (id,page_id,revision,locale,slug,title,body,created_at,tenant_id) VALUES ('pg-erase-rev','pg-erase-page',1,'en','erase','Title','body',NOW(),'tenant-a')`); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(tenantCtx, `INSERT INTO media_assets (id,storage_key,original_filename,mime_type,size_bytes,width,height,visibility,status,created_at,updated_at,tenant_id) VALUES ('pg-erase-media','erase/key','x.png','image/png',1,0,0,'private','ready',NOW(),NOW(),'tenant-a')`)
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -72,8 +77,8 @@ func TestPostgresSQLAdapterReplayIsIdempotentForPagesAndMedia(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, intent := range []erasure.Intent{
-		{ID: "erase-pg-page-op", EditionID: "site", TargetID: "pg-erase-page", Kind: "erase.page"},
-		{ID: "erase-pg-media-op", EditionID: "site", TargetID: "pg-erase-media", Kind: "erase.media"},
+		{ID: "erase-pg-page-op", EditionID: "site", TenantID: "tenant-a", TargetID: "pg-erase-page", Kind: "erase.page"},
+		{ID: "erase-pg-media-op", EditionID: "site", TenantID: "tenant-a", TargetID: "pg-erase-media", Kind: "erase.media"},
 	} {
 		if _, err := log.Append(intent); err != nil {
 			t.Fatal(err)
@@ -81,23 +86,26 @@ func TestPostgresSQLAdapterReplayIsIdempotentForPagesAndMedia(t *testing.T) {
 	}
 
 	adapter := erasure.SQLAdapter{Dialect: database.Postgres}
-	checkpoint, err := log.Replay(ctx, 0, func(ctx context.Context, intent erasure.Intent) error {
-		return database.NewTransactor(db).Within(ctx, func(tx database.Executor) error { return adapter.Apply(ctx, tx, intent) })
-	})
+	applyScoped := func(ctx context.Context, intent erasure.Intent) error {
+		return database.NewTenantTransactor(db, database.Postgres, true).Within(tenantCtx, func(tx database.Executor) error {
+			return adapter.Apply(ctx, tx, intent)
+		})
+	}
+	checkpoint, err := log.Replay(ctx, 0, applyScoped)
 	if err != nil || checkpoint.Sequence != 2 {
 		t.Fatalf("first postgres adapter replay = %#v/%v", checkpoint, err)
 	}
 
 	// Replay again to confirm idempotency
-	if _, err := log.Replay(ctx, 0, func(ctx context.Context, intent erasure.Intent) error {
-		return database.NewTransactor(db).Within(ctx, func(tx database.Executor) error { return adapter.Apply(ctx, tx, intent) })
-	}); err != nil {
+	if _, err := log.Replay(ctx, 0, applyScoped); err != nil {
 		t.Fatalf("idempotent postgres replay: %v", err)
 	}
 
 	var pages, revisions, media int
 	for table, target := range map[string]*int{"pages": &pages, "page_revisions": &revisions, "media_assets": &media} {
-		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table).Scan(target); err != nil {
+		if err := database.NewTenantTransactor(db, database.Postgres, true).WithinQuery(tenantCtx, func(tx database.QueryExecutor) error {
+			return tx.QueryRowContext(tenantCtx, "SELECT COUNT(*) FROM "+table).Scan(target)
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -21,7 +21,11 @@ import (
 )
 
 type Store struct {
-	DB                 database.Executor
+	DB database.Executor
+	// Pool is the root *sql.DB when DB is an open *sql.Tx. It lets session
+	// advisory locks (MySQL GET_LOCK) use a dedicated connection while a
+	// transaction is active; within propagates it into transaction stores.
+	Pool               *sql.DB
 	Dialect            database.Dialect
 	RequireTenantScope bool
 	// MaxRecords caps the records of one type per tenant. Zero means
@@ -34,6 +38,9 @@ type Store struct {
 	// so the event commits or rolls back with the record. An error aborts the
 	// write.
 	Events func(ctx context.Context, tx database.Executor, topic, aggregateID string, version int) error
+	// releases holds session locks acquired from Pool during an outer
+	// transaction; within releases them after commit or rollback.
+	releases *lockReleases
 }
 
 func (s Store) emit(ctx context.Context, topic, collectionID, id string, version int) error {
@@ -70,12 +77,21 @@ func (s Store) within(ctx context.Context, fn func(Store) error) error {
 	if tx, ok := database.TxFromContext(ctx); ok {
 		next := s
 		next.DB = tx
+		if next.Pool == nil {
+			if db, ok := s.DB.(*sql.DB); ok {
+				next.Pool = db
+			}
+		}
 		return fn(next)
 	}
 	if db, ok := s.DB.(*sql.DB); ok {
+		queue := &lockReleases{}
+		defer queue.releaseAll()
 		err := database.NewTenantTransactor(db, s.Dialect, s.RequireTenantScope).Within(ctx, func(tx database.Executor) error {
 			next := s
 			next.DB = tx
+			next.Pool = db
+			next.releases = queue
 			return fn(next)
 		})
 		if isRetryable(err) {

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -133,7 +134,7 @@ func (s *APNSSender) Send(ctx context.Context, sub Subscription, message Message
 	if err != nil {
 		return err
 	}
-	target := s.endpoint + "/3/device/" + strings.TrimSpace(sub.Endpoint)
+	target := s.endpoint + "/3/device/" + url.PathEscape(strings.TrimSpace(sub.Endpoint))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(string(bodyBytes))) // #nosec G704 -- operator-configured APNs endpoint
 	if err != nil {
 		return err

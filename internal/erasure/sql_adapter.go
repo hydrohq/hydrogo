@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/hydrohq/hydrogo/internal/database"
 )
@@ -19,24 +20,30 @@ func (a SQLAdapter) Apply(ctx context.Context, db database.Executor, intent Inte
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if a.Dialect != database.SQLite && a.Dialect != database.Postgres {
+	if a.Dialect != database.SQLite && a.Dialect != database.Postgres && a.Dialect != database.MySQL {
 		return fmt.Errorf("unsupported database dialect %q", a.Dialect)
 	}
 	if err := database.RequireExecutor(db); err != nil {
 		return errors.New("erasure database is required")
 	}
-	if intent.EditionID == "" || intent.TargetID == "" {
+	if intent.EditionID == "" || intent.TargetID == "" || strings.TrimSpace(intent.TenantID) == "" {
 		return ErrInvalidIntent
 	}
 	switch intent.Kind {
 	case "erase.page":
-		if _, err := db.ExecContext(ctx, "DELETE FROM page_revisions WHERE page_id = "+a.placeholder(1), intent.TargetID); err != nil {
+		if _, err := db.ExecContext(ctx,
+			"DELETE FROM page_revisions WHERE page_id = "+a.placeholder(1)+" AND tenant_id = "+a.placeholder(2),
+			intent.TargetID, intent.TenantID); err != nil {
 			return err
 		}
-		_, err := db.ExecContext(ctx, "DELETE FROM pages WHERE id = "+a.placeholder(1), intent.TargetID)
+		_, err := db.ExecContext(ctx,
+			"DELETE FROM pages WHERE id = "+a.placeholder(1)+" AND tenant_id = "+a.placeholder(2),
+			intent.TargetID, intent.TenantID)
 		return err
 	case "erase.media":
-		_, err := db.ExecContext(ctx, "DELETE FROM media_assets WHERE id = "+a.placeholder(1), intent.TargetID)
+		_, err := db.ExecContext(ctx,
+			"DELETE FROM media_assets WHERE id = "+a.placeholder(1)+" AND tenant_id = "+a.placeholder(2),
+			intent.TargetID, intent.TenantID)
 		return err
 	default:
 		return fmt.Errorf("unsupported erasure intent kind %q", intent.Kind)

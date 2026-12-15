@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/pathguard"
+	"github.com/hydrohq/hydrogo/internal/security"
 )
 
 const (
@@ -535,6 +536,16 @@ func resolveTrackManifestURL(ctx context.Context, client *http.Client, opts Chec
 	if apiURL == "" {
 		apiURL = DefaultReleasesAPIURL
 	}
+	baseManifest := strings.TrimSpace(opts.ManifestURL)
+	if baseManifest == "" {
+		baseManifest = DefaultManifestURL
+	}
+	if !(opts.AllowInternalMirror && sameOriginURL(baseManifest, apiURL)) {
+		if err := security.DefaultEgressPolicy().CheckURL(apiURL); err != nil {
+			return ""
+		}
+	}
+	client = updateHTTPClient(client, baseManifest, opts.AllowInternalMirror)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
 		return ""

@@ -57,6 +57,9 @@ func openGovernanceTestDB(t *testing.T) *sql.DB {
 		dns_verified INTEGER NOT NULL DEFAULT 0,
 		version INTEGER NOT NULL DEFAULT 0,
 		archived_at TEXT NOT NULL DEFAULT '',
+		ai_budget_daily_tokens INTEGER NOT NULL DEFAULT 0,
+		ai_budget_monthly_tokens INTEGER NOT NULL DEFAULT 0,
+		ai_budget_monthly_micro_usd INTEGER NOT NULL DEFAULT 0,
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL
 	);`
@@ -278,5 +281,38 @@ func TestGovernorConcurrencyAndAITokenMetering(t *testing.T) {
 	close(releaseHandler)
 	if code := <-done; code != http.StatusOK {
 		t.Fatalf("expected first request to complete with 200, got %d", code)
+	}
+}
+
+func TestGovernancePersistsAIBudgetAndDerivesDefaultCaps(t *testing.T) {
+	ctx := context.Background()
+	db := openGovernanceTestDB(t)
+	gov := DefaultGovernance("budget-tenant")
+	if gov.AIBudget.MaxDailyTokens <= 0 || gov.AIBudget.MaxMonthlyTokens <= 0 || gov.AIBudget.MaxMonthlyMicroUSD <= 0 {
+		t.Fatalf("DefaultGovernance left AIBudget empty: %+v", gov.AIBudget)
+	}
+	gov.AIBudget = AIBudget{MaxDailyTokens: 1234, MaxMonthlyTokens: 5678, MaxMonthlyMicroUSD: 91011}
+	if err := UpsertGovernance(ctx, db, "sqlite", gov); err != nil {
+		t.Fatalf("upsert: %v", err)
+	}
+	loaded, err := GetGovernanceStrict(ctx, db, "sqlite", "budget-tenant")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if loaded.AIBudget != gov.AIBudget {
+		t.Fatalf("AIBudget=%+v, want %+v", loaded.AIBudget, gov.AIBudget)
+	}
+	// A zero budget on an existing row falls back to the plan preset instead of
+	// silently becoming unlimited.
+	loaded.AIBudget = AIBudget{}
+	if err := UpsertGovernance(ctx, db, "sqlite", loaded); err != nil {
+		t.Fatalf("upsert zero budget: %v", err)
+	}
+	refilled, err := GetGovernanceStrict(ctx, db, "sqlite", "budget-tenant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if refilled.AIBudget.MaxDailyTokens <= 0 || refilled.AIBudget.MaxMonthlyTokens != refilled.AIMonthlyTokenLimit || refilled.AIBudget.MaxMonthlyMicroUSD <= 0 {
+		t.Fatalf("AIBudget was not refilled from plan defaults: %+v (monthly limit %d)", refilled.AIBudget, refilled.AIMonthlyTokenLimit)
 	}
 }

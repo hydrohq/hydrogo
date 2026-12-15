@@ -440,5 +440,12 @@ func storedValue(field Field, value any) any {
 			return richtext.Clean(text)
 		}
 	}
+	if field.Kind == DateTime {
+		if text, ok := value.(string); ok {
+			if parsed, err := time.Parse(time.RFC3339, text); err == nil {
+				return parsed.UTC().Format(time.RFC3339Nano)
+			}
+		}
+	}
 	return value
 }

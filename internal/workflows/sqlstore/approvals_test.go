@@ -258,3 +258,57 @@ func runApprovalStoreContract(t *testing.T, store sqlstore.Store) {
 		t.Fatalf("ExpireDueApprovals res=%+v err=%v", res, err)
 	}
 }
+
+func TestListApprovalsOffsetPaginatesAllPendingRows(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, database.SQLite, filepath.Join(t.TempDir(), "approvals-pages.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := database.ApplyMigrations(ctx, db, database.SQLite, migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+	store := sqlstore.Store{DB: db, Dialect: database.SQLite, RequireTenantScope: false}
+	now := time.Now().UTC()
+	const total = 205
+	for i := 0; i < total; i++ {
+		if _, _, err := store.CreateOrGetApproval(ctx, workflows.Approval{
+			ID:            fmt.Sprintf("wfa_page_%03d", i),
+			RunID:         fmt.Sprintf("wfr_page_%03d", i),
+			WorkflowID:    "expense",
+			StepID:        "gate",
+			Title:         "Pending",
+			ApproverRoles: []string{"editor"},
+			Status:        workflows.ApprovalPending,
+			Version:       1,
+			CreatedAt:     now.Add(time.Duration(i) * time.Second),
+			UpdatedAt:     now.Add(time.Duration(i) * time.Second),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen := make(map[string]bool)
+	for offset := 0; ; offset += 200 {
+		page, err := store.ListApprovals(ctx, workflows.ListApprovalsFilter{
+			Status: workflows.ApprovalPending,
+			Limit:  200,
+			Offset: offset,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range page {
+			if seen[item.ID] {
+				t.Fatalf("duplicate approval across pages: %s", item.ID)
+			}
+			seen[item.ID] = true
+		}
+		if len(page) < 200 {
+			break
+		}
+	}
+	if len(seen) != total {
+		t.Fatalf("paginated approvals = %d, want %d", len(seen), total)
+	}
+}

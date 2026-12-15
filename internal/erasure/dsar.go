@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/database"
 )
 
@@ -36,7 +37,10 @@ type DSARBundle struct {
 }
 
 // ExportDSARBundle collects tenant-scoped collection records matching subject into a portable bundle.
-func ExportDSARBundle(ctx context.Context, db *sql.DB, dialect database.Dialect, tenantID, subject string, specs []DSARSpec) (DSARBundle, error) {
+// When a collection declares encrypted fields, the optional KeyProvider is required: encrypted
+// values are decrypted with the collection schema and hidden _bidx_* blind-index keys are stripped.
+// Missing encryption material fails closed instead of exporting ciphertext.
+func ExportDSARBundle(ctx context.Context, db *sql.DB, dialect database.Dialect, tenantID, subject string, specs []DSARSpec, providers ...collections.KeyProvider) (DSARBundle, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -47,6 +51,10 @@ func ExportDSARBundle(ctx context.Context, db *sql.DB, dialect database.Dialect,
 	}
 	if db == nil {
 		return DSARBundle{}, errors.New("erasure database is required")
+	}
+	var provider collections.KeyProvider
+	if len(providers) > 0 {
+		provider = providers[0]
 	}
 
 	bundle := DSARBundle{
@@ -60,6 +68,13 @@ func ExportDSARBundle(ctx context.Context, db *sql.DB, dialect database.Dialect,
 		colID := strings.TrimSpace(spec.CollectionID)
 		if colID == "" || len(spec.SubjectFields) == 0 {
 			continue
+		}
+		schema, err := loadCollectionSchema(ctx, db, dialect, tenantID, colID)
+		if err != nil {
+			return DSARBundle{}, err
+		}
+		if collections.HasEncryptedFields(schema) && provider == nil {
+			return DSARBundle{}, fmt.Errorf("%w: collection %s has encrypted fields", collections.ErrEncryptionKeyMissing, colID)
 		}
 		query := `SELECT id, data_json, created_at, updated_at FROM hydro_collection_records WHERE tenant_id = ? AND collection_id = ? ORDER BY id ASC`
 		if dialect == database.Postgres {
@@ -80,6 +95,12 @@ func ExportDSARBundle(ctx context.Context, db *sql.DB, dialect database.Dialect,
 			if err := json.Unmarshal([]byte(rawJSON), &data); err != nil || data == nil {
 				continue
 			}
+			data, err = decryptDSARData(schema, provider, tenantID, colID, data)
+			if err != nil {
+				_ = rows.Close()
+				return DSARBundle{}, fmt.Errorf("decrypt DSAR collection %s record %s: %w", colID, id, err)
+			}
+			stripBlindIndexFields(data)
 			if recordMatchesSubject(data, spec.SubjectFields, normalizedSubject) {
 				matched = append(matched, DSARRecord{
 					ID:        id,
@@ -100,6 +121,67 @@ func ExportDSARBundle(ctx context.Context, db *sql.DB, dialect database.Dialect,
 		}
 	}
 	return bundle, nil
+}
+
+func loadCollectionSchema(ctx context.Context, db *sql.DB, dialect database.Dialect, tenantID, collectionID string) (collections.Schema, error) {
+	query := `SELECT schema_json FROM hydro_collections WHERE tenant_id = ? AND id = ?`
+	if dialect == database.Postgres {
+		query = `SELECT schema_json FROM hydro_collections WHERE tenant_id = $1 AND id = $2`
+	}
+	var raw string
+	err := db.QueryRowContext(ctx, query, tenantID, collectionID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return collections.Schema{ID: collectionID}, nil
+	}
+	if err != nil {
+		return collections.Schema{}, err
+	}
+	var schema collections.Schema
+	if err := json.Unmarshal([]byte(raw), &schema); err != nil {
+		return collections.Schema{}, fmt.Errorf("decode collection schema %s: %w", collectionID, err)
+	}
+	if schema.ID == "" {
+		schema.ID = collectionID
+	}
+	return schema, nil
+}
+
+// decryptDSARData opens encrypted fields using the declared schema and also
+// fail-closes on v1:* envelopes found in records whose schema was not synced.
+func decryptDSARData(schema collections.Schema, provider collections.KeyProvider, tenantID, collectionID string, data map[string]any) (map[string]any, error) {
+	if collections.HasEncryptedFields(schema) {
+		if provider == nil {
+			return nil, fmt.Errorf("%w: collection %s has encrypted fields", collections.ErrEncryptionKeyMissing, collectionID)
+		}
+		decrypted, err := collections.DecryptRecordData(schema, provider, tenantID, data)
+		if err != nil {
+			return nil, err
+		}
+		data = decrypted
+	}
+	for key, val := range data {
+		text, ok := val.(string)
+		if !ok || !collections.IsEncryptedValue(text) {
+			continue
+		}
+		if provider == nil {
+			return nil, fmt.Errorf("%w: collection %s field %s is encrypted", collections.ErrEncryptionKeyMissing, collectionID, key)
+		}
+		plain, err := collections.DecryptFieldValue(provider, tenantID, collectionID, key, text)
+		if err != nil {
+			return nil, err
+		}
+		data[key] = plain
+	}
+	return data, nil
+}
+
+func stripBlindIndexFields(data map[string]any) {
+	for key := range data {
+		if strings.HasPrefix(key, "_bidx_") {
+			delete(data, key)
+		}
+	}
 }
 
 func recordMatchesSubject(data map[string]any, fields []string, normalizedSubject string) bool {

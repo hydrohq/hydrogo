@@ -126,6 +126,10 @@ type serveApp struct {
 	memberOAuthHTTP *membertransport.OAuthHandler
 	smtpSender      mailer.Sender
 
+	// AI metering shared for the lifetime of the process.
+	aiLedgerOnce sync.Once
+	aiLedger     *aicore.MemoryLedger
+
 	// Optional modules.
 	contentAssistant aicore.Assistant
 	contentAIAudit   auditstore.Store
@@ -189,6 +193,16 @@ type serveApp struct {
 	// actionIdempotency remembers declarative action results across requests.
 	actionIdempotency contenttypes.ActionIdempotency
 	dashboards        []config.DashboardConfig
+}
+
+// getAILedger returns the process-lifetime AI usage ledger shared by copilot calls.
+func (a *serveApp) getAILedger() *aicore.MemoryLedger {
+	a.aiLedgerOnce.Do(func() {
+		if a.aiLedger == nil {
+			a.aiLedger = &aicore.MemoryLedger{}
+		}
+	})
+	return a.aiLedger
 }
 
 // onClose registers a cleanup step; close runs them last-in, first-out, like
