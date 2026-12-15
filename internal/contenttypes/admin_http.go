@@ -459,7 +459,9 @@ func (a AdminAPI) delete(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, r, err, collections.Schema{})
 		return
 	}
-	a.recordContentAudit(r, "content.delete", definition.ID, id, auditBefore, nil)
+	if !definition.Revisions {
+		a.recordContentAudit(r, "content.delete", definition.ID, id, auditBefore, nil)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -772,7 +774,7 @@ func (a AdminAPI) state(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, r, err, schema)
 		return
 	}
-	if updated, getErr := a.Service.GetRecord(r.Context(), definition.ID, id); getErr == nil {
+	if updated, getErr := a.Service.GetRecord(r.Context(), definition.ID, id); getErr == nil && !definition.Revisions {
 		a.recordContentAudit(r, "content.state", definition.ID, id, auditBefore, updated.Data)
 	}
 	a.current(w, r, definition.ID, id)

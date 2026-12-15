@@ -257,7 +257,12 @@ func (a AdminAPI) save(r *http.Request, schema collections.Schema, id string, pa
 	if id != "" {
 		auditAction = "content.update"
 	}
-	a.recordContentAudit(r, auditAction, schema.ID, record.ID, auditBefore, record.Data)
+	// Revisioned types already expose creates and updates on the unified
+	// timeline through their stored revisions; a second content.* audit entry
+	// would show every save twice.
+	if !schema.Revisions {
+		a.recordContentAudit(r, auditAction, schema.ID, record.ID, auditBefore, record.Data)
+	}
 	return a.present(r, schema.ID, Flatten(record)), nil
 }
 

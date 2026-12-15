@@ -79,3 +79,30 @@ func TestRecordMutationsEmitTargetedAuditEvents(t *testing.T) {
 		}
 	}
 }
+
+func TestRevisionedTypeDoesNotEmitDuplicateContentAuditEvents(t *testing.T) {
+	service, types := newServiceFor(t, adminFAQ)
+	auditSpy := &spyAuditRecorder{}
+	admin := adminMux(AdminAPI{
+		Service:   service,
+		Types:     types,
+		Authorize: allowAll,
+		Audit:     auditSpy,
+	})
+	base := AdminAPIPath + "/faq"
+
+	res, body := call(t, admin, http.MethodPost, base, `{"question":"Why?","category":"general"}`)
+	if res.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", res.Code, res.Body)
+	}
+	id := data(t, body)["id"].(string)
+	res, _ = call(t, admin, http.MethodPut, base+"/"+id, `{"question":"Why not?","category":"general","version":1}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("update: %d %s", res.Code, res.Body)
+	}
+	for _, entry := range auditSpy.entries {
+		if entry.targetID == "faq/"+id && (entry.action == "content.create" || entry.action == "content.update") {
+			t.Fatalf("revisioned type should rely on revisions, got duplicate %s audit: %+v", entry.action, entry)
+		}
+	}
+}
