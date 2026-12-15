@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-15
+
+### Editable Dashboard Studio, Workspaces & Compound Filtering
+- **Compound Filter Builder, Saved Views & Column Picker (`#202`, `#211`):** Added three-dialect RLS `admin_saved_views` persistence and `/saved-views` CRUD endpoints, the `contains` text filter operator, visual Compound Filter Builder rules, Column Visibility Picker, `All Workspaces` header switcher, and interactive 13-locale **Editable Dashboard Studio** (sparkline KPIs, multi-series line/donut/funnel/column/segmented charts, drag-and-drop Edit Cards mode, Add Card drawer, and multi-tab management) with viewport-clamped menus, permission-aware data fetching, and scoped storage keys.
+
+### QA Hardening & Developer Onboarding
+- **Forms, Audit Timeline, CLI, OpenAPI & Setup Presets (`#203`–`#208`):** Evaluated action `when` conditions on record forms (`#203`), emitted record-targeted audit events so revisionless types show a full activity timeline (`#204`), added `--config` support to `hydro workflow list/validate` (`#205`), resolved relative config paths against `config.yaml`'s directory (`#206`), omitted disabled-module routes from `/api/v1/openapi.json` (`#207`), and derived setup wizard presets from the scaffold registry while blocking preset mixing (`#208`).
+- **Opt-In Module Onboarding & Starter Samples (`#210`):** Expanded scaffold READMEs and config comments for opt-in modules, shipped starter dashboards and approval workflows across CRM, ERP-lite, and Commerce presets, added workflow empty-state template guidance, and clarified password strength messages across auth and member endpoints.
+
 ## [0.17.0] - 2026-12-15
 
 ### Visual Workflow Studio & Admin UX Polish

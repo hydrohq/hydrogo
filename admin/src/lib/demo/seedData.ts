@@ -256,14 +256,14 @@ export function createInitialDemoState(): DemoState {
     news: [
       {
         id: 'nw_015',
-        title: 'HydroGo v0.17.0 — Approvals, Dashboards, Ledger & Atomic Stock',
-        slug: 'hydrogo-v015-release',
+        title: 'HydroGo v0.18.0 — Dashboard Studio, Compound Filters & Onboarding',
+        slug: 'hydrogo-v018-release',
         category: 'Release',
         status: 'published',
         featured: true,
         author_name: 'admin@example.com',
-        summary: 'Human-in-the-loop workflow approvals, declarative dashboards, double-entry ledger, mobile auth + APNs/FCM push, and atomic +N/-N stock delta.',
-        body: 'v0.17.0 turns HydroGo into a full operational engine for CMS, Commerce, and ERP/CRM apps in one embedded binary.',
+        summary: 'Editable Dashboard Studio, compound filter builder, saved team views, record-targeted audit timelines, and starter CRM/ERP examples.',
+        body: 'v0.18.0 delivers an Accordee-inspired editable Dashboard Studio, compound filtering with contains and saved views, and streamlined multi-module onboarding in one embedded binary.',
         published_at: daysAgoIso(0),
         created_at: daysAgoIso(1),
         updated_at: daysAgoIso(0),
@@ -330,8 +330,8 @@ export function createInitialDemoState(): DemoState {
       changelog: [
         {
           id: 'chg_015',
-          version: 'v0.17.0',
-          summary: 'Workflow approval inbox, declarative exact-decimal dashboards, double-entry ledger, mobile auth rotation, and atomic +N/-N stock adjustments.',
+          version: 'v0.18.0',
+          summary: 'Editable Dashboard Studio, compound filter builder, saved views, column picker, active-module OpenAPI filtering, and starter ERP/CRM samples.',
           status: 'published',
           updated_at: daysAgoIso(0),
         },
@@ -443,7 +443,7 @@ export function createInitialDemoState(): DemoState {
       { id: 'aud_06', at: daysAgoIso(4), action: 'schema.update', resource: 'content_types', actor: 'admin@example.com', target: 'changelog', request_id: 'req_3e1099cc8877', after_json: JSON.stringify({ ip: '127.0.0.1', method: 'PATCH', email: 'admin@example.com' }) },
     ],
     notifications: [
-      { id: 'ntf_01', title: 'v0.17.0 Live Sandbox Ready', message: 'Try Workflows, Approvals, Ledger, Dashboards, Stock Delta, Kanban & Calendar locally in browser storage.', read: false, created_at: daysAgoIso(0) },
+      { id: 'ntf_01', title: 'v0.18.0 Live Sandbox Ready', message: 'Try Editable Dashboard Studio, Saved Views, Workflows, Approvals, Ledger & Atomic Stock locally in browser storage.', read: false, created_at: daysAgoIso(0) },
       { id: 'ntf_02', title: 'Security Check Passed', message: 'Signed update manifest verified and system health checks passed.', read: true, created_at: daysAgoIso(1) },
     ],
     dashboards: erp.dashboards,
@@ -469,7 +469,7 @@ export function createInitialDemoState(): DemoState {
       window_end_hour: 5,
       env_locked: false,
       last_outcome: 'applied',
-      last_applied_version: '0.17.0',
+      last_applied_version: '0.18.0',
     },
     telemetryState: {
       state: 'enabled',
