@@ -178,7 +178,7 @@ const created = await client
         code: `curl -sS -X POST "${origin}/api/v1/mcp" \\
   -H "Authorization: Bearer <token>" \\
   -H "Content-Type: application/json" \\
-  -d '${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'schema_get', arguments: { collection: collection.id } } })}'`,
+  -d '${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_content_types', arguments: {} } })}'`,
       },
       {
         key: 'mcp-list',
@@ -186,7 +186,7 @@ const created = await client
         code: `curl -sS -X POST "${origin}/api/v1/mcp" \\
   -H "Authorization: Bearer <token>" \\
   -H "Content-Type: application/json" \\
-  -d '${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'content_list', arguments: { type: collection.id, limit: 20 } } })}'`,
+  -d '${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'query_collection', arguments: { type: collection.id, limit: 20 } } })}'`,
       },
       {
         key: 'mcp-create',
@@ -194,7 +194,7 @@ const created = await client
         code: `curl -sS -X POST "${origin}/api/v1/mcp" \\
   -H "Authorization: Bearer <token>" \\
   -H "Content-Type: application/json" \\
-  -d '${JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'content_create', arguments: { type: collection.id, data: samplePayload } } })}'`,
+  -d '${JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'mutate_record', arguments: { type: collection.id, operation: 'create', data: samplePayload } } })}'`,
       },
     ];
 
