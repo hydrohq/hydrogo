@@ -23,12 +23,8 @@
   import RecordPreviewDrawer from './RecordPreviewDrawer.svelte';
   import { buildAggregateFilterParams, humanizeOptionLabel, type CalcMetric } from './aggregateQuery';
   import { applyTabFilter } from './views';
-  import {
-    expandParam,
-    recordTitle,
-    relationTarget,
-    relationValueField,
-  } from './relations';
+  import { expandParam, recordTitle, relationTarget, relationValueField } from './relations';
+  import { setRecordList } from './recordNav';
   import { hiddenStatusField, setPublication, usesDrafts } from './publication';
   import { confirmAction } from '$lib/confirm';
   import { collectionLabel, statusLabel } from '$lib/i18n/labels';
@@ -275,6 +271,7 @@
       if (res && res.data) {
         items = Array.isArray(res.data) ? res.data : [];
         hasMore = Boolean((res.metadata as { has_more?: boolean } | undefined)?.has_more);
+        setRecordList(type, items.map((item) => String(item.id)));
       }
     } catch (e) {
       console.warn('Failed to load items:', e);

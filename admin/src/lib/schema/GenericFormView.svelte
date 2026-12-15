@@ -22,7 +22,8 @@
   import RecordRelatedPanel from './RecordRelatedPanel.svelte';
   import RecordActivityPanel from './RecordActivityPanel.svelte';
   import { resolveLinkActions } from './actionLinks';
-  import PrintDocumentButton from './PrintDocumentButton.svelte';
+  import FormTopToolbar from './FormTopToolbar.svelte';
+  import FormStateStepper from './FormStateStepper.svelte';
   import { isFieldReadOnly, isFieldVisible } from './fieldConditions';
   import LinesField from './LinesField.svelte';
   import { emptyLineRow, sanitizeLinesRows } from './lines';
@@ -660,64 +661,37 @@
 {:else}
   <div class="flex flex-1 flex-col gap-5">
     <!-- Top Toolbar -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-start sm:items-center gap-2.5 flex-wrap">
-        {#if !singleton}
-          <button
-            type="button"
-            onclick={() => router.navigate(`/content/${type}`)}
-            class="h-8 px-2.5 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer inline-flex items-center gap-1.5"
-          >
-            <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6" /></svg>
-            <span>{t('common.back')}</span>
-          </button>
-        {/if}
-        <div>
-          <h1 class="text-base font-semibold tracking-tight text-foreground">
-            {singleton ? collectionLabel(collection.id, collection.label, collection.labels) : (isNew ? t('title.newItem', { name: collectionLabel(collection.id, collection.singular || collection.label || type, collection.labels) }) : t('title.editItem', { name: collectionLabel(collection.id, collection.singular || collection.label || type, collection.labels) }))}
-          </h1>
-          {#if singleton && collection.description}
-            <p class="text-xs text-muted-foreground mt-0.5 max-w-3xl">{collection.description}</p>
-          {/if}
-        </div>
-        {#if !isNew}
-          <DocumentPresence {presence} mode="pill" />
-        {/if}
-      </div>
+    <FormTopToolbar
+      {type}
+      {collection}
+      {singleton}
+      {isNew}
+      {recordId}
+      {endpoint}
+      {saving}
+      {presence}
+      {formData}
+      onDelete={handleDelete}
+      onSave={handleSave}
+      onWorkflowSuccess={(msg) => {
+        errorMessage = null;
+        successMessage = msg;
+      }}
+      onWorkflowError={(msg) => {
+        successMessage = null;
+        errorMessage = msg;
+      }}
+    />
 
-      <div class="flex items-center gap-2 shrink-0">
-        {#if !isNew && recordId && collection.source === 'content_type'}<PrintDocumentButton {endpoint} {recordId} />{/if}
-        {#if !singleton && !isNew && recordId && auth.hasPermission('admin.content.write')}
-          <button
-            type="button"
-            disabled={saving}
-            class="h-8 px-3 rounded-md border border-destructive/30 bg-background hover:bg-destructive/10 text-xs font-medium text-destructive transition-colors cursor-pointer shadow-xs"
-            onclick={handleDelete}
-          >{t('schema.deleteItem')}</button>
-        {/if}
-        {#if collection.workflow?.enabled || usesDrafts(collection)}
-          <button
-            type="button"
-            disabled={saving}
-            class="h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium text-foreground transition-colors cursor-pointer shadow-xs"
-            onclick={() => handleSave('draft')}
-          >{t('news.editor.saveDraft')}</button>
-          <button
-            type="button"
-            disabled={saving}
-            class="h-8 px-3 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium transition-colors cursor-pointer shadow-xs"
-            onclick={() => handleSave('published')}
-          >{t('pages.editor.publish')}</button>
-        {:else}
-          <button
-            type="button"
-            disabled={saving}
-            class="h-8 px-3.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium transition-colors cursor-pointer shadow-xs"
-            onclick={() => handleSave()}
-          >{isNew && !singleton ? t('schema.createItem') : t('media.detail.save')}</button>
-        {/if}
-      </div>
-    </div>
+    {#if machine && !isNew}
+      <FormStateStepper
+        {machine}
+        fields={collection.fields ?? []}
+        {currentState}
+        {saving}
+        onChangeState={changeState}
+      />
+    {/if}
 
     {#if !isNew}<DocumentPresence {presence} mode="banner" />{/if}
     {#if errorMessage}
@@ -756,6 +730,7 @@
             status={formData.status}
             {currentState}
             {stateSteps}
+            hideStateButtons={Boolean(machine && !isNew)}
             onChangeState={changeState}
             onOpenRevisions={() => { revisionsOpen = true; }}
           />

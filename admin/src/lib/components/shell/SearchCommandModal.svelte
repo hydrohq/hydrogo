@@ -6,80 +6,95 @@
   import { schema } from '$lib/stores/schema.svelte';
   import { api } from '$lib/api/client';
   import type { ApiResponse } from '$lib/api/types';
+  import { recordTitle } from '$lib/schema/relations';
 
   interface Props {
     open: boolean;
     onclose: () => void;
   }
 
+  type SearchFilter = 'all' | 'collections' | 'commerce' | 'settings' | 'records';
+
+  interface SearchEntry {
+    title: string;
+    category: string;
+    path: string;
+    icon: string;
+    desc: string;
+    group: Exclude<SearchFilter, 'all'> | 'nav';
+  }
+
   let { open = $bindable(false), onclose }: Props = $props();
 
   let query = $state('');
+  let activeFilter = $state<SearchFilter>('all');
   let searchInput = $state<HTMLInputElement | null>(null);
   let activeIndex = $state(0);
   let liveLoading = $state(false);
   let liveResults = $state<Array<{ title: string; subtitle: string; path: string; icon: string }>>([]);
 
-  const pagesEnabled = $derived(schema.modules?.pages !== false);
-  const newsEnabled = $derived(schema.modules?.news !== false);
-  const mediaEnabled = $derived(schema.modules?.media !== false);
-  const membersEnabled = $derived(schema.modules?.members !== false);
+  const moduleOn = (name: string) => !schema.schema || schema.modules[name] === true;
+  const pagesEnabled = $derived(moduleOn('pages'));
+  const newsEnabled = $derived(moduleOn('news'));
+  const mediaEnabled = $derived(moduleOn('media'));
+  const membersEnabled = $derived(moduleOn('members'));
   const commerceEnabled = $derived(schema.modules?.commerce === true);
-  const siteEnabled = $derived(!schema.schema || schema.modules?.site === true);
+  const siteEnabled = $derived(moduleOn('site'));
   const productsEnabled = $derived(
     commerceEnabled && ((schema.schema?.resources?.length ?? 0) === 0 || Boolean(schema.getCollection('products')))
   );
   const workflowsEnabled = $derived(schema.modules?.workflows === true);
   const ledgerEnabled = $derived(schema.modules?.ledger === true);
 
-  const dashboardNavItems = $derived(
+  const dashboardNavItems = $derived<SearchEntry[]>(
     (schema.appShell?.dashboards ?? []).map((dash) => ({
       title: dash.titles?.[i18n.locale] || dash.title,
       category: t('search.cat.navigation'),
       path: dash.path || `/dashboards/${dash.id}`,
       icon: 'dashboard',
       desc: dash.description || dash.titles?.[i18n.locale] || dash.title,
+      group: 'nav',
     }))
   );
 
-  const baseNavItems = $derived([
-    { title: t('nav.dashboard'), category: t('search.cat.navigation'), path: '/dashboard', icon: 'dashboard', desc: t('search.desc.dashboard') },
+  const baseNavItems = $derived<SearchEntry[]>([
+    { title: t('nav.dashboard'), category: t('search.cat.navigation'), path: '/dashboard', icon: 'dashboard', desc: t('search.desc.dashboard'), group: 'nav' },
     ...dashboardNavItems,
     ...(workflowsEnabled
       ? [
-          { title: t('nav.approvals'), category: t('search.cat.navigation'), path: '/approvals', icon: 'dashboard', desc: t('approvals.subtitle') },
-          { title: t('nav.workflows'), category: t('search.cat.settings'), path: '/workflows', icon: 'system', desc: t('workflows.subtitle') },
+          { title: t('nav.approvals'), category: t('search.cat.navigation'), path: '/approvals', icon: 'dashboard', desc: t('approvals.subtitle'), group: 'nav' as const },
+          { title: t('nav.workflows'), category: t('search.cat.settings'), path: '/workflows', icon: 'system', desc: t('workflows.subtitle'), group: 'settings' as const },
         ]
       : []),
     ...(ledgerEnabled
-      ? [{ title: t('nav.ledger'), category: t('search.cat.navigation'), path: '/ledger', icon: 'collection', desc: t('ledger.subtitle') }]
+      ? [{ title: t('nav.ledger'), category: t('search.cat.navigation'), path: '/ledger', icon: 'collection', desc: t('ledger.subtitle'), group: 'nav' as const }]
       : []),
     ...(commerceEnabled
       ? [
-          ...(productsEnabled ? [{ title: t('nav.products'), category: t('nav.store'), path: '/commerce/products', icon: 'collection', desc: t('products.search') }] : []),
-          { title: t('nav.orders'), category: t('nav.store'), path: '/commerce', icon: 'collection', desc: t('commerce.orders.search') },
-          ...(productsEnabled ? [{ title: t('nav.stock'), category: t('nav.store'), path: '/commerce/stock', icon: 'collection', desc: t('stock.title') }] : []),
-          { title: t('nav.discountCodes'), category: t('nav.store'), path: '/commerce/discount-codes', icon: 'collection', desc: t('commerce.discounts.title') },
+          ...(productsEnabled ? [{ title: t('nav.products'), category: t('nav.store'), path: '/commerce/products', icon: 'collection', desc: t('products.search'), group: 'commerce' as const }] : []),
+          { title: t('nav.orders'), category: t('nav.store'), path: '/commerce', icon: 'collection', desc: t('commerce.orders.search'), group: 'commerce' as const },
+          ...(productsEnabled ? [{ title: t('nav.stock'), category: t('nav.store'), path: '/commerce/stock', icon: 'collection', desc: t('stock.title'), group: 'commerce' as const }] : []),
+          { title: t('nav.discountCodes'), category: t('nav.store'), path: '/commerce/discount-codes', icon: 'collection', desc: t('commerce.discounts.title'), group: 'commerce' as const },
         ]
       : []),
-    ...(pagesEnabled ? [{ title: t('nav.pages'), category: t('search.cat.navigation'), path: '/pages', icon: 'pages', desc: t('search.desc.pages') }] : []),
-    ...(newsEnabled ? [{ title: t('nav.news'), category: t('search.cat.navigation'), path: '/news', icon: 'news', desc: t('search.desc.news') }] : []),
-    ...(mediaEnabled ? [{ title: t('nav.media'), category: t('search.cat.navigation'), path: '/media', icon: 'media', desc: t('search.desc.media') }] : []),
-    ...(membersEnabled ? [{ title: t('nav.members'), category: t('search.cat.navigation'), path: '/members', icon: 'members', desc: t('search.desc.members') }] : []),
-    ...(siteEnabled ? [{ title: t('title.siteSettings'), category: t('search.cat.settings'), path: '/site', icon: 'site', desc: t('search.desc.site') }] : []),
-    { title: t('nav.users'), category: t('search.cat.settings'), path: '/users', icon: 'users', desc: t('search.desc.users') },
-    { title: t('search.systemTelemetry'), category: t('search.cat.settings'), path: '/system', icon: 'system', desc: t('search.desc.system') },
-    { title: t('title.account'), category: t('search.cat.account'), path: '/account', icon: 'account', desc: t('search.desc.account') },
+    ...(pagesEnabled ? [{ title: t('nav.pages'), category: t('search.cat.navigation'), path: '/pages', icon: 'pages', desc: t('search.desc.pages'), group: 'nav' as const }] : []),
+    ...(newsEnabled ? [{ title: t('nav.news'), category: t('search.cat.navigation'), path: '/news', icon: 'news', desc: t('search.desc.news'), group: 'nav' as const }] : []),
+    ...(mediaEnabled ? [{ title: t('nav.media'), category: t('search.cat.navigation'), path: '/media', icon: 'media', desc: t('search.desc.media'), group: 'nav' as const }] : []),
+    ...(membersEnabled ? [{ title: t('nav.members'), category: t('search.cat.navigation'), path: '/members', icon: 'members', desc: t('search.desc.members'), group: 'nav' as const }] : []),
+    ...(siteEnabled ? [{ title: t('title.siteSettings'), category: t('search.cat.settings'), path: '/site', icon: 'site', desc: t('search.desc.site'), group: 'settings' as const }] : []),
+    { title: t('nav.users'), category: t('search.cat.settings'), path: '/users', icon: 'users', desc: t('search.desc.users'), group: 'settings' },
+    { title: t('search.systemTelemetry'), category: t('search.cat.settings'), path: '/system', icon: 'system', desc: t('search.desc.system'), group: 'settings' },
+    { title: t('title.account'), category: t('search.cat.account'), path: '/account', icon: 'account', desc: t('search.desc.account'), group: 'settings' },
   ]);
 
-  const quickActions = $derived([
-    ...(productsEnabled ? [{ title: t('products.new'), category: t('search.cat.quick'), path: '/commerce/products/new', icon: 'add', desc: t('products.editor.titleNew') }] : []),
-    ...(pagesEnabled ? [{ title: t('search.newPage'), category: t('search.cat.quick'), path: '/pages/new', icon: 'add', desc: t('search.desc.newPage') }] : []),
-    ...(newsEnabled ? [{ title: t('search.newArticle'), category: t('search.cat.quick'), path: '/news/new', icon: 'add', desc: t('search.desc.newArticle') }] : []),
-    ...(mediaEnabled ? [{ title: t('nav.uploadMedia'), category: t('search.cat.quick'), path: '/media', icon: 'upload', desc: t('search.desc.upload') }] : []),
+  const quickActions = $derived<SearchEntry[]>([
+    ...(productsEnabled ? [{ title: t('products.new'), category: t('search.cat.quick'), path: '/commerce/products/new', icon: 'add', desc: t('products.editor.titleNew'), group: 'commerce' as const }] : []),
+    ...(pagesEnabled ? [{ title: t('search.newPage'), category: t('search.cat.quick'), path: '/pages/new', icon: 'add', desc: t('search.desc.newPage'), group: 'nav' as const }] : []),
+    ...(newsEnabled ? [{ title: t('search.newArticle'), category: t('search.cat.quick'), path: '/news/new', icon: 'add', desc: t('search.desc.newArticle'), group: 'nav' as const }] : []),
+    ...(mediaEnabled ? [{ title: t('nav.uploadMedia'), category: t('search.cat.quick'), path: '/media', icon: 'upload', desc: t('search.desc.upload'), group: 'nav' as const }] : []),
   ]);
 
-  const collectionItems = $derived.by(() => {
+  const collectionItems = $derived.by<SearchEntry[]>(() => {
     return schema.collections.map((col) => {
       const title = collectionLabel(col.id, col.plural || col.label || col.id, col.labels);
       return {
@@ -88,32 +103,50 @@
         path: `/content/${col.id}`,
         icon: 'collection',
         desc: col.description || t('search.manage', { name: title }),
+        group: 'collections',
       };
     });
   });
 
-  const filteredItems = $derived.by(() => {
+  const combinedItems = $derived.by<SearchEntry[]>(() => {
     const q = query.trim().toLowerCase();
     const all = [...baseNavItems, ...collectionItems, ...quickActions];
-    if (!q) {
-      return all;
-    }
-    const matched = all.filter((item) =>
-      item.title.toLowerCase().includes(q) ||
-      item.desc.toLowerCase().includes(q) ||
-      item.category.toLowerCase().includes(q)
-    );
+    const matched = !q
+      ? all
+      : all.filter((item) =>
+          item.title.toLowerCase().includes(q) ||
+          item.desc.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q)
+        );
 
-    const live = liveResults.map((r) => ({
+    const live: SearchEntry[] = liveResults.map((r) => ({
       title: r.title,
       category: t('search.cat.content'),
       path: r.path,
       icon: r.icon,
       desc: r.subtitle,
+      group: 'records',
     }));
 
     return [...matched, ...live];
   });
+
+  const filterChips = $derived.by(() => {
+    const chips: { id: SearchFilter; label: string; count: number }[] = [
+      { id: 'all', label: t('search.filter.all'), count: combinedItems.length },
+      { id: 'collections', label: t('search.filter.collections'), count: combinedItems.filter((i) => i.group === 'collections').length },
+    ];
+    if (commerceEnabled) {
+      chips.push({ id: 'commerce', label: t('search.filter.commerce'), count: combinedItems.filter((i) => i.group === 'commerce').length });
+    }
+    chips.push({ id: 'settings', label: t('search.filter.settings'), count: combinedItems.filter((i) => i.group === 'settings').length });
+    chips.push({ id: 'records', label: t('search.filter.records'), count: combinedItems.filter((i) => i.group === 'records').length });
+    return chips;
+  });
+
+  const filteredItems = $derived(
+    activeFilter === 'all' ? combinedItems : combinedItems.filter((item) => item.group === activeFilter)
+  );
 
   // Debounced live content search
   let searchTimeout: any = null;
@@ -195,6 +228,28 @@
             } catch {}
           }
 
+          // Search searchable content-type collections
+          const searchableCols = schema.collections
+            .filter((col) => col.source === 'content_type' && col.id !== 'products' && (col.fields ?? []).some((f) => f.searchable))
+            .slice(0, 3);
+          for (const col of searchableCols) {
+            try {
+              const colEp = col.api_path || `/api/v1/admin/content/${encodeURIComponent(col.id)}`;
+              const cRes = await api.get<ApiResponse<Record<string, unknown>[]>>(`${colEp}?search=${encodeURIComponent(q)}&limit=4`);
+              if (cRes?.data && Array.isArray(cRes.data)) {
+                const colName = collectionLabel(col.id, col.plural || col.label || col.id, col.labels);
+                for (const rec of cRes.data) {
+                  results.push({
+                    title: recordTitle(rec, col.title_field),
+                    subtitle: colName,
+                    path: `/content/${col.id}/${rec.id}`,
+                    icon: 'collection',
+                  });
+                }
+              }
+            } catch {}
+          }
+
           liveResults = results;
         } finally {
           liveLoading = false;
@@ -208,6 +263,7 @@
   $effect(() => {
     if (open) {
       activeIndex = 0;
+      activeFilter = 'all';
       query = '';
       liveResults = [];
       tick().then(() => {
@@ -294,6 +350,32 @@
           </svg>
         {/if}
         <kbd class="px-1.5 py-0.5 text-[10px] font-mono bg-muted text-muted-foreground border border-border rounded">ESC</kbd>
+      </div>
+
+      <!-- Category Filter Chips -->
+      <div
+        class="flex items-center gap-1.5 px-4 py-2 border-b border-border/70 bg-muted/20 overflow-x-auto"
+        role="tablist"
+        aria-label={t('search.aria')}
+      >
+        {#each filterChips as chip (chip.id)}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeFilter === chip.id}
+            data-testid={`search-chip-${chip.id}`}
+            onclick={() => {
+              activeFilter = chip.id;
+              activeIndex = 0;
+            }}
+            class="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer {activeFilter === chip.id
+              ? 'bg-primary text-primary-foreground shadow-xs'
+              : 'bg-background text-muted-foreground border border-border hover:text-foreground hover:bg-accent'}"
+          >
+            <span>{chip.label}</span>
+            <span class="font-mono text-[10px] opacity-75 tabular-nums">{chip.count}</span>
+          </button>
+        {/each}
       </div>
 
       <!-- Results List -->
