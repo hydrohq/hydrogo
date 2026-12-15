@@ -17,3 +17,8 @@ fields:
   - {id: owner, label: Owner, kind: text, list: true, filterable: true}
   - {id: lost_reason, label: Lost reason, kind: select, options: [price, competitor, timing, no_budget, other]}
   - {id: notes, label: Notes, kind: richtext}
+views:
+  tabs:
+    - {id: pipeline, label: Pipeline, filter: "stage=in(lead,qualified,proposal,negotiation)"}
+    - {id: won, label: Won, filter: "stage=won"}
+    - {id: lost, label: Lost, filter: "stage=lost"}

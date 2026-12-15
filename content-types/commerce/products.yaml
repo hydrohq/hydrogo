@@ -19,3 +19,8 @@ fields:
   - {id: sku, label: SKU, kind: text, unique: true, list: true, searchable: true}
   - {id: seo_title, label: SEO title, kind: text}
   - {id: seo_description, label: SEO description, kind: textarea}
+views:
+  tabs:
+    - {id: try, label: TRY, filter: "currency=TRY"}
+    - {id: usd, label: USD, filter: "currency=USD"}
+    - {id: eur, label: EUR, filter: "currency=EUR"}

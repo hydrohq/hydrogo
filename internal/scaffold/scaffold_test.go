@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
+	"github.com/hydrohq/hydrogo/internal/workflows"
 )
 
 func TestEveryPresetScaffoldsAValidProject(t *testing.T) {
@@ -37,6 +39,47 @@ func TestEveryPresetScaffoldsAValidProject(t *testing.T) {
 			}
 			if want := presetLocale(preset); cfg.I18N.DefaultLocale != want {
 				t.Fatalf("default locale = %q, want %q", cfg.I18N.DefaultLocale, want)
+			}
+		})
+	}
+}
+
+func TestSelectedPresetsIncludeValidExamplesAndOnboardingReadme(t *testing.T) {
+	for _, name := range []string{"crm", "erp-lite", "commerce"} {
+		t.Run(name, func(t *testing.T) {
+			preset, err := Lookup(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(preset.Modules, "workflows") {
+				t.Fatalf("preset %s modules = %v, want workflows enabled for sample workflow", name, preset.Modules)
+			}
+			dir := filepath.Join(t.TempDir(), "site")
+			if _, err := Create(Options{Dir: dir, Preset: name}); err != nil {
+				t.Fatal(err)
+			}
+			readme, err := os.ReadFile(filepath.Join(dir, "README.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"## Optional modules", "hydro migrate --config config.yaml", "## Included examples", "dashboards/", "workflows/"} {
+				if !strings.Contains(string(readme), want) {
+					t.Errorf("README missing %q", want)
+				}
+			}
+			dashboards, err := config.LoadDashboardsDir(filepath.Join(dir, "dashboards"))
+			if err != nil {
+				t.Fatalf("sample dashboards do not load: %v", err)
+			}
+			if len(dashboards) == 0 {
+				t.Fatal("expected at least one sample dashboard")
+			}
+			defs, err := workflows.LoadDir(filepath.Join(dir, "workflows"))
+			if err != nil {
+				t.Fatalf("sample workflows do not load: %v", err)
+			}
+			if len(defs) == 0 {
+				t.Fatal("expected at least one sample workflow")
 			}
 		})
 	}

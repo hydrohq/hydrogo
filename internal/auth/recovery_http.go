@@ -161,7 +161,7 @@ func (h HTTPHandler) confirmPasswordReset(w http.ResponseWriter, r *http.Request
 			redirectPasswordResetForm(w, r, "weak")
 			return
 		}
-		http.Error(w, "Choose a longer, less common password.", http.StatusBadRequest)
+		http.Error(w, ErrWeakPassword.Error(), http.StatusBadRequest)
 		return
 	}
 	if err != nil {

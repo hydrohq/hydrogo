@@ -108,7 +108,7 @@ func (h Handler) mobileRegister(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, auth.ErrInvalidCredentials):
 			api.WriteError(w, r, http.StatusBadRequest, "Invalid registration details.", nil)
 		case errors.Is(err, auth.ErrWeakPassword):
-			api.WriteError(w, r, http.StatusBadRequest, "Choose a longer, less common password.", nil)
+			api.WriteError(w, r, http.StatusBadRequest, auth.ErrWeakPassword.Error(), nil)
 		default:
 			api.WriteError(w, r, http.StatusServiceUnavailable, "Authentication is unavailable.", nil)
 		}

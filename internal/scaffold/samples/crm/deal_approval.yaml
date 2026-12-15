@@ -1,0 +1,18 @@
+id: deal_approval
+name: Approve large deals
+description: 'Ask an admin to approve deals of 20,000 or more. Trigger it manually with {"amount": 25000} or let content.updated start it for a qualifying deal.'
+trigger:
+  event: content.updated
+  manual: true
+steps:
+  - id: only_large_deals
+    action: filter
+    label: Deal is 20,000 or more
+    when: 'event.amount >= 20000 || (event.collection == "deals" && event.stored.amount >= 20000)'
+    next: manager_approval
+  - id: manager_approval
+    action: approval
+    label: Manager sign-off
+    approver_roles: ["admin"]
+    min_approvals: 1
+    title_template: "Approve large deal"

@@ -197,7 +197,7 @@ func (h Handler) adminCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, auth.ErrWeakPassword) {
-			api.WriteError(w, r, http.StatusBadRequest, "The password must be at least 6 characters.", nil)
+			api.WriteError(w, r, http.StatusBadRequest, auth.ErrWeakPassword.Error(), nil)
 			return
 		}
 		if errors.Is(err, auth.ErrInvalidCredentials) {
@@ -252,7 +252,7 @@ func (h Handler) adminUpdate(w http.ResponseWriter, r *http.Request) {
 	if input.Password != nil && strings.TrimSpace(*input.Password) != "" {
 		if err := h.Service.UpdatePassword(r.Context(), member.ID, *input.Password); err != nil {
 			if errors.Is(err, auth.ErrWeakPassword) {
-				api.WriteError(w, r, http.StatusBadRequest, "The password must be at least 6 characters.", nil)
+				api.WriteError(w, r, http.StatusBadRequest, auth.ErrWeakPassword.Error(), nil)
 				return
 			}
 			api.WriteError(w, r, http.StatusServiceUnavailable, "member password update failed", nil)

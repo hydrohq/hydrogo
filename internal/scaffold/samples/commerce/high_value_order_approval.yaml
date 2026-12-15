@@ -1,0 +1,18 @@
+id: high_value_order_approval
+name: Approve high-value orders
+description: 'Ask an admin to review paid orders of 1,000.00 or more. It starts on order.paid, or trigger it manually with {"total_cents": 150000}.'
+trigger:
+  event: order.paid
+  manual: true
+steps:
+  - id: only_high_value
+    action: filter
+    label: Order total is at least 1000
+    when: 'event.total_cents >= 100000 || event.amount >= 100000'
+    next: manager_approval
+  - id: manager_approval
+    action: approval
+    label: Manager sign-off
+    approver_roles: ["admin"]
+    min_approvals: 1
+    title_template: "Approve high-value order"

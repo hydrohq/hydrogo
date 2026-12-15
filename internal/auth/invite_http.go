@@ -124,7 +124,7 @@ func (h HTTPHandler) acceptInvite(w http.ResponseWriter, r *http.Request) {
 			redirectInviteForm(w, r, "weak")
 			return
 		}
-		http.Error(w, "Choose a longer, less common password.", http.StatusBadRequest)
+		http.Error(w, ErrWeakPassword.Error(), http.StatusBadRequest)
 		return
 	}
 	if errors.Is(err, ErrUserAlreadyExists) {

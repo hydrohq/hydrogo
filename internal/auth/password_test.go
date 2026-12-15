@@ -40,6 +40,9 @@ func TestValidatePasswordStrength(t *testing.T) {
 			t.Errorf("ValidatePasswordStrength(%q) = %v, want ErrWeakPassword", weak, err)
 		}
 	}
+	if !strings.Contains(ErrWeakPassword.Error(), "at least 8 characters") || !strings.Contains(ErrWeakPassword.Error(), "common words") {
+		t.Fatalf("weak password error should explain the rules, got %q", ErrWeakPassword.Error())
+	}
 	for _, strong := range []string{"Lime-Train7!Harbor", "correct horse battery staple"} {
 		if err := ValidatePasswordStrength(strong); err != nil {
 			t.Errorf("ValidatePasswordStrength(%q) = %v", strong, err)

@@ -3,6 +3,7 @@
 package scaffold
 
 import (
+	"embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -59,14 +60,14 @@ var presets = []Preset{
 	{
 		Name:         "crm",
 		Description:  "customer relationship management: companies, contacts, deals and activities",
-		Modules:      []string{"core", "auth", "media", "collections"},
+		Modules:      []string{"core", "auth", "media", "collections", "workflows"},
 		ContentTypes: []string{"crm/companies", "crm/contacts", "crm/deals", "crm/activities"},
 		Config:       "audit:\n  # Who changed what: every admin write is logged with its redacted body (see the Audit screen).\n  log_request_bodies: true\n",
 	},
 	{
 		Name:         "erp-lite",
 		Description:  "light ERP: products, warehouses, accounts, sales orders, invoices and payments",
-		Modules:      []string{"core", "auth", "media", "collections"},
+		Modules:      []string{"core", "auth", "media", "collections", "workflows"},
 		ContentTypes: []string{"erp/products", "erp/warehouses", "erp/accounts", "erp/sales_orders", "erp/order_lines", "erp/invoices", "erp/invoice_lines", "erp/payments", "erp/period_closings"},
 		Config:       "audit:\n  # Tamper evidence: every audit event is chained; check it with hydro audit verify.\n  chain: true\n  log_request_bodies: true\n",
 	},
@@ -79,7 +80,7 @@ var presets = []Preset{
 	{
 		Name:         "commerce",
 		Description:  "storefront: category/product/variant catalog plus cart, checkout and payments via the commerce module",
-		Modules:      []string{"core", "auth", "media", "collections", "commerce"},
+		Modules:      []string{"core", "auth", "media", "collections", "commerce", "workflows"},
 		ContentTypes: []string{"commerce/categories", "commerce/products", "commerce/variants", "commerce/product_images"},
 	},
 	{
@@ -99,6 +100,31 @@ var presets = []Preset{
 		Description:  "SaaS product landing & leads: features, pricing tiers, FAQs, waitlist and settings",
 		Modules:      []string{"core", "auth", "media", "collections"},
 		ContentTypes: []string{"saas/site_settings", "saas/features", "saas/pricing_tiers", "saas/faqs", "saas/waitlist"},
+	},
+}
+
+// sampleFS embeds starter dashboards and workflows copied into selected presets.
+//
+//go:embed samples
+var sampleFS embed.FS
+
+type presetSample struct {
+	Source string
+	Target string
+}
+
+var presetSamples = map[string][]presetSample{
+	"crm": {
+		{Source: "samples/crm/dashboard.yaml", Target: "dashboards/crm_pipeline.yaml"},
+		{Source: "samples/crm/deal_approval.yaml", Target: "workflows/deal_approval.yaml"},
+	},
+	"erp-lite": {
+		{Source: "samples/erp-lite/dashboard.yaml", Target: "dashboards/erp_overview.yaml"},
+		{Source: "samples/erp-lite/large_order_approval.yaml", Target: "workflows/large_order_approval.yaml"},
+	},
+	"commerce": {
+		{Source: "samples/commerce/dashboard.yaml", Target: "dashboards/commerce_overview.yaml"},
+		{Source: "samples/commerce/high_value_order_approval.yaml", Target: "workflows/high_value_order_approval.yaml"},
 	},
 }
 
@@ -184,6 +210,9 @@ func Create(opts Options) (Preset, error) {
 		if err := os.WriteFile(filepath.Join(opts.Dir, "content-types", id+".yaml"), data, 0o644); err != nil { // #nosec G306 -- project source file with no secrets (those live in HYDRO_* variables); the service account may differ from the author
 			return Preset{}, err
 		}
+	}
+	if err := writePresetSamples(opts.Dir, preset.Name); err != nil {
+		return Preset{}, err
 	}
 	files := map[string]string{
 		"config.yaml": renderConfig(preset),
@@ -341,11 +370,34 @@ npm test
 ` + "```" + `
 `
 
+func writePresetSamples(dir, presetName string) error {
+	for _, sample := range presetSamples[presetName] {
+		data, err := fs.ReadFile(sampleFS, sample.Source)
+		if err != nil {
+			return fmt.Errorf("preset %s: sample %s: %w", presetName, sample.Source, err)
+		}
+		target := filepath.Join(dir, filepath.FromSlash(sample.Target))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil { // #nosec G301 -- project directory; the service account may differ from the author
+			return err
+		}
+		if _, statErr := os.Stat(target); statErr == nil {
+			continue // keep an existing example the user may have edited
+		}
+		if err := os.WriteFile(target, data, 0o644); err != nil { // #nosec G306 -- project source file with no secrets
+			return err
+		}
+	}
+	return nil
+}
+
 func renderConfig(preset Preset) string {
 	return fmt.Sprintf(`# HydroGo configuration (preset: %s).
 # Secrets and deployment values belong in HYDRO_* environment variables;
 # see config.example.yaml in the HydroGo repository for every option.
 profile: compact
+# Optional built-in modules include commerce, workflows, realtime, search, push,
+# analytics, ai, forms and ledger. Add one here, then run hydro migrate and
+# restart hydro serve; see README.md for details.
 modules: [%s]
 http:
   address: "127.0.0.1:8080"
@@ -380,6 +432,13 @@ func presetLocale(preset Preset) string {
 }
 
 func renderReadme(name string, preset Preset) string {
+	var examples strings.Builder
+	if samples := presetSamples[preset.Name]; len(samples) > 0 {
+		examples.WriteString("\n## Included examples\n\nStart with these files, then edit or delete them freely:\n\n")
+		for _, sample := range samples {
+			examples.WriteString(fmt.Sprintf("- `%s`\n", sample.Target))
+		}
+	}
 	return fmt.Sprintf(`# %s
 
 A HydroGo project (preset: %s, %s).
@@ -388,10 +447,31 @@ A HydroGo project (preset: %s, %s).
 
 Then open http://127.0.0.1:8080/admin. The REST API is under /api/v1.
 
+## What is in this project
+
 - Content types live in content-types/*.yaml. Add a file, restart, and the admin
   screens and /api/v1/content/<id> endpoint appear.
+- Dashboards live in dashboards/*.yaml and are picked up at startup.
+- Workflows in workflows/*.yaml are read-only definitions and need the workflows
+  module enabled. To build or edit one in the browser, open Workflows -> New
+  Workflow and click Publish (saved in the database).
 - Data (SQLite database and uploaded media) lives in data/. Back it up with
   hydro backup.
 - Build your site as a separate frontend on the API; see the HydroGo docs.
-`, name, preset.Name, preset.Description)
+%s
+## Optional modules
+
+This preset enables: %s.
+
+All other built-in modules (commerce, workflows, realtime, search, push,
+analytics, ai, forms, ledger and others) stay off until you list them under
+modules: in config.yaml.
+After adding a module, apply its database tables and restart:
+
+    hydro migrate --config config.yaml
+    hydro serve --config config.yaml
+
+Useful checks: hydro content-type validate, hydro workflow validate --dir workflows
+and hydro doctor --config config.yaml.
+`, name, preset.Name, preset.Description, examples.String(), strings.Join(preset.Modules, ", "))
 }

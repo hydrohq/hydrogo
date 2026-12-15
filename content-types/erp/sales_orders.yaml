@@ -28,3 +28,15 @@ fields:
   - {id: tax, label: Tax, kind: number, decimals: 2, rollup: {from: order_lines, via: order, sum: vat_amount}}
   - {id: total, label: Total, kind: number, decimals: 2, list: true, computed: "subtotal - discount + tax"}
   - {id: notes, label: Notes, kind: textarea}
+views:
+  tabs:
+    - {id: open, label: Open, filter: "status=in(draft,confirmed)"}
+    - {id: fulfilled, label: Fulfilled, filter: "status=fulfilled"}
+    - {id: cancelled, label: Cancelled, filter: "status=cancelled"}
+  kanban:
+    id: board
+    label: Order board
+    field: status
+    title_field: number
+    card_fields: [account, total]
+    columns: [draft, confirmed, fulfilled, cancelled]

@@ -191,7 +191,7 @@ func (h Handler) register(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, auth.ErrWeakPassword) {
-			http.Error(w, "password too weak: choose a longer, less common password", http.StatusBadRequest)
+			http.Error(w, auth.ErrWeakPassword.Error(), http.StatusBadRequest)
 			return
 		}
 		if errors.Is(err, members.ErrMemberExists) {
@@ -347,7 +347,7 @@ func (h Handler) changePassword(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, auth.ErrWeakPassword) {
-			http.Error(w, "The new password must be at least 6 characters.", http.StatusBadRequest)
+			http.Error(w, auth.ErrWeakPassword.Error(), http.StatusBadRequest)
 			return
 		}
 		http.Error(w, "The password could not be updated.", http.StatusInternalServerError)

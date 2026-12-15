@@ -72,7 +72,7 @@ func (h HTTPHandler) changeCredentials(w http.ResponseWriter, r *http.Request) {
 	}
 	if newPassword != "" {
 		if err := ValidatePasswordStrength(newPassword); err != nil {
-			http.Error(w, "Choose a longer, less common password.", http.StatusBadRequest)
+			http.Error(w, ErrWeakPassword.Error(), http.StatusBadRequest)
 			return
 		}
 	}

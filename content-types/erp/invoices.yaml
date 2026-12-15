@@ -27,3 +27,8 @@ fields:
   - {id: tax, label: Tax, kind: number, decimals: 2, rollup: {from: invoice_lines, via: invoice, sum: vat_amount}}
   - {id: total, label: Total, kind: number, decimals: 2, list: true, computed: "subtotal + tax"}
   - {id: notes, label: Notes, kind: textarea}
+views:
+  tabs:
+    - {id: unpaid, label: Unpaid, filter: "status=in(draft,posted)"}
+    - {id: paid, label: Paid, filter: "status=paid"}
+    - {id: void, label: Void, filter: "status=void"}

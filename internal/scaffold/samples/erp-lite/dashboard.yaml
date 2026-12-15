@@ -1,0 +1,39 @@
+id: erp_overview
+title: ERP overview
+description: Orders, invoices and payments at a glance.
+icon: chart
+default_range: all
+widgets:
+  - id: sales_orders
+    type: kpi
+    title: Sales orders
+    collection: sales_orders
+    metric: count
+  - id: order_total
+    type: kpi
+    title: Order total
+    collection: sales_orders
+    metric: sum
+    field: total
+  - id: orders_by_status
+    type: bar
+    title: Sales orders by status
+    collection: sales_orders
+    metric: count
+    group_by: status
+  - id: invoices
+    type: kpi
+    title: Invoices
+    collection: invoices
+    metric: count
+  - id: invoices_by_status
+    type: bar
+    title: Invoices by status
+    collection: invoices
+    metric: count
+    group_by: status
+  - id: payments
+    type: kpi
+    title: Payments
+    collection: payments
+    metric: count
