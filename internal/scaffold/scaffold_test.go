@@ -85,6 +85,117 @@ func TestSelectedPresetsIncludeValidExamplesAndOnboardingReadme(t *testing.T) {
 	}
 }
 
+func TestPresetWorkflowFiltersMatchContentUpdatedPayload(t *testing.T) {
+	cases := []struct {
+		preset    string
+		workflow  string
+		field     string
+		qualifies float64
+		tooLow    float64
+	}{
+		{preset: "crm", workflow: "deal_approval", field: "amount", qualifies: 25000, tooLow: 5000},
+		{preset: "erp-lite", workflow: "large_order_approval", field: "total", qualifies: 60000, tooLow: 10000},
+	}
+	// The payload built by cmd/hydro's AfterUpdate hook for content.updated.
+	payload := func(collection, field string, value float64) map[string]any {
+		return map[string]any{
+			"event": map[string]any{
+				"collection": collection,
+				"id":         "rec-1",
+				"version":    1,
+				"data":       map[string]any{field: value},
+			},
+		}
+	}
+	for _, tc := range cases {
+		t.Run(tc.preset, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "site")
+			if _, err := Create(Options{Dir: dir, Preset: tc.preset}); err != nil {
+				t.Fatal(err)
+			}
+			defs, err := workflows.LoadDir(filepath.Join(dir, "workflows"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var when string
+			for _, def := range defs {
+				if def.ID == tc.workflow {
+					when = def.Steps[0].When
+				}
+			}
+			if when == "" {
+				t.Fatalf("workflow %s with filter condition not found", tc.workflow)
+			}
+			collection := "deals"
+			if tc.preset == "erp-lite" {
+				collection = "sales_orders"
+			}
+			ok, err := workflows.EvalCondition(when, payload(collection, tc.field, tc.qualifies))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ok {
+				t.Fatalf("content.updated with %s=%v should match %q", tc.field, tc.qualifies, when)
+			}
+			ok, err = workflows.EvalCondition(when, payload(collection, tc.field, tc.tooLow))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok {
+				t.Fatalf("content.updated with %s=%v should not match %q", tc.field, tc.tooLow, when)
+			}
+			// Manual trigger keeps using the flat event.amount value.
+			manual, err := workflows.EvalCondition(when, map[string]any{
+				"event": map[string]any{"amount": tc.qualifies},
+			})
+			if err != nil || !manual {
+				t.Fatalf("manual trigger should match: ok=%v err=%v", manual, err)
+			}
+		})
+	}
+}
+
+func TestReadmeDisabledModulesMatchPreset(t *testing.T) {
+	optional := []string{"commerce", "workflows", "realtime", "search", "push", "analytics", "ai", "forms", "ledger"}
+	for _, name := range []string{"crm", "erp-lite", "commerce"} {
+		t.Run(name, func(t *testing.T) {
+			preset, err := Lookup(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(t.TempDir(), "site")
+			if _, err := Create(Options{Dir: dir, Preset: name}); err != nil {
+				t.Fatal(err)
+			}
+			readmeBytes, err := os.ReadFile(filepath.Join(dir, "README.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			readme := string(readmeBytes)
+			line := ""
+			for _, l := range strings.Split(readme, "\n") {
+				if strings.Contains(l, "stay off until") {
+					line = l
+					break
+				}
+			}
+			if line == "" {
+				t.Fatal("README missing disabled modules line")
+			}
+			for _, mod := range optional {
+				enabled := slices.Contains(preset.Modules, mod)
+				mentioned := strings.Contains(line, mod)
+				if enabled && mentioned {
+					t.Errorf("README lists enabled module %q as off: %s", mod, line)
+				}
+				if !enabled && !mentioned {
+					t.Errorf("README does not list disabled module %q: %s", mod, line)
+				}
+			}
+		})
+	}
+}
+
 func TestCreateWritesAnE2EHarness(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "site")
 	if _, err := Create(Options{Dir: dir}); err != nil {

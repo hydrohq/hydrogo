@@ -8,7 +8,7 @@ steps:
   - id: only_large_orders
     action: filter
     label: Order total is 50,000 or more
-    when: 'event.amount >= 50000 || (event.collection == "sales_orders" && event.stored.total >= 50000)'
+    when: 'event.amount >= 50000 || (event.collection == "sales_orders" && event.data.total >= 50000)'
     next: manager_approval
   - id: manager_approval
     action: approval

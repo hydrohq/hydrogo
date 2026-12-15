@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -431,6 +432,17 @@ func presetLocale(preset Preset) string {
 	return "en"
 }
 
+// optionalModulesNotEnabled lists the opt-in modules a preset leaves off.
+func optionalModulesNotEnabled(preset Preset) []string {
+	var off []string
+	for _, mod := range []string{"commerce", "workflows", "realtime", "search", "push", "analytics", "ai", "forms", "ledger"} {
+		if !slices.Contains(preset.Modules, mod) {
+			off = append(off, mod)
+		}
+	}
+	return off
+}
+
 func renderReadme(name string, preset Preset) string {
 	var examples strings.Builder
 	if samples := presetSamples[preset.Name]; len(samples) > 0 {
@@ -438,6 +450,10 @@ func renderReadme(name string, preset Preset) string {
 		for _, sample := range samples {
 			examples.WriteString(fmt.Sprintf("- `%s`\n", sample.Target))
 		}
+	}
+	disabledLine := "All built-in modules are enabled in this preset."
+	if off := optionalModulesNotEnabled(preset); len(off) > 0 {
+		disabledLine = fmt.Sprintf("All other built-in modules (%s and others) stay off until you list them under\nmodules: in config.yaml.", strings.Join(off, ", "))
 	}
 	return fmt.Sprintf(`# %s
 
@@ -463,9 +479,7 @@ Then open http://127.0.0.1:8080/admin. The REST API is under /api/v1.
 
 This preset enables: %s.
 
-All other built-in modules (commerce, workflows, realtime, search, push,
-analytics, ai, forms, ledger and others) stay off until you list them under
-modules: in config.yaml.
+%s
 After adding a module, apply its database tables and restart:
 
     hydro migrate --config config.yaml
@@ -473,5 +487,5 @@ After adding a module, apply its database tables and restart:
 
 Useful checks: hydro content-type validate, hydro workflow validate --dir workflows
 and hydro doctor --config config.yaml.
-`, name, preset.Name, preset.Description, examples.String(), strings.Join(preset.Modules, ", "))
+`, name, preset.Name, preset.Description, examples.String(), strings.Join(preset.Modules, ", "), disabledLine)
 }

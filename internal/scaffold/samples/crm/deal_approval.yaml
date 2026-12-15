@@ -8,7 +8,7 @@ steps:
   - id: only_large_deals
     action: filter
     label: Deal is 20,000 or more
-    when: 'event.amount >= 20000 || (event.collection == "deals" && event.stored.amount >= 20000)'
+    when: 'event.amount >= 20000 || (event.collection == "deals" && event.data.amount >= 20000)'
     next: manager_approval
   - id: manager_approval
     action: approval
