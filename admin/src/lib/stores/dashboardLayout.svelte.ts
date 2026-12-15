@@ -208,11 +208,13 @@ function migrateLegacyStorage(flags: DashboardContextFlags, scope: string): void
     const scopedKey = storageKey(STORAGE_KEY, scope);
     const scopedActiveKey = storageKey(ACTIVE_TAB_KEY, scope);
     let hasUsableLegacy = false;
-    if (legacyTabs !== null && localStorage.getItem(scopedKey) === null) {
-      const migrated = readTabsFromKey(STORAGE_KEY, null);
-      if (migrated) {
-        localStorage.setItem(scopedKey, JSON.stringify(migrated));
+    if (legacyTabs !== null) {
+      const usable = readTabsFromKey(STORAGE_KEY, null);
+      if (usable) {
         hasUsableLegacy = true;
+        if (localStorage.getItem(scopedKey) === null) localStorage.setItem(scopedKey, JSON.stringify(usable));
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
       }
     }
     if (legacyActive !== null) {

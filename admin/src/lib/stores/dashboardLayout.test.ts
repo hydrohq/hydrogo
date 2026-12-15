@@ -172,6 +172,47 @@ describe('dashboardLayout', () => {
     expect(localStorage.getItem('hydro_admin_dashboard_active_tab_v1')).toBeNull();
   });
 
+  it('keeps legacy tabs when a non-admin reloads without a legacy active-tab key', () => {
+    const legacyTabs = [
+      {
+        id: 'overview',
+        name: 'Overview',
+        builtin: true,
+        cards: [{ uid: 'legacy_rev', cardId: 'kpi_revenue_14d', w: 3, h: 2 }],
+      },
+      {
+        id: 'founder_view',
+        name: 'Founder View',
+        builtin: false,
+        cards: [{ uid: 'legacy_audit', cardId: 'list_recent_activity', w: 4, h: 6 }],
+      },
+    ];
+    localStorage.setItem('hydro_admin_dashboard_tabs_v1', JSON.stringify(legacyTabs));
+    // No hydro_admin_dashboard_active_tab_v1: the old version never wrote one.
+
+    const editorFlags: DashboardContextFlags = {
+      hasCommerce: true,
+      hasWorkflows: true,
+      hasInvoices: true,
+      hasPages: false,
+      hasNews: false,
+      hasOverviewStats: false,
+      canViewAudit: false,
+    };
+    dashboardLayout.init(editorFlags, true, 'https://one.example:editor');
+    expect(dashboardLayout.tabs.some((t) => t.name === 'Founder View')).toBe(true);
+    expect(localStorage.getItem('hydro_admin_dashboard_tabs_v1')).not.toBeNull();
+
+    // Reloading as the same editor must not treat the already-copied legacy as unusable.
+    dashboardLayout.init(editorFlags, true, 'https://one.example:editor');
+    expect(localStorage.getItem('hydro_admin_dashboard_tabs_v1')).not.toBeNull();
+
+    dashboardLayout.init(STORE_FLAGS, true, 'https://one.example:admin');
+    expect(dashboardLayout.tabs.some((t) => t.name === 'Founder View')).toBe(true);
+    expect(dashboardLayout.tabs.flatMap((t) => t.cards.map((c) => c.cardId))).toContain('list_recent_activity');
+    expect(localStorage.getItem('hydro_admin_dashboard_tabs_v1')).toBeNull();
+  });
+
   it('skips retired or unavailable stored cards and scopes storage per user and project', () => {
     const scopeA = 'https://one.example:user-a';
     const scopeB = 'https://one.example:user-b';
