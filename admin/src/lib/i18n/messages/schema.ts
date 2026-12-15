@@ -201,6 +201,16 @@ export const en = {
   'schema.drawer.close': 'Close preview',
   'schema.drawer.openFull': 'Open full editor',
   'schema.drawer.quickView': 'Quick view',
+  'schema.stepper.label': 'Workflow stage',
+  'schema.stepper.prevRecord': 'Previous record',
+  'schema.stepper.nextRecord': 'Next record',
+  'schema.stepper.ofCount': '{index} of {total}',
+  'schema.workflow.runAction': 'Run workflow',
+  'schema.workflow.runTitle': 'Trigger workflow on this record',
+  'schema.workflow.empty': 'No enabled workflows available.',
+  'schema.workflow.manualTag': 'Manual',
+  'schema.workflow.triggered': 'Workflow "{name}" started.',
+  'schema.workflow.openRuns': 'View workflows',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -406,4 +416,14 @@ export const tr: Record<keyof typeof en, string> = {
   'schema.drawer.close': 'Önizlemeyi kapat',
   'schema.drawer.openFull': 'Tam editörde aç',
   'schema.drawer.quickView': 'Hızlı görünüm',
+  'schema.stepper.label': 'İş akışı aşaması',
+  'schema.stepper.prevRecord': 'Önceki kayıt',
+  'schema.stepper.nextRecord': 'Sonraki kayıt',
+  'schema.stepper.ofCount': '{index} / {total}',
+  'schema.workflow.runAction': 'İş akışı çalıştır',
+  'schema.workflow.runTitle': 'Bu kayıtta iş akışı başlat',
+  'schema.workflow.empty': 'Etkin iş akışı bulunamadı.',
+  'schema.workflow.manualTag': 'Manuel',
+  'schema.workflow.triggered': '"{name}" iş akışı başlatıldı.',
+  'schema.workflow.openRuns': 'İş akışlarına git',
 };

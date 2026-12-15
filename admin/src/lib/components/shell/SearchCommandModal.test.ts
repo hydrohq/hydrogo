@@ -130,4 +130,28 @@ describe('SearchCommandModal', () => {
     const calledUrls = vi.mocked(api.get).mock.calls.map((c) => String(c[0]));
     expect(calledUrls.some((u) => u.includes('/api/v1/admin/content/products'))).toBe(false);
   });
+
+  it('filters results by category chips cleanly', async () => {
+    schema.schema = {
+      modules: { commerce: true, workflows: true },
+      resources: [
+        { id: 'invoices', label: 'Invoices', plural: 'Invoices', source: 'content_type' },
+      ],
+    } as any;
+
+    render(SearchCommandModal, { props: { open: true, onclose: vi.fn() } });
+
+    expect(screen.getByText('Dashboard')).toBeTruthy();
+    expect(screen.getByText('Invoices')).toBeTruthy();
+
+    // Switch to Collections chip
+    await fireEvent.click(screen.getByTestId('search-chip-collections'));
+    expect(screen.getByText('Invoices')).toBeTruthy();
+    expect(screen.queryByText('Dashboard')).toBeNull();
+
+    // Switch to Settings chip
+    await fireEvent.click(screen.getByTestId('search-chip-settings'));
+    expect(screen.getByText('Workflows')).toBeTruthy();
+    expect(screen.queryByText('Invoices')).toBeNull();
+  });
 });

@@ -2588,5 +2588,20 @@
   "schema.filter.clear": "Clear filter",
   "schema.drawer.close": "Close preview",
   "schema.drawer.openFull": "Open full editor",
-  "schema.drawer.quickView": "Quick view"
+  "schema.drawer.quickView": "Quick view",
+  "schema.stepper.label": "Workflow stage",
+  "schema.stepper.prevRecord": "Previous record",
+  "schema.stepper.nextRecord": "Next record",
+  "schema.stepper.ofCount": "{index} of {total}",
+  "schema.workflow.runAction": "Run workflow",
+  "schema.workflow.runTitle": "Trigger workflow on this record",
+  "schema.workflow.empty": "No enabled workflows available.",
+  "schema.workflow.manualTag": "Manual",
+  "schema.workflow.triggered": "Workflow \"{name}\" started.",
+  "schema.workflow.openRuns": "View workflows",
+  "search.filter.all": "All",
+  "search.filter.collections": "Collections",
+  "search.filter.commerce": "Commerce",
+  "search.filter.settings": "Settings",
+  "search.filter.records": "Records"
 }

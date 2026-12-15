@@ -34,6 +34,11 @@ export const en = {
   'search.hintClose': 'close',
   'search.noResults': 'No matching navigation or content found for "{query}".',
   'search.results': '{count} results',
+  'search.filter.all': 'All',
+  'search.filter.collections': 'Collections',
+  'search.filter.commerce': 'Commerce',
+  'search.filter.settings': 'Settings',
+  'search.filter.records': 'Records',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -72,4 +77,9 @@ export const tr: Record<keyof typeof en, string> = {
   'search.hintClose': 'kapat',
   'search.noResults': '"{query}" için eşleşen sayfa veya içerik bulunamadı.',
   'search.results': '{count} sonuç',
+  'search.filter.all': 'Tümü',
+  'search.filter.collections': 'Koleksiyonlar',
+  'search.filter.commerce': 'Ticaret',
+  'search.filter.settings': 'Ayarlar',
+  'search.filter.records': 'Kayıtlar',
 };
