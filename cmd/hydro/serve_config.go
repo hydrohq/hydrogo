@@ -18,6 +18,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/tenant"
+	"gopkg.in/yaml.v3"
 )
 
 // serveOptions are the serve-only command-line switches; everything else
@@ -327,6 +328,7 @@ func loadConfig(flags *flag.FlagSet, values runtimeFlags, skipDeliverySecrets, z
 	if err != nil {
 		return cfg, err
 	}
+	resolveConfigRelativePaths(&cfg, configPath, set)
 	if usingHydroData {
 		if strings.TrimSpace(os.Getenv("HYDRO_MEDIA_DIR")) == "" && (cfg.Media.Dir == "" || cfg.Media.Dir == "data/media" || cfg.Media.Dir == "media") {
 			if info, statErr := os.Stat(filepath.Join("hydro_data", "media")); statErr == nil && info.IsDir() {
@@ -395,4 +397,126 @@ func minInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// resolveConfigRelativePaths makes relative paths written in a config file
+// (database.dsn for SQLite, media dir, content type/workflow/dashboard dirs,
+// print templates, backup dir, ...) relative to that config file's directory,
+// not the caller's working directory. Values supplied through environment
+// variables or CLI flags keep the caller's working-directory semantics.
+func resolveConfigRelativePaths(cfg *config.Config, configPath string, explicitlySet map[string]bool) {
+	if cfg == nil || strings.TrimSpace(configPath) == "" {
+		return
+	}
+	baseDir := filepath.Dir(configPath)
+	if baseDir == "" || baseDir == "." {
+		return
+	}
+	// Only keys actually written in the YAML file are file-relative. Defaults
+	// filled in by config.Load and values coming from env/flags keep their
+	// working-directory semantics.
+	explicit := explicitConfigPaths(configPath)
+	resolve := func(value string) string {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" || filepath.IsAbs(trimmed) {
+			return value
+		}
+		lower := strings.ToLower(trimmed)
+		if strings.HasPrefix(lower, "file:") || strings.HasPrefix(lower, ":memory:") || strings.Contains(lower, "://") || strings.HasPrefix(lower, "/") {
+			return value
+		}
+		return filepath.Join(baseDir, trimmed)
+	}
+	envSet := func(names ...string) bool {
+		for _, name := range names {
+			if name != "" && os.Getenv(name) != "" {
+				return true
+			}
+		}
+		return false
+	}
+	resolveField := func(key, value string, envNames ...string) string {
+		if !explicit[key] || envSet(envNames...) {
+			return value
+		}
+		return resolve(value)
+	}
+	if !explicitlySet["content-types-dir"] {
+		cfg.ContentTypesDir = resolveField("content_types_dir", cfg.ContentTypesDir, "HYDRO_CONTENT_TYPES_DIR")
+	}
+	cfg.WorkflowsDir = resolveField("workflows_dir", cfg.WorkflowsDir, "HYDRO_WORKFLOWS_DIR")
+	cfg.DashboardsDir = resolveField("dashboards_dir", cfg.DashboardsDir, "HYDRO_DASHBOARDS_DIR")
+	if explicit["database.dsn"] && !explicitlySet["database-dsn"] && !envSet("HYDRO_DATABASE_DSN") && !explicitlySet["database-dialect"] && !envSet("HYDRO_DATABASE_DIALECT") {
+		if cfg.Database.Dialect == "" || cfg.Database.Dialect == database.SQLite {
+			trimmed := strings.TrimSpace(cfg.Database.DSN)
+			if trimmed != "" && !filepath.IsAbs(trimmed) && !strings.HasPrefix(strings.ToLower(trimmed), "file:") && trimmed != ":memory:" && !strings.Contains(strings.ToLower(trimmed), "://") {
+				filePart, query, hasQuery := strings.Cut(trimmed, "?")
+				resolved := resolve(filePart)
+				if hasQuery {
+					cfg.Database.DSN = resolved + "?" + query
+				} else {
+					cfg.Database.DSN = resolved
+				}
+			}
+		}
+	}
+	cfg.Media.Dir = resolveField("media.dir", cfg.Media.Dir, "HYDRO_MEDIA_DIR")
+	cfg.Backup.LocalDir = resolveField("backup.local_dir", cfg.Backup.LocalDir, "HYDRO_BACKUP_DIR")
+	cfg.AdminExtensions.ManifestDir = resolveField("admin_extensions.manifest_dir", cfg.AdminExtensions.ManifestDir, "HYDRO_ADMIN_EXTENSION_MANIFEST_DIR")
+	cfg.AdminExtensions.TrustedKeysFile = resolveField("admin_extensions.trusted_keys_file", cfg.AdminExtensions.TrustedKeysFile, "HYDRO_ADMIN_EXTENSION_TRUSTED_KEYS_FILE")
+	cfg.SEO.OGCacheDir = resolveField("seo.og_cache_dir", cfg.SEO.OGCacheDir, "HYDRO_SEO_OG_CACHE_DIR")
+	cfg.SEO.FontsDir = resolveField("seo.fonts_dir", cfg.SEO.FontsDir, "HYDRO_SEO_FONTS_DIR")
+	cfg.GeoIP.DatabasePath = resolveField("geoip.database_path", cfg.GeoIP.DatabasePath)
+	cfg.License.File = resolveField("license.file", cfg.License.File, "HYDRO_LICENSE_FILE")
+	cfg.Print.TemplatesDir = resolveField("print.templates_dir", cfg.Print.TemplatesDir)
+	cfg.AdminTheme.CustomCSS = resolveField("admin_theme.custom_css", cfg.AdminTheme.CustomCSS)
+	cfg.Storefront.External.Dir = resolveField("storefront.external.dir", cfg.Storefront.External.Dir, "HYDRO_STOREFRONT_EXTERNAL_DIR")
+	cfg.Storefront.External.StaticDir = resolveField("storefront.external.static_dir", cfg.Storefront.External.StaticDir, "HYDRO_STOREFRONT_EXTERNAL_STATIC_DIR")
+	cfg.Storefront.External.EnvFile = resolveField("storefront.external.env_file", cfg.Storefront.External.EnvFile, "HYDRO_STOREFRONT_EXTERNAL_ENV_FILE")
+}
+
+// explicitConfigPaths lists the dotted YAML keys actually present in the
+// config file. Missing or unreadable files yield an empty set.
+func explicitConfigPaths(configPath string) map[string]bool {
+	out := make(map[string]bool)
+	raw, err := os.ReadFile(configPath) // #nosec G304 -- the operator's config file path
+	if err != nil {
+		return out
+	}
+	var doc map[string]any
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return out
+	}
+	var walk func(prefix string, value any)
+	walk = func(prefix string, value any) {
+		switch node := value.(type) {
+		case map[string]any:
+			for key, child := range node {
+				full := key
+				if prefix != "" {
+					full = prefix + "." + key
+				}
+				if _, isMap := child.(map[string]any); isMap {
+					walk(full, child)
+				} else {
+					out[full] = true
+				}
+			}
+		case map[any]any:
+			for key, child := range node {
+				name := fmt.Sprint(key)
+				full := name
+				if prefix != "" {
+					full = prefix + "." + name
+				}
+				if _, isMap := child.(map[string]any); isMap {
+					walk(full, child)
+				} else {
+					out[full] = true
+				}
+			}
+		}
+	}
+	walk("", doc)
+	return out
 }
