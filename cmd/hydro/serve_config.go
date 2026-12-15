@@ -327,6 +327,7 @@ func loadConfig(flags *flag.FlagSet, values runtimeFlags, skipDeliverySecrets, z
 	if err != nil {
 		return cfg, err
 	}
+	resolveConfigRelativePaths(&cfg, configPath, set)
 	if usingHydroData {
 		if strings.TrimSpace(os.Getenv("HYDRO_MEDIA_DIR")) == "" && (cfg.Media.Dir == "" || cfg.Media.Dir == "data/media" || cfg.Media.Dir == "media") {
 			if info, statErr := os.Stat(filepath.Join("hydro_data", "media")); statErr == nil && info.IsDir() {
@@ -395,4 +396,69 @@ func minInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// resolveConfigRelativePaths makes relative paths written in a config file
+// (database.dsn for SQLite, media dir, content type/workflow/dashboard dirs,
+// print templates, backup dir, ...) relative to that config file's directory,
+// not the caller's working directory. Values supplied through environment
+// variables or CLI flags keep the caller's working-directory semantics.
+func resolveConfigRelativePaths(cfg *config.Config, configPath string, explicitlySet map[string]bool) {
+	if cfg == nil || strings.TrimSpace(configPath) == "" {
+		return
+	}
+	baseDir := filepath.Dir(configPath)
+	if baseDir == "" || baseDir == "." {
+		return
+	}
+	resolve := func(value string) string {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" || filepath.IsAbs(trimmed) {
+			return value
+		}
+		lower := strings.ToLower(trimmed)
+		if strings.HasPrefix(lower, "file:") || strings.HasPrefix(lower, ":memory:") || strings.Contains(lower, "://") || strings.HasPrefix(lower, "/") {
+			return value
+		}
+		return filepath.Join(baseDir, trimmed)
+	}
+	envSet := func(name string) bool { return strings.TrimSpace(os.Getenv(name)) != "" }
+	if !explicitlySet["content-types-dir"] && !envSet("HYDRO_CONTENT_TYPES_DIR") {
+		cfg.ContentTypesDir = resolve(cfg.ContentTypesDir)
+	}
+	if !envSet("HYDRO_WORKFLOWS_DIR") {
+		cfg.WorkflowsDir = resolve(cfg.WorkflowsDir)
+	}
+	if !envSet("HYDRO_DASHBOARDS_DIR") {
+		cfg.DashboardsDir = resolve(cfg.DashboardsDir)
+	}
+	if !explicitlySet["database-dsn"] && !envSet("HYDRO_DATABASE_DSN") && !explicitlySet["database-dialect"] && !envSet("HYDRO_DATABASE_DIALECT") {
+		if cfg.Database.Dialect == "" || cfg.Database.Dialect == database.SQLite {
+			trimmed := strings.TrimSpace(cfg.Database.DSN)
+			if trimmed != "" && !filepath.IsAbs(trimmed) && !strings.HasPrefix(strings.ToLower(trimmed), "file:") && trimmed != ":memory:" && !strings.Contains(strings.ToLower(trimmed), "://") {
+				filePart, query, hasQuery := strings.Cut(trimmed, "?")
+				resolved := resolve(filePart)
+				if hasQuery {
+					cfg.Database.DSN = resolved + "?" + query
+				} else {
+					cfg.Database.DSN = resolved
+				}
+			}
+		}
+	}
+	if !envSet("HYDRO_MEDIA_DIR") {
+		cfg.Media.Dir = resolve(cfg.Media.Dir)
+	}
+	cfg.Backup.LocalDir = resolve(cfg.Backup.LocalDir)
+	cfg.AdminExtensions.ManifestDir = resolve(cfg.AdminExtensions.ManifestDir)
+	cfg.AdminExtensions.TrustedKeysFile = resolve(cfg.AdminExtensions.TrustedKeysFile)
+	cfg.SEO.OGCacheDir = resolve(cfg.SEO.OGCacheDir)
+	cfg.SEO.FontsDir = resolve(cfg.SEO.FontsDir)
+	cfg.GeoIP.DatabasePath = resolve(cfg.GeoIP.DatabasePath)
+	cfg.License.File = resolve(cfg.License.File)
+	cfg.Print.TemplatesDir = resolve(cfg.Print.TemplatesDir)
+	cfg.AdminTheme.CustomCSS = resolve(cfg.AdminTheme.CustomCSS)
+	cfg.Storefront.External.Dir = resolve(cfg.Storefront.External.Dir)
+	cfg.Storefront.External.StaticDir = resolve(cfg.Storefront.External.StaticDir)
+	cfg.Storefront.External.EnvFile = resolve(cfg.Storefront.External.EnvFile)
 }
