@@ -2,9 +2,12 @@ package sqlstore
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/testmysql"
 )
@@ -22,6 +25,8 @@ func TestMySQLStaticStoreSupportsQueriesRevisionsAndTranslations(t *testing.T) {
 	runRulesContract(t, db, database.MySQL)
 	runRollupContract(t, db, database.MySQL)
 	runRollupConcurrencyContract(t, db, database.MySQL)
+	runCalendarGuardPagingContract(t, db, database.MySQL)
+	runCalendarGuardOuterTransactionContract(t, db, database.MySQL)
 }
 
 func TestMySQLAdvisoryLockSerializesSameKey(t *testing.T) {
@@ -57,18 +62,40 @@ func TestMySQLAdvisoryLockSerializesSameKey(t *testing.T) {
 	}
 }
 
-func TestMySQLAdvisoryLockInsideTransactionIsRefused(t *testing.T) {
+func TestMySQLAdvisoryLockInsideTransactionIsHeldUntilCommit(t *testing.T) {
 	db := testmysql.Open(t)
 	testmysql.MigrateAll(t, db)
 	ctx := context.Background()
-	err := database.NewTransactor(db).Within(ctx, func(tx database.Executor) error {
-		txStore := Store{DB: tx, Dialect: database.MySQL}
-		_, lockErr := txStore.AdvisoryLock(ctx, "calendar:tenant:type:resource")
-		return lockErr
+	const key = "calendar:tenant:type:inside-tx"
+	name := mysqlAdvisoryLockName(key)
+	store := Store{DB: db, Dialect: database.MySQL}
+	err := store.InTransaction(ctx, func(repo collections.Repository) error {
+		txStore := repo.(Store)
+		release, lockErr := txStore.AdvisoryLock(ctx, key)
+		if lockErr != nil {
+			return lockErr
+		}
+		release()
+		var got sql.NullInt64
+		if err := db.QueryRowContext(ctx, "SELECT GET_LOCK(?, 0)", name).Scan(&got); err != nil {
+			return err
+		}
+		if got.Valid && got.Int64 == 1 {
+			return errors.New("second session acquired the lock while the transaction was still open")
+		}
+		return nil
 	})
-	if err == nil {
-		t.Fatal("mysql advisory lock inside a transaction must be refused; use AdvisoryLockSession before the transaction")
+	if err != nil {
+		t.Fatalf("advisory lock inside transaction: %v", err)
 	}
+	var got sql.NullInt64
+	if err := db.QueryRowContext(ctx, "SELECT GET_LOCK(?, 0)", name).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.Valid || got.Int64 != 1 {
+		t.Fatalf("lock was not released after transaction commit: %+v", got)
+	}
+	_, _ = db.ExecContext(ctx, "DO RELEASE_LOCK(?)", name)
 }
 
 func TestMySQLAdvisoryLockSessionIsHeldUntilAfterCommit(t *testing.T) {

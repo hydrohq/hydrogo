@@ -6,9 +6,33 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"sync"
 
 	"github.com/hydrohq/hydrogo/internal/database"
 )
+
+// lockReleases collects session locks acquired while an outer transaction is
+// active and releases them once that transaction has committed or rolled back.
+type lockReleases struct {
+	mu  sync.Mutex
+	fns []func()
+}
+
+func (l *lockReleases) add(fn func()) {
+	l.mu.Lock()
+	l.fns = append(l.fns, fn)
+	l.mu.Unlock()
+}
+
+func (l *lockReleases) releaseAll() {
+	l.mu.Lock()
+	fns := l.fns
+	l.fns = nil
+	l.mu.Unlock()
+	for i := len(fns) - 1; i >= 0; i-- {
+		fns[i]()
+	}
+}
 
 // AdvisoryLock implements collections.AdvisoryLocker: Postgres takes a
 // transaction scoped advisory lock for the key and MySQL takes a session
@@ -39,12 +63,9 @@ func (s Store) AdvisoryLock(ctx context.Context, key string) (func(), error) {
 		if err := database.RequireExecutor(s.DB); err != nil {
 			return func() {}, err
 		}
-		// A MySQL GET_LOCK is session scoped: inside a transaction callback it
-		// would be released before the transaction commits, leaving a race
-		// window. Callers must take AdvisoryLockSession before InTransaction.
-		if _, ok := s.DB.(*sql.DB); !ok {
-			return func() {}, fmt.Errorf("mysql advisory lock for %s must be acquired outside the transaction with AdvisoryLockSession", key)
-		}
+		// A MySQL GET_LOCK is session scoped. Inside a transaction it uses a
+		// dedicated connection from the root pool and is released by within
+		// only after that outer transaction commits or rolls back.
 		release, _, err := s.AdvisoryLockSession(ctx, key)
 		return release, err
 	default:
@@ -67,8 +88,12 @@ func (s Store) AdvisoryLockSession(ctx context.Context, key string) (release fun
 	if err := database.RequireExecutor(s.DB); err != nil {
 		return func() {}, true, err
 	}
-	pool, ok := s.DB.(*sql.DB)
-	if !ok {
+	pool, poolIsDB := s.DB.(*sql.DB)
+	inTx := !poolIsDB
+	if inTx {
+		pool = s.Pool
+	}
+	if pool == nil {
 		return func() {}, true, fmt.Errorf("mysql session advisory lock for %s requires a database pool outside the transaction", key)
 	}
 	conn, err := pool.Conn(ctx)
@@ -80,10 +105,16 @@ func (s Store) AdvisoryLockSession(ctx context.Context, key string) (release fun
 		_ = conn.Close()
 		return func() {}, true, err
 	}
-	return func() {
+	releaseSession := func() {
 		releaseLock()
 		_ = conn.Close()
-	}, true, nil
+	}
+	if inTx && s.releases != nil {
+		// Keep the lock until the outer transaction commit/rollback finished.
+		s.releases.add(releaseSession)
+		return func() {}, true, nil
+	}
+	return releaseSession, true, nil
 }
 
 func mysqlAdvisoryLockName(key string) string {

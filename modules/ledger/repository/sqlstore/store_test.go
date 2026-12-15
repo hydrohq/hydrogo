@@ -88,7 +88,8 @@ func TestStoreDoubleEntryLifecycleAndTenantIsolation(t *testing.T) {
 		t.Fatalf("expected ErrAccountNotFound for cross-tenant line, got %v", err)
 	}
 
-	day := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	day := today.Add(10 * time.Hour)
 	j1, created, err := svc.PostJournal(t1Ctx, ledger.PostJournalInput{
 		PostedAt:       day,
 		Currency:       "TRY",
@@ -200,7 +201,7 @@ func TestStoreDoubleEntryLifecycleAndTenantIsolation(t *testing.T) {
 	}
 
 	// Daily reconciliation.
-	rec, err := svc.ReconcileDay(t1Ctx, cash.ID, "2026-12-14")
+	rec, err := svc.ReconcileDay(t1Ctx, cash.ID, today.Format("2006-01-02"))
 	if err != nil || rec.OpeningBalanceMinor != 0 || rec.ClosingBalanceMinor != 50000 || rec.JournalCount != 3 {
 		t.Fatalf("unexpected daily reconciliation: %+v err=%v", rec, err)
 	}

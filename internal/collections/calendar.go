@@ -286,29 +286,37 @@ func (s Service) checkCalendarSlot(ctx context.Context, schema Schema, id string
 			query.Where = append(query.Where, Condition{Field: schema.States.Field, Op: NotEquals, Value: state})
 		}
 	}
-	overlapping, err := s.QueryRecords(ctx, schema.ID, query)
-	if err != nil {
-		return err
+	// The widened window can match many nearby bookings; page through all of
+	// them until a conflict is found or the window is exhausted, so a legacy
+	// offset row ordered after the first page cannot hide a double booking.
+	for {
+		overlapping, err := s.QueryRecords(ctx, schema.ID, query)
+		if err != nil {
+			return err
+		}
+		for _, other := range overlapping {
+			if other.ID == id {
+				continue
+			}
+			otherStart, otherEnd, ok := calendarStoredWindow(other.Data, guard)
+			if ok && (!start.Before(otherEnd) || !otherStart.Before(end)) {
+				continue
+			}
+			if guard.ResourceField != "" && other.Data[guard.ResourceField] != resource {
+				continue
+			}
+			return &CalendarConflictError{
+				RecordID: other.ID,
+				StartsAt: calendarText(other.Data, guard.StartsAt),
+				EndsAt:   calendarText(other.Data, guard.EndsAt),
+				Resource: calendarText(other.Data, guard.ResourceField),
+			}
+		}
+		if len(overlapping) < calendarScan {
+			return nil
+		}
+		query.Offset += calendarScan
 	}
-	for _, other := range overlapping {
-		if other.ID == id {
-			continue
-		}
-		otherStart, otherEnd, ok := calendarStoredWindow(other.Data, guard)
-		if ok && (!start.Before(otherEnd) || !otherStart.Before(end)) {
-			continue
-		}
-		if guard.ResourceField != "" && other.Data[guard.ResourceField] != resource {
-			continue
-		}
-		return &CalendarConflictError{
-			RecordID: other.ID,
-			StartsAt: calendarText(other.Data, guard.StartsAt),
-			EndsAt:   calendarText(other.Data, guard.EndsAt),
-			Resource: calendarText(other.Data, guard.ResourceField),
-		}
-	}
-	return nil
 }
 
 // calendarStoredWindow parses the stored slot bounds of a record, accepting
