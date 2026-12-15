@@ -1,9 +1,12 @@
 package realtime
 
 import (
+	"bytes"
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -51,7 +54,7 @@ func TestSSERequiresAuthenticationAndStreamsEvents(t *testing.T) {
 	ctx := auth.WithUser(context.Background(), &auth.User{ID: "editor", Role: auth.RoleEditor, Active: true})
 	streamCtx, cancel := context.WithCancel(ctx)
 	req := httptest.NewRequest("GET", "/?topics=pages:created", nil).WithContext(streamCtx)
-	recorder := httptest.NewRecorder()
+	recorder := newLockedRecorder()
 	done := make(chan struct{})
 	go func() { hub.ServeHTTP(recorder, req); close(done) }()
 	deadline := time.Now().Add(time.Second)
@@ -67,16 +70,66 @@ func TestSSERequiresAuthenticationAndStreamsEvents(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	_ = hub.Publish(ctx, Event{Topic: "pages:created", Data: []byte(`{"id":"a"}`)})
+	if err := hub.Publish(ctx, Event{Topic: "pages:created", Data: []byte(`{"id":"a"}`)}); err != nil {
+		t.Fatalf("Publish error: %v", err)
+	}
+	// Wait until the event is actually flushed to the stream before cancelling.
+	// Checking only hub.subscribers races with the initial ": connected" write and
+	// the select loop: cancelling immediately can win over the queued event.
+	for {
+		body := recorder.BodyString()
+		if strings.Contains(body, "event: pages:created") {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("event was not streamed; SSE body = %q", recorder.BodyString())
+		}
+		time.Sleep(time.Millisecond)
+	}
 	cancel()
 	select {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("stream did not close")
 	}
-	if !strings.Contains(recorder.Body.String(), "event: pages:created") || !strings.Contains(recorder.Body.String(), `"id":"a"`) {
-		t.Fatalf("SSE body = %q", recorder.Body.String())
+	body := recorder.BodyString()
+	if !strings.Contains(body, `"id":"a"`) {
+		t.Fatalf("SSE body = %q", body)
 	}
+}
+
+type lockedRecorder struct {
+	mu     sync.Mutex
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func newLockedRecorder() *lockedRecorder {
+	return &lockedRecorder{header: make(http.Header), status: http.StatusOK}
+}
+
+func (r *lockedRecorder) Header() http.Header { return r.header }
+
+func (r *lockedRecorder) WriteHeader(status int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.status = status
+}
+
+func (r *lockedRecorder) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.body.Write(p)
+}
+
+func (r *lockedRecorder) Flush() {}
+
+func (r *lockedRecorder) BodyString() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.body.String()
 }
 
 func TestSSERejectsEditorSystemTopic(t *testing.T) {
