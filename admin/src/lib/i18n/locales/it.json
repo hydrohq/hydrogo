@@ -2655,6 +2655,7 @@
   "dashboard.studio.renameTab": "Rinomina dashboard",
   "dashboard.studio.duplicateTab": "Duplica dashboard",
   "dashboard.studio.resetAll": "Ripristina tutte",
+  "dashboard.studio.resetConfirm": "Ripristinare tutte le schede e il layout delle carte ai valori predefiniti? L'operazione non può essere annullata.",
   "dashboard.studio.deleteTab": "Elimina dashboard",
   "dashboard.studio.tabNamePrompt": "Nuovo nome dashboard",
   "dashboard.studio.moveCard": "Sposta scheda",

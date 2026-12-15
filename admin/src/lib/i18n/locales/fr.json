@@ -2655,6 +2655,7 @@
   "dashboard.studio.renameTab": "Renommer",
   "dashboard.studio.duplicateTab": "Dupliquer",
   "dashboard.studio.resetAll": "Tout réinitialiser",
+  "dashboard.studio.resetConfirm": "Réinitialiser tous les onglets et la disposition des cartes aux valeurs par défaut ? Cette action est irréversible.",
   "dashboard.studio.deleteTab": "Supprimer",
   "dashboard.studio.tabNamePrompt": "Nouveau nom du tableau",
   "dashboard.studio.moveCard": "Déplacer la carte",

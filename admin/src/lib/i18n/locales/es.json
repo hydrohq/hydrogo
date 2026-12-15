@@ -2655,6 +2655,7 @@
   "dashboard.studio.renameTab": "Renombrar panel",
   "dashboard.studio.duplicateTab": "Duplicar panel",
   "dashboard.studio.resetAll": "Restablecer paneles",
+  "dashboard.studio.resetConfirm": "¿Restablecer todas las pestañas y el diseño de tarjetas a los valores predeterminados? Esta acción no se puede deshacer.",
   "dashboard.studio.deleteTab": "Eliminar panel",
   "dashboard.studio.tabNamePrompt": "Nuevo nombre del panel",
   "dashboard.studio.moveCard": "Mover tarjeta",

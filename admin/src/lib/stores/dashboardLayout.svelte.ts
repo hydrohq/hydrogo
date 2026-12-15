@@ -1,3 +1,5 @@
+import { getCardDefinition } from '$lib/components/dashboard/cardCatalog';
+
 export type CardWidth = 3 | 4 | 6 | 8 | 12;
 export type CardHeight = 2 | 4 | 6;
 
@@ -21,10 +23,39 @@ export interface DashboardContextFlags {
   hasInvoices: boolean;
   hasPages: boolean;
   hasNews: boolean;
+  canViewAudit: boolean;
 }
 
 const STORAGE_KEY = 'hydro_admin_dashboard_tabs_v1';
 const ACTIVE_TAB_KEY = 'hydro_admin_dashboard_active_tab_v1';
+
+const BUILTIN_TAB_KEYS: Record<string, string> = {
+  overview: 'dashboard.studio.tabOverview',
+  revenue: 'dashboard.studio.tabRevenue',
+  operations: 'dashboard.studio.tabOperations',
+};
+
+/** Returns the translated default name for a built-in tab, or null for custom names. */
+export function dashboardTabLabel(tab: DashboardTabConfig, translate: (key: string) => string): string {
+  if (tab.builtin) {
+    const key = BUILTIN_TAB_KEYS[tab.id];
+    const defaultNames: Record<string, string> = { overview: 'Overview', revenue: 'Revenue', operations: 'Operations' };
+    if (key && tab.name === defaultNames[tab.id]) return translate(key);
+  }
+  return tab.name;
+}
+
+function isCardAvailable(cardId: string, flags: DashboardContextFlags): boolean {
+  const def = getCardDefinition(cardId);
+  return Boolean(def && def.available(flags));
+}
+
+function filterTabsForFlags(tabs: DashboardTabConfig[], flags: DashboardContextFlags): DashboardTabConfig[] {
+  return tabs.map((tab) => ({
+    ...tab,
+    cards: tab.cards.filter((c) => isCardAvailable(c.cardId, flags)),
+  }));
+}
 
 const VALID_WIDTHS = new Set<number>([3, 4, 6, 8, 12]);
 const VALID_HEIGHTS = new Set<number>([2, 4, 6]);
@@ -114,13 +145,17 @@ export function buildDefaultDashboardTabs(flags: DashboardContextFlags): Dashboa
     });
   }
 
-  return tabs;
+  return filterTabsForFlags(tabs, flags);
 }
 
-function readStoredTabs(): DashboardTabConfig[] | null {
+function storageKey(base: string, scope: string): string {
+  return scope ? `${base}:${scope}` : base;
+}
+
+function readStoredTabs(flags: DashboardContextFlags, scope: string): DashboardTabConfig[] | null {
   try {
     if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') return null;
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey(STORAGE_KEY, scope));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length === 0) return null;
@@ -129,7 +164,7 @@ function readStoredTabs(): DashboardTabConfig[] | null {
       if (!tab || typeof tab.id !== 'string' || typeof tab.name !== 'string' || !Array.isArray(tab.cards)) continue;
       const cards: DashboardCardInstance[] = [];
       for (const c of tab.cards) {
-        if (!c || typeof c.cardId !== 'string') continue;
+        if (!c || typeof c.cardId !== 'string' || !isCardAvailable(c.cardId, flags)) continue;
         cards.push({
           uid: typeof c.uid === 'string' && c.uid ? c.uid : makeUid(c.cardId),
           cardId: c.cardId,
@@ -150,20 +185,20 @@ function readStoredTabs(): DashboardTabConfig[] | null {
   }
 }
 
-function persistTabs(tabs: DashboardTabConfig[]): void {
+function persistTabs(tabs: DashboardTabConfig[], scope: string): void {
   try {
     if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(tabs));
+      localStorage.setItem(storageKey(STORAGE_KEY, scope), JSON.stringify(tabs));
     }
   } catch {
     // ignore storage quota errors
   }
 }
 
-function readStoredActiveTab(): string {
+function readStoredActiveTab(scope: string): string {
   try {
     if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
-      return localStorage.getItem(ACTIVE_TAB_KEY) || '';
+      return localStorage.getItem(storageKey(ACTIVE_TAB_KEY, scope)) || '';
     }
   } catch {
     // ignore
@@ -171,10 +206,10 @@ function readStoredActiveTab(): string {
   return '';
 }
 
-function persistActiveTab(id: string): void {
+function persistActiveTab(id: string, scope: string): void {
   try {
     if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
-      localStorage.setItem(ACTIVE_TAB_KEY, id);
+      localStorage.setItem(storageKey(ACTIVE_TAB_KEY, scope), id);
     }
   } catch {
     // ignore
@@ -185,17 +220,22 @@ class DashboardLayoutStore {
   tabs = $state<DashboardTabConfig[]>([]);
   activeTabId = $state<string>('overview');
   private initialized = false;
+  private scope = '';
 
   get activeTab(): DashboardTabConfig | undefined {
     return this.tabs.find((t) => t.id === this.activeTabId) ?? this.tabs[0];
   }
 
-  init(flags: DashboardContextFlags, force = false): void {
+  init(flags: DashboardContextFlags, force = false, scope = ''): void {
+    if (scope !== this.scope) {
+      this.scope = scope;
+      this.initialized = false;
+    }
     if (this.initialized && !force) return;
-    const stored = readStoredTabs();
+    const stored = readStoredTabs(flags, this.scope);
     const defaults = buildDefaultDashboardTabs(flags);
     this.tabs = stored ?? defaults;
-    const savedActive = readStoredActiveTab();
+    const savedActive = readStoredActiveTab(this.scope);
     this.activeTabId = this.tabs.some((t) => t.id === savedActive) ? savedActive : (this.tabs[0]?.id ?? 'overview');
     this.initialized = true;
   }
@@ -203,7 +243,7 @@ class DashboardLayoutStore {
   selectTab(id: string): void {
     if (!this.tabs.some((t) => t.id === id)) return;
     this.activeTabId = id;
-    persistActiveTab(id);
+    persistActiveTab(id, this.scope);
   }
 
   addTab(name: string): string {
@@ -212,8 +252,8 @@ class DashboardLayoutStore {
     const next: DashboardTabConfig = { id, name: clean, builtin: false, cards: [] };
     this.tabs = [...this.tabs, next];
     this.activeTabId = id;
-    persistTabs(this.tabs);
-    persistActiveTab(id);
+    persistTabs(this.tabs, this.scope);
+    persistActiveTab(id, this.scope);
     return id;
   }
 
@@ -221,7 +261,7 @@ class DashboardLayoutStore {
     const clean = name.trim();
     if (!clean) return;
     this.tabs = this.tabs.map((t) => (t.id === id ? { ...t, name: clean } : t));
-    persistTabs(this.tabs);
+    persistTabs(this.tabs, this.scope);
   }
 
   duplicateTab(id: string, copySuffix = 'Copy'): string | null {
@@ -236,8 +276,8 @@ class DashboardLayoutStore {
     };
     this.tabs = [...this.tabs, copy];
     this.activeTabId = nextId;
-    persistTabs(this.tabs);
-    persistActiveTab(nextId);
+    persistTabs(this.tabs, this.scope);
+    persistActiveTab(nextId, this.scope);
     return nextId;
   }
 
@@ -246,16 +286,16 @@ class DashboardLayoutStore {
     this.tabs = this.tabs.filter((t) => t.id !== id);
     if (!this.tabs.some((t) => t.id === this.activeTabId)) {
       this.activeTabId = this.tabs[0]?.id ?? 'overview';
-      persistActiveTab(this.activeTabId);
+      persistActiveTab(this.activeTabId, this.scope);
     }
-    persistTabs(this.tabs);
+    persistTabs(this.tabs, this.scope);
   }
 
   resetAll(flags: DashboardContextFlags): void {
     this.tabs = buildDefaultDashboardTabs(flags);
     this.activeTabId = this.tabs[0]?.id ?? 'overview';
-    persistTabs(this.tabs);
-    persistActiveTab(this.activeTabId);
+    persistTabs(this.tabs, this.scope);
+    persistActiveTab(this.activeTabId, this.scope);
   }
 
   addCard(tabId: string, cardId: string, w: CardWidth, h: CardHeight): string {
@@ -263,7 +303,7 @@ class DashboardLayoutStore {
     this.tabs = this.tabs.map((t) =>
       t.id === tabId ? { ...t, cards: [...t.cards, { uid, cardId, w, h }] } : t
     );
-    persistTabs(this.tabs);
+    persistTabs(this.tabs, this.scope);
     return uid;
   }
 
@@ -271,7 +311,7 @@ class DashboardLayoutStore {
     this.tabs = this.tabs.map((t) =>
       t.id === tabId ? { ...t, cards: t.cards.filter((c) => c.uid !== uid) } : t
     );
-    persistTabs(this.tabs);
+    persistTabs(this.tabs, this.scope);
   }
 
   duplicateCard(tabId: string, uid: string): void {
@@ -284,7 +324,7 @@ class DashboardLayoutStore {
       nextCards.splice(idx + 1, 0, copy);
       return { ...t, cards: nextCards };
     });
-    persistTabs(this.tabs);
+    persistTabs(this.tabs, this.scope);
   }
 
   resizeCard(tabId: string, uid: string, w: CardWidth, h: CardHeight): void {
@@ -293,7 +333,7 @@ class DashboardLayoutStore {
         ? { ...t, cards: t.cards.map((c) => (c.uid === uid ? { ...c, w, h } : c)) }
         : t
     );
-    persistTabs(this.tabs);
+    persistTabs(this.tabs, this.scope);
   }
 
   moveCard(tabId: string, fromIdx: number, toIdx: number): void {
@@ -307,7 +347,7 @@ class DashboardLayoutStore {
       next.splice(toIdx, 0, moved);
       return { ...t, cards: next };
     });
-    persistTabs(this.tabs);
+    persistTabs(this.tabs, this.scope);
   }
 }
 

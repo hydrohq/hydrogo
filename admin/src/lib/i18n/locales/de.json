@@ -2655,6 +2655,7 @@
   "dashboard.studio.renameTab": "Dashboard umbenennen",
   "dashboard.studio.duplicateTab": "Dashboard duplizieren",
   "dashboard.studio.resetAll": "Alle Dashboards zurücksetzen",
+  "dashboard.studio.resetConfirm": "Alle Dashboard-Tabs und Kartenlayouts auf die Standardwerte zurücksetzen? Dies kann nicht rückgängig gemacht werden.",
   "dashboard.studio.deleteTab": "Dashboard löschen",
   "dashboard.studio.tabNamePrompt": "Neuer Dashboard-Name",
   "dashboard.studio.moveCard": "Karte verschieben",

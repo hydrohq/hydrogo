@@ -2655,6 +2655,7 @@
   "dashboard.studio.renameTab": "名前を変更",
   "dashboard.studio.duplicateTab": "複製",
   "dashboard.studio.resetAll": "すべてリセット",
+  "dashboard.studio.resetConfirm": "すべてのダッシュボードタブとカードレイアウトを初期設定に戻しますか？この操作は元に戻せません。",
   "dashboard.studio.deleteTab": "削除",
   "dashboard.studio.tabNamePrompt": "新しい名前",
   "dashboard.studio.moveCard": "カードを移動",

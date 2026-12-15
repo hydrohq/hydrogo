@@ -2655,6 +2655,7 @@
   "dashboard.studio.renameTab": "이름 바꾸기",
   "dashboard.studio.duplicateTab": "복제",
   "dashboard.studio.resetAll": "모두 초기화",
+  "dashboard.studio.resetConfirm": "모든 대시보드 탭과 카드 레이아웃을 기본 설정으로 초기화할까요? 이 작업은 되돌릴 수 없습니다.",
   "dashboard.studio.deleteTab": "삭제",
   "dashboard.studio.tabNamePrompt": "새 대시보드 이름",
   "dashboard.studio.moveCard": "카드 이동",

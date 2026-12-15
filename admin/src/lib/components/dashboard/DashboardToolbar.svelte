@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { DashboardTabConfig } from '$lib/stores/dashboardLayout.svelte';
+  import { tick } from 'svelte';
+  import { dashboardTabLabel, type DashboardTabConfig } from '$lib/stores/dashboardLayout.svelte';
   import { t } from '$lib/i18n/index.svelte';
 
   interface Props {
@@ -31,23 +32,136 @@
   }: Props = $props();
 
   let menuOpenTabId = $state<string | null>(null);
-  let menuContainerEl = $state<HTMLDivElement | null>(null);
+  let menuPos = $state({ left: 0, top: 0 });
+  let menuTriggerEl: HTMLElement | null = null;
+  let menuEl = $state<HTMLDivElement | null>(null);
   let creatingTab = $state(false);
   let newTabName = $state('');
   let renamingTabId = $state<string | null>(null);
   let renameDraft = $state('');
+  let renameInputEl = $state<HTMLInputElement | null>(null);
+  let confirmResetOpen = $state(false);
+  let resetDialogEl = $state<HTMLDivElement | null>(null);
+  let resetCancelEl = $state<HTMLButtonElement | null>(null);
+  let resetReturnFocus: HTMLElement | null = null;
+
+  const menuTab = $derived(tabs.find((tab) => tab.id === menuOpenTabId));
 
   function tabLabel(tab: DashboardTabConfig): string {
-    if (tab.id === 'overview') return t('dashboard.studio.tabOverview');
-    if (tab.id === 'revenue') return t('dashboard.studio.tabRevenue');
-    if (tab.id === 'operations') return t('dashboard.studio.tabOperations');
-    return tab.name;
+    return dashboardTabLabel(tab, (key) => t(key as Parameters<typeof t>[0]));
+  }
+
+  function positionMenu() {
+    if (!menuTriggerEl || typeof window === 'undefined') return;
+    const rect = menuTriggerEl.getBoundingClientRect();
+    const width = 192;
+    const menuHeight = 168;
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
+    const top = Math.min(rect.bottom + 6, Math.max(8, window.innerHeight - menuHeight - 8));
+    menuPos = { left, top };
+  }
+
+  function closeMenu(restoreFocus = false) {
+    menuOpenTabId = null;
+    if (restoreFocus) {
+      const trigger = menuTriggerEl;
+      menuTriggerEl = null;
+      tick().then(() => trigger?.focus());
+    } else {
+      menuTriggerEl = null;
+    }
+  }
+
+  function toggleMenu(tabId: string, trigger: HTMLElement) {
+    if (menuOpenTabId === tabId) {
+      closeMenu();
+      return;
+    }
+    menuTriggerEl = trigger;
+    menuOpenTabId = tabId;
+    positionMenu();
+    tick().then(() => {
+      menuEl?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    });
   }
 
   function handleWindowClick(e: MouseEvent) {
-    if (menuOpenTabId && menuContainerEl && !menuContainerEl.contains(e.target as Node)) {
-      menuOpenTabId = null;
+    if (!menuOpenTabId) return;
+    const target = e.target as Node;
+    if (menuEl?.contains(target) || menuTriggerEl?.contains(target)) return;
+    closeMenu();
+  }
+
+  function handleGlobalKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return;
+    if (confirmResetOpen) {
+      e.preventDefault();
+      closeResetDialog();
+      return;
     }
+    if (menuOpenTabId) {
+      e.preventDefault();
+      closeMenu(true);
+    }
+  }
+
+  function trapFocus(e: KeyboardEvent, container: HTMLElement | null) {
+    if (e.key !== 'Tab' || !container) return;
+    const focusable = Array.from(
+      container.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')
+    );
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey) {
+      if (active === first || !container.contains(active)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !container.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  function handleMenuKeydown(e: KeyboardEvent) {
+    if (e.key === 'Tab') {
+      trapFocus(e, menuEl);
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || !menuEl) return;
+    e.preventDefault();
+    const items = Array.from(menuEl.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    if (items.length === 0) return;
+    const idx = items.indexOf(document.activeElement as HTMLElement);
+    const next = e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length;
+    items[next].focus();
+  }
+
+  function openResetConfirm() {
+    resetReturnFocus = menuTriggerEl;
+    menuOpenTabId = null;
+    menuTriggerEl = null;
+    confirmResetOpen = true;
+    tick().then(() => resetCancelEl?.focus());
+  }
+
+  function closeResetDialog() {
+    confirmResetOpen = false;
+    const target = resetReturnFocus;
+    resetReturnFocus = null;
+    tick().then(() => target?.focus());
+  }
+
+  function confirmReset() {
+    confirmResetOpen = false;
+    resetReturnFocus = null;
+    onResetAll();
+  }
+
+  function handleResetDialogKeydown(e: KeyboardEvent) {
+    trapFocus(e, resetDialogEl);
   }
 
   function submitNewTab(e: Event) {
@@ -61,8 +175,13 @@
 
   function startRename(tab: DashboardTabConfig) {
     menuOpenTabId = null;
+    menuTriggerEl = null;
     renamingTabId = tab.id;
     renameDraft = tabLabel(tab);
+    tick().then(() => {
+      renameInputEl?.focus();
+      renameInputEl?.select();
+    });
   }
 
   function submitRename(e: Event) {
@@ -74,16 +193,17 @@
   }
 </script>
 
-<svelte:window onclick={handleWindowClick} />
+<svelte:window onclick={handleWindowClick} onresize={positionMenu} onscroll={positionMenu} onkeydown={handleGlobalKeydown} />
 
 <div class="flex flex-col gap-3">
   <div class="flex flex-col gap-2.5 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
-    <div class="flex min-w-0 items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0" role="tablist" aria-label={t('nav.dashboard')} bind:this={menuContainerEl}>
+    <div class="flex min-w-0 items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0" role="tablist" aria-label={t('nav.dashboard')}>
       {#each tabs as tab (tab.id)}
         {@const active = tab.id === activeTabId}
         {#if renamingTabId === tab.id}
-          <form onsubmit={submitRename} class="inline-flex items-center gap-1 rounded-md border border-border bg-card px-1.5 py-0.5">
+          <form onsubmit={submitRename} class="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-card px-1.5 py-0.5">
             <input
+              bind:this={renameInputEl}
               type="text"
               bind:value={renameDraft}
               aria-label={t('dashboard.studio.tabNamePrompt')}
@@ -93,19 +213,19 @@
             <button type="button" onclick={() => { renamingTabId = null; }} class="text-[11px] text-muted-foreground px-1 cursor-pointer">×</button>
           </form>
         {:else}
-          <div class="relative inline-flex shrink-0 items-center">
+          <div class="inline-flex shrink-0 items-center rounded-md transition-colors {active
+            ? 'bg-accent text-foreground'
+            : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}">
             <button
               type="button"
               role="tab"
               aria-selected={active}
               data-dashboard-tab={tab.id}
               onclick={() => {
-                menuOpenTabId = null;
+                closeMenu();
                 onSelectTab(tab.id);
               }}
-              class="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer {active
-                ? 'bg-accent text-foreground'
-                : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}"
+              class="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium cursor-pointer"
             >
               <svg class="size-3.5 shrink-0 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
                 <rect x="3" y="3" width="7" height="7" rx="1" />
@@ -114,73 +234,24 @@
                 <rect x="14" y="14" width="7" height="7" rx="1" />
               </svg>
               <span>{tabLabel(tab)}</span>
-              {#if active}
-                <span
-                  role="button"
-                  tabindex="0"
-                  aria-label={t('dashboard.studio.tabOptions')}
-                  data-testid="dashboard-tab-options"
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    menuOpenTabId = menuOpenTabId === tab.id ? null : tab.id;
-                  }}
-                  onkeydown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      menuOpenTabId = menuOpenTabId === tab.id ? null : tab.id;
-                    }
-                  }}
-                  class="ml-0.5 inline-flex size-4 items-center justify-center rounded hover:bg-background/60 text-muted-foreground"
-                >
-                  <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </span>
-              {/if}
             </button>
-
-            {#if menuOpenTabId === tab.id}
-              <div
-                role="menu"
-                class="absolute left-0 top-full z-40 mt-1.5 w-48 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+            {#if active}
+              <button
+                type="button"
+                aria-label={t('dashboard.studio.tabOptions')}
+                aria-haspopup="menu"
+                aria-expanded={menuOpenTabId === tab.id}
+                data-testid="dashboard-tab-options"
+                onclick={(e) => {
+                  e.stopPropagation();
+                  toggleMenu(tab.id, e.currentTarget);
+                }}
+                class="mr-1 inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-background/60 hover:text-foreground cursor-pointer"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onclick={() => startRename(tab)}
-                  class="flex w-full items-center rounded-md px-2.5 py-1.5 text-xs hover:bg-accent cursor-pointer"
-                >
-                  {t('dashboard.studio.renameTab')}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onclick={() => { menuOpenTabId = null; onDuplicateTab(tab.id); }}
-                  class="flex w-full items-center rounded-md px-2.5 py-1.5 text-xs hover:bg-accent cursor-pointer"
-                >
-                  {t('dashboard.studio.duplicateTab')}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onclick={() => { menuOpenTabId = null; onResetAll(); }}
-                  class="flex w-full items-center rounded-md px-2.5 py-1.5 text-xs hover:bg-accent cursor-pointer"
-                >
-                  {t('dashboard.studio.resetAll')}
-                </button>
-                {#if tabs.length > 1}
-                  <div class="my-1 h-px bg-border"></div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onclick={() => { menuOpenTabId = null; onDeleteTab(tab.id); }}
-                    class="flex w-full items-center rounded-md px-2.5 py-1.5 text-xs text-destructive hover:bg-destructive/10 cursor-pointer"
-                  >
-                    {t('dashboard.studio.deleteTab')}
-                  </button>
-                {/if}
-              </div>
+                <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
             {/if}
           </div>
         {/if}
@@ -189,7 +260,7 @@
       <div class="mx-1.5 hidden h-4 w-px bg-border sm:block"></div>
 
       {#if creatingTab}
-        <form onsubmit={submitNewTab} class="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1">
+        <form onsubmit={submitNewTab} class="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2 py-1">
           <input
             type="text"
             bind:value={newTabName}
@@ -258,3 +329,87 @@
     <p class="text-xs text-muted-foreground">{t('dashboard.studio.editHint')}</p>
   {/if}
 </div>
+
+{#if menuTab}
+  <div
+    bind:this={menuEl}
+    role="menu"
+    aria-label={t('dashboard.studio.tabOptions')}
+    tabindex="-1"
+    onkeydown={handleMenuKeydown}
+    class="fixed z-50 w-48 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+    style:left={`${menuPos.left}px`}
+    style:top={`${menuPos.top}px`}
+  >
+    <button
+      type="button"
+      role="menuitem"
+      onclick={() => startRename(menuTab)}
+      class="flex w-full items-center rounded-md px-2.5 py-1.5 text-xs hover:bg-accent focus:bg-accent focus:outline-none cursor-pointer"
+    >
+      {t('dashboard.studio.renameTab')}
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      onclick={() => { closeMenu(); onDuplicateTab(menuTab.id); }}
+      class="flex w-full items-center rounded-md px-2.5 py-1.5 text-xs hover:bg-accent focus:bg-accent focus:outline-none cursor-pointer"
+    >
+      {t('dashboard.studio.duplicateTab')}
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      onclick={openResetConfirm}
+      class="flex w-full items-center rounded-md px-2.5 py-1.5 text-xs hover:bg-accent focus:bg-accent focus:outline-none cursor-pointer"
+    >
+      {t('dashboard.studio.resetAll')}
+    </button>
+    {#if tabs.length > 1}
+      <div class="my-1 h-px bg-border"></div>
+      <button
+        type="button"
+        role="menuitem"
+        onclick={() => { closeMenu(); onDeleteTab(menuTab.id); }}
+        class="flex w-full items-center rounded-md px-2.5 py-1.5 text-xs text-destructive hover:bg-destructive/10 focus:bg-destructive/10 focus:outline-none cursor-pointer"
+      >
+        {t('dashboard.studio.deleteTab')}
+      </button>
+    {/if}
+  </div>
+{/if}
+
+{#if confirmResetOpen}
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
+    <div
+      bind:this={resetDialogEl}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dashboard-reset-title"
+      aria-describedby="dashboard-reset-desc"
+      tabindex="-1"
+      onkeydown={handleResetDialogKeydown}
+      class="w-full max-w-sm rounded-lg border border-border bg-background p-5 text-foreground shadow-xl"
+    >
+      <h2 id="dashboard-reset-title" class="text-sm font-semibold">{t('dashboard.studio.resetAll')}</h2>
+      <p id="dashboard-reset-desc" class="mt-2 text-xs text-muted-foreground">{t('dashboard.studio.resetConfirm')}</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button
+          bind:this={resetCancelEl}
+          type="button"
+          onclick={closeResetDialog}
+          class="rounded-md border border-input bg-background px-3 py-1.5 text-xs font-medium hover:bg-accent cursor-pointer"
+        >
+          {t('common.cancel')}
+        </button>
+        <button
+          type="button"
+          onclick={confirmReset}
+          class="rounded-md bg-destructive px-3 py-1.5 text-xs font-medium text-destructive-foreground hover:opacity-90 cursor-pointer"
+        >
+          {t('dashboard.studio.resetAll')}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}

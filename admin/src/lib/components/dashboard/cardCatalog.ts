@@ -290,7 +290,7 @@ export const DASHBOARD_CARD_CATALOG: DashboardCardDefinition[] = [
     defaultH: 6,
     allowedSizes: LIST_SIZES,
     previewKind: 'list',
-    available: () => true,
+    available: (c) => c.canViewAudit,
   },
   {
     id: 'list_recent_invoices',

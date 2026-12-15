@@ -2,8 +2,10 @@
   import { onMount } from 'svelte';
   import { i18n, t } from '$lib/i18n/index.svelte';
   import { schema } from '$lib/stores/schema.svelte';
+  import { auth } from '$lib/stores/auth.svelte';
   import {
     dashboardLayout,
+    dashboardTabLabel,
     type CardHeight,
     type CardWidth,
     type DashboardContextFlags,
@@ -29,13 +31,23 @@
     type DashboardSnapshot,
   } from './dashboardData';
 
-  const flags = $derived<DashboardContextFlags>({
-    hasCommerce: schema.modules?.commerce === true,
-    hasWorkflows: schema.modules?.workflows === true,
-    hasInvoices: Boolean(schema.getCollection('invoices')),
-    hasPages: schema.modules?.pages !== false,
-    hasNews: schema.modules?.news !== false,
+  const canReadInvoices = $derived.by(() => {
+    const collection = schema.getCollection('invoices');
+    if (!collection) return false;
+    if (collection.read_permission) return auth.hasPermission(collection.read_permission);
+    if (collection.source === 'content_type' || !collection.source) return auth.hasPermission('admin.content.read');
+    return true;
   });
+
+  const flags = $derived<DashboardContextFlags>({
+    hasCommerce: schema.modules?.commerce === true && auth.hasPermission('admin.commerce.read'),
+    hasWorkflows: schema.modules?.workflows === true && auth.hasPermission('admin.operations.manage'),
+    hasInvoices: canReadInvoices,
+    hasPages: schema.modules?.pages === true && auth.hasPermission('admin.content.read'),
+    hasNews: schema.modules?.news === true && auth.hasPermission('admin.content.read'),
+    canViewAudit: auth.user?.role === 'admin',
+  });
+  const scopeKey = $derived(`${typeof location !== 'undefined' ? location.origin : ''}:${auth.user?.id ?? 'anonymous'}`);
 
   let snapshot = $state<DashboardSnapshot>({
     overview: null,
@@ -54,7 +66,7 @@
   let dragOverIdx = $state<number | null>(null);
 
   $effect(() => {
-    dashboardLayout.init(flags);
+    dashboardLayout.init(flags, false, scopeKey);
   });
 
   onMount(async () => {
@@ -65,6 +77,7 @@
     new Set(DASHBOARD_CARD_CATALOG.filter((d) => d.available(flags)).map((d) => d.id))
   );
   const activeTab = $derived(dashboardLayout.activeTab);
+  const visibleCards = $derived((activeTab?.cards ?? []).filter((c) => availableIds.has(c.cardId)));
   const activeCardIds = $derived(new Set((activeTab?.cards ?? []).map((c) => c.cardId)));
   const currency = $derived(snapshot.orders[0]?.currency || 'TRY');
 
@@ -206,7 +219,7 @@
       id: a.id,
       title: a.action,
       subtitle: `${a.target || '—'} · ${a.actor || 'system'}`,
-      rightLabel: new Date(a.created_at).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }),
+      rightLabel: a.at ? new Date(a.at).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }) : '—',
       dotColor: '#3b82f6',
       href: '/audit',
     }))
@@ -228,12 +241,6 @@
     snapshot.invoices.reduce((acc, inv) => acc + (Number(inv.total) || 0), 0)
   );
 
-  function handleTabLabel(tabId: string, fallback: string): string {
-    if (tabId === 'overview') return t('dashboard.studio.tabOverview');
-    if (tabId === 'revenue') return t('dashboard.studio.tabRevenue');
-    if (tabId === 'operations') return t('dashboard.studio.tabOperations');
-    return fallback;
-  }
 </script>
 
 <div class="flex flex-col gap-4">
@@ -244,7 +251,7 @@
     onSelectTab={(id) => dashboardLayout.selectTab(id)}
     onAddTab={(name) => dashboardLayout.addTab(name)}
     onRenameTab={(id, name) => dashboardLayout.renameTab(id, name)}
-    onDuplicateTab={(id) => dashboardLayout.duplicateTab(id)}
+    onDuplicateTab={(id) => dashboardLayout.duplicateTab(id, t('common.copy'))}
     onDeleteTab={(id) => dashboardLayout.deleteTab(id)}
     onResetAll={() => dashboardLayout.resetAll(flags)}
     onToggleEdit={() => { editMode = !editMode; }}
@@ -255,7 +262,7 @@
     <p role="status" class="text-xs text-amber-500">{t('dashboard.commerce.loadFailed')}</p>
   {/if}
 
-  {#if !activeTab || activeTab.cards.length === 0}
+  {#if !activeTab || visibleCards.length === 0}
     <div class="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-card/50 py-14 text-center">
       <p class="text-xs text-muted-foreground">{t('dashboard.studio.emptyTab')}</p>
       <button
@@ -268,12 +275,12 @@
     </div>
   {:else}
     <div class="grid grid-cols-12 gap-4">
-      {#each activeTab.cards as inst, idx (inst.uid)}
+      {#each visibleCards as inst, idx (inst.uid)}
         {@const def = getCardDefinition(inst.cardId)}
         <DashboardCardShell
           card={inst}
           index={idx}
-          totalCards={activeTab.cards.length}
+          totalCards={visibleCards.length}
           {editMode}
           allowedSizes={def?.allowedSizes ?? [{ w: inst.w, h: inst.h }]}
           isDraggingOver={dragOverIdx === idx && dragFromIdx !== idx}
@@ -531,7 +538,7 @@
 
 <AddCardDrawer
   open={addDrawerOpen}
-  tabName={activeTab ? handleTabLabel(activeTab.id, activeTab.name) : ''}
+  tabName={activeTab ? dashboardTabLabel(activeTab, (key) => t(key as Parameters<typeof t>[0])) : ''}
   {activeCardIds}
   {availableIds}
   onClose={() => { addDrawerOpen = false; }}

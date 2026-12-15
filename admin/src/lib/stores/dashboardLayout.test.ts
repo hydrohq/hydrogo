@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   buildDefaultDashboardTabs,
   dashboardLayout,
+  dashboardTabLabel,
   type DashboardContextFlags,
 } from './dashboardLayout.svelte';
 
@@ -12,6 +13,7 @@ const STORE_FLAGS: DashboardContextFlags = {
   hasInvoices: true,
   hasPages: true,
   hasNews: true,
+  canViewAudit: true,
 };
 
 const CMS_FLAGS: DashboardContextFlags = {
@@ -20,11 +22,22 @@ const CMS_FLAGS: DashboardContextFlags = {
   hasInvoices: false,
   hasPages: true,
   hasNews: true,
+  canViewAudit: true,
+};
+
+const PUBLIC_FLAGS: DashboardContextFlags = {
+  hasCommerce: false,
+  hasWorkflows: false,
+  hasInvoices: false,
+  hasPages: false,
+  hasNews: false,
+  canViewAudit: false,
 };
 
 describe('dashboardLayout', () => {
   beforeEach(() => {
     localStorage.clear();
+    dashboardLayout.init(STORE_FLAGS, true, '');
     dashboardLayout.resetAll(STORE_FLAGS);
   });
 
@@ -36,6 +49,54 @@ describe('dashboardLayout', () => {
     const cmsTabs = buildDefaultDashboardTabs(CMS_FLAGS);
     expect(cmsTabs.map((t) => t.id)).toEqual(['overview']);
     expect(cmsTabs[0].cards.some((c) => c.cardId === 'chart_traffic_trend')).toBe(true);
+  });
+
+  it('filters default cards by module and permission flags', () => {
+    const cmsTabs = buildDefaultDashboardTabs(CMS_FLAGS);
+    expect(cmsTabs[0].cards.some((c) => c.cardId === 'kpi_pages_published')).toBe(true);
+    expect(cmsTabs[0].cards.some((c) => c.cardId === 'list_recent_activity')).toBe(true);
+
+    const publicTabs = buildDefaultDashboardTabs(PUBLIC_FLAGS);
+    const ids = publicTabs[0].cards.map((c) => c.cardId);
+    expect(ids).not.toContain('kpi_pages_published');
+    expect(ids).not.toContain('kpi_news_published');
+    expect(ids).not.toContain('chart_content_mix');
+    expect(ids).not.toContain('list_recent_activity');
+    expect(ids).toContain('kpi_runtime_requests');
+  });
+
+  it('skips retired or unavailable stored cards and scopes storage per user and project', () => {
+    const scopeA = 'https://one.example:user-a';
+    const scopeB = 'https://one.example:user-b';
+    dashboardLayout.init(PUBLIC_FLAGS, true, scopeA);
+    const customId = dashboardLayout.addTab('Public custom');
+    dashboardLayout.addCard(customId, 'kpi_members_visitors', 3, 2);
+    const key = `hydro_admin_dashboard_tabs_v1:${scopeA}`;
+    const stored = JSON.parse(localStorage.getItem(key) || '[]');
+    stored[0].cards.push({ uid: 'stale_unknown', cardId: 'retired_card', w: 4, h: 4 });
+    stored[0].cards.push({ uid: 'stale_pages', cardId: 'kpi_pages_published', w: 3, h: 2 });
+    localStorage.setItem(key, JSON.stringify(stored));
+
+    dashboardLayout.init(PUBLIC_FLAGS, true, scopeA);
+    const cards = dashboardLayout.tabs.flatMap((t) => t.cards.map((c) => c.cardId));
+    expect(cards).not.toContain('retired_card');
+    expect(cards).not.toContain('kpi_pages_published');
+    expect(cards).toContain('kpi_members_visitors');
+
+    dashboardLayout.init(PUBLIC_FLAGS, true, scopeB);
+    expect(dashboardLayout.tabs.some((t) => t.name === 'Public custom')).toBe(false);
+  });
+
+  it('shows custom names for renamed built-in tabs and localized duplicate suffixes', () => {
+    const translate = (key: string) => ({ 'dashboard.studio.tabOverview': 'Genel Bakış' })[key] ?? key;
+    const tabs = buildDefaultDashboardTabs(STORE_FLAGS);
+    expect(dashboardTabLabel(tabs[0], translate)).toBe('Genel Bakış');
+    const renamed = { ...tabs[0], name: 'Satış Panosu' };
+    expect(dashboardTabLabel(renamed, translate)).toBe('Satış Panosu');
+
+    dashboardLayout.resetAll(STORE_FLAGS);
+    const dupId = dashboardLayout.duplicateTab('overview', 'Kopya');
+    expect(dashboardLayout.tabs.find((t) => t.id === dupId)?.name).toBe('Overview (Kopya)');
   });
 
   it('supports adding, renaming, duplicating, and deleting dashboard tabs', () => {

@@ -2655,6 +2655,7 @@
   "dashboard.studio.renameTab": "重命名看板",
   "dashboard.studio.duplicateTab": "复制看板",
   "dashboard.studio.resetAll": "重置全部看板",
+  "dashboard.studio.resetConfirm": "要将所有仪表板标签页和卡片布局重置为预设默认值吗？此操作无法撤销。",
   "dashboard.studio.deleteTab": "删除看板",
   "dashboard.studio.tabNamePrompt": "新看板名称",
   "dashboard.studio.moveCard": "移动卡片",
