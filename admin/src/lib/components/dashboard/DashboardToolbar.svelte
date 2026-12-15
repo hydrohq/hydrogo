@@ -71,7 +71,7 @@
     const width = 192;
     const menuHeight = 168;
     const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
-    const top = Math.min(rect.bottom + 6, Math.max(8, window.innerHeight - menuHeight - 8));
+    const top = Math.min(Math.max(8, rect.bottom + 6), Math.max(8, window.innerHeight - menuHeight - 8));
     menuPos = { left, top };
   }
 
@@ -205,8 +205,12 @@
 
   function submitRename(e: Event) {
     e.preventDefault();
-    if (renamingTabId && renameDraft.trim()) {
-      onRenameTab(renamingTabId, renameDraft.trim());
+    if (renamingTabId) {
+      const tab = tabs.find((item) => item.id === renamingTabId);
+      const clean = renameDraft.trim();
+      if (clean && clean !== (tab ? tabLabel(tab) : '')) {
+        onRenameTab(renamingTabId, clean);
+      }
     }
     renamingTabId = null;
   }

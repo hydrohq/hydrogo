@@ -67,6 +67,18 @@ describe('DashboardToolbar', () => {
     unmount();
   });
 
+  it('does not persist a built-in rename when the label was left unchanged', async () => {
+    const { props, unmount } = renderToolbar();
+    await fireEvent.click(screen.getByTestId('dashboard-tab-options'));
+    await tick();
+    await fireEvent.click(screen.getAllByRole('menuitem')[0]);
+    await tick();
+    const input = screen.getByRole('textbox');
+    await fireEvent.submit(input.closest('form')!);
+    expect(props.onRenameTab).not.toHaveBeenCalled();
+    unmount();
+  });
+
   it('shows a custom name for a renamed built-in tab', () => {
     const tabs = defaultTabs();
     tabs[0] = { ...tabs[0], name: 'Satış Panosu' };
@@ -120,6 +132,11 @@ describe('DashboardToolbar', () => {
     scroller.dispatchEvent(new Event('scroll'));
     await tick();
     expect(menu.style.top).toBe('270px');
+
+    top = -64;
+    scroller.dispatchEvent(new Event('scroll'));
+    await tick();
+    expect(menu.style.top).toBe('8px');
     scroller.remove();
     unmount();
   });

@@ -128,6 +128,50 @@ describe('dashboardLayout', () => {
     expect(dashboardLayout.tabs.some((t) => t.name === 'Legacy Custom')).toBe(false);
   });
 
+  it('preserves the legacy admin layout when a non-admin opens the dashboard first', () => {
+    const legacyTabs = [
+      {
+        id: 'overview',
+        name: 'Overview',
+        builtin: true,
+        cards: [
+          { uid: 'legacy_rev', cardId: 'kpi_revenue_14d', w: 3, h: 2 },
+          { uid: 'legacy_audit', cardId: 'list_recent_activity', w: 4, h: 6 },
+        ],
+      },
+      {
+        id: 'founder_view',
+        name: 'Founder View',
+        builtin: false,
+        cards: [{ uid: 'legacy_founder', cardId: 'kpi_revenue_14d', w: 6, h: 2 }],
+      },
+    ];
+    localStorage.setItem('hydro_admin_dashboard_tabs_v1', JSON.stringify(legacyTabs));
+    localStorage.setItem('hydro_admin_dashboard_active_tab_v1', 'founder_view');
+
+    const editorFlags: DashboardContextFlags = {
+      hasCommerce: true,
+      hasWorkflows: true,
+      hasInvoices: true,
+      hasPages: false,
+      hasNews: false,
+      hasOverviewStats: false,
+      canViewAudit: false,
+    };
+    dashboardLayout.init(editorFlags, true, 'https://one.example:editor');
+    expect(dashboardLayout.tabs.some((t) => t.name === 'Founder View')).toBe(true);
+    expect(dashboardLayout.tabs.flatMap((t) => t.cards.map((c) => c.cardId))).not.toContain('list_recent_activity');
+    expect(localStorage.getItem('hydro_admin_dashboard_tabs_v1')).not.toBeNull();
+
+    dashboardLayout.init(STORE_FLAGS, true, 'https://one.example:admin');
+    const adminTabs = dashboardLayout.tabs;
+    expect(adminTabs.some((t) => t.name === 'Founder View')).toBe(true);
+    expect(adminTabs.flatMap((t) => t.cards.map((c) => c.cardId))).toContain('list_recent_activity');
+    expect(dashboardLayout.activeTabId).toBe('founder_view');
+    expect(localStorage.getItem('hydro_admin_dashboard_tabs_v1')).toBeNull();
+    expect(localStorage.getItem('hydro_admin_dashboard_active_tab_v1')).toBeNull();
+  });
+
   it('skips retired or unavailable stored cards and scopes storage per user and project', () => {
     const scopeA = 'https://one.example:user-a';
     const scopeB = 'https://one.example:user-b';

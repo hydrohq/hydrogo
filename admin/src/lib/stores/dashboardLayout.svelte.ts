@@ -154,7 +154,7 @@ function storageKey(base: string, scope: string): string {
   return scope ? `${base}:${scope}` : base;
 }
 
-function readTabsFromKey(key: string, flags: DashboardContextFlags): DashboardTabConfig[] | null {
+function readTabsFromKey(key: string, flags: DashboardContextFlags | null): DashboardTabConfig[] | null {
   try {
     if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') return null;
     const raw = localStorage.getItem(key);
@@ -166,7 +166,7 @@ function readTabsFromKey(key: string, flags: DashboardContextFlags): DashboardTa
       if (!tab || typeof tab.id !== 'string' || typeof tab.name !== 'string' || !Array.isArray(tab.cards)) continue;
       const cards: DashboardCardInstance[] = [];
       for (const c of tab.cards) {
-        if (!c || typeof c.cardId !== 'string' || !isCardAvailable(c.cardId, flags)) continue;
+        if (!c || typeof c.cardId !== 'string' || (flags && !isCardAvailable(c.cardId, flags))) continue;
         cards.push({
           uid: typeof c.uid === 'string' && c.uid ? c.uid : makeUid(c.cardId),
           cardId: c.cardId,
@@ -192,9 +192,11 @@ function readStoredTabs(flags: DashboardContextFlags, scope: string): DashboardT
 }
 
 /**
- * Moves the old unscoped layout into this user's scoped key once. The legacy
- * keys are removed afterwards so a shared browser never leaks one user's
- * layout to the next.
+ * Copies the old unscoped layout into this user's scoped key once. The copy
+ * is unfiltered so a non-admin opening the dashboard first cannot strip
+ * admin-only cards from what an admin later migrates. Legacy keys are removed
+ * only after an admin claims them; otherwise a non-admin would destroy the
+ * previous admin's tabs before that admin signs in on this browser.
  */
 function migrateLegacyStorage(flags: DashboardContextFlags, scope: string): void {
   if (!scope) return;
@@ -204,16 +206,23 @@ function migrateLegacyStorage(flags: DashboardContextFlags, scope: string): void
     const legacyActive = localStorage.getItem(ACTIVE_TAB_KEY);
     if (legacyTabs === null && legacyActive === null) return;
     const scopedKey = storageKey(STORAGE_KEY, scope);
+    const scopedActiveKey = storageKey(ACTIVE_TAB_KEY, scope);
+    let hasUsableLegacy = false;
     if (legacyTabs !== null && localStorage.getItem(scopedKey) === null) {
-      const migrated = readTabsFromKey(STORAGE_KEY, flags);
-      if (migrated) localStorage.setItem(scopedKey, JSON.stringify(migrated));
+      const migrated = readTabsFromKey(STORAGE_KEY, null);
+      if (migrated) {
+        localStorage.setItem(scopedKey, JSON.stringify(migrated));
+        hasUsableLegacy = true;
+      }
     }
     if (legacyActive !== null) {
-      const scopedActiveKey = storageKey(ACTIVE_TAB_KEY, scope);
       if (localStorage.getItem(scopedActiveKey) === null) localStorage.setItem(scopedActiveKey, legacyActive);
+      hasUsableLegacy = true;
     }
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(ACTIVE_TAB_KEY);
+    if (flags.hasOverviewStats || !hasUsableLegacy) {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(ACTIVE_TAB_KEY);
+    }
   } catch {
     // ignore storage errors; the dashboard falls back to defaults
   }
