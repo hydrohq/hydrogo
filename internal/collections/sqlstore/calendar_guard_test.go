@@ -297,19 +297,29 @@ func runCalendarGuardOuterTransactionContract(t *testing.T, db database.Executor
 	if err := service.CreateSchema(ctx, schema); err != nil {
 		t.Fatal(err)
 	}
-	var saved collections.Record
+	var saved, second collections.Record
 	err := service.InTransaction(ctx, func(tx collections.Service) error {
 		var err error
 		saved, err = tx.CreateRecord(ctx, schema.ID, map[string]any{
 			"title": "Batch booking", "room": "r1",
 			"starts_at": "2026-12-22T09:00:00Z", "ends_at": "2026-12-22T10:00:00Z",
 		})
+		if err != nil {
+			return err
+		}
+		// A second write to the same calendar source inside the same outer
+		// transaction (CSV import / batch / copyLines) must reuse the held
+		// lock rather than opening a second connection and timing out.
+		second, err = tx.CreateRecord(ctx, schema.ID, map[string]any{
+			"title": "Batch booking 2", "room": "r1",
+			"starts_at": "2026-12-22T11:00:00Z", "ends_at": "2026-12-22T12:00:00Z",
+		})
 		return err
 	})
 	if err != nil {
 		t.Fatalf("calendar create inside outer transaction: %v", err)
 	}
-	if saved.ID == "" {
-		t.Fatal("calendar create inside outer transaction returned no record")
+	if saved.ID == "" || second.ID == "" {
+		t.Fatalf("calendar create inside outer transaction returned no record: %q %q", saved.ID, second.ID)
 	}
 }

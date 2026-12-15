@@ -14,8 +14,9 @@ import (
 // lockReleases collects session locks acquired while an outer transaction is
 // active and releases them once that transaction has committed or rolled back.
 type lockReleases struct {
-	mu  sync.Mutex
-	fns []func()
+	mu   sync.Mutex
+	fns  []func()
+	held map[string]bool
 }
 
 func (l *lockReleases) add(fn func()) {
@@ -24,10 +25,36 @@ func (l *lockReleases) add(fn func()) {
 	l.mu.Unlock()
 }
 
+// claim records that the transaction already holds the named session lock. It
+// reports false when a previous call in the same transaction holds it, so the
+// caller reuses that lock instead of opening a second pool connection and
+// waiting for a GET_LOCK it can never get until the transaction ends.
+func (l *lockReleases) claim(name string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.held == nil {
+		l.held = make(map[string]bool)
+	}
+	if l.held[name] {
+		return false
+	}
+	l.held[name] = true
+	return true
+}
+
+// unclaim forgets a claim whose GET_LOCK failed, so a later attempt in the same
+// transaction can try again.
+func (l *lockReleases) unclaim(name string) {
+	l.mu.Lock()
+	delete(l.held, name)
+	l.mu.Unlock()
+}
+
 func (l *lockReleases) releaseAll() {
 	l.mu.Lock()
 	fns := l.fns
 	l.fns = nil
+	l.held = nil
 	l.mu.Unlock()
 	for i := len(fns) - 1; i >= 0; i-- {
 		fns[i]()
@@ -96,13 +123,27 @@ func (s Store) AdvisoryLockSession(ctx context.Context, key string) (release fun
 	if pool == nil {
 		return func() {}, true, fmt.Errorf("mysql session advisory lock for %s requires a database pool outside the transaction", key)
 	}
+	name := mysqlAdvisoryLockName(key)
+	// Batch, CSV import and copyLines write several rows to the same calendar
+	// source inside one outer transaction. Re-acquiring the same key would open
+	// a second connection and block on GET_LOCK until the 10s timeout, so the
+	// second and later calls reuse the lock the transaction already holds.
+	if inTx && s.releases != nil && !s.releases.claim(name) {
+		return func() {}, true, nil
+	}
 	conn, err := pool.Conn(ctx)
 	if err != nil {
+		if inTx && s.releases != nil {
+			s.releases.unclaim(name)
+		}
 		return func() {}, true, err
 	}
-	releaseLock, err := acquireMySQLAdvisoryLock(ctx, conn, mysqlAdvisoryLockName(key), key)
+	releaseLock, err := acquireMySQLAdvisoryLock(ctx, conn, name, key)
 	if err != nil {
 		_ = conn.Close()
+		if inTx && s.releases != nil {
+			s.releases.unclaim(name)
+		}
 		return func() {}, true, err
 	}
 	releaseSession := func() {
@@ -111,7 +152,10 @@ func (s Store) AdvisoryLockSession(ctx context.Context, key string) (release fun
 	}
 	if inTx && s.releases != nil {
 		// Keep the lock until the outer transaction commit/rollback finished.
-		s.releases.add(releaseSession)
+		s.releases.add(func() {
+			releaseSession()
+			s.releases.unclaim(name)
+		})
 		return func() {}, true, nil
 	}
 	return releaseSession, true, nil
