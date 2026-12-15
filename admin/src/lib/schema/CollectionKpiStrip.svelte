@@ -161,23 +161,21 @@
 
 {#if tiles.length > 0}
   <div
-    class="grid gap-3 {gridColsClass}"
+    class="grid {gridColsClass} border-b border-border divide-y sm:divide-y-0 sm:divide-x divide-border bg-background"
     data-testid="collection-kpi-strip"
     aria-label={collection.plural || collection.label}
   >
     {#each tiles as tile (tile.id)}
-      <div class="rounded-xl border border-border bg-card px-4 py-3 shadow-xs min-w-0">
-        <div class="text-[11px] font-medium text-muted-foreground truncate">{tile.label}</div>
-        <div class="mt-1 flex items-baseline justify-between gap-2 min-w-0">
-          <span
-            class="text-lg font-semibold tracking-tight text-foreground truncate {tile.mono ? 'tabular-nums' : ''}"
-          >{tile.value}</span>
-          {#if tile.badge}
-            <span
-              class="shrink-0 inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums"
-            >{tile.badge}</span>
-          {/if}
+      <div class="px-4 py-3.5 lg:px-5 min-w-0">
+        <div class="text-xs text-muted-foreground truncate">{tile.label}</div>
+        <div class="mt-1 text-xl font-semibold tracking-tight text-foreground truncate {tile.mono ? 'tabular-nums' : ''}">
+          {tile.value}
         </div>
+        {#if tile.badge}
+          <div class="mt-0.5 text-[11px] text-muted-foreground truncate tabular-nums">
+            {tile.badge}
+          </div>
+        {/if}
       </div>
     {/each}
   </div>

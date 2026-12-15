@@ -173,19 +173,19 @@
 <svelte:window onclick={handleWindowClick} onkeydown={handleWindowKey} />
 
 <tfoot
-  class="border-t border-border bg-muted/25 text-xs text-muted-foreground"
+  class="border-t border-border bg-background text-xs text-muted-foreground"
   data-testid="table-calculate-footer"
 >
   <tr>
     {#if bulkEnabled}
-      <td class="px-4 py-2.5"></td>
+      <td class="px-4 py-2 border-r border-border/50"></td>
     {/if}
     {#each listFields as field (fieldKey(field))}
       {@const key = fieldKey(field)}
       {@const currentMetric = selectedMetric[key] ?? ''}
       {@const res = results[key]}
       {@const isNum = field.kind === 'number'}
-      <td class="px-4 py-2.5 align-middle {isNum ? 'text-right' : ''}">
+      <td class="px-3.5 py-2 align-middle border-r border-border/50 last:border-r-0 {isNum ? 'text-right' : ''}">
         {#if canCalcField(field)}
           <div class="inline-flex items-center gap-1.5" data-calc-root>
             <button
@@ -216,9 +216,9 @@
       </td>
     {/each}
     {#if hasStatus}
-      <td class="px-4 py-2.5"></td>
+      <td class="px-3.5 py-2 border-r border-border/50"></td>
     {/if}
-    <td class="px-4 py-2.5"></td>
+    <td class="px-4 py-2"></td>
   </tr>
 </tfoot>
 

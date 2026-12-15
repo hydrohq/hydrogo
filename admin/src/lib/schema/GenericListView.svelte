@@ -22,9 +22,10 @@
   import SavedViewsBar from './SavedViewsBar.svelte';
   import ListOverflowMenu from './ListOverflowMenu.svelte';
   import RecordPreviewDrawer from './RecordPreviewDrawer.svelte';
-  import { buildAggregateFilterParams, humanizeOptionLabel, type CalcMetric } from './aggregateQuery';
+  import { buildAggregateFilterParams, type CalcMetric } from './aggregateQuery';
   import {
     buildSharedFilterParams,
+    legacyFilterOptions,
     readableFilterableFields,
     readableListableFields,
     type FilterRule,
@@ -488,82 +489,95 @@
     >{t('schema.backToDashboard')}</button>
   </div>
 {:else}
-  <div class="flex flex-1 flex-col gap-4 md:gap-6">
-    <!-- Toolbar -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+  <div class="-mx-4 -my-4 lg:-mx-6 lg:-my-6 flex flex-1 flex-col bg-background">
+    <!-- Band 1: Unified Full-Bleed Views, Saved Presets & Controls Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-background px-4 py-1.5 lg:px-5 min-h-11">
+      <div class="flex min-w-0 basis-full sm:basis-auto sm:flex-1 flex-wrap items-center gap-1.5">
         {#if hasStatus}
-          <div class="inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground">
+          <div class="inline-flex h-7 items-center rounded-md bg-muted/60 p-0.5 text-muted-foreground">
             <button
               type="button"
-              class="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-all cursor-pointer {statusFilter === '' ? 'bg-background text-foreground shadow-xs' : 'hover:bg-background/50 hover:text-foreground'}"
+              class="inline-flex items-center justify-center whitespace-nowrap rounded px-2.5 h-6 text-xs transition-colors cursor-pointer {statusFilter === '' ? 'bg-background text-foreground font-medium shadow-2xs' : 'hover:text-foreground'}"
               onclick={() => { statusFilter = ''; }}
             >{t('common.all')}</button>
             <button
               type="button"
-              class="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-all cursor-pointer {statusFilter === 'published' ? 'bg-background text-foreground shadow-xs' : 'hover:bg-background/50 hover:text-foreground'}"
+              class="inline-flex items-center justify-center whitespace-nowrap rounded px-2.5 h-6 text-xs transition-colors cursor-pointer {statusFilter === 'published' ? 'bg-background text-foreground font-medium shadow-2xs' : 'hover:text-foreground'}"
               onclick={() => { statusFilter = 'published'; }}
             >{t('common.published')}</button>
             <button
               type="button"
-              class="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-all cursor-pointer {statusFilter === 'draft' ? 'bg-background text-foreground shadow-xs' : 'hover:bg-background/50 hover:text-foreground'}"
+              class="inline-flex items-center justify-center whitespace-nowrap rounded px-2.5 h-6 text-xs transition-colors cursor-pointer {statusFilter === 'draft' ? 'bg-background text-foreground font-medium shadow-2xs' : 'hover:text-foreground'}"
               onclick={() => { statusFilter = 'draft'; }}
             >{t('news.list.drafts')}</button>
           </div>
-        {:else}
-          <div class="text-sm font-medium text-muted-foreground">
-            {collectionLabel(collection.id, collection.plural || collection.label || type, collection.labels)}
-          </div>
         {/if}
 
-        {#each filterableFields as ff (getFieldKey(ff))}
-          {@const fk = getFieldKey(ff)}
-          {@const opts =
-            ff.kind === 'boolean'
-              ? [
-                  { value: 'true', label: t('common.yes') },
-                  { value: 'false', label: t('common.no') },
-                ]
-              : (ff.options || []).map((opt) => ({
-                  value: typeof opt === 'string' ? opt : String(opt.value),
-                  label: typeof opt === 'string' ? humanizeOptionLabel(opt) : opt.label,
-                }))}
-          <FilterMenuButton
-            label={ff.label || fk}
-            value={fieldFilters[fk] ?? ''}
-            options={opts}
-            onchange={(val) => {
-              const next = { ...fieldFilters };
-              if (val === '') delete next[fk];
-              else next[fk] = val;
-              fieldFilters = next;
+        {#if collection.views?.tabs?.length}
+          <ViewTabsBar
+            endpoint={csvBase}
+            tabs={collection.views.tabs}
+            {activeTabId}
+            refreshKey={tabCountsRefresh}
+            onSelect={(tab) => {
+              activeTabId = tab?.id ?? null;
+              page = 1;
             }}
           />
-        {/each}
+        {/if}
 
-        {#if collection.source === 'content_type'}
-          <CompoundFilterBuilder
-            fields={compoundFilterFields}
-            rules={filterRules}
-            onchange={(nextRules) => { filterRules = nextRules; }}
+        {#if bulkEnabled && viewMode === 'list'}
+          <SavedViewsBar
+            endpoint={csvBase}
+            activeViewId={activeSavedViewId}
+            currentConfig={currentSavedViewConfig}
+            canShare={auth.hasPermission('admin.content.write')}
+            onSelect={applySavedView}
           />
+        {/if}
+
+        {#if collection.source !== 'content_type'}
+          {#each filterableFields as ff (getFieldKey(ff))}
+            {@const fk = getFieldKey(ff)}
+            <FilterMenuButton
+              label={ff.label || fk}
+              value={fieldFilters[fk] ?? ''}
+              options={legacyFilterOptions(ff)}
+              onchange={(val) => {
+                const next = { ...fieldFilters };
+                if (val === '') delete next[fk];
+                else next[fk] = val;
+                fieldFilters = next;
+              }}
+            />
+          {/each}
         {/if}
       </div>
 
-      <!-- Search & Action Buttons -->
-      <div class="flex flex-wrap items-center justify-end gap-2 xl:flex-nowrap">
-        <div class="relative w-full sm:w-48 xl:w-52 shrink-0">
-          <svg class="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <!-- Right Controls: Compact Search, Filter, Columns, Overflow, Modes, CTA (all h-7) -->
+      <div class="flex w-full sm:w-auto flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:flex-nowrap min-w-0">
+        <div class="relative w-full sm:w-44 lg:w-52">
+          <svg class="absolute left-2.5 top-1.5 size-3.5 text-muted-foreground pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
           <input
             type="search"
-            placeholder={t('schema.search', { name: (collection.plural || collection.label || type).toLowerCase() })}
+            placeholder={t('schema.search', { name: collectionLabel(collection.id, collection.plural || collection.label || type, collection.labels).toLowerCase() })}
             bind:value={search}
-            class="h-8 w-full rounded-md border border-input bg-background pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring shadow-xs"
+            class="h-7 w-full rounded-md border border-input bg-muted/35 pl-7 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring focus:bg-background transition-colors"
           />
         </div>
+
+        {#if collection.source === 'content_type'}
+          <CompoundFilterBuilder
+            fields={compoundFilterFields}
+            rules={filterRules}
+            mode="trigger"
+            align="right"
+            onchange={(nextRules) => { filterRules = nextRules; }}
+          />
+        {/if}
 
         {#if viewMode === 'list' && allListableFields.length > 1}
           <ColumnPickerMenu
@@ -587,24 +601,24 @@
         />
 
         {#if collection.views?.kanban || collection.views?.calendar}
-          <div class="inline-flex h-8 items-center rounded-md border border-input bg-muted p-0.5 text-muted-foreground">
+          <div class="inline-flex h-7 items-center rounded-md border border-input bg-muted/60 p-0.5 text-muted-foreground">
             <button
               type="button"
               onclick={() => { viewMode = 'list'; }}
-              class="h-7 px-2.5 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'list' ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
+              class="h-6 px-2 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'list' ? 'bg-background text-foreground shadow-2xs' : 'hover:text-foreground'}"
             >{t('schema.views.listMode')}</button>
             {#if collection.views?.kanban}
               <button
                 type="button"
                 onclick={() => { viewMode = 'kanban'; }}
-                class="h-7 px-2.5 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'kanban' ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
+                class="h-6 px-2 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'kanban' ? 'bg-background text-foreground shadow-2xs' : 'hover:text-foreground'}"
               >{collection.views.kanban.label || t('schema.views.kanbanMode')}</button>
             {/if}
             {#if collection.views?.calendar}
               <button
                 type="button"
                 onclick={() => { viewMode = 'calendar'; }}
-                class="h-7 px-2.5 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'calendar' ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
+                class="h-6 px-2 rounded text-xs font-medium cursor-pointer transition-colors {viewMode === 'calendar' ? 'bg-background text-foreground shadow-2xs' : 'hover:text-foreground'}"
               >{collection.views.calendar.label || t('schema.views.calendarMode')}</button>
             {/if}
           </div>
@@ -612,7 +626,7 @@
 
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium shadow-xs cursor-pointer shrink-0 transition-colors"
+          class="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium shadow-xs cursor-pointer shrink-0 transition-colors"
           onclick={openCreate}
         >
           <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -624,31 +638,20 @@
       </div>
     </div>
 
-    {#if collection.views?.tabs?.length}
-      <ViewTabsBar
-        endpoint={csvBase}
-        tabs={collection.views.tabs}
-        {activeTabId}
-        refreshKey={tabCountsRefresh}
-        onSelect={(tab) => {
-          activeTabId = tab?.id ?? null;
-          page = 1;
-        }}
-      />
-    {/if}
-
-    {#if bulkEnabled && viewMode === 'list'}
-      <SavedViewsBar
-        endpoint={csvBase}
-        activeViewId={activeSavedViewId}
-        currentConfig={currentSavedViewConfig}
-        canShare={auth.hasPermission('admin.content.write')}
-        onSelect={applySavedView}
-      />
+    <!-- Band 1b: Dedicated Active Compound Filter Chips Strip -->
+    {#if collection.source === 'content_type' && filterRules.length > 0}
+      <div class="border-b border-border bg-muted/20 px-4 py-1.5 lg:px-5">
+        <CompoundFilterBuilder
+          fields={compoundFilterFields}
+          rules={filterRules}
+          mode="chips"
+          onchange={(nextRules) => { filterRules = nextRules; }}
+        />
+      </div>
     {/if}
 
     {#if bulkEnabled && selectedIds.length > 0}
-      <div class="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/50 px-4 py-2 text-xs">
+      <div class="flex items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs lg:px-5">
         <span>{t('schema.selected', { count: selectedIds.length })}</span>
         <div class="flex items-center gap-2">
           <button type="button" class="h-7 px-2.5 rounded-md border border-input bg-background hover:bg-accent cursor-pointer" onclick={() => { selected = {}; }}>{t('schema.clearSelection')}</button>
@@ -657,12 +660,13 @@
       </div>
     {/if}
     {#if importMessage}
-      <p class="text-xs {importFailed ? 'text-destructive' : 'text-muted-foreground'}" role={importFailed ? 'alert' : 'status'}>{importMessage}</p>
+      <p class="border-b border-border px-4 py-1.5 text-xs lg:px-5 {importFailed ? 'text-destructive' : 'text-muted-foreground'}" role={importFailed ? 'alert' : 'status'}>{importMessage}</p>
     {/if}
     {#if bulkError}
-      <p class="text-xs text-destructive" role="alert">{bulkError}</p>
+      <p class="border-b border-border px-4 py-1.5 text-xs text-destructive lg:px-5" role="alert">{bulkError}</p>
     {/if}
 
+    <!-- Band 2: Flush Edge-to-Edge KPI Strip -->
     {#if viewMode === 'list' && collection.source === 'content_type'}
       <CollectionKpiStrip
         {collection}
@@ -673,8 +677,8 @@
       />
     {/if}
 
-    <!-- Table Container -->
-    <div class="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+    <!-- Band 3: Flush Edge-to-Edge Data Grid -->
+    <div class="flex flex-1 flex-col bg-background overflow-hidden">
       {#if viewMode === 'calendar' && collection.views?.calendar}
         <div class="p-4">
           <CalendarGridView

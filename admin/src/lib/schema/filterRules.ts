@@ -193,3 +193,17 @@ export function formatFilterRuleChip(rule: FilterRule, field: Field | undefined)
   }
   return `${fieldLabel} ${filterOpSymbol(rule.op)} ${displayValue}`;
 }
+
+/** Maps a boolean/select field into dropdown options for legacy non-content collections. */
+export function legacyFilterOptions(f: Field): { value: string; label: string }[] {
+  if (f.kind === 'boolean') {
+    return [
+      { value: 'true', label: t('common.yes') },
+      { value: 'false', label: t('common.no') },
+    ];
+  }
+  return (f.options || []).map((opt) => ({
+    value: typeof opt === 'string' ? opt : String(opt.value),
+    label: typeof opt === 'string' ? humanizeOptionLabel(opt) : opt.label,
+  }));
+}

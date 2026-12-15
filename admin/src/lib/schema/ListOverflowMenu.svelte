@@ -38,7 +38,7 @@
       aria-expanded={open}
       data-testid="list-overflow-menu"
       onclick={() => { open = !open; }}
-      class="inline-flex items-center justify-center size-8 rounded-md border border-input bg-background hover:bg-accent text-muted-foreground hover:text-foreground shadow-xs cursor-pointer transition-colors"
+      class="inline-flex items-center justify-center size-7 rounded-md border border-transparent hover:border-border bg-transparent hover:bg-muted/70 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
     >
       <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <circle cx="12" cy="12" r="1"></circle>

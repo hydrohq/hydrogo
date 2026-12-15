@@ -1,16 +1,23 @@
 <script lang="ts">
-  import { groupCollections, isQuickCreateCollection, getInitialGroupCollapsed, setGroupCollapsedStorage } from './sidebarGroups';
+  import { groupCollections, getInitialGroupCollapsed, setGroupCollapsedStorage } from './sidebarGroups';
+  import SidebarQuickCreate from './SidebarQuickCreate.svelte';
   import { onMount } from 'svelte';
   import { api } from '$lib/api/client';
   import type { RefundsRequiredCount } from '$lib/api/types';
   import { i18n, t } from '$lib/i18n/index.svelte';
-  import { collectionLabel } from '$lib/i18n/labels';
   import { auth } from '$lib/stores/auth.svelte';
   import { schema } from '$lib/stores/schema.svelte';
   import { router } from '$lib/router.svelte';
   import { sidebar } from '$lib/stores/sidebar.svelte';
   import { sidebarData } from '$lib/stores/sidebarData.svelte';
-  import { workspaceStore } from '$lib/stores/workspace.svelte';
+  import {
+    buildDefaultWorkspaces,
+    BUILTIN_WS_ALL,
+    BUILTIN_WS_CONTENT,
+    BUILTIN_WS_OPERATIONS,
+    BUILTIN_WS_STORE,
+    workspaceStore,
+  } from '$lib/stores/workspace.svelte';
   import { getExtensionNavItems, mergeSidebarGroups } from '$lib/extensions/registry';
   import BrandLogo from '$lib/components/ui/BrandLogo.svelte';
   import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
@@ -129,9 +136,31 @@
   });
 
   const appShell = $derived(schema.appShell);
-  const workspaces = $derived(appShell?.workspaces ?? []);
+  const configuredWorkspaces = $derived(appShell?.workspaces ?? []);
+  const workspaces = $derived(
+    configuredWorkspaces.length > 0
+      ? configuredWorkspaces
+      : appShell?.app_mode
+        ? []
+        : buildDefaultWorkspaces(schema.schema?.modules, schema.collections, t)
+  );
   const activeWorkspace = $derived(workspaceStore.resolve(workspaces));
-  const effectiveShell = $derived(activeWorkspace ?? appShell);
+  const isBuiltinWorkspace = $derived(Boolean(activeWorkspace?.id.startsWith('__')));
+  const effectiveShell = $derived(
+    activeWorkspace && !isBuiltinWorkspace ? activeWorkspace : appShell
+  );
+  const activePerspective = $derived(
+    isBuiltinWorkspace && activeWorkspace ? activeWorkspace.id : BUILTIN_WS_ALL
+  );
+  const showContentNav = $derived(
+    activePerspective === BUILTIN_WS_ALL || activePerspective === BUILTIN_WS_CONTENT
+  );
+  const showOperationsNav = $derived(
+    activePerspective === BUILTIN_WS_ALL || activePerspective === BUILTIN_WS_OPERATIONS
+  );
+  const showStoreSection = $derived(
+    activePerspective === BUILTIN_WS_ALL || activePerspective === BUILTIN_WS_STORE
+  );
   const isAppMode = $derived(!isConsoleMode && Boolean(effectiveShell?.app_mode));
   const hideQuickCreate = $derived(Boolean(effectiveShell?.hide_quick_create ?? isAppMode));
   const showSystem = $derived(effectiveShell ? effectiveShell.show_system : true);
@@ -225,32 +254,32 @@
 {/if}
 
 <aside
-  class="fixed inset-y-0 left-0 z-50 flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-all duration-200 ease-in-out md:static md:z-0 {sidebar.open ? 'w-64' : 'w-16'} {sidebar.mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}"
+  class="fixed inset-y-0 left-0 z-50 flex h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-all duration-200 ease-in-out md:static md:z-0 {sidebar.open ? 'w-56' : 'w-16'} {sidebar.mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}"
 >
-  <!-- SidebarHeader: Brand (Matches official shadcn AppSidebar SidebarHeader) -->
-  <div class="flex h-12 shrink-0 items-center justify-between border-b border-sidebar-border px-3">
-    <a
-      href="/admin{defaultHomeRoute === '/' ? '' : defaultHomeRoute}"
-      onclick={() => handleNavigate(defaultHomeRoute)}
-      class="flex w-full items-center gap-2 rounded-md p-1.5 text-left text-sm font-semibold transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-    >
-      <BrandLogo size="md" showText={sidebar.open} />
-      {#if isConsoleMode && sidebar.open}
-        <span class="ml-auto text-[10px] font-medium tracking-wide px-1.5 py-0.5 rounded border border-sidebar-border bg-sidebar-accent text-muted-foreground">
-          {t('nav.consoleBadge')}
-        </span>
-      {/if}
-    </a>
+  <!-- SidebarHeader: Integrated Accordee-style Workspace Switcher / Brand -->
+  <div class="flex h-12 shrink-0 items-center justify-between border-b border-sidebar-border px-2.5 gap-1">
+    {#if !isConsoleMode && workspaces.length > 1}
+      <WorkspaceSwitcher
+        {workspaces}
+        activeId={activeWorkspace?.id ?? ''}
+        collapsed={!sidebar.open}
+        onselect={handleWorkspaceSelect}
+      />
+    {:else}
+      <a
+        href="/admin{defaultHomeRoute === '/' ? '' : defaultHomeRoute}"
+        onclick={() => handleNavigate(defaultHomeRoute)}
+        class="flex w-full items-center gap-2 rounded-md p-1.5 text-left text-sm font-semibold transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+      >
+        <BrandLogo size="md" showText={sidebar.open} />
+        {#if isConsoleMode && sidebar.open}
+          <span class="ml-auto text-[10px] font-medium tracking-wide px-1.5 py-0.5 rounded border border-sidebar-border bg-sidebar-accent text-muted-foreground">
+            {t('nav.consoleBadge')}
+          </span>
+        {/if}
+      </a>
+    {/if}
   </div>
-
-  {#if !isConsoleMode && workspaces.length > 1}
-    <WorkspaceSwitcher
-      {workspaces}
-      activeId={activeWorkspace?.id ?? ''}
-      collapsed={!sidebar.open}
-      onselect={handleWorkspaceSelect}
-    />
-  {/if}
 
   <!-- SidebarContent (Matches official NavMain, NavDocuments, NavSecondary) -->
   <div class="flex flex-1 flex-col gap-2 overflow-y-auto px-2 py-2">
@@ -351,100 +380,16 @@
       </div>
     {:else}
       {#if !hideQuickCreate}
-      <!-- Quick Create Button & Inbox (official nav-main.tsx layout) -->
-    <div class="flex items-center gap-2 pt-1 pb-1 relative" data-dropdown="quick-create">
-      {#if can('admin.content.write') || can('admin.media.manage')}
-      <button
-        type="button"
-        onclick={() => { showQuickCreate = !showQuickCreate; }}
-        class="flex flex-1 items-center justify-center gap-2 h-9 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 transition-colors shadow-xs cursor-pointer px-3 {sidebar.open ? '' : 'justify-center !px-0'}"
-        title={t('nav.quickCreate')}
-      >
-        <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="12" y1="8" x2="12" y2="16"></line>
-          <line x1="8" y1="12" x2="16" y2="12"></line>
-        </svg>
-        {#if sidebar.open}
-          <span class="truncate">{t('nav.quickCreate')}</span>
-        {/if}
-      </button>
-      {/if}
-
-      {#if sidebar.open && isAdmin}
-        <button
-          type="button"
-          onclick={() => handleNavigate('/audit')}
-          class="size-9 shrink-0 flex items-center justify-center rounded-md border border-sidebar-border bg-background hover:bg-sidebar-accent text-sidebar-foreground transition-colors cursor-pointer shadow-xs"
-          title={t('nav.auditLog')}
-        >
-          <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect width="20" height="16" x="2" y="4" rx="2"></rect>
-            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
-          </svg>
-          <span class="sr-only">{t('nav.audit')}</span>
-        </button>
-      {/if}
-
-      <!-- Quick Create Dropdown Menu -->
-      {#if showQuickCreate}
-        <div class="absolute left-0 top-11 w-52 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md z-50 text-xs animate-modal-in">
-          <div class="px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
-            {t('nav.createNew')}
-          </div>
-          {#if moduleOn('pages')}
-          <button
-            type="button"
-            class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-accent text-left transition-colors cursor-pointer"
-            onclick={() => handleNavigate('/pages/new')}
-          >
-            <svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-            <span>{t('nav.newPage')}</span>
-          </button>
-          {/if}
-          {#if moduleOn('news')}
-          <button
-            type="button"
-            class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-accent text-left transition-colors cursor-pointer"
-            onclick={() => handleNavigate('/news/new')}
-          >
-            <svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path></svg>
-            <span>{t('nav.newArticle')}</span>
-          </button>
-          {/if}
-          {#if moduleOn('media') && can('admin.media.manage')}
-          <button
-            type="button"
-            class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-accent text-left transition-colors cursor-pointer"
-            onclick={() => handleNavigate('/media')}
-          >
-            <svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path></svg>
-            <span>{t('nav.uploadMedia')}</span>
-          </button>
-          {/if}
-          {#if moduleOn('commerce') && can('admin.commerce.write') && ((schema.schema?.resources?.length ?? 0) === 0 || schema.getCollection('products'))}
-          <button
-            type="button"
-            class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-accent text-left transition-colors cursor-pointer"
-            onclick={() => handleNavigate('/commerce/products/new')}
-          >
-            <svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"></path><path d="M7 7h.01"></path></svg>
-            <span>{t('products.new')}</span>
-          </button>
-          {/if}
-          {#each schema.collections.filter(isQuickCreateCollection) as col (col.id)}
-            <button
-              type="button"
-              class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-accent text-left transition-colors cursor-pointer"
-              onclick={() => handleNavigate(`/content/${col.id}/new`)}
-            >
-              <svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-              <span>{t('nav.newOf', { label: collectionLabel(col.id, col.label, col.labels) })}</span>
-            </button>
-          {/each}
-        </div>
-      {/if}
-    </div>
+        <SidebarQuickCreate
+          open={showQuickCreate}
+          canWriteAny={can('admin.content.write')}
+          canWriteMedia={can('admin.media.manage')}
+          canWriteCommerce={can('admin.commerce.write')}
+          {isAdmin}
+          {moduleOn}
+          onToggle={() => { showQuickCreate = !showQuickCreate; }}
+          onNavigate={handleNavigate}
+        />
       {/if}
 
     {#if isAppMode}
@@ -509,7 +454,7 @@
       </a>
       {/each}
 
-      {#if schema.schema && schema.modules['workflows'] === true}
+      {#if showOperationsNav && schema.schema && schema.modules['workflows'] === true}
       {@const approvalsBadge = sidebarData.badgeFor('approvals')}
       <a
         href="/admin/approvals"
@@ -537,7 +482,7 @@
       </a>
       {/if}
 
-      {#if moduleOn('pages')}
+      {#if showContentNav && moduleOn('pages')}
       <!-- Pages -->
       <a
         href="/admin/pages"
@@ -554,7 +499,7 @@
       </a>
       {/if}
 
-      {#if moduleOn('news')}
+      {#if showContentNav && moduleOn('news')}
       <!-- News -->
       <a
         href="/admin/news"
@@ -575,7 +520,7 @@
       </a>
       {/if}
 
-      {#if moduleOn('media') && can('admin.media.manage')}
+      {#if showContentNav && moduleOn('media') && can('admin.media.manage')}
       <!-- Media -->
       <a
         href="/admin/media"
@@ -595,9 +540,11 @@
       {/if}
     </div>
 
-    <SidebarStoreNav {moduleOn} {can} {isActive} {handleNavigate} {unresolvedRefundCount} {pendingReviews} />
+    {#if showStoreSection}
+      <SidebarStoreNav {moduleOn} {can} {isActive} {handleNavigate} {unresolvedRefundCount} {pendingReviews} />
+    {/if}
 
-    {#if visibleCollections.length > 0}
+    {#if showOperationsNav && visibleCollections.length > 0}
       <SidebarDocumentsNav
         {collectionGroups}
         canWriteContent={can('admin.content.write')}

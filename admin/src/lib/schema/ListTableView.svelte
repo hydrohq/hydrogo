@@ -57,26 +57,45 @@
   }: Props = $props();
 
   const fieldKey = (f: Field) => f.id || f.name || '';
+
+  function fieldGlyph(kind: string): string {
+    switch (kind) {
+      case 'number':
+        return '#';
+      case 'select':
+        return '◎';
+      case 'boolean':
+        return '☑';
+      case 'date':
+      case 'datetime':
+        return '◷';
+      case 'relation':
+        return '↗';
+      default:
+        return 'T';
+    }
+  }
 </script>
 
 <div class="overflow-x-auto">
-  <table class="w-full text-left text-sm text-foreground caption-bottom">
-    <thead class="sticky top-0 z-10 bg-muted/50 border-b border-border text-xs text-muted-foreground font-medium">
+  <table class="w-full text-left text-sm text-foreground caption-bottom border-collapse">
+    <thead class="sticky top-0 z-10 bg-muted/20 border-b border-border text-xs text-muted-foreground font-medium">
       <tr>
         {#if bulkEnabled}
-          <th class="h-10 w-10 px-4">
+          <th class="h-9 w-10 px-4 border-r border-border/50">
             <input type="checkbox" checked={allShownSelected} onchange={onToggleAll} aria-label={t('schema.selectAll')} />
           </th>
         {/if}
         {#each fields as field (fieldKey(field))}
           {@const key = fieldKey(field)}
-          <th class="h-10 px-4 font-medium {field.kind === 'number' ? 'text-right' : ''}">
+          <th class="h-9 px-3.5 font-medium border-r border-border/50 last:border-r-0 {field.kind === 'number' ? 'text-right' : ''}">
             {#if canSortField(field)}
               <button
                 type="button"
-                class="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
+                class="inline-flex items-center gap-1.5 hover:text-foreground cursor-pointer"
                 onclick={() => onToggleSort(key)}
               >
+                <span class="text-[10px] font-mono text-muted-foreground/60 select-none" aria-hidden="true">{fieldGlyph(field.kind)}</span>
                 <span>{field.label || key}</span>
                 {#if sortField === key}
                   <span>↑</span>
@@ -85,40 +104,43 @@
                 {/if}
               </button>
             {:else}
-              {field.label || key}
+              <span class="inline-flex items-center gap-1.5">
+                <span class="text-[10px] font-mono text-muted-foreground/60 select-none" aria-hidden="true">{fieldGlyph(field.kind)}</span>
+                <span>{field.label || key}</span>
+              </span>
             {/if}
           </th>
         {/each}
         {#if hasStatus}
-          <th class="h-10 px-4 font-medium">{t('common.status')}</th>
+          <th class="h-9 px-3.5 font-medium border-r border-border/50">{t('common.status')}</th>
         {/if}
-        <th class="h-10 w-48 px-4 font-medium text-right">{t('common.actions')}</th>
+        <th class="h-9 w-40 px-4 font-medium text-right">{t('common.actions')}</th>
       </tr>
     </thead>
-    <tbody class="divide-y divide-border">
+    <tbody class="divide-y divide-border/70">
       {#each items as item (item.id)}
-        <tr class="hover:bg-muted/50 transition-colors cursor-pointer" onclick={() => onPreview(item)}>
+        <tr class="group hover:bg-muted/35 transition-colors cursor-pointer" onclick={() => onPreview(item)}>
           {#if bulkEnabled}
-            <td class="w-10 px-4 py-3" onclick={(e) => e.stopPropagation()}>
+            <td class="w-10 px-4 py-2.5 border-r border-border/50" onclick={(e) => e.stopPropagation()}>
               <input type="checkbox" bind:checked={selected[item.id]} aria-label={t('schema.selectRow')} />
             </td>
           {/if}
           {#each fields as field (fieldKey(field))}
             {@const key = fieldKey(field)}
-            <td class="px-4 py-3 text-xs text-foreground max-w-xs truncate">
+            <td class="px-3.5 py-2.5 text-xs text-foreground max-w-xs truncate border-r border-border/50 last:border-r-0">
               <ListCellValue {item} {field} fieldKey={key} {slugLookup} />
             </td>
           {/each}
           {#if hasStatus}
-            <td class="px-4 py-3">
+            <td class="px-3.5 py-2.5 border-r border-border/50">
               <Badge
                 variant={item.status === 'published' ? 'success' : item.status === 'archived' ? 'destructive' : 'warning'}
                 size="sm"
               >{statusLabel(item.status || 'draft')}</Badge>
             </td>
           {/if}
-          <td class="px-4 py-3 text-right whitespace-nowrap">
-            <div class="inline-flex items-center gap-1">
+          <td class="px-4 py-2.5 text-right whitespace-nowrap">
+            <div class="inline-flex items-center gap-1 opacity-75 group-hover:opacity-100 transition-opacity">
               {#if usesDrafts(collection)}
                 <button
                   type="button"

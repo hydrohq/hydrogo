@@ -47,9 +47,9 @@
       aria-haspopup="menu"
       aria-expanded={open}
       onclick={() => { open = !open; }}
-      class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border text-xs font-medium transition-colors cursor-pointer shadow-xs {hasCustomColumns
-        ? 'border-primary/40 bg-primary/10 text-foreground'
-        : 'border-input bg-background hover:bg-accent text-muted-foreground hover:text-foreground'}"
+      class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs font-medium transition-colors cursor-pointer {hasCustomColumns
+        ? 'border-border bg-muted text-foreground'
+        : 'border-transparent hover:border-border bg-transparent hover:bg-muted/70 text-muted-foreground hover:text-foreground'}"
     >
       <svg class="size-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <rect x="3" y="3" width="18" height="18" rx="2"></rect>
@@ -57,7 +57,7 @@
         <line x1="15" y1="3" x2="15" y2="21"></line>
       </svg>
       <span>{t('schema.columns.button')}</span>
-      <span class="rounded bg-muted px-1 py-0.5 text-[10px] font-mono tabular-nums text-muted-foreground">
+      <span class="text-[11px] font-mono tabular-nums text-muted-foreground">
         {visibleKeys.length}/{allFields.length}
       </span>
     </button>

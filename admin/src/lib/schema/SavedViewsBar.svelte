@@ -149,14 +149,14 @@
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleWindowKey} />
 
-<div class="flex flex-wrap items-center gap-1.5" bind:this={containerEl}>
+<div class="flex flex-wrap items-center gap-1" bind:this={containerEl}>
   {#if views.length > 0}
     <button
       type="button"
       onclick={() => onSelect(null)}
-      class="inline-flex items-center h-7 px-2.5 rounded-md border text-xs font-medium transition-colors cursor-pointer {activeViewId === null
-        ? 'bg-accent text-foreground border-border font-semibold'
-        : 'bg-background text-muted-foreground border-input hover:bg-accent hover:text-foreground'}"
+      class="inline-flex items-center h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {activeViewId === null
+        ? 'bg-muted text-foreground border-border/80 font-medium'
+        : 'bg-transparent text-muted-foreground border-transparent hover:bg-muted/60 hover:text-foreground'}"
     >{t('schema.savedViews.default')}</button>
 
     {#each views as view (view.id)}
@@ -166,16 +166,16 @@
         data-saved-view={view.id}
         aria-pressed={active}
         onclick={() => onSelect(view)}
-        class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs font-medium transition-colors cursor-pointer {active
-          ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-          : 'bg-background text-muted-foreground border-input hover:bg-accent hover:text-foreground'}"
+        class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {active
+          ? 'bg-muted text-foreground border-border/80 font-medium'
+          : 'bg-transparent text-muted-foreground border-transparent hover:bg-muted/60 hover:text-foreground'}"
       >
         <span class="truncate max-w-[10rem]">{view.name}</span>
         {#if view.shared}
           <span
-            class="text-[10px] opacity-75"
+            class="text-[11px] text-muted-foreground tabular-nums"
             title={t('schema.savedViews.sharedBadge')}
-          >• {t('schema.savedViews.sharedBadge')}</span>
+          >· {t('schema.savedViews.sharedBadge')}</span>
         {/if}
       </button>
     {/each}
@@ -187,7 +187,7 @@
         type="button"
         data-testid="edit-saved-view-trigger"
         onclick={openEditPopover}
-        class="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+        class="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-transparent hover:border-border bg-transparent hover:bg-muted/60 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
         title={t('schema.savedViews.manage')}
       >
         <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -258,7 +258,7 @@
       type="button"
       data-testid="save-view-trigger"
       onclick={openSavePopover}
-      class="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-dashed border-input bg-background hover:bg-accent text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+      class="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-transparent hover:border-border bg-transparent hover:bg-muted/60 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
     >
       <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
