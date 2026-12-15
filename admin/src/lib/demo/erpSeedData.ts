@@ -174,7 +174,7 @@ export const ERP_COMMERCE_RESOURCES: Collection[] = [
     plural: 'Categories',
     source: 'content_type',
     type: 'collection',
-    api_path: '/api/v1/admin/content/clients',
+    api_path: '/api/v1/admin/content/categories',
     title_field: 'name',
     fields: [
       { id: 'name', name: 'name', label: 'Name', kind: 'text', required: true, list: true },
@@ -189,7 +189,7 @@ export const ERP_COMMERCE_RESOURCES: Collection[] = [
     plural: 'Products',
     source: 'content_type',
     type: 'collection',
-    api_path: '/api/v1/admin/content/clients',
+    api_path: '/api/v1/admin/content/products',
     title_field: 'name',
     fields: [
       { id: 'name', name: 'name', label: 'Name', kind: 'text', required: true, list: true },

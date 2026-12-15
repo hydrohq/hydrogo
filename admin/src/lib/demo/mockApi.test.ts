@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handleDemoRequest } from './mockApi';
+import { ERP_COMMERCE_RESOURCES } from './erpSeedData';
 
 describe('demo mockApi v0.17.0 showcase', () => {
   beforeEach(() => {
@@ -75,6 +76,25 @@ describe('demo mockApi v0.17.0 showcase', () => {
     await handleDemoRequest('/api/v1/admin/account/devices/ios-ipad-01', { method: 'DELETE' });
     const devs = await handleDemoRequest<{ data: { devices: Array<{ device_id: string }> } }>('/api/v1/admin/account/devices');
     expect(devs.data.devices.some((d) => d.device_id === 'ios-ipad-01')).toBe(false);
+  });
+
+  it('routes every ERP demo collection to its own content endpoint', async () => {
+    const routed = ERP_COMMERCE_RESOURCES.filter((c) => c.api_path);
+    const paths = routed.map((c) => c.api_path);
+    expect(new Set(paths).size).toBe(routed.length);
+    for (const col of routed) {
+      expect(col.api_path).toBe(`/api/v1/admin/content/${col.id}`);
+    }
+
+    await handleDemoRequest('/auth/login', { method: 'POST', body: '{}' });
+    const categories = await handleDemoRequest<{ data: Array<{ id: string; slug: string }> }>(
+      '/api/v1/admin/content/categories'
+    );
+    expect(categories.data.map((r) => r.id)).toEqual(['cat_apparel', 'cat_accessories']);
+    const products = await handleDemoRequest<{ data: Array<{ id: string; name: string }> }>(
+      '/api/v1/admin/content/products'
+    );
+    expect(products.data.map((r) => r.id)).toEqual(['prd_01', 'prd_02']);
   });
 
   it('supports HG-49 compound filters, filtered aggregates, and saved views CRUD', async () => {
