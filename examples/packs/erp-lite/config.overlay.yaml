@@ -1,0 +1,14 @@
+modules:
+  - core
+  - auth
+  - collections
+  - workflows
+  - ledger
+dashboards:
+  - id: erp_overview
+    label: ERP-Lite Overview
+    widgets:
+      - {id: invoice_total, kind: kpi, label: Invoiced Revenue, collection: invoices, aggregate: sum, field: total}
+      - {id: quote_count, kind: kpi, label: Quotes, collection: quotes, aggregate: count}
+      - {id: expense_total, kind: kpi, label: Expenses, collection: expenses, aggregate: sum, field: amount}
+      - {id: invoices_by_status, kind: bar, label: Invoices by Status, collection: invoices, group_by: status, aggregate: sum, field: total}

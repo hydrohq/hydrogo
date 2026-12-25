@@ -1,0 +1,8 @@
+dashboards:
+  - id: crm_overview
+    label: CRM Overview
+    widgets:
+      - {id: total_leads, kind: kpi, label: Total Leads, collection: leads, aggregate: count}
+      - {id: open_deals_value, kind: kpi, label: Pipeline Value, collection: deals, aggregate: sum, field: amount}
+      - {id: deals_by_stage, kind: bar, label: Deals by Stage, collection: deals, group_by: stage, aggregate: sum, field: amount}
+      - {id: open_tasks, kind: kpi, label: Tasks, collection: tasks, aggregate: count}

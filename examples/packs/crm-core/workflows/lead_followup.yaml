@@ -1,0 +1,18 @@
+id: lead_followup
+name: New Lead Follow-up Reminder
+description: Waits 24 hours after a lead is created and creates a follow-up task.
+trigger:
+  event: content.created
+steps:
+  - id: wait_one_day
+    label: Wait 24h
+    action: delay
+    duration: 24h
+    next: create_task
+  - id: create_task
+    label: Create Follow-up Task
+    action: record.create
+    collection: tasks
+    data:
+      subject: "Follow up on new lead"
+      status: "open"

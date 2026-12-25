@@ -1,0 +1,24 @@
+id: tasks
+label: Tasks
+group: CRM
+title_field: subject
+revisions: true
+states:
+  field: status
+  initial: open
+  transitions:
+    - {from: open, to: in_progress}
+    - {from: in_progress, to: done}
+    - {from: open, to: done}
+    - {from: done, to: open}
+fields:
+  - {id: subject, label: Subject, kind: text, required: true, list: true, searchable: true}
+  - {id: account, label: Account, kind: relation, to: accounts, list: true, filterable: true}
+  - {id: deal, label: Deal, kind: relation, to: deals, list: true, filterable: true}
+  - {id: assignee, label: Assignee, kind: text, list: true, filterable: true}
+  - {id: due_at, label: Due Date, kind: date, list: true, filterable: true}
+  - {id: status, label: Status, kind: select, options: [open, in_progress, done], list: true, filterable: true}
+views:
+  tabs:
+    - {id: open, label: Open, filter: "status=open"}
+    - {id: mine, label: Mine, filter: "assignee=@auth.id"}

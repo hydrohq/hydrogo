@@ -1,0 +1,28 @@
+id: leads
+label: Leads
+group: CRM
+title_field: full_name
+revisions: true
+states:
+  field: status
+  initial: new
+  transitions:
+    - {from: new, to: contacted}
+    - {from: contacted, to: qualified}
+    - {from: qualified, to: converted}
+    - {from: new, to: lost}
+    - {from: contacted, to: lost}
+    - {from: qualified, to: lost}
+fields:
+  - {id: full_name, label: Full Name, kind: text, required: true, list: true, searchable: true}
+  - {id: company, label: Company, kind: text, list: true, searchable: true}
+  - {id: email, label: Email, kind: text, list: true, searchable: true}
+  - {id: source, label: Source, kind: select, options: [inbound, referral, outbound, event], list: true, filterable: true}
+  - {id: score, label: Score, kind: number, decimals: 0, list: true, filterable: true}
+  - {id: status, label: Status, kind: select, options: [new, contacted, qualified, converted, lost], list: true, filterable: true}
+  - {id: owner, label: Owner, kind: text, list: true, filterable: true}
+views:
+  kanban: {id: pipeline, label: Lead Pipeline, field: status, title_field: full_name}
+  tabs:
+    - {id: qualified, label: Qualified, filter: "status=qualified"}
+    - {id: mine, label: Mine, filter: "owner=@auth.id"}

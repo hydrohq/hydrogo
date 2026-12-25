@@ -1,0 +1,5 @@
+id: erp-lite
+name: ERP-Lite Starter Pack
+version: 0.1.0
+min_hydro_version: v0.18.0
+description: Ready-to-run ERP-Lite pack with Customers, Products, Quotes, Invoices (exact decimal line items & amend workflow), Expenses, approval workflow, and ledger dashboard config.

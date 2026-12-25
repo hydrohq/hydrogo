@@ -1,0 +1,46 @@
+id: quotes
+label: Quotes
+group: ERP
+title_field: number
+revisions: true
+states:
+  field: status
+  initial: draft
+  transitions:
+    - {from: draft, to: sent}
+    - {from: sent, to: approved}
+    - {from: approved, to: converted}
+    - {from: sent, to: expired}
+    - {from: draft, to: expired}
+conversions:
+  - id: to_invoice
+    label: Convert to Invoice
+    target: invoices
+    from_states: [approved]
+    source_state: converted
+    target_state: draft
+    single: true
+    fields:
+      customer: customer
+fields:
+  - {id: number, label: Quote No, kind: text, sequence: {prefix: "QT-{yyyy}-", pad: 5}, list: true, searchable: true}
+  - {id: customer, label: Customer, kind: relation, to: customers, required: true, list: true, filterable: true}
+  - {id: status, label: Status, kind: select, options: [draft, sent, approved, converted, expired], list: true, filterable: true}
+  - {id: valid_until, label: Valid Until, kind: date, list: true}
+  - {id: total, label: Total, kind: number, decimals: 2, list: true, filterable: true}
+  - id: lines
+    label: Line Items
+    kind: lines
+    quantity_field: qty
+    unit_price_field: unit_price
+    total_field: line_total
+    rollup_field: total
+    fields:
+      - {id: description, label: Description, kind: text, required: true}
+      - {id: qty, label: Qty, kind: number, decimals: 2, required: true}
+      - {id: unit_price, label: Unit Price, kind: number, decimals: 2, required: true}
+      - {id: line_total, label: Line Total, kind: number, decimals: 2}
+views:
+  tabs:
+    - {id: approved, label: Approved, filter: "status=approved"}
+    - {id: sent, label: Sent, filter: "status=sent"}

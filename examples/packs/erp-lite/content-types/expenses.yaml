@@ -1,0 +1,22 @@
+id: expenses
+label: Expenses
+group: ERP
+title_field: title
+revisions: true
+states:
+  field: status
+  initial: draft
+  transitions:
+    - {from: draft, to: approved}
+    - {from: approved, to: paid}
+fields:
+  - {id: title, label: Description, kind: text, required: true, list: true, searchable: true}
+  - {id: vendor, label: Vendor, kind: text, required: true, list: true, searchable: true}
+  - {id: category, label: Category, kind: select, options: [operations, payroll, marketing, software, travel, tax], list: true, filterable: true}
+  - {id: amount, label: Amount, kind: number, decimals: 2, required: true, list: true, filterable: true}
+  - {id: expense_date, label: Expense Date, kind: date, list: true, filterable: true}
+  - {id: status, label: Status, kind: select, options: [draft, approved, paid], list: true, filterable: true}
+views:
+  tabs:
+    - {id: pending, label: Pending Approval, filter: "status=draft"}
+    - {id: paid, label: Paid, filter: "status=paid"}
