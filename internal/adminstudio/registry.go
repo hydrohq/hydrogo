@@ -50,6 +50,11 @@ type Field struct {
 	ID               string                       `json:"id"`
 	Label            string                       `json:"label"`
 	Labels           map[string]string            `json:"labels,omitempty"`
+	Help             string                       `json:"help,omitempty"`
+	Helps            map[string]string            `json:"helps,omitempty"`
+	Placeholder      string                       `json:"placeholder,omitempty"`
+	Placeholders     map[string]string            `json:"placeholders,omitempty"`
+	Default          any                          `json:"default,omitempty"`
 	Kind             FieldKind                    `json:"kind"`
 	Widget           string                       `json:"widget,omitempty"`
 	Required         bool                         `json:"required"`
@@ -98,15 +103,30 @@ type ActionInput struct {
 	MaxLength int      `json:"max_length,omitempty" yaml:"max_length,omitempty"`
 }
 
+type ConfirmPrompt struct {
+	Enabled     bool              `json:"enabled"`
+	Title       string            `json:"title,omitempty"`
+	Titles      map[string]string `json:"titles,omitempty"`
+	Message     string            `json:"message,omitempty"`
+	Messages    map[string]string `json:"messages,omitempty"`
+	Button      string            `json:"button,omitempty"`
+	Buttons     map[string]string `json:"buttons,omitempty"`
+	Style       string            `json:"style,omitempty"`
+	RequireText string            `json:"require_text,omitempty"`
+}
+
 type Action struct {
-	Label      string        `json:"label" yaml:"label"`
-	Href       string        `json:"href,omitempty" yaml:"href,omitempty"`
-	CopyText   string        `json:"copy_text,omitempty" yaml:"copy_text,omitempty"`
-	ID         string        `json:"id,omitempty" yaml:"id,omitempty"`
-	Scope      string        `json:"scope,omitempty" yaml:"scope,omitempty"`
-	Permission string        `json:"permission,omitempty" yaml:"permission,omitempty"`
-	When       string        `json:"when,omitempty" yaml:"when,omitempty"`
-	Inputs     []ActionInput `json:"inputs,omitempty" yaml:"inputs,omitempty"`
+	Label      string            `json:"label" yaml:"label"`
+	Labels     map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Href       string            `json:"href,omitempty" yaml:"href,omitempty"`
+	CopyText   string            `json:"copy_text,omitempty" yaml:"copy_text,omitempty"`
+	Style      string            `json:"style,omitempty" yaml:"style,omitempty"`
+	ID         string            `json:"id,omitempty" yaml:"id,omitempty"`
+	Scope      string            `json:"scope,omitempty" yaml:"scope,omitempty"`
+	Permission string            `json:"permission,omitempty" yaml:"permission,omitempty"`
+	When       string            `json:"when,omitempty" yaml:"when,omitempty"`
+	Confirm    *ConfirmPrompt    `json:"confirm,omitempty" yaml:"confirm,omitempty"`
+	Inputs     []ActionInput     `json:"inputs,omitempty" yaml:"inputs,omitempty"`
 }
 
 // Collection sources: a YAML content type served by the generic content API,
@@ -164,6 +184,8 @@ type Conversion struct {
 	ID         string            `json:"id"`
 	Label      string            `json:"label"`
 	Labels     map[string]string `json:"labels,omitempty"`
+	Style      string            `json:"style,omitempty"`
+	Confirm    *ConfirmPrompt    `json:"confirm,omitempty"`
 	Target     string            `json:"target"`
 	FromStates []string          `json:"from_states,omitempty"`
 	Permission string            `json:"permission,omitempty"`
@@ -189,10 +211,14 @@ type StateMachine struct {
 // StateTransition is one allowed step. Permission is informational: the
 // server decides whether the caller may take it.
 type StateTransition struct {
-	From       string        `json:"from"`
-	To         string        `json:"to"`
-	Permission string        `json:"permission,omitempty"`
-	Inputs     []ActionInput `json:"inputs,omitempty"`
+	From       string            `json:"from"`
+	To         string            `json:"to"`
+	Label      string            `json:"label,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty"`
+	Style      string            `json:"style,omitempty"`
+	Confirm    *ConfirmPrompt    `json:"confirm,omitempty"`
+	Permission string            `json:"permission,omitempty"`
+	Inputs     []ActionInput     `json:"inputs,omitempty"`
 }
 
 type Registry struct {
@@ -360,6 +386,8 @@ func cloneCollection(collection Collection) Collection {
 	for i, field := range collection.Fields {
 		clone.Fields[i] = field
 		clone.Fields[i].Options = append([]string(nil), field.Options...)
+		clone.Fields[i].Helps = cloneMap(field.Helps)
+		clone.Fields[i].Placeholders = cloneMap(field.Placeholders)
 		if len(field.OptionLabels) > 0 {
 			ol := make(map[string]map[string]string, len(field.OptionLabels))
 			for opt, locs := range field.OptionLabels {
@@ -389,4 +417,15 @@ func cloneCollection(collection Collection) Collection {
 		clone.Workflow = &workflow
 	}
 	return clone
+}
+
+func cloneMap(m map[string]string) map[string]string {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }

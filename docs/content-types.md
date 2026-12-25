@@ -420,3 +420,55 @@ state of the type's state machine, terminal (no transition leaves it) and not
 the initial state. The public API has no place to send a record version, so a
 public update of a calendar record always fails closed with 409
 `calendar_version_required`; use the admin API for updates.
+
+## Declarative Confirmations, Styles & Field UX
+
+Content-type YAML can declare confirmation prompts, semantic button styles,
+multi-language labels, helper text, placeholders, and default values without
+writing custom frontend code:
+
+```yaml
+fields:
+  - id: currency
+    label: Currency
+    labels: { en: Currency, tr: Para Birimi }
+    help: Billing currency used for line totals.
+    helps: { en: Billing currency used for line totals., tr: Kalem toplamlarında kullanılan para birimi. }
+    placeholder: TRY
+    placeholders: { en: TRY, tr: TRY }
+    default: TRY
+    kind: select
+    options: [TRY, USD, EUR]
+
+states:
+  field: status
+  initial: draft
+  transitions:
+    - from: approved
+      to: void
+      label: Void Invoice
+      labels: { en: Void Invoice, tr: Faturayı İptal Et }
+      style: danger
+      confirm:
+        title: "Void this invoice?"
+        titles: { en: "Void this invoice?", tr: "Bu fatura iptal edilsin mi?" }
+        message: This action cannot be undone.
+        messages: { en: This action cannot be undone., tr: Bu işlem geri alınamaz. }
+        button: Void Invoice
+        buttons: { en: Void Invoice, tr: Faturayı İptal Et }
+        style: danger
+        require_text: VOID
+
+actions:
+  - id: archive
+    label: Archive
+    labels: { en: Archive, tr: Arşivle }
+    scope: bulk
+    workflow: archive_record
+    confirm: true # shorthand boolean, or full mapping as above
+```
+
+- `style` accepts `default`, `primary`, or `danger` on `actions`, `states.transitions`, and `conversions`.
+- `confirm` accepts either `true`/`false` or a mapping with `title`/`titles`, `message`/`messages`, `button`/`buttons`, `style` (`primary` | `danger`), and optional `require_text` (typed confirmation gate). Unknown keys are rejected loudly.
+- `default` is rejected on server-managed or unique fields (`sequence`, `computed`, `rollup`, `lines`, `attachment`, `unique`, `read_only`, and the `states.field`).
+- `hydro i18n check` audits `help`/`helps`, `placeholder`/`placeholders`, action/transition `label`/`labels`, and `confirm` `title`/`message`/`button` locale maps alongside field and view labels.

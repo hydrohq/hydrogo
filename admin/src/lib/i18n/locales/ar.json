@@ -2898,5 +2898,7 @@
   "demo.confirmResetDesc": "سيتم مسح جميع التغييرات التي أجريتها في هذه البيئة التجريبية.",
   "commerce.confirm.enableTitle": "تفعيل هذا الرمز؟",
   "commerce.confirm.enableDesc": "سيتمكن العملاء من استخدام {code} مجدداً عند الدفع.",
-  "commerce.confirm.enableButton": "تفعيل"
+  "commerce.confirm.enableButton": "تفعيل",
+  "confirm.typeToConfirm": "اكتب \"{text}\" للتأكيد",
+  "confirm.typePlaceholder": "أدخل {text}"
 }

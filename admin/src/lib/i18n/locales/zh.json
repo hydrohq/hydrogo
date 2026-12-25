@@ -2898,5 +2898,7 @@
   "demo.confirmResetDesc": "您在此浏览器沙盒中的所有更改都将被清除。",
   "commerce.confirm.enableTitle": "启用此优惠码？",
   "commerce.confirm.enableDesc": "顾客在结账时将可再次使用 {code}。",
-  "commerce.confirm.enableButton": "启用"
+  "commerce.confirm.enableButton": "启用",
+  "confirm.typeToConfirm": "请输入 “{text}” 以确认",
+  "confirm.typePlaceholder": "输入 {text}"
 }

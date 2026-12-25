@@ -676,6 +676,19 @@ export function handleErpDemoRequest(
     if (subId && action === 'related') {
       return { handled: true, response: { data: [] } };
     }
+    if (subId && action === 'actions' && parts[8] && method === 'POST') {
+      const list = state.content[typeId] ?? [];
+      const item = list.find((r) => r.id === subId);
+      if (!item) throw notFound(typeId);
+      const actId = parts[8];
+      const now = new Date().toISOString();
+      const act = state.contentActivity[subId] ?? [];
+      act.unshift({ kind: 'audit', id: h.newId('act'), action: `content.action.${actId}`, actor: state.user.email, at: now, version: item.version || 1 });
+      state.contentActivity[subId] = act;
+      h.audit(state, `${typeId}.action.${actId}`, subId, 'POST');
+      h.save(state);
+      return { handled: true, response: { action: actId, scope: 'record', replayed: false, results: [{ id: subId, status: 'ok', version: item.version || 1 }] } };
+    }
     if (subId && action === 'state' && method === 'POST') {
       const list = state.content[typeId] ?? [];
       const item = list.find((r) => r.id === subId);

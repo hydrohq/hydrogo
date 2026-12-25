@@ -297,6 +297,11 @@ type Field struct {
 	ID           string                       `json:"id" yaml:"id"`
 	Label        string                       `json:"label" yaml:"label"`
 	Labels       map[string]string            `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Help         string                       `json:"help,omitempty" yaml:"help,omitempty"`
+	Helps        map[string]string            `json:"helps,omitempty" yaml:"helps,omitempty"`
+	Placeholder  string                       `json:"placeholder,omitempty" yaml:"placeholder,omitempty"`
+	Placeholders map[string]string            `json:"placeholders,omitempty" yaml:"placeholders,omitempty"`
+	Default      any                          `json:"default,omitempty" yaml:"default,omitempty"`
 	Kind         string                       `json:"kind" yaml:"kind"`
 	Required     bool                         `json:"required" yaml:"required,omitempty"`
 	Unique       bool                         `json:"unique" yaml:"unique,omitempty"`
@@ -577,6 +582,9 @@ func (d Definition) Validate() error {
 		return err
 	}
 	if err := d.validateActions(); err != nil {
+		return err
+	}
+	if err := d.validateFieldUX(); err != nil {
 		return err
 	}
 	if d.Localized() && !d.Revisions {

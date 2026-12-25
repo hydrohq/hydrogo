@@ -2898,5 +2898,7 @@
   "demo.confirmResetDesc": "Se descartarán todos los cambios realizados en este entorno de prueba.",
   "commerce.confirm.enableTitle": "¿Activar este código?",
   "commerce.confirm.enableDesc": "Los clientes podrán volver a usar {code} al pagar.",
-  "commerce.confirm.enableButton": "Activar"
+  "commerce.confirm.enableButton": "Activar",
+  "confirm.typeToConfirm": "Escribe \"{text}\" para confirmar",
+  "confirm.typePlaceholder": "Introduce {text}"
 }

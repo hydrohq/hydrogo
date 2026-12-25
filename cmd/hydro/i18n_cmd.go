@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/config"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"gopkg.in/yaml.v3"
@@ -176,6 +177,21 @@ func auditI18n(locales []string, defs []contenttypes.Definition, dashboards []co
 		entries = append(entries, checkEntry{path: path, source: source, values: m})
 	}
 
+	addConfirm := func(path string, c *collections.ConfirmPrompt) {
+		if c == nil {
+			return
+		}
+		if strings.TrimSpace(c.Title) != "" {
+			add(path+".confirm.title", c.Title, c.Titles)
+		}
+		if strings.TrimSpace(c.Message) != "" {
+			add(path+".confirm.message", c.Message, c.Messages)
+		}
+		if strings.TrimSpace(c.Button) != "" {
+			add(path+".confirm.button", c.Button, c.Buttons)
+		}
+	}
+
 	for _, def := range defs {
 		prefix := "content_types." + def.ID
 		add(prefix+".label", def.Label, def.Labels)
@@ -185,6 +201,12 @@ func auditI18n(locales []string, defs []contenttypes.Definition, dashboards []co
 		for _, f := range def.Fields {
 			fp := prefix + ".fields." + f.ID
 			add(fp+".label", f.Label, f.Labels)
+			if strings.TrimSpace(f.Help) != "" {
+				add(fp+".help", f.Help, f.Helps)
+			}
+			if strings.TrimSpace(f.Placeholder) != "" {
+				add(fp+".placeholder", f.Placeholder, f.Placeholders)
+			}
 			if f.Kind == "select" {
 				for _, opt := range f.Options {
 					var optMap map[string]string
@@ -206,8 +228,28 @@ func auditI18n(locales []string, defs []contenttypes.Definition, dashboards []co
 				add(prefix+".views.calendar", def.Views.Calendar.Label, def.Views.Calendar.Labels)
 			}
 		}
+		for ai, act := range def.Actions {
+			ap := prefix + ".actions." + fallbackID(act.ID, ai)
+			if strings.TrimSpace(act.ID) != "" {
+				add(ap+".label", act.Label, act.Labels)
+			} else if len(act.Labels) > 0 {
+				add(ap+".label", act.Label, act.Labels)
+			}
+			addConfirm(ap, act.Confirm)
+		}
+		if def.States != nil {
+			for _, st := range def.States.Transitions {
+				tp := prefix + ".states.transitions." + st.From + "_to_" + st.To
+				if strings.TrimSpace(st.Label) != "" {
+					add(tp+".label", st.Label, st.Labels)
+				}
+				addConfirm(tp, st.Confirm)
+			}
+		}
 		for _, conv := range def.Conversions {
-			add(prefix+".conversions."+conv.ID, conv.Label, conv.Labels)
+			cp := prefix + ".conversions." + conv.ID
+			add(cp, conv.Label, conv.Labels)
+			addConfirm(cp, conv.Confirm)
 		}
 	}
 

@@ -82,16 +82,33 @@ export interface ActionInput {
   max_length?: number;
 }
 
+export type ActionStyle = 'default' | 'primary' | 'danger' | string;
+
+export interface ConfirmPrompt {
+  enabled: boolean;
+  title?: string;
+  titles?: Record<string, string>;
+  message?: string;
+  messages?: Record<string, string>;
+  button?: string;
+  buttons?: Record<string, string>;
+  style?: 'primary' | 'danger' | string;
+  require_text?: string;
+}
+
 export interface CollectionAction {
   label: string;
+  labels?: Record<string, string>;
   href?: string;
   copy_text?: string;
+  style?: ActionStyle;
   id?: string;
   scope?: 'record' | 'bulk' | string;
   permission?: string;
   when?: string;
   workflow?: string;
   handler?: string;
+  confirm?: ConfirmPrompt;
   inputs?: ActionInput[];
 }
 
@@ -101,6 +118,10 @@ export interface Field {
   label: string;
   /** Translations of label keyed by admin locale; the schema store applies them. */
   labels?: Record<string, string>;
+  help?: string;
+  helps?: Record<string, string>;
+  placeholder?: string;
+  placeholders?: Record<string, string>;
   kind: FieldKind;
   widget?: string;
   required?: boolean;
@@ -149,6 +170,8 @@ export interface CollectionConversion {
   id: string;
   label: string;
   labels?: Record<string, string>;
+  style?: ActionStyle;
+  confirm?: ConfirmPrompt;
   target: string;
   from_states?: string[];
   permission?: string;
@@ -161,10 +184,21 @@ export interface CollectionAmendPolicy {
   permission?: string;
 }
 
+export interface CollectionStateTransition {
+  from: string;
+  to: string;
+  label?: string;
+  labels?: Record<string, string>;
+  style?: ActionStyle;
+  confirm?: ConfirmPrompt;
+  permission?: string;
+  inputs?: ActionInput[];
+}
+
 export interface CollectionStateMachine {
   field: string;
   initial: string;
-  transitions: { from: string; to: string; permission?: string; inputs?: ActionInput[] }[];
+  transitions: CollectionStateTransition[];
   amend?: CollectionAmendPolicy;
 }
 
@@ -228,6 +262,7 @@ export interface Collection {
   state_machine?: CollectionStateMachine;
   fields: Field[];
   actions?: CollectionAction[];
+  bulk_actions?: CollectionAction[];
   conversions?: CollectionConversion[];
   views?: CollectionViews;
   permissions?: CollectionPermissions;

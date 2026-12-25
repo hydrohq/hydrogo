@@ -53,11 +53,30 @@ fields:
     label: Status
     labels: { en: Status, tr: Durum }
     kind: select
+    help: Current invoice state
+    helps: { en: Current invoice state, tr: Guncel fatura durumu }
     options: [draft, paid]
     option_labels:
       draft: { en: Draft, tr: Taslak }
       paid: { en: Paid, tr: Odendi }
     list: true
+states:
+  field: status
+  initial: draft
+  transitions:
+    - from: draft
+      to: paid
+      label: Mark Paid
+      labels: { en: Mark Paid, tr: Odendi Isaretle }
+      confirm:
+        title: "Mark paid?"
+        titles: { en: "Mark paid?", tr: "Odendi isaretlensin mi?" }
+actions:
+  - id: archive
+    label: Archive
+    labels: { en: Archive, tr: Arsivle }
+    scope: bulk
+    workflow: archive_inv
 views:
   tabs:
     - id: paid_tab
@@ -97,8 +116,8 @@ widgets:
 	if len(report.Missing) != 0 {
 		t.Fatalf("expected 0 missing translations, got %+v", report.Missing)
 	}
-	if report.Total != 11 {
-		t.Fatalf("expected 11 checkable keys, got %d", report.Total)
+	if report.Total != 15 {
+		t.Fatalf("expected 15 checkable keys, got %d", report.Total)
 	}
 
 	// Now drop Turkish title on dashboard widget and verify --strict fails and reports exact key.

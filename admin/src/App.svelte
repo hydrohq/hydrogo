@@ -411,6 +411,7 @@
     confirmLabel={$confirmDialogState.confirmLabel}
     cancelLabel={$confirmDialogState.cancelLabel}
     variant={$confirmDialogState.variant || 'destructive'}
+    requireText={$confirmDialogState.requireText}
     loading={$confirmDialogState.loading}
     onconfirm={() => resolveConfirm(true)}
     oncancel={() => resolveConfirm(false)}

@@ -89,11 +89,15 @@ type StateMachine struct {
 // Transition allows moving from one state to another, optionally only while
 // When holds for the record and only for callers with Permission.
 type Transition struct {
-	From       string `json:"from"`
-	To         string `json:"to"`
-	When       string `json:"when,omitempty"`
-	Permission string `json:"permission,omitempty"`
-	Message    string `json:"message,omitempty"`
+	From       string            `json:"from"`
+	To         string            `json:"to"`
+	Label      string            `json:"label,omitempty" yaml:"label,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Style      string            `json:"style,omitempty" yaml:"style,omitempty"`
+	Confirm    *ConfirmPrompt    `json:"confirm,omitempty" yaml:"confirm,omitempty"`
+	When       string            `json:"when,omitempty"`
+	Permission string            `json:"permission,omitempty"`
+	Message    string            `json:"message,omitempty"`
 	// Inputs are parameters the step needs (an approval comment, a
 	// cancellation reason). The server validates them before the state moves.
 	Inputs []ActionInput `json:"inputs,omitempty"`
@@ -177,6 +181,9 @@ func (s Schema) validateRulesAndStates() error {
 			return ErrInvalidSchema
 		}
 		if t.When != "" && s.condition(t.When) != nil {
+			return ErrInvalidSchema
+		}
+		if len(t.Label) > maxLabelLen || ValidateActionStyle(t.Style) != nil || ValidateLocaleMap("transition.labels", t.Labels, maxLabelLen) != nil || t.Confirm.Validate() != nil {
 			return ErrInvalidSchema
 		}
 		if err := validateActionInputs(t.Inputs); err != nil {

@@ -1,9 +1,33 @@
 import { api } from '$lib/api/client';
-import type { AdminAppShell, AdminAppSidebarGroup, AdminSchema, Collection, ApiResponse, Field } from '$lib/api/types';
+import type {
+  AdminAppShell,
+  AdminAppSidebarGroup,
+  AdminSchema,
+  Collection,
+  ApiResponse,
+  ConfirmPrompt,
+  Field,
+} from '$lib/api/types';
 import { i18n } from '$lib/i18n/index.svelte';
+
+function localizeConfirm(prompt: ConfirmPrompt | undefined, locale: string): ConfirmPrompt | undefined {
+  if (!prompt) return prompt;
+  const title = prompt.titles?.[locale];
+  const message = prompt.messages?.[locale];
+  const button = prompt.buttons?.[locale];
+  if (!title && !message && !button) return prompt;
+  return {
+    ...prompt,
+    ...(title ? { title } : {}),
+    ...(message ? { message } : {}),
+    ...(button ? { button } : {}),
+  };
+}
 
 function localizeField(field: Field, locale: string): Field {
   const nextLabel = field.labels?.[locale];
+  const nextHelp = field.helps?.[locale];
+  const nextPlaceholder = field.placeholders?.[locale];
   const hasOptionLabels = Boolean(
     field.options?.length &&
       field.option_labels &&
@@ -12,7 +36,7 @@ function localizeField(field: Field, locale: string): Field {
         return Boolean(field.option_labels?.[val]?.[locale]);
       }),
   );
-  if (!nextLabel && !hasOptionLabels) return field;
+  if (!nextLabel && !nextHelp && !nextPlaceholder && !hasOptionLabels) return field;
   const nextOptions = hasOptionLabels
     ? field.options!.map((opt) => {
         const val = typeof opt === 'string' ? opt : String(opt.value);
@@ -24,6 +48,8 @@ function localizeField(field: Field, locale: string): Field {
   return {
     ...field,
     label: nextLabel || field.label,
+    ...(nextHelp ? { help: nextHelp } : {}),
+    ...(nextPlaceholder ? { placeholder: nextPlaceholder } : {}),
     ...(hasOptionLabels ? { options: nextOptions } : {}),
   };
 }
@@ -66,13 +92,70 @@ export function localizeCollection(collection: Collection, locale: string): Coll
     }
   }
 
-  if (!nextLabel && !nextDescription && !fieldsChanged && !viewsChanged) return collection;
+  let actionsChanged = false;
+  const nextActions = collection.actions?.map((act) => {
+    const label = act.labels?.[locale];
+    const confirm = localizeConfirm(act.confirm, locale);
+    if (!label && confirm === act.confirm) return act;
+    actionsChanged = true;
+    return { ...act, label: label || act.label, confirm };
+  });
+
+  let bulkActionsChanged = false;
+  const nextBulkActions = collection.bulk_actions?.map((act) => {
+    const label = act.labels?.[locale];
+    const confirm = localizeConfirm(act.confirm, locale);
+    if (!label && confirm === act.confirm) return act;
+    bulkActionsChanged = true;
+    return { ...act, label: label || act.label, confirm };
+  });
+
+  let conversionsChanged = false;
+  const nextConversions = collection.conversions?.map((conv) => {
+    const label = conv.labels?.[locale];
+    const confirm = localizeConfirm(conv.confirm, locale);
+    if (!label && confirm === conv.confirm) return conv;
+    conversionsChanged = true;
+    return { ...conv, label: label || conv.label, confirm };
+  });
+
+  let stateMachineChanged = false;
+  let nextStateMachine = collection.state_machine;
+  if (collection.state_machine) {
+    const nextTransitions = collection.state_machine.transitions.map((tr) => {
+      const label = tr.labels?.[locale];
+      const confirm = localizeConfirm(tr.confirm, locale);
+      if (!label && confirm === tr.confirm) return tr;
+      stateMachineChanged = true;
+      return { ...tr, ...(label ? { label } : {}), confirm };
+    });
+    if (stateMachineChanged) {
+      nextStateMachine = { ...collection.state_machine, transitions: nextTransitions };
+    }
+  }
+
+  if (
+    !nextLabel &&
+    !nextDescription &&
+    !fieldsChanged &&
+    !viewsChanged &&
+    !actionsChanged &&
+    !bulkActionsChanged &&
+    !conversionsChanged &&
+    !stateMachineChanged
+  ) {
+    return collection;
+  }
   return {
     ...collection,
     label: nextLabel || collection.label,
     description: nextDescription || collection.description,
     fields: fieldsChanged ? nextFields! : collection.fields,
     ...(viewsChanged ? { views: nextViews } : {}),
+    ...(actionsChanged ? { actions: nextActions } : {}),
+    ...(bulkActionsChanged ? { bulk_actions: nextBulkActions } : {}),
+    ...(conversionsChanged ? { conversions: nextConversions } : {}),
+    ...(stateMachineChanged ? { state_machine: nextStateMachine } : {}),
   };
 }
 

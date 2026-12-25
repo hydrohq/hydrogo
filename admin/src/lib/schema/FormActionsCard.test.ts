@@ -113,4 +113,57 @@ describe('FormActionsCard', () => {
       expect(onconverted).toHaveBeenCalledWith('invoices', 'inv-9');
     });
   });
+
+  it('requires confirmation on a record action declaring confirm and skips when cancelled', async () => {
+    (confirmAction as any).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    (api.post as any).mockResolvedValue({ data: { id: 'inv-1', status: 'ok' } });
+
+    render(FormActionsCard, {
+      props: {
+        actions: [],
+        declarativeActions: [
+          {
+            id: 'void_remote',
+            label: 'Void Remote',
+            scope: 'record',
+            style: 'danger',
+            confirm: {
+              enabled: true,
+              title: 'Void this invoice?',
+              message: 'Irreversible.',
+              button: 'Confirm Void',
+              style: 'danger',
+              require_text: 'VOID',
+            },
+          },
+        ],
+        endpoint: '/api/v1/admin/content/invoices',
+        recordId: 'inv-1',
+        version: 1,
+      },
+    });
+
+    await fireEvent.click(screen.getByText('Void Remote'));
+    expect(confirmAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Void this invoice?',
+        description: 'Irreversible.',
+        confirmLabel: 'Confirm Void',
+        variant: 'destructive',
+        requireText: 'VOID',
+      })
+    );
+    expect(api.post).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByText('Void Remote'));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/api/v1/admin/content/invoices/inv-1/actions/void_remote',
+        { version: 1, inputs: {} },
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }),
+        })
+      );
+    });
+  });
 });

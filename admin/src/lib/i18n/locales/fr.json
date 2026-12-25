@@ -2898,5 +2898,7 @@
   "demo.confirmResetDesc": "Toutes vos modifications dans ce bac à sable seront perdues.",
   "commerce.confirm.enableTitle": "Activer ce code ?",
   "commerce.confirm.enableDesc": "Les clients pourront réutiliser {code} lors du paiement.",
-  "commerce.confirm.enableButton": "Activer"
+  "commerce.confirm.enableButton": "Activer",
+  "confirm.typeToConfirm": "Tapez « {text} » pour confirmer",
+  "confirm.typePlaceholder": "Saisissez {text}"
 }

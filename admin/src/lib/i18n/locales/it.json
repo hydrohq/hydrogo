@@ -2898,5 +2898,7 @@
   "demo.confirmResetDesc": "Tutte le modifiche in questa sandbox verranno annullate.",
   "commerce.confirm.enableTitle": "Attivare questo codice?",
   "commerce.confirm.enableDesc": "I clienti potranno usare nuovamente {code} al checkout.",
-  "commerce.confirm.enableButton": "Attiva"
+  "commerce.confirm.enableButton": "Attiva",
+  "confirm.typeToConfirm": "Digita \"{text}\" per confermare",
+  "confirm.typePlaceholder": "Inserisci {text}"
 }

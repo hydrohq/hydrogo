@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, ApiClientError } from '$lib/api/client';
   import { confirmAction } from '$lib/confirm';
+  import { actionButtonClasses, resolveConfirmPrompt } from './confirm';
   import { t } from '$lib/i18n/index.svelte';
   import type { ApiResponse, CollectionAction, CollectionConversion } from '$lib/api/types';
   import ActionInputModal from './ActionInputModal.svelte';
@@ -77,26 +78,55 @@
     }
   }
 
-  function triggerAction(act: CollectionAction) {
+  async function triggerAction(act: CollectionAction) {
     cardError = null;
     modalError = null;
     if (act.inputs && act.inputs.length > 0) {
       modalAction = act;
       return;
     }
+    const prompt = resolveConfirmPrompt(act.confirm, {
+      defaultEnabled: false,
+      title: act.label,
+      confirmLabel: act.label,
+      style: act.style,
+    });
+    if (prompt) {
+      const ok = await confirmAction({ ...prompt, cancelLabel: t('common.cancel') });
+      if (!ok) return;
+    }
     void executeAction(act, {});
+  }
+
+  async function submitModalAction(vals: Record<string, unknown>) {
+    if (!modalAction) return;
+    const act = modalAction;
+    const prompt = resolveConfirmPrompt(act.confirm, {
+      defaultEnabled: false,
+      title: act.label,
+      confirmLabel: act.label,
+      style: act.style,
+    });
+    if (prompt) {
+      const ok = await confirmAction({ ...prompt, cancelLabel: t('common.cancel') });
+      if (!ok) return;
+    }
+    await executeAction(act, vals);
   }
 
   async function handleConvert(conv: CollectionConversion) {
     if (!endpoint || !recordId || !conv.id) return;
-    const ok = await confirmAction({
+    const prompt = resolveConfirmPrompt(conv.confirm, {
+      defaultEnabled: true,
       title: t('schema.convert.title', { label: conv.label }),
       description: t('schema.convert.desc', { target: conv.target }),
       confirmLabel: t('schema.convert.confirm'),
-      cancelLabel: t('common.cancel'),
-      variant: 'primary',
+      style: conv.style,
     });
-    if (!ok) return;
+    if (prompt) {
+      const ok = await confirmAction({ ...prompt, cancelLabel: t('common.cancel') });
+      if (!ok) return;
+    }
     convertingId = conv.id;
     cardError = null;
     try {
@@ -158,7 +188,7 @@
           type="button"
           disabled={convertingId === conv.id}
           onclick={() => handleConvert(conv)}
-          class="w-full inline-flex items-center justify-between h-8 px-3 rounded-md border border-input bg-primary/10 hover:bg-primary/20 text-xs font-medium text-foreground disabled:opacity-50 cursor-pointer transition-colors"
+          class="w-full inline-flex items-center justify-between {actionButtonClasses(conv.style || 'primary')}"
         >
           <span>{convertingId === conv.id ? t('schema.convert.running') : conv.label}</span>
           <span aria-hidden="true">→</span>
@@ -181,7 +211,7 @@
           type="button"
           disabled={runningId === act.id}
           onclick={() => triggerAction(act)}
-          class="w-full h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium text-foreground disabled:opacity-50 cursor-pointer transition-colors"
+          class="w-full {actionButtonClasses(act.style)}"
         >{runningId === act.id ? t('schema.action.running') : act.label}</button>
       {/each}
     {/if}
@@ -224,6 +254,6 @@
     submitting={runningId === modalAction.id}
     error={modalError}
     onclose={() => { modalAction = null; modalError = null; }}
-    onsubmit={(vals) => modalAction && executeAction(modalAction, vals)}
+    onsubmit={(vals) => void submitModalAction(vals)}
   />
 {/if}
