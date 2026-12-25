@@ -13,7 +13,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/minio/minio-go/v7 v7.4.1
-	github.com/oschwald/maxminddb-golang/v2 v2.9.1
+	github.com/oschwald/maxminddb-golang/v2 v2.10.0
 	github.com/pquerna/otp v1.5.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/tucats/pdf-viewer v0.3.2
