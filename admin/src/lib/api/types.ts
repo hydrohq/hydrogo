@@ -144,6 +144,17 @@ export interface CollectionPermissions {
   delete?: string;
 }
 
+export interface CollectionConversion {
+  id: string;
+  label: string;
+  labels?: Record<string, string>;
+  target: string;
+  from_states?: string[];
+  permission?: string;
+  when?: string;
+  single?: boolean;
+}
+
 export interface CollectionAmendPolicy {
   cancel_state: string;
   permission?: string;
@@ -212,6 +223,7 @@ export interface Collection {
   state_machine?: CollectionStateMachine;
   fields: Field[];
   actions?: CollectionAction[];
+  conversions?: CollectionConversion[];
   views?: CollectionViews;
   permissions?: CollectionPermissions;
 }

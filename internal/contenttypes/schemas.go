@@ -20,7 +20,13 @@ func Schemas(definitions []Definition) ([]collections.Schema, error) {
 		}
 		result = append(result, schema)
 	}
-	return result, linkRollups(result)
+	if err := linkRollups(result); err != nil {
+		return nil, err
+	}
+	if err := validateConversionLinks(definitions); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // linkRollups checks every rollup against the types it totals and tells those
@@ -102,6 +108,7 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		WritePermission: d.Permissions.For(true),
 		Actions:         recordActions,
 		BulkActions:     bulkActions,
+		Conversions:     d.adminConversions(),
 		Views:           d.adminViews(),
 	}
 	if d.Singleton {

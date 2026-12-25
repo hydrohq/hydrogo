@@ -201,6 +201,13 @@ func PermissionNames(definitions []Definition) []string {
 			seen[action.Permission] = true
 			names = append(names, action.Permission)
 		}
+		for _, conv := range d.Conversions {
+			if conv.Permission == "" || seen[conv.Permission] {
+				continue
+			}
+			seen[conv.Permission] = true
+			names = append(names, conv.Permission)
+		}
 	}
 	return names
 }
@@ -239,10 +246,11 @@ type Definition struct {
 	// PeriodLock refuses changes to records dated in a closed period.
 	PeriodLock *PeriodLock `json:"period_lock,omitempty" yaml:"period_lock,omitempty"`
 	// Hooks consult side services before changes (see Hook).
-	Hooks     []Hook   `json:"hooks,omitempty" yaml:"hooks,omitempty"`
-	Realtime  bool     `json:"realtime,omitempty" yaml:"realtime,omitempty"`
-	Singleton bool     `json:"singleton,omitempty" yaml:"singleton,omitempty"`
-	Actions   []Action `json:"actions,omitempty" yaml:"actions,omitempty"`
+	Hooks       []Hook       `json:"hooks,omitempty" yaml:"hooks,omitempty"`
+	Realtime    bool         `json:"realtime,omitempty" yaml:"realtime,omitempty"`
+	Singleton   bool         `json:"singleton,omitempty" yaml:"singleton,omitempty"`
+	Actions     []Action     `json:"actions,omitempty" yaml:"actions,omitempty"`
+	Conversions []Conversion `json:"conversions,omitempty" yaml:"conversions,omitempty"`
 	// RelatedLists declares backlink tabs: child records whose relation
 	// points at this record (see RelatedList).
 	RelatedLists []RelatedList             `json:"related_lists,omitempty" yaml:"related_lists,omitempty"`
@@ -583,6 +591,9 @@ func (d Definition) Validate() error {
 		return err
 	}
 	if err := d.validateViews(schema); err != nil {
+		return err
+	}
+	if err := d.validateConversions(schema); err != nil {
 		return err
 	}
 	if d.AccessRules != nil {

@@ -92,6 +92,7 @@ func (a AdminAPI) Routes() []router.Route {
 		{"POST " + record + "/workflow", AdminAPI.workflow},
 		{"POST " + record + "/state", AdminAPI.state},
 		{"POST " + record + "/amend", AdminAPI.amend},
+		{"POST " + record + "/convert/{conversion}", AdminAPI.convert},
 		{"GET " + record + "/related", AdminAPI.related},
 		{"GET " + record + "/related/{list}", AdminAPI.relatedRecords},
 		{"GET " + record + "/activity", AdminAPI.activity},
