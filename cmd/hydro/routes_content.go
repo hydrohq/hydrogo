@@ -17,6 +17,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/collections"
 	collectionstore "github.com/hydrohq/hydrogo/internal/collections/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
+	"github.com/hydrohq/hydrogo/internal/notify"
 	"github.com/hydrohq/hydrogo/internal/openapi"
 	outboxstore "github.com/hydrohq/hydrogo/internal/outbox/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/printdoc"
@@ -88,7 +89,11 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 		store:   outbox,
 		enabled: !cfg.SafeMode && subscribesToContent(cfg.Webhooks),
 	}
-	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), a.modules, printEngine, pdfConverter, detailAudit, attDeps, a.contentTimeline(), contentActionOptions{Runner: contentActionRunner{app: a}, Idempotency: a.contentActionIdempotency(), SavedViews: savedViewStore, Notes: noteStore, NoteEvents: noteEmitter})
+	commsAdapter := contentCommsAdapter{
+		db:    db,
+		store: notify.OutboxStore{Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope},
+	}
+	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), a.modules, printEngine, pdfConverter, detailAudit, attDeps, a.contentTimeline(), contentActionOptions{Runner: contentActionRunner{app: a}, Idempotency: a.contentActionIdempotency(), SavedViews: savedViewStore, Notes: noteStore, NoteEvents: noteEmitter, Communications: commsAdapter})
 	if err != nil {
 		return nil, err
 	}

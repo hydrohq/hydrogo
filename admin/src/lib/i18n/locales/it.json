@@ -2789,5 +2789,10 @@
   "schema.merge.keep": "Keep (primary)",
   "schema.merge.merging": "Merging...",
   "schema.merge.remove": "Merge & remove",
-  "schema.merge.title": "Merge duplicate records"
+  "schema.merge.title": "Merge duplicate records",
+  "schema.comms.errLoad": "Failed to load communications.",
+  "schema.comms.errRetry": "Failed to retry communication.",
+  "schema.comms.retry": "Retry",
+  "schema.comms.retrying": "Retrying...",
+  "schema.comms.title": "Communications"
 }
