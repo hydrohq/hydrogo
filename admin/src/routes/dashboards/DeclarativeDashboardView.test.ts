@@ -102,4 +102,45 @@ describe('DeclarativeDashboardView', () => {
     expect(await screen.findByText('you are not authorized to view this dashboard')).toBeTruthy();
     expect(screen.getByText('Request ID: req_dash_403')).toBeTruthy();
   });
+
+  it('balances 3-KPI runs to lg:col-span-4 and keeps 4-KPI runs at lg:col-span-3', async () => {
+    const mkWidgets = (count: number) => [
+      ...Array.from({ length: count }, (_, i) => ({
+        id: `kpi_${i + 1}`,
+        type: 'kpi',
+        title: `KPI ${i + 1}`,
+        span: 1,
+        collection: 'deals',
+        metric: 'count',
+      })),
+      {
+        id: 'bar_main',
+        type: 'bar',
+        title: 'Main Bar',
+        span: 2,
+        collection: 'deals',
+        metric: 'count',
+        group_by: 'stage',
+      },
+    ];
+
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/v1/admin/dashboards/three_kpis') {
+        return { data: { dashboard: { id: 'three_kpis', title: 'Three', widgets: mkWidgets(3) } } } as any;
+      }
+      if (url === '/api/v1/admin/dashboards/four_kpis') {
+        return { data: { dashboard: { id: 'four_kpis', title: 'Four', widgets: mkWidgets(4) } } } as any;
+      }
+      return { data: { total: { count: 2 }, groups: [{ key: 'open', count: 2 }] } } as any;
+    });
+
+    const first = render(DeclarativeDashboardView, { props: { id: 'three_kpis' } });
+    const kpi3 = await screen.findByTestId('dashboard-widget-kpi_1');
+    expect(kpi3.className).toContain('lg:col-span-4');
+    first.unmount();
+
+    render(DeclarativeDashboardView, { props: { id: 'four_kpis' } });
+    const kpi4 = await screen.findByTestId('dashboard-widget-kpi_1');
+    expect(kpi4.className).toContain('lg:col-span-3');
+  });
 });

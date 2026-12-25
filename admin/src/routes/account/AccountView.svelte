@@ -320,42 +320,42 @@
       <button
         type="button"
         onclick={() => (activeTab = 'profile')}
-        class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'profile' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
+        class="shrink-0 whitespace-nowrap px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'profile' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
       >
         {t('account.tab.profile')}
       </button>
       <button
         type="button"
         onclick={() => (activeTab = 'security')}
-        class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'security' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
+        class="shrink-0 whitespace-nowrap px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'security' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
       >
         {t('account.tab.password')}
       </button>
       <button
         type="button"
         onclick={() => (activeTab = 'mfa')}
-        class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'mfa' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
+        class="shrink-0 whitespace-nowrap px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'mfa' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
       >
         {t('account.tab.mfa')}
       </button>
       <button
         type="button"
         onclick={() => { activeTab = 'sessions'; loadSessions(); }}
-        class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'sessions' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
+        class="shrink-0 whitespace-nowrap px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'sessions' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
       >
         {t('account.tab.sessions', { count: sessions.length })}
       </button>
       <button
         type="button"
         onclick={() => { activeTab = 'tokens'; loadTokens(); }}
-        class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'tokens' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
+        class="shrink-0 whitespace-nowrap px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'tokens' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
       >
         {t('account.tab.tokens', { count: tokens.length })}
       </button>
       <button
         type="button"
         onclick={() => (activeTab = 'export')}
-        class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'export' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
+        class="shrink-0 whitespace-nowrap px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'export' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
       >
         {t('account.tab.export')}
       </button>
@@ -420,7 +420,7 @@
 
     <!-- Tab 2: Security & Password -->
     {:else if activeTab === 'security'}
-      <div class="rounded-xl border border-border bg-card p-6 shadow-xs max-w-xl space-y-4">
+      <div class="rounded-2xl border border-border/80 bg-card p-6 hydro-card max-w-2xl space-y-4">
         <div>
           <h3 class="text-sm font-semibold text-foreground">{t('account.changePassword')}</h3>
           <p class="text-xs text-muted-foreground mt-0.5">{t('account.changePasswordHelp')}</p>
@@ -464,7 +464,7 @@
 
     <!-- Tab 3: MFA / 2FA -->
     {:else if activeTab === 'mfa'}
-      <div class="rounded-xl border border-border bg-card p-6 shadow-xs max-w-xl space-y-5">
+      <div class="rounded-2xl border border-border/80 bg-card p-6 hydro-card max-w-2xl space-y-5">
         <div>
           <h3 class="text-sm font-semibold text-foreground">{t('account.totpTitle')}</h3>
           <p class="text-xs text-muted-foreground mt-0.5">{t('account.totpHelp')}</p>
@@ -643,7 +643,7 @@
 
     <!-- Tab 6: Data Export -->
     {:else if activeTab === 'export'}
-      <div class="rounded-xl border border-border bg-card p-6 shadow-xs max-w-xl space-y-4">
+      <div class="rounded-2xl border border-border/80 bg-card p-6 hydro-card max-w-2xl space-y-4">
         <div>
           <h3 class="text-sm font-semibold text-foreground">{t('account.gdprTitle')}</h3>
           <p class="text-xs text-muted-foreground mt-0.5">{t('account.gdprHelp')}</p>

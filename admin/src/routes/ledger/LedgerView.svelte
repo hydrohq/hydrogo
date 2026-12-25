@@ -237,7 +237,7 @@
   });
 </script>
 
-<div class="space-y-5 max-w-6xl mx-auto">
+<div class="w-full space-y-5">
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
     <div>
       <h1 class="text-xl font-semibold tracking-tight">{t('ledger.title')}</h1>
@@ -250,7 +250,7 @@
     {/if}
   </div>
 
-  <div class="flex items-center gap-1 border-b border-border print:hidden" role="tablist">
+  <div class="flex max-w-full items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-border print:hidden" role="tablist">
     <button
       type="button"
       role="tab"
@@ -302,11 +302,11 @@
     {#if loading}
       <PageSpinner />
     {:else if accounts.length === 0}
-      <div class="rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+      <div class="rounded-2xl border border-border/80 bg-card p-8 text-center text-sm text-muted-foreground hydro-card">
         {t('ledger.emptyAccounts')}
       </div>
     {:else}
-      <div class="rounded-lg border border-border bg-card overflow-x-auto">
+      <div class="rounded-2xl border border-border/80 bg-card overflow-x-auto hydro-card">
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b border-border text-left text-xs uppercase tracking-wider text-muted-foreground">
@@ -342,7 +342,7 @@
       </div>
     {/if}
   {:else if activeTab === 'statement'}
-    <div class="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-card p-4 print:hidden">
+    <div class="flex flex-wrap items-end gap-3 rounded-2xl border border-border/80 bg-card p-4 hydro-card print:hidden">
       <div class="min-w-56 flex-1">
         <label class="block text-xs font-medium text-muted-foreground mb-1" for="stmt-account">{t('ledger.selectAccount')}</label>
         <select
@@ -381,7 +381,7 @@
     {#if statementLoading}
       <PageSpinner />
     {:else if statement}
-      <div class="rounded-lg border border-border bg-card px-4 py-3 flex items-center justify-between text-sm">
+      <div class="rounded-2xl border border-border/80 bg-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm hydro-card">
         <span class="font-medium">{statement.account.code} - {statement.account.name}</span>
         <span class="tabular-nums text-muted-foreground">
           {t('ledger.openingBalance')}:
@@ -390,11 +390,11 @@
       </div>
 
       {#if statement.entries.length === 0}
-        <div class="rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+        <div class="rounded-2xl border border-border/80 bg-card p-8 text-center text-sm text-muted-foreground hydro-card">
           {t('ledger.emptyStatement')}
         </div>
       {:else}
-        <div class="rounded-lg border border-border bg-card overflow-x-auto">
+        <div class="rounded-2xl border border-border/80 bg-card overflow-x-auto hydro-card">
           <table class="w-full text-sm">
             <thead>
               <tr class="border-b border-border text-left text-xs uppercase tracking-wider text-muted-foreground">
@@ -457,7 +457,7 @@
       {/if}
     {/if}
   {:else if activeTab === 'reconcile'}
-    <div class="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-card p-4 print:hidden">
+    <div class="flex flex-wrap items-end gap-3 rounded-2xl border border-border/80 bg-card p-4 hydro-card print:hidden">
       <div class="min-w-56 flex-1">
         <label class="block text-xs font-medium text-muted-foreground mb-1" for="rec-account">{t('ledger.selectAccount')}</label>
         <select
@@ -483,24 +483,24 @@
     {#if reconcileLoading}
       <PageSpinner />
     {:else if reconciliation}
-      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div class="rounded-lg border border-border bg-card p-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div class="rounded-2xl border border-border/80 bg-card p-4 hydro-card">
           <div class="text-xs text-muted-foreground">{t('ledger.openingBalance')}</div>
           <div class="mt-1 text-base font-semibold tabular-nums">{formatMinor(reconciliation.opening_balance_minor, reconciliation.account.currency)}</div>
         </div>
-        <div class="rounded-lg border border-border bg-card p-4">
+        <div class="rounded-2xl border border-border/80 bg-card p-4 hydro-card">
           <div class="text-xs text-muted-foreground">{t('ledger.dayDebit')}</div>
           <div class="mt-1 text-base font-semibold tabular-nums">{formatMinor(reconciliation.day_debit_minor, reconciliation.account.currency)}</div>
         </div>
-        <div class="rounded-lg border border-border bg-card p-4">
+        <div class="rounded-2xl border border-border/80 bg-card p-4 hydro-card">
           <div class="text-xs text-muted-foreground">{t('ledger.dayCredit')}</div>
           <div class="mt-1 text-base font-semibold tabular-nums">{formatMinor(reconciliation.day_credit_minor, reconciliation.account.currency)}</div>
         </div>
-        <div class="rounded-lg border border-border bg-card p-4">
+        <div class="rounded-2xl border border-border/80 bg-card p-4 hydro-card">
           <div class="text-xs text-muted-foreground">{t('ledger.closingBalance')}</div>
           <div class="mt-1 text-base font-semibold tabular-nums">{formatMinor(reconciliation.closing_balance_minor, reconciliation.account.currency)}</div>
         </div>
-        <div class="rounded-lg border border-border bg-card p-4">
+        <div class="rounded-2xl border border-border/80 bg-card p-4 hydro-card">
           <div class="text-xs text-muted-foreground">{t('ledger.journalCount')}</div>
           <div class="mt-1 text-base font-semibold tabular-nums">{reconciliation.journal_count}</div>
         </div>
@@ -516,7 +516,7 @@
     {#if formError}
       <div class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{formError}</div>
     {/if}
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div>
         <label class="block text-xs font-medium mb-1" for="new-code">{t('ledger.code')}</label>
         <input id="new-code" class="w-full h-9 rounded-md border border-input bg-background px-3 text-sm" bind:value={createCode} required />
@@ -526,7 +526,7 @@
         <input id="new-currency" class="w-full h-9 rounded-md border border-input bg-background px-3 text-sm uppercase" bind:value={createCurrency} maxlength="4" required />
       </div>
     </div>
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div>
         <label class="block text-xs font-medium mb-1" for="new-name">{t('ledger.name')}</label>
         <input id="new-name" class="w-full h-9 rounded-md border border-input bg-background px-3 text-sm" bind:value={createName} required />
@@ -542,7 +542,7 @@
         </select>
       </div>
     </div>
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div>
         <label class="block text-xs font-medium mb-1" for="new-etype">{t('ledger.entityType')}</label>
         <input id="new-etype" class="w-full h-9 rounded-md border border-input bg-background px-3 text-sm" bind:value={createEntityType} />

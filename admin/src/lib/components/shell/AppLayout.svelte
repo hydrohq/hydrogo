@@ -21,16 +21,17 @@
   <Sidebar />
   <div class="relative flex min-w-0 flex-1 flex-col bg-background md:m-2 md:ml-0 md:rounded-2xl md:border md:border-border/80 md:shadow-sm overflow-hidden">
     {#if isDemoMode}
-      <div class="flex items-center justify-between gap-3 border-b border-border bg-muted/60 px-4 py-1.5 text-xs text-muted-foreground">
-        <span>
-          <strong class="font-medium text-foreground">{t('demo.liveBadge')}</strong> - {t('demo.runningInBrowser')} <code class="font-mono text-[11px]">localStorage</code> {t('demo.noDatabase')}
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/60 px-3 sm:px-4 py-1.5 text-xs text-muted-foreground">
+        <span class="min-w-0 truncate">
+          <strong class="font-medium text-foreground">{t('demo.liveBadge')}</strong>
+          <span class="hidden sm:inline"> - {t('demo.runningInBrowser')} <code class="font-mono text-[11px]">localStorage</code> {t('demo.noDatabase')}</span>
         </span>
-        <div class="flex items-center gap-3 shrink-0">
-          <a href="/" class="hover:text-foreground underline underline-offset-2">{t('demo.backToSite')}</a>
+        <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <a href="/" class="hover:text-foreground underline underline-offset-2 whitespace-nowrap">{t('demo.backToSite')}</a>
           <button
             type="button"
             onclick={handleResetDemo}
-            class="rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent cursor-pointer"
+            class="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent cursor-pointer whitespace-nowrap"
           >
             {t('demo.resetData')}
           </button>

@@ -767,13 +767,13 @@
         </div>
       {/if}
     {:else}
-      <div class="rounded-xl border border-border bg-card p-6 shadow-xs space-y-5 max-w-3xl">
+      <div class="rounded-2xl border border-border/80 bg-card p-6 hydro-card space-y-5 w-full max-w-5xl">
         {#each visibleFields as field (getFieldKey(field))}
           {@render renderField(field)}
         {/each}
       </div>
       {#if !isNew && collection.source === 'content_type'}
-        <div class="mt-6 max-w-3xl space-y-6">
+        <div class="mt-6 w-full max-w-5xl space-y-6">
           <RecordRelatedPanel {endpoint} {recordId} />
           <RecordActivityPanel {endpoint} {recordId} />
         </div>
