@@ -84,4 +84,33 @@ describe('FormActionsCard', () => {
       expect(onamended).toHaveBeenCalledWith('inv-2');
     });
   });
+
+  it('confirms and posts conversion with Idempotency-Key, then navigates via onconverted', async () => {
+    (confirmAction as any).mockResolvedValue(true);
+    (api.post as any).mockResolvedValue({ data: { id: 'inv-9' }, meta: { target_type: 'invoices' } });
+    const onconverted = vi.fn();
+
+    render(FormActionsCard, {
+      props: {
+        actions: [],
+        conversions: [{ id: 'to_invoice', label: 'Convert to Invoice', target: 'invoices', single: true }],
+        endpoint: '/api/v1/admin/content/quotes',
+        recordId: 'qt-1',
+        version: 4,
+        onconverted,
+      },
+    });
+
+    await fireEvent.click(screen.getByText('Convert to Invoice'));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/api/v1/admin/content/quotes/qt-1/convert/to_invoice',
+        { version: 4 },
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }),
+        })
+      );
+      expect(onconverted).toHaveBeenCalledWith('invoices', 'inv-9');
+    });
+  });
 });

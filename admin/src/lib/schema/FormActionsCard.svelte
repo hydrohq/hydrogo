@@ -2,7 +2,7 @@
   import { api, ApiClientError } from '$lib/api/client';
   import { confirmAction } from '$lib/confirm';
   import { t } from '$lib/i18n/index.svelte';
-  import type { ApiResponse, CollectionAction } from '$lib/api/types';
+  import type { ApiResponse, CollectionAction, CollectionConversion } from '$lib/api/types';
   import ActionInputModal from './ActionInputModal.svelte';
 
   export interface ResolvedAction {
@@ -14,33 +14,38 @@
   interface Props {
     actions: ResolvedAction[];
     declarativeActions?: CollectionAction[];
+    conversions?: CollectionConversion[];
     canAmend?: boolean;
     endpoint?: string;
     recordId?: string;
     version?: number;
     onactiondone?: (message: string) => void;
     onamended?: (newId: string) => void;
+    onconverted?: (targetType: string, targetId: string) => void;
   }
 
   let {
     actions,
     declarativeActions = [],
+    conversions = [],
     canAmend = false,
     endpoint = '',
     recordId,
     version = 0,
     onactiondone,
     onamended,
+    onconverted,
   }: Props = $props();
 
   let runningId = $state<string | null>(null);
+  let convertingId = $state<string | null>(null);
   let amending = $state(false);
   let modalAction = $state<CollectionAction | null>(null);
   let modalError = $state<string | null>(null);
   let cardError = $state<string | null>(null);
 
   const visible = $derived(
-    actions.length > 0 || (Boolean(recordId) && (declarativeActions.length > 0 || canAmend))
+    actions.length > 0 || (Boolean(recordId) && (declarativeActions.length > 0 || conversions.length > 0 || canAmend))
   );
 
   function newIdempotencyKey(): string {
@@ -82,6 +87,34 @@
     void executeAction(act, {});
   }
 
+  async function handleConvert(conv: CollectionConversion) {
+    if (!endpoint || !recordId || !conv.id) return;
+    const ok = await confirmAction({
+      title: t('schema.convert.title', { label: conv.label }),
+      description: t('schema.convert.desc', { target: conv.target }),
+      confirmLabel: t('schema.convert.confirm'),
+      cancelLabel: t('common.cancel'),
+      variant: 'primary',
+    });
+    if (!ok) return;
+    convertingId = conv.id;
+    cardError = null;
+    try {
+      const res = await api.post<ApiResponse<Record<string, any>> & { meta?: { target_type?: string } }>(
+        `${endpoint.replace(/\/+$/, '')}/${encodeURIComponent(recordId)}/convert/${encodeURIComponent(conv.id)}`,
+        { version: Number(version) || 0 },
+        { headers: { 'Idempotency-Key': newIdempotencyKey() } }
+      );
+      const nextId = res?.data?.id ? String(res.data.id) : '';
+      const targetType = res?.meta?.target_type || conv.target;
+      if (nextId) onconverted?.(targetType, nextId);
+    } catch (err) {
+      cardError = err instanceof ApiClientError ? err.message : t('schema.convert.failed');
+    } finally {
+      convertingId = null;
+    }
+  }
+
   async function handleAmend() {
     if (!endpoint || !recordId) return;
     const ok = await confirmAction({
@@ -117,6 +150,20 @@
       <div class="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
         {cardError}
       </div>
+    {/if}
+
+    {#if recordId && conversions.length > 0}
+      {#each conversions as conv (conv.id)}
+        <button
+          type="button"
+          disabled={convertingId === conv.id}
+          onclick={() => handleConvert(conv)}
+          class="w-full inline-flex items-center justify-between h-8 px-3 rounded-md border border-input bg-primary/10 hover:bg-primary/20 text-xs font-medium text-foreground disabled:opacity-50 cursor-pointer transition-colors"
+        >
+          <span>{convertingId === conv.id ? t('schema.convert.running') : conv.label}</span>
+          <span aria-hidden="true">→</span>
+        </button>
+      {/each}
     {/if}
 
     {#if recordId && canAmend}

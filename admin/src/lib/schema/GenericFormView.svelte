@@ -738,12 +738,14 @@
           <FormActionsCard
             actions={resolvedActions}
             declarativeActions={(collection.actions ?? []).filter((a) => Boolean(a.id && a.scope !== 'bulk') && isActionAvailable(a, formData))}
+            conversions={(collection.conversions ?? []).filter((c) => (!c.from_states?.length || c.from_states.includes(currentState)) && (!c.permission || auth.hasPermission(c.permission)) && isActionAvailable(c, formData))}
             canAmend={Boolean(machine?.amend && !isNew && currentState !== machine.amend.cancel_state && currentState !== machine.initial)}
             {endpoint}
             {recordId}
             version={Number(formData.version) || 0}
             onactiondone={(msg) => { successMessage = msg; void loadData(recordId, singleton); }}
             onamended={(nextId) => router.navigate(`/content/${type}/${nextId}`)}
+            onconverted={(targetType, nextId) => router.navigate(`/content/${targetType}/${nextId}`)}
           />
 
           {#if sideFields.length > 0}

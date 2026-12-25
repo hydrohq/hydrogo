@@ -149,11 +149,24 @@ type Collection struct {
 	StateMachine *StateMachine `json:"state_machine,omitempty"`
 	// Views declares the list's saved filter tabs and an optional Kanban
 	// board, when the collection has them.
-	Views       *Views   `json:"views,omitempty"`
-	Fields      []Field  `json:"fields"`
-	Actions     []Action `json:"actions,omitempty"`
-	BulkActions []Action `json:"bulk_actions,omitempty"`
-	Kits        []Kit    `json:"kits,omitempty"`
+	Views       *Views       `json:"views,omitempty"`
+	Fields      []Field      `json:"fields"`
+	Actions     []Action     `json:"actions,omitempty"`
+	BulkActions []Action     `json:"bulk_actions,omitempty"`
+	Conversions []Conversion `json:"conversions,omitempty"`
+	Kits        []Kit        `json:"kits,omitempty"`
+}
+
+// Conversion exposes a declarative document conversion button to the admin UI.
+type Conversion struct {
+	ID         string            `json:"id"`
+	Label      string            `json:"label"`
+	Labels     map[string]string `json:"labels,omitempty"`
+	Target     string            `json:"target"`
+	FromStates []string          `json:"from_states,omitempty"`
+	Permission string            `json:"permission,omitempty"`
+	When       string            `json:"when,omitempty"`
+	Single     bool              `json:"single,omitempty"`
 }
 
 // AmendPolicy exposes cancel-and-amend settings to the admin UI.
