@@ -33,6 +33,8 @@ func generateTestsCommand(args []string, stdout, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	dir := flags.String("dir", "content-types", "content types directory")
 	out := flags.String("out", filepath.Join("e2e", "generated"), "output directory")
+	includeUI := flags.Bool("ui", false, "also generate Playwright admin UI smoke and confirm-gate specs")
+	checkOnly := flags.Bool("check", false, "verify generated files match disk without writing (exits non-zero on drift)")
 	values := addRuntimeFlags(flags)
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -60,9 +62,32 @@ func generateTestsCommand(args []string, stdout, stderr io.Writer) error {
 	}
 
 	files := testgen.Generate(definitions)
+	if *includeUI {
+		files = append(files, testgen.GenerateUI(definitions)...)
+	}
+	if *checkOnly {
+		var drifted []string
+		for _, file := range files {
+			path := filepath.Join(*out, filepath.FromSlash(file.Path))
+			existing, err := os.ReadFile(path) // #nosec G304 -- generated test drift check path
+			if err != nil || string(existing) != file.Content {
+				drifted = append(drifted, file.Path)
+			}
+		}
+		if len(drifted) > 0 {
+			return fmt.Errorf("generated tests are out of date (%d file(s)): %v; run `hydro generate tests`", len(drifted), drifted)
+		}
+		fmt.Fprintf(stdout, "OK: %d generated test file(s) are up to date\n", len(files))
+		return nil
+	}
 	contentDir := filepath.Join(*out, "content")
 	if err := os.MkdirAll(contentDir, 0o755); err != nil { // #nosec G301 -- project directory; the service account may differ from the author
 		return err
+	}
+	if *includeUI {
+		if err := os.MkdirAll(filepath.Join(*out, "ui"), 0o755); err != nil { // #nosec G301
+			return err
+		}
 	}
 	for _, file := range files {
 		path := filepath.Join(*out, filepath.FromSlash(file.Path))
@@ -70,7 +95,7 @@ func generateTestsCommand(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("write %s: %w", path, err)
 		}
 	}
-	fmt.Fprintf(stdout, "generated %d file(s) in %s from %d content type(s)\n", len(files), contentDir, len(definitions))
+	fmt.Fprintf(stdout, "generated %d file(s) in %s from %d content type(s)\n", len(files), *out, len(definitions))
 	return nil
 }
 

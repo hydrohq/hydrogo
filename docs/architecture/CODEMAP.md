@@ -11,7 +11,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 |---|---:|---|
 | `cmd` | 1 | Binary entry points: CLI commands, server composition, HTTP routes and admin APIs. |
 | `extension` | 2 | Public extension SDK. |
-| `internal` | 92 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
+| `internal` | 93 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 20 | Feature modules: pages, news, members, site, seo, commerce. |
 | `other` | 5 |  |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
@@ -24,7 +24,7 @@ The number is how many package-to-package imports cross that line.
 
 ```mermaid
 flowchart LR
-  cmd -->|71| internal
+  cmd -->|72| internal
   cmd -->|20| modules
   cmd -->|3| other
   cmd -->|1| root
@@ -54,8 +54,8 @@ Changing one of these touches the most code.
 | `internal/canonical` | 14 | 0 |
 | `internal/guards` | 14 | 0 |
 | `internal/requestmeta` | 13 | 0 |
+| `internal/contenttypes` | 9 | 14 |
 | `internal/router` | 9 | 2 |
-| `internal/contenttypes` | 8 | 14 |
 | `internal/pathguard` | 8 | 0 |
 | `internal/realtime` | 8 | 2 |
 | `internal/audit` | 7 | 5 |
@@ -68,10 +68,10 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 95 | 0 |
+| `cmd/hydro` | 96 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
-| `internal/contenttypes` | 14 | 8 |
+| `internal/contenttypes` | 14 | 9 |
 | `modules/news` | 13 | 3 |
 | `modules/news/transport` | 12 | 1 |
 | `internal/auth` | 10 | 21 |
@@ -91,7 +91,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 95)
+- `cmd/hydro`: (no package comment) (in 0, out 96)
 
 ### extension
 
@@ -120,9 +120,9 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/capacity`: Package capacity defines topology profiles and their bounded local budgets. (in 2, out 0)
 - `internal/collections`: Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables. (in 7, out 3)
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
-- `internal/config`: (no package comment) (in 2, out 7)
+- `internal/config`: (no package comment) (in 3, out 7)
 - `internal/content`: (no package comment) (in 1, out 0)
-- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 8, out 14)
+- `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 9, out 14)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
@@ -188,8 +188,9 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/trash/sqlstore`: (no package comment) (in 1, out 3)
 - `internal/trash/transport`: (no package comment) (in 1, out 4)
 - `internal/updater`: Package updater implements signed, runtime-aware self-update checks, atomic binary replacement, and rollback for HydroGo. (in 2, out 2)
+- `internal/verify`: Package verify provides static auditing and zero-Node live contract testing for any HydroGo project (content-types, workflows, dashboards, and i18n). (in 1, out 3)
 - `internal/webhooks`: Package webhooks delivers signed application events to configured external systems. (in 1, out 5)
-- `internal/workflows`: Package workflows provides declarative, crash-recoverable durable workflows backed by SQL persistence, retry policies, delays, and tenant isolation. (in 3, out 3)
+- `internal/workflows`: Package workflows provides declarative, crash-recoverable durable workflows backed by SQL persistence, retry policies, delays, and tenant isolation. (in 4, out 3)
 - `internal/workflows/sqlstore`: (no package comment) (in 1, out 3)
 - `internal/xlsx`: Package xlsx writes bounded UTF-8 spreadsheets without external runtimes. (in 3, out 0)
 
@@ -258,7 +259,7 @@ By import path prefix, with the number of repository packages that import them.
 
 | Module | Packages |
 |---|---:|
-| `gopkg.in/yaml.v3` | 12 |
+| `gopkg.in/yaml.v3` | 13 |
 | `golang.org/x/net` | 6 |
 | `github.com/redis/go-redis` | 5 |
 | `github.com/go-sql-driver/mysql` | 4 |
@@ -271,6 +272,7 @@ By import path prefix, with the number of repository packages that import them.
 | `golang.org/x/image` | 2 |
 | `golang.org/x/sys` | 2 |
 | `golang.org/x/text` | 2 |
+| `modernc.org/sqlite` | 2 |
 | `github.com/SherClockHolmes/webpush-go` | 1 |
 | `github.com/andybalholm/brotli` | 1 |
 | `github.com/deepteams/webp` | 1 |
@@ -282,4 +284,3 @@ By import path prefix, with the number of repository packages that import them.
 | `go.opentelemetry.io/otel/attribute` | 1 |
 | `go.opentelemetry.io/otel/exporters` | 1 |
 | `go.opentelemetry.io/otel/sdk` | 1 |
-| `modernc.org/sqlite` | 1 |
