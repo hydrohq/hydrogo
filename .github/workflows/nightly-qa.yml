@@ -1,0 +1,74 @@
+name: Nightly Deep QA
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hydrogo-nightly-qa
+  cancel-in-progress: true
+
+jobs:
+  deep-go-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+      - name: Run exhaustive route security and resilience matrix
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race -count=1 -timeout=10m -run '^TestExhaustiveRouteSecurityAndResilienceMatrix$' ./cmd/hydro
+      - name: Run concurrency, ledger, sequence, idempotency and audit invariants
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race -count=1 -timeout=5m -run '^TestExhaustiveInvariants_' ./tests/contract
+      - name: Run live starter-pack verification audits
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race -count=1 -timeout=5m -run '^TestVerifyLiveStarterPacks$' ./cmd/hydro
+      - name: Run deep Go native fuzzing (30s per target)
+        run: |
+          set -euo pipefail
+          go test ./internal/collections -run '^$' -fuzz '^FuzzParseExpr$' -fuzztime=30s
+          go test ./internal/collections -run '^$' -fuzz '^FuzzConfirmPromptYAML$' -fuzztime=30s
+          go test ./internal/contenttypes -run '^$' -fuzz '^FuzzDefinitionYAML$' -fuzztime=30s
+          go test ./internal/security -run '^$' -fuzz '^FuzzCSRFMiddlewareTokens$' -fuzztime=30s
+          go test ./internal/security -run '^$' -fuzz '^FuzzSafeReturnPath$' -fuzztime=30s
+          go test ./internal/content -run '^$' -fuzz '^FuzzValidateRichText$' -fuzztime=30s
+          go test ./internal/webhooks -run '^$' -fuzz '^FuzzValidateWebhookURL$' -fuzztime=30s
+
+  deep-ui-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Install Playwright dependencies and Chromium
+        run: |
+          npm --prefix e2e ci
+          npx --prefix e2e playwright install --with-deps chromium
+      - name: Run exhaustive admin UI matrix (desktop/mobile, light/dark, EN/TR/AR RTL)
+        run: npm --prefix e2e run journeys -- exhaustive-ui-audit.spec.ts
+      - name: Upload Playwright failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hydrogo-nightly-ui-artifacts
+          path: |
+            e2e/test-results-journeys
+            e2e/playwright-report
+          if-no-files-found: ignore
