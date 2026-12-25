@@ -124,6 +124,7 @@ func (a AdminAPI) Routes() []router.Route {
 			fn(a.forRequest(r), w, r)
 		})})
 	}
+	routes = append(routes, a.noteRoutes(record)...)
 	if a.Presence != nil {
 		routes = append(routes,
 			router.Route{Pattern: "POST " + record + "/presence", Access: router.Protected, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

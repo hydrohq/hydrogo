@@ -1,0 +1,28 @@
+id: "202612160001_record_notes"
+module: "core"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "de96771d190230e6637574a39b84fcc5be12c0d898775f6a9d48e02ae198c4b9"
+  postgres: "d4322abd2ed15c5e0233c761058f0d0b48ced430668767103f4c8a81ff089ed2"
+  mysql: "f95acaa4c47ce642643dde5e42068418def1c7e2d030cbe39eee1b5927ea7f6d"
+dependencies:
+  - "202612150004_admin_saved_views"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "core content collections enabled"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Creates empty record_notes table with lookup/assignee indexes and fail-closed PostgreSQL RLS policies"
+compatibility: "Additive expand-only migration; safe upgrade from v0.18.x and earlier releases"
+smoke:
+  - "Record notes persist per tenant, collection, and record with pinned ordering, mentions, and follow-up tasks."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; drop or ignore unused table only on restore."

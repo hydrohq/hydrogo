@@ -26,6 +26,8 @@ type contentActionOptions struct {
 	Runner      contenttypes.ActionRunner
 	Idempotency contenttypes.ActionIdempotency
 	SavedViews  *contenttypes.SavedViewStore
+	Notes       *contenttypes.NoteStore
+	NoteEvents  contenttypes.NoteEventEmitter
 }
 
 // contentActionRunner executes a content type's declarative actions: a
