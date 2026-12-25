@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-25
+
+### Admin UI Elevation, Responsive Dashboards & CRM/ERP UX (`#229`)
+- **Visual Elevation (Orbian / Grove / Wellora / Loopo):** Refined light and dark surface tokens with `.hydro-card` subtle hairlines, Grove-style 2-pill `Panel | Haftam` rail switcher, pill header controls, tactile quick-create card, floating profile card, smooth cubic Bezier gradient charts, capsule bar tracks, and luminous 5-step blue activity heatmap.
+- **Full-Width Responsive Frames & Declarative Charts:** Replaced cramped `max-w-6xl mx-auto` centered islands and double padding across `DeclarativeDashboardView`, `ApprovalsView`, `LedgerView`, `AuditView`, `GenericFormView`, and `AccountView`. Upgraded `DeclarativeDashboardView` to a balanced 12-column grid (3-KPI rows expand to `lg:col-span-4`) and elevated `KpiCard`, `BarChart`, `LineChart`, `DonutChart`, and `SummaryTable` with gradients, `%` share badges, micro progress bars, and keyboard navigation. Verified 44/44 checks with 0 overflows across `1728px`, `1440px`, `768px`, and `390px`.
+- **Personal Hub, CRM Timeline, Calendar Swimlanes & Relation Graph:** Added `GET /api/v1/admin/my-tasks` (RLS + fail-closed permission checks) and `/my-week` hub, `RecordActivityPanel` 4-tab timeline (`All` / `Notes` / `History` / `Comms`) with search, filter chips, pinned block, and collapsible date groups, `CalendarGridView` resource swimlanes (`Grid ↔ Lanes`) with status filter pills and drag-and-drop, `DashboardStudio` `Chart ↔ Table` toggle + `ActivityHeatmapCard`, and `RecordRelationGraph` radial SVG toggle (`List / Graph`).
+- **Compact Demo Pill:** Replaced the top full-width live demo banner in `AppLayout` with a compact `● Demo` pill popover in `Header` (dot-only icon button on mobile `390px`).
+
+### Multi-Language Schemas & Developer i18n DX
+- **YAML Multi-Language Maps:** Added `descriptions:` and `widgets[].titles:` to `dashboards/*.yaml`; `descriptions:`, `fields[].option_labels:`, and `labels:` on `views.tabs`, `kanban`, and `calendar` in `content-types/*.yaml`; and `labels:` on `admin_app` workspaces, sidebar groups, and items. `schema.svelte.ts` (`localizeCollection`, `localizeAppShell`) applies translations reactively across lists, Kanban columns, calendar status pills, forms, and dashboards.
+- **`hydro i18n check` CLI:** Added database-free static YAML audit command (`--config`, `--json`, `--strict`) reporting translated/missing keys across all configured locales.
+- **Extension i18n API & 13-Locale Parity:** Added `registerMessages`, `tKey`, and `AdminExtension.messages` (never overrides core keys; falls back to extension `en` then raw key). Translated all new UI keys and remaining stray labels (`demo.pill`, `approvals.scopeLabel`, `dashboards.dateRange`, `dashboards.emptyValue`, `ledger.tab.reports`) across all 13 supported locales.
+
 ## [0.19.0] - 2026-12-25
 
 ### CRM & ERP-Lite Core Primitives
