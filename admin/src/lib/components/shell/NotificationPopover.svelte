@@ -214,7 +214,7 @@
   <button
     type="button"
     onclick={toggleOpen}
-    class="relative flex size-8 items-center justify-center rounded-md border border-input bg-background hover:bg-accent text-muted-foreground hover:text-foreground transition-colors cursor-pointer shadow-xs"
+    class="relative flex size-8 items-center justify-center rounded-full border border-border/80 bg-card hover:bg-accent/70 text-muted-foreground hover:text-foreground transition-all duration-150 cursor-pointer shadow-2xs"
     title={t('notif.title')}
     aria-label={t('notif.title')}
   >
@@ -233,7 +233,7 @@
   <!-- Popover dropdown -->
   {#if open}
     <div
-      class="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-border bg-card p-0 shadow-xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100"
+      class="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-border/80 bg-popover text-popover-foreground p-0 shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100"
     >
       <div class="flex items-center justify-between px-4 py-3 border-b border-border bg-muted/40">
         <div class="flex items-center gap-2">

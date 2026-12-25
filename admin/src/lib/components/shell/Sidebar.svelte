@@ -254,7 +254,7 @@
 {/if}
 
 <aside
-  class="fixed inset-y-0 left-0 z-50 flex h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-all duration-200 ease-in-out md:static md:z-0 {sidebar.open ? 'w-56' : 'w-16'} {sidebar.mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}"
+  class="fixed inset-y-0 left-0 z-50 flex h-full shrink-0 flex-col border-r border-sidebar-border md:border-r-0 bg-sidebar text-sidebar-foreground transition-all duration-200 ease-in-out md:static md:z-0 {sidebar.open ? 'w-56' : 'w-16'} {sidebar.mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}"
 >
   <!-- SidebarHeader: Integrated Workspace Switcher / Brand -->
   <div class="flex h-12 shrink-0 items-center justify-between border-b border-sidebar-border px-2 gap-1">

@@ -462,7 +462,7 @@
                     <th class="h-10 px-4 font-medium">{t('common.status')}</th>
                     <th class="h-10 px-4 font-medium">{t('members.col.verification')}</th>
                     <th class="h-10 px-4 font-medium">{t('members.col.joined')}</th>
-                    <th class="h-10 w-24 px-4 font-medium text-right">{t('common.actions')}</th>
+                    <th class="h-10 px-4 font-medium text-right whitespace-nowrap">{t('common.actions')}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-border">
@@ -489,10 +489,10 @@
                       <td class="px-4 py-3 text-xs text-muted-foreground">
                         {new Date(m.created_at).toLocaleDateString()}
                       </td>
-                      <td class="px-4 py-3 text-right">
+                      <td class="px-4 py-3 text-right whitespace-nowrap">
                         <button
                           type="button"
-                          class="px-2.5 py-1 text-xs rounded-md border border-input bg-background hover:bg-accent text-foreground transition-colors cursor-pointer shadow-xs"
+                          class="inline-flex h-7 min-w-[7.75rem] items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer {m.active ? 'border-border/80 bg-card text-muted-foreground hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20'}"
                           onclick={(e) => toggleActive(m, e)}
                         >
                           {m.active ? t('members.disable') : t('members.enable')}

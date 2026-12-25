@@ -256,14 +256,14 @@ export function createInitialDemoState(): DemoState {
     news: [
       {
         id: 'nw_015',
-        title: 'HydroGo v0.19.0 — Document Conversions, Notes, Merge & Ledger Statements',
+        title: 'HydroGo v0.20.0 — Elevated UI, Balanced Dashboards & Full Multi-Language DX',
         slug: 'hydrogo-v018-release',
         category: 'Release',
         status: 'published',
         featured: true,
         author_name: 'admin@example.com',
         summary: 'Editable Dashboard Studio, compound filter builder, saved team views, record-targeted audit timelines, and clearer ERP-lite onboarding.',
-        body: 'v0.19.0 delivers declarative document conversion chains, record notes and @mentions, atomic bulk edit and record merge, unified communication timelines, ledger Trial Balance and AR/AP aging statements, and curated crm-core / erp-lite starter packs.',
+        body: 'v0.20.0 delivers elevated light/dark surfaces, Grove-style 2-pill navigation, smooth gradient charts, capsule bars, luminous activity heatmap, full-width 12-column declarative dashboards, My Week personal hub, calendar swimlanes, CRM timeline tabs, radial relation graph, header Demo pill popover, YAML multi-language maps, hydro i18n check CLI, and extension registerMessages/tKey API.',
         published_at: daysAgoIso(0),
         created_at: daysAgoIso(1),
         updated_at: daysAgoIso(0),
@@ -330,7 +330,7 @@ export function createInitialDemoState(): DemoState {
       changelog: [
         {
           id: 'chg_015',
-          version: 'v0.19.0',
+          version: 'v0.20.0',
           summary: 'Editable Dashboard Studio, compound filter builder, saved views, column picker, active-module OpenAPI filtering, and starter ERP/CRM samples.',
           status: 'published',
           updated_at: daysAgoIso(0),
@@ -443,7 +443,7 @@ export function createInitialDemoState(): DemoState {
       { id: 'aud_06', at: daysAgoIso(4), action: 'schema.update', resource: 'content_types', actor: 'admin@example.com', target: 'changelog', request_id: 'req_3e1099cc8877', after_json: JSON.stringify({ ip: '127.0.0.1', method: 'PATCH', email: 'admin@example.com' }) },
     ],
     notifications: [
-      { id: 'ntf_01', title: 'v0.19.0 Live Sandbox Ready', message: 'Try Document Conversions, Record Notes, Bulk Edit/Merge, Comms Timeline, Ledger Reports & Editable Dashboard Studio locally.', read: false, created_at: daysAgoIso(0) },
+      { id: 'ntf_01', title: 'v0.20.0 Live Sandbox Ready', message: 'Try the elevated Dashboard Studio, My Week hub, Calendar swimlanes, CRM timeline, balanced Operations Overview & TR/EN multi-language switch.', read: false, created_at: daysAgoIso(0) },
       { id: 'ntf_02', title: 'Security Check Passed', message: 'Signed update manifest verified and system health checks passed.', read: true, created_at: daysAgoIso(1) },
     ],
     dashboards: erp.dashboards,
@@ -469,7 +469,7 @@ export function createInitialDemoState(): DemoState {
       window_end_hour: 5,
       env_locked: false,
       last_outcome: 'applied',
-      last_applied_version: '0.19.0',
+      last_applied_version: '0.20.0',
     },
     telemetryState: {
       state: 'enabled',

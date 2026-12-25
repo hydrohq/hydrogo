@@ -367,6 +367,8 @@
                   {#if u.id !== auth.user?.id}
                     <Button
                       variant="outline"
+                      size="sm"
+                      class="whitespace-nowrap rounded-full"
                       onclick={() => { roleModalUser = u; selectedRole = u.role; }}
                       title={t('users.changeRole')}
                     >
@@ -374,6 +376,8 @@
                     </Button>
                     <Button
                       variant="outline"
+                      size="sm"
+                      class="whitespace-nowrap rounded-full"
                       onclick={() => {
                         permModalUser = u;
                         userPerms = {};
@@ -387,6 +391,8 @@
                     </Button>
                     <Button
                       variant="outline"
+                      size="sm"
+                      class="whitespace-nowrap rounded-full"
                       onclick={() => handleGenerateResetLink(u)}
                       title={t('users.resetTitle')}
                     >
@@ -394,13 +400,17 @@
                     </Button>
                     <Button
                       variant="outline"
+                      size="sm"
+                      class="whitespace-nowrap rounded-full"
                       onclick={() => (devicesModalUser = u)}
                       title={t('users.devices')}
                     >
                       {t('users.devices')}
                     </Button>
                     <Button
-                      variant="danger"
+                      variant={u.active ? 'danger' : 'outline'}
+                      size="sm"
+                      class="whitespace-nowrap rounded-full {u.active ? '' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20'}"
                       onclick={() => (toggleActiveTarget = u)}
                       title={u.active ? t('users.disableAccount') : t('users.reactivateAccount')}
                     >
