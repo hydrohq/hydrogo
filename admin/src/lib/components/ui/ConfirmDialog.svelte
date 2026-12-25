@@ -7,6 +7,7 @@
     confirmLabel?: string;
     cancelLabel?: string;
     variant?: 'destructive' | 'primary';
+    requireText?: string;
     loading?: boolean;
     onconfirm: () => void | Promise<void>;
     oncancel: () => void;
@@ -19,14 +20,25 @@
     confirmLabel,
     cancelLabel,
     variant = 'destructive',
+    requireText = '',
     loading = false,
     onconfirm,
     oncancel,
   }: Props = $props();
 
+  let typedText = $state('');
+
+  $effect(() => {
+    if (open) {
+      typedText = '';
+    }
+  });
+
   const descriptionText = $derived(description ?? t('confirm.description'));
   const confirmText = $derived(confirmLabel ?? t('common.delete'));
   const cancelText = $derived(cancelLabel ?? t('common.cancel'));
+  const needsTypedMatch = $derived(Boolean(requireText && requireText.trim().length > 0));
+  const confirmBlocked = $derived(loading || (needsTypedMatch && typedText.trim() !== requireText.trim()));
 
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape' && open) {
@@ -85,6 +97,22 @@
           <p class="text-xs text-muted-foreground leading-relaxed">
             {descriptionText}
           </p>
+          {#if needsTypedMatch}
+            <div class="pt-2 space-y-1.5">
+              <label for="confirm-require-input" class="block text-xs font-medium text-foreground">
+                {t('confirm.typeToConfirm', { text: requireText.trim() })}
+              </label>
+              <input
+                id="confirm-require-input"
+                data-testid="confirm-require-input"
+                type="text"
+                autocomplete="off"
+                placeholder={t('confirm.typePlaceholder', { text: requireText.trim() })}
+                bind:value={typedText}
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-xs font-mono text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring shadow-xs"
+              />
+            </div>
+          {/if}
         </div>
       </div>
 
@@ -101,9 +129,9 @@
 
         <button
           type="button"
-          disabled={loading}
+          disabled={confirmBlocked}
           onclick={onconfirm}
-          class="h-9 px-4 rounded-md text-xs font-medium transition-colors cursor-pointer shadow-xs flex items-center gap-1.5 disabled:opacity-50 {variant === 'destructive' ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'}"
+          class="h-9 px-4 rounded-md text-xs font-medium transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer {variant === 'destructive' ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'}"
         >
           {#if loading}
             <div class="size-3 animate-spin rounded-full border-2 border-current border-t-transparent"></div>

@@ -76,14 +76,17 @@ type ActionInput struct {
 // the type's write permission) and When is an expression over the record that
 // gates the action; a failed condition refuses the action.
 type Action struct {
-	ID         string        `json:"id"`
-	Label      string        `json:"label"`
-	Scope      ActionScope   `json:"scope"`
-	Permission string        `json:"permission,omitempty"`
-	When       string        `json:"when,omitempty"`
-	Workflow   string        `json:"workflow,omitempty"`
-	Handler    string        `json:"handler,omitempty"`
-	Inputs     []ActionInput `json:"inputs,omitempty"`
+	ID         string            `json:"id"`
+	Label      string            `json:"label"`
+	Labels     map[string]string `json:"labels,omitempty"`
+	Scope      ActionScope       `json:"scope"`
+	Permission string            `json:"permission,omitempty"`
+	When       string            `json:"when,omitempty"`
+	Workflow   string            `json:"workflow,omitempty"`
+	Handler    string            `json:"handler,omitempty"`
+	Style      string            `json:"style,omitempty"`
+	Confirm    *ConfirmPrompt    `json:"confirm,omitempty"`
+	Inputs     []ActionInput     `json:"inputs,omitempty"`
 }
 
 // validateActionInputs checks a list of inputs for duplicates and bad bounds.
@@ -270,6 +273,15 @@ func (s Schema) validateAction(action Action) error {
 		return ErrInvalidAction
 	}
 	if action.When != "" && s.condition(action.When) != nil {
+		return ErrInvalidAction
+	}
+	if err := ValidateActionStyle(action.Style); err != nil {
+		return ErrInvalidAction
+	}
+	if err := ValidateLocaleMap("action.labels", action.Labels, maxLabelLen); err != nil {
+		return ErrInvalidAction
+	}
+	if err := action.Confirm.Validate(); err != nil {
 		return ErrInvalidAction
 	}
 	return validateActionInputs(action.Inputs)

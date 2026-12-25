@@ -25,22 +25,24 @@ import (
 //	      customer: customer
 //	      currency: currency
 type Conversion struct {
-	ID              string            `json:"id" yaml:"id"`
-	Label           string            `json:"label" yaml:"label"`
-	Labels          map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
-	Target          string            `json:"target" yaml:"target"`
-	FromStates      []string          `json:"from_states,omitempty" yaml:"from_states,omitempty"`
-	SourceState     string            `json:"source_state,omitempty" yaml:"source_state,omitempty"`
-	TargetState     string            `json:"target_state,omitempty" yaml:"target_state,omitempty"`
-	Permission      string            `json:"permission,omitempty" yaml:"permission,omitempty"`
-	When            string            `json:"when,omitempty" yaml:"when,omitempty"`
-	Single          bool              `json:"single,omitempty" yaml:"single,omitempty"`
-	SourceTypeField string            `json:"source_type_field,omitempty" yaml:"source_type_field,omitempty"`
-	SourceIDField   string            `json:"source_id_field,omitempty" yaml:"source_id_field,omitempty"`
-	CopyLines       *bool             `json:"copy_lines,omitempty" yaml:"copy_lines,omitempty"`
-	Fields          map[string]string `json:"fields,omitempty" yaml:"fields,omitempty"`
-	Defaults        map[string]any    `json:"defaults,omitempty" yaml:"defaults,omitempty"`
-	Lines           []ConversionLines `json:"lines,omitempty" yaml:"lines,omitempty"`
+	ID              string                     `json:"id" yaml:"id"`
+	Label           string                     `json:"label" yaml:"label"`
+	Labels          map[string]string          `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Style           string                     `json:"style,omitempty" yaml:"style,omitempty"`
+	Confirm         *collections.ConfirmPrompt `json:"confirm,omitempty" yaml:"confirm,omitempty"`
+	Target          string                     `json:"target" yaml:"target"`
+	FromStates      []string                   `json:"from_states,omitempty" yaml:"from_states,omitempty"`
+	SourceState     string                     `json:"source_state,omitempty" yaml:"source_state,omitempty"`
+	TargetState     string                     `json:"target_state,omitempty" yaml:"target_state,omitempty"`
+	Permission      string                     `json:"permission,omitempty" yaml:"permission,omitempty"`
+	When            string                     `json:"when,omitempty" yaml:"when,omitempty"`
+	Single          bool                       `json:"single,omitempty" yaml:"single,omitempty"`
+	SourceTypeField string                     `json:"source_type_field,omitempty" yaml:"source_type_field,omitempty"`
+	SourceIDField   string                     `json:"source_id_field,omitempty" yaml:"source_id_field,omitempty"`
+	CopyLines       *bool                      `json:"copy_lines,omitempty" yaml:"copy_lines,omitempty"`
+	Fields          map[string]string          `json:"fields,omitempty" yaml:"fields,omitempty"`
+	Defaults        map[string]any             `json:"defaults,omitempty" yaml:"defaults,omitempty"`
+	Lines           []ConversionLines          `json:"lines,omitempty" yaml:"lines,omitempty"`
 }
 
 // ConversionLines explicitly maps a lines field from source to target and
@@ -91,6 +93,15 @@ func (d Definition) validateConversions(schema collections.Schema) error {
 		seen[conv.ID] = true
 		if strings.TrimSpace(conv.Label) == "" {
 			return fmt.Errorf("%w: conversion %q label is required", ErrInvalidDefinition, conv.ID)
+		}
+		if err := collections.ValidateActionStyle(conv.Style); err != nil {
+			return fmt.Errorf("%w: conversion %q %v", ErrInvalidDefinition, conv.ID, err)
+		}
+		if err := collections.ValidateLocaleMap("conversion.labels", conv.Labels, 128); err != nil {
+			return fmt.Errorf("%w: conversion %q %v", ErrInvalidDefinition, conv.ID, err)
+		}
+		if err := conv.Confirm.Validate(); err != nil {
+			return fmt.Errorf("%w: conversion %q %v", ErrInvalidDefinition, conv.ID, err)
 		}
 		if !identifier.MatchString(conv.Target) {
 			return fmt.Errorf("%w: conversion %q target %q must be a valid content type id", ErrInvalidDefinition, conv.ID, conv.Target)
@@ -270,7 +281,9 @@ func (d Definition) adminConversions() []adminstudio.Conversion {
 		out = append(out, adminstudio.Conversion{
 			ID:         conv.ID,
 			Label:      conv.Label,
-			Labels:     conv.Labels,
+			Labels:     cloneStringMap(conv.Labels),
+			Style:      strings.TrimSpace(conv.Style),
+			Confirm:    toAdminConfirm(conv.Confirm),
 			Target:     conv.Target,
 			FromStates: slices.Clone(conv.FromStates),
 			Permission: conv.Permission,

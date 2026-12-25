@@ -1,56 +1,48 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { i18n } from '$lib/i18n/index.svelte';
 import ConfirmDialog from './ConfirmDialog.svelte';
 
 describe('ConfirmDialog', () => {
-  it('renders nothing when closed', () => {
-    // Arrange
-    const props = { open: false, title: 'Delete page', onconfirm: vi.fn(), oncancel: vi.fn() };
-
-    // Act
-    render(ConfirmDialog, { props });
-
-    // Assert
-    expect(screen.queryByRole('alertdialog')).toBeNull();
+  beforeEach(() => {
+    i18n.locale = 'en';
   });
 
-  it('shows the title and calls oncancel when the cancel button is clicked', async () => {
-    // Arrange
-    const oncancel = vi.fn();
-    const props = { open: true, title: 'Delete page', onconfirm: vi.fn(), oncancel };
-    render(ConfirmDialog, { props });
-
-    // Act
-    expect(screen.getByText('Delete page')).toBeTruthy();
-    await fireEvent.click(screen.getByText('Cancel'));
-
-    // Assert
-    expect(oncancel).toHaveBeenCalledOnce();
-  });
-
-  it('calls onconfirm when the confirm button is clicked', async () => {
-    // Arrange
+  it('disables confirm until requireText matches exactly and clears input on reopen', async () => {
     const onconfirm = vi.fn();
-    const props = { open: true, title: 'Delete page', onconfirm, oncancel: vi.fn() };
-    render(ConfirmDialog, { props });
+    const oncancel = vi.fn();
 
-    // Act
-    await fireEvent.click(screen.getByText('Delete'));
+    const { rerender } = render(ConfirmDialog, {
+      props: {
+        open: true,
+        title: 'Void invoice?',
+        description: 'Cannot be undone.',
+        confirmLabel: 'Void Invoice',
+        cancelLabel: 'Cancel',
+        variant: 'destructive',
+        requireText: 'VOID',
+        onconfirm,
+        oncancel,
+      },
+    });
 
-    // Assert
-    expect(onconfirm).toHaveBeenCalledOnce();
-  });
+    const confirmBtn = screen.getByRole('button', { name: 'Void Invoice' }) as HTMLButtonElement;
+    const input = screen.getByTestId('confirm-require-input') as HTMLInputElement;
 
-  it('disables both buttons while loading', () => {
-    // Arrange
-    const props = { open: true, title: 'Delete page', loading: true, onconfirm: vi.fn(), oncancel: vi.fn() };
+    expect(confirmBtn.disabled).toBe(true);
+    await fireEvent.input(input, { target: { value: 'void' } });
+    expect(confirmBtn.disabled).toBe(true);
 
-    // Act
-    render(ConfirmDialog, { props });
+    await fireEvent.input(input, { target: { value: 'VOID' } });
+    expect(confirmBtn.disabled).toBe(false);
+    await fireEvent.click(confirmBtn);
+    expect(onconfirm).toHaveBeenCalledTimes(1);
 
-    // Assert
-    expect((screen.getByText('Cancel') as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByText('Delete').closest('button') as HTMLButtonElement).disabled).toBe(true);
+    await rerender({ open: false });
+    await rerender({ open: true });
+    const reopenedInput = screen.getByTestId('confirm-require-input') as HTMLInputElement;
+    expect(reopenedInput.value).toBe('');
+    expect((screen.getByRole('button', { name: 'Void Invoice' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

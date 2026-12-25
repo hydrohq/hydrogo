@@ -123,6 +123,10 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 			machine.Transitions = append(machine.Transitions, adminstudio.StateTransition{
 				From:       step.From,
 				To:         step.To,
+				Label:      step.Label,
+				Labels:     cloneStringMap(step.Labels),
+				Style:      strings.TrimSpace(step.Style),
+				Confirm:    toAdminConfirm(step.Confirm),
 				Permission: step.Permission,
 				Inputs:     toAdminActionInputs(step.Inputs),
 			})
@@ -158,7 +162,11 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 			writePerm = field.Permission
 		}
 		admin := adminstudio.Field{
-			ID: field.ID, Label: field.Label, Labels: field.Labels, Required: field.Required, VisibleInList: field.List,
+			ID: field.ID, Label: field.Label, Labels: field.Labels,
+			Help: field.Help, Helps: cloneStringMap(field.Helps),
+			Placeholder: field.Placeholder, Placeholders: cloneStringMap(field.Placeholders),
+			Default:  field.Default,
+			Required: field.Required, VisibleInList: field.List,
 			Searchable: field.Searchable, Filterable: field.Filterable, Private: field.Private, Options: append([]string(nil), field.Options...), OptionLabels: field.OptionLabels,
 			Encrypted: field.Encrypted, BlindIndex: field.BlindIndex, ExactMatchOnly: field.Encrypted && field.BlindIndex, NonSortable: field.Encrypted,
 			Localized:        field.Localized,

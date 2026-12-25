@@ -6,6 +6,7 @@ export interface ConfirmOptions {
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: 'destructive' | 'primary';
+  requireText?: string;
 }
 
 export interface ConfirmDialogState extends ConfirmOptions {
@@ -21,6 +22,7 @@ const initialState: ConfirmDialogState = {
   confirmLabel: '',
   cancelLabel: '',
   variant: 'destructive',
+  requireText: '',
   loading: false,
 };
 

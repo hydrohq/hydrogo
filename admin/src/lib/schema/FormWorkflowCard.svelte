@@ -3,6 +3,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { statusLabel } from '$lib/i18n/labels';
   import { usesDrafts } from './publication';
+  import { actionButtonClasses } from './confirm';
   import type { Collection } from '$lib/api/types';
 
   interface Props {
@@ -12,7 +13,7 @@
     version?: unknown;
     status?: string;
     currentState?: string;
-    stateSteps: Array<{ to: string }>;
+    stateSteps: Array<{ to: string; label?: string; style?: string }>;
     hideStateButtons?: boolean;
     onChangeState: (to: string) => void;
     onOpenRevisions: () => void;
@@ -64,9 +65,9 @@
           <button
             type="button"
             disabled={saving}
-            class="h-8 px-3 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium cursor-pointer"
+            class={actionButtonClasses(step.style)}
             onclick={() => onChangeState(step.to)}
-          >{t('schema.moveTo', { state: step.to })}</button>
+          >{step.label || t('schema.moveTo', { state: step.to })}</button>
         {/each}
       </div>
     {/if}

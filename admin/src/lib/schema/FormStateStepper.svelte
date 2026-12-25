@@ -78,10 +78,10 @@
   });
 
   const allowedMap = $derived.by(() => {
-    const map = new Map<string, { permission?: string }>();
+    const map = new Map<string, { permission?: string; label?: string; style?: string }>();
     for (const tr of machine.transitions) {
       if (tr.from === currentState) {
-        map.set(tr.to, { permission: tr.permission });
+        map.set(tr.to, { permission: tr.permission, label: tr.label, style: tr.style });
       }
     }
     return map;
@@ -105,7 +105,8 @@
           allowed && !saving && (!allowed.permission || auth.hasPermission(allowed.permission))
         )}
         {@const isDone = !currentIsCancel && currentIdx > idx && !isCancelState(stage)}
-        {@const stageIsCancel = isCancelState(stage)}
+        {@const stageIsCancel = isCancelState(stage) || allowed?.style === 'danger'}
+        {@const stageText = allowed?.label || stateLabel(stage)}
 
         {#if idx > 0}
           <svg
@@ -123,7 +124,7 @@
           disabled={!canClick}
           data-stage={stage}
           data-current={isCurrent ? 'true' : undefined}
-          title={canClick ? t('schema.moveTo', { state: stateLabel(stage) }) : undefined}
+          title={canClick ? t('schema.moveTo', { state: stageText }) : undefined}
           onclick={() => { if (canClick) onChangeState(stage); }}
           class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border {isCurrent
             ? stageIsCancel
@@ -132,7 +133,9 @@
             : isDone
               ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
               : canClick
-                ? 'border-input bg-background hover:bg-accent hover:border-primary/40 text-foreground cursor-pointer'
+                ? allowed?.style === 'danger'
+                  ? 'border-destructive/40 bg-destructive/10 hover:bg-destructive/20 text-destructive cursor-pointer'
+                  : 'border-input bg-background hover:bg-accent hover:border-primary/40 text-foreground cursor-pointer'
                 : 'border-transparent bg-transparent text-muted-foreground/70 cursor-default'}"
         >
           {#if isDone}
@@ -146,11 +149,13 @@
                   ? 'bg-destructive'
                   : 'bg-primary'
                 : canClick
-                  ? 'bg-primary/60'
+                  ? allowed?.style === 'danger'
+                    ? 'bg-destructive'
+                    : 'bg-primary/60'
                   : 'bg-muted-foreground/40'}"
             ></span>
           {/if}
-          <span>{stateLabel(stage)}</span>
+          <span>{stageText}</span>
         </button>
       {/each}
     </div>

@@ -2898,5 +2898,7 @@
   "demo.confirmResetDesc": "Alle wijzigingen in deze browsersandbox gaan verloren.",
   "commerce.confirm.enableTitle": "Deze code inschakelen?",
   "commerce.confirm.enableDesc": "Klanten kunnen {code} weer gebruiken bij het afrekenen.",
-  "commerce.confirm.enableButton": "Inschakelen"
+  "commerce.confirm.enableButton": "Inschakelen",
+  "confirm.typeToConfirm": "Typ \"{text}\" om te bevestigen",
+  "confirm.typePlaceholder": "Voer {text} in"
 }

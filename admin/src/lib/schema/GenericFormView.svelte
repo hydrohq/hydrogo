@@ -9,6 +9,7 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { router } from '$lib/router.svelte';
   import { confirmAction } from '$lib/confirm';
+  import { resolveConfirmPrompt } from './confirm';
   import { slugify } from '$lib/commerce/slugify';
   import type { ApiResponse, Field } from '$lib/api/types';
   import Input from '$lib/components/ui/Input.svelte';
@@ -113,9 +114,9 @@
     for (const field of collection?.fields ?? []) {
       const key = getFieldKey(field);
       if (data[key] !== undefined && data[key] !== null) {
-        initialized[key] = (field.kind === 'datetime' || field.widget === 'datetime-local')
-          ? toDateTimeLocalValue(data[key])
-          : data[key];
+        initialized[key] = (field.kind === 'datetime' || field.widget === 'datetime-local') ? toDateTimeLocalValue(data[key]) : data[key];
+      } else if (forNew && field.default !== undefined && field.default !== null) {
+        initialized[key] = (field.kind === 'datetime' || field.widget === 'datetime-local') ? toDateTimeLocalValue(field.default) : field.default;
       } else if (field.kind === 'boolean' || field.widget === 'checkbox') {
         initialized[key] = false;
       } else if (field.kind === 'number') {
@@ -284,13 +285,14 @@
 
   async function changeState(to: string) {
     if (!collection || !recordId) return;
-    const ok = await confirmAction({
-      title: t('schema.confirm.moveTitle', { state: to }),
-      confirmLabel: t('schema.confirm.moveButton'),
-      cancelLabel: t('common.cancel'),
-      variant: 'primary',
+    const step = machine?.transitions.find((tr) => tr.from === currentState && tr.to === to);
+    const prompt = resolveConfirmPrompt(step?.confirm, {
+      defaultEnabled: true,
+      title: t('schema.confirm.moveTitle', { state: step?.label || to }),
+      confirmLabel: step?.label || t('schema.confirm.moveButton'),
+      style: step?.style,
     });
-    if (!ok) return;
+    if (prompt && !(await confirmAction({ ...prompt, cancelLabel: t('common.cancel') }))) return;
     saving = true;
     errorMessage = null;
     try {
@@ -517,7 +519,7 @@
       <div class="flex items-center gap-2">
         <Input
           id={`media-${key}`}
-          placeholder={t('schema.assetPlaceholder')}
+          placeholder={field.placeholder || t('schema.assetPlaceholder')}
           bind:value={formData[key]}
           error={err}
           class="flex-1 font-mono text-xs"
@@ -571,7 +573,7 @@
         bind:value={formData[key]}
         rows="4"
         required={field.required}
-        placeholder={t('schema.enter', { name: field.label || key })}
+        placeholder={field.placeholder || t('schema.enter', { name: field.label || key })}
         class="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring shadow-xs"
       ></textarea>
     {:else if field.kind === 'richtext' || field.widget === 'richtext'}
@@ -596,7 +598,7 @@
         <span class="text-xs font-medium text-foreground">{field.label || key}</span>
       </label>
     {:else if field.kind === 'number'}
-      <Input id={`field-${key}`} type="number" label={field.label || key} bind:value={formData[key]} required={field.required} error={err} />
+      <Input id={`field-${key}`} type="number" label={field.label || key} placeholder={field.placeholder} bind:value={formData[key]} required={field.required} error={err} />
     {:else if field.kind === 'date' || field.kind === 'datetime' || field.widget === 'datetime-local'}
       <Input
         id={`field-${key}`}
@@ -613,7 +615,7 @@
           <Input
             id={`field-${key}`}
             label={field.label || key}
-            placeholder={t('schema.enter', { name: field.label || key })}
+            placeholder={field.placeholder || t('schema.enter', { name: field.label || key })}
             bind:value={formData[key]}
             required={field.required}
             error={err}
@@ -635,6 +637,9 @@
           >{t('schema.openOrder')} →</button>
         {/if}
       </div>
+    {/if}
+    {#if field.help}
+      <p class="text-[11px] text-muted-foreground">{field.help}</p>
     {/if}
     {#if err && (field.kind === 'select' || field.kind === 'textarea' || isRelation(field))}
       <p class="text-xs text-destructive font-medium">{err}</p>

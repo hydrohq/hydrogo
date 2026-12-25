@@ -15,6 +15,7 @@
   import { isManyRelation, isRelation, relationTarget, relationValueField } from './relations';
   import { hiddenStatusField, setPublication, usesDrafts } from './publication';
   import { confirmAction } from '$lib/confirm';
+  import { resolveConfirmPrompt } from './confirm';
 
   interface Props {
     open: boolean;
@@ -122,7 +123,14 @@
 
   async function changeState(to: string) {
     if (!collection || !itemId) return;
-    if (!(await confirmAction({ title: t('schema.confirm.moveTitle', { state: to }), confirmLabel: t('schema.confirm.moveButton'), cancelLabel: t('common.cancel'), variant: 'primary' }))) return;
+    const step = machine?.transitions.find((tr) => tr.from === currentState && tr.to === to);
+    const prompt = resolveConfirmPrompt(step?.confirm, {
+      defaultEnabled: true,
+      title: t('schema.confirm.moveTitle', { state: step?.label || to }),
+      confirmLabel: step?.label || t('schema.confirm.moveButton'),
+      style: step?.style,
+    });
+    if (prompt && !(await confirmAction({ ...prompt, cancelLabel: t('common.cancel') }))) return;
     saving = true;
     errorMessage = null;
     try {

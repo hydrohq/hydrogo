@@ -2898,5 +2898,7 @@
   "demo.confirmResetDesc": "このブラウザのサンドボックス内の変更はすべて破棄されます。",
   "commerce.confirm.enableTitle": "このコードを有効化しますか？",
   "commerce.confirm.enableDesc": "顧客はチェックアウト時に {code} を再び利用できます。",
-  "commerce.confirm.enableButton": "有効化"
+  "commerce.confirm.enableButton": "有効化",
+  "confirm.typeToConfirm": "確認するには「{text}」と入力してください",
+  "confirm.typePlaceholder": "{text} を入力"
 }

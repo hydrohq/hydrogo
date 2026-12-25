@@ -37,17 +37,20 @@ import (
 //	    scope: bulk
 //	    handler: orders.archive
 type Action struct {
-	Label    string `json:"label" yaml:"label"`
-	Href     string `json:"href,omitempty" yaml:"href,omitempty"`
-	CopyText string `json:"copy_text,omitempty" yaml:"copy_text,omitempty"`
+	Label    string            `json:"label" yaml:"label"`
+	Labels   map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Href     string            `json:"href,omitempty" yaml:"href,omitempty"`
+	CopyText string            `json:"copy_text,omitempty" yaml:"copy_text,omitempty"`
+	Style    string            `json:"style,omitempty" yaml:"style,omitempty"`
 
-	ID         string                    `json:"id,omitempty" yaml:"id,omitempty"`
-	Scope      collections.ActionScope   `json:"scope,omitempty" yaml:"scope,omitempty"`
-	Permission string                    `json:"permission,omitempty" yaml:"permission,omitempty"`
-	When       string                    `json:"when,omitempty" yaml:"when,omitempty"`
-	Workflow   string                    `json:"workflow,omitempty" yaml:"workflow,omitempty"`
-	Handler    string                    `json:"handler,omitempty" yaml:"handler,omitempty"`
-	Inputs     []collections.ActionInput `json:"inputs,omitempty" yaml:"inputs,omitempty"`
+	ID         string                     `json:"id,omitempty" yaml:"id,omitempty"`
+	Scope      collections.ActionScope    `json:"scope,omitempty" yaml:"scope,omitempty"`
+	Permission string                     `json:"permission,omitempty" yaml:"permission,omitempty"`
+	When       string                     `json:"when,omitempty" yaml:"when,omitempty"`
+	Workflow   string                     `json:"workflow,omitempty" yaml:"workflow,omitempty"`
+	Handler    string                     `json:"handler,omitempty" yaml:"handler,omitempty"`
+	Confirm    *collections.ConfirmPrompt `json:"confirm,omitempty" yaml:"confirm,omitempty"`
+	Inputs     []collections.ActionInput  `json:"inputs,omitempty" yaml:"inputs,omitempty"`
 }
 
 // declarative reports whether the entry is executed by the server rather than
@@ -83,8 +86,14 @@ func (d Definition) validateActions() error {
 		return fmt.Errorf("%w: a type may declare at most %d actions", ErrInvalidDefinition, collections.MaxActions)
 	}
 	for _, action := range d.Actions {
+		if err := collections.ValidateActionStyle(action.Style); err != nil {
+			return fmt.Errorf("%w: action %q %v", ErrInvalidDefinition, action.Label, err)
+		}
+		if err := collections.ValidateLocaleMap("action.labels", action.Labels, 128); err != nil {
+			return fmt.Errorf("%w: action %q %v", ErrInvalidDefinition, action.Label, err)
+		}
 		if !action.declarative() {
-			if action.ID != "" || action.Scope != "" || action.Permission != "" || action.When != "" || action.Workflow != "" || action.Handler != "" || len(action.Inputs) > 0 {
+			if action.ID != "" || action.Scope != "" || action.Permission != "" || action.When != "" || action.Workflow != "" || action.Handler != "" || len(action.Inputs) > 0 || action.Confirm != nil {
 				return fmt.Errorf("%w: action %q is a link and cannot run anything", ErrInvalidDefinition, action.Label)
 			}
 			if !strings.HasPrefix(action.Href, "/") || strings.HasPrefix(action.Href, "//") {
@@ -94,6 +103,9 @@ func (d Definition) validateActions() error {
 		}
 		if action.CopyText != "" {
 			return fmt.Errorf("%w: action %q is declarative and cannot copy text", ErrInvalidDefinition, action.Label)
+		}
+		if err := action.Confirm.Validate(); err != nil {
+			return fmt.Errorf("%w: action %q %v", ErrInvalidDefinition, action.Label, err)
 		}
 	}
 	return nil
@@ -107,8 +119,9 @@ func (d Definition) declarativeActions() []collections.Action {
 			continue
 		}
 		actions = append(actions, collections.Action{
-			ID: action.ID, Label: action.Label, Scope: action.Scope, Permission: action.Permission,
-			When: action.When, Workflow: action.Workflow, Handler: action.Handler, Inputs: action.Inputs,
+			ID: action.ID, Label: action.Label, Labels: cloneStringMap(action.Labels), Scope: action.Scope, Permission: action.Permission,
+			When: action.When, Workflow: action.Workflow, Handler: action.Handler, Style: strings.TrimSpace(action.Style),
+			Confirm: action.Confirm, Inputs: action.Inputs,
 		})
 	}
 	return actions
@@ -431,17 +444,22 @@ func (d Definition) adminActions() (recordActions, bulkActions []adminstudio.Act
 		if !action.declarative() {
 			recordActions = append(recordActions, adminstudio.Action{
 				Label:    action.Label,
+				Labels:   cloneStringMap(action.Labels),
 				Href:     action.Href,
 				CopyText: action.CopyText,
+				Style:    strings.TrimSpace(action.Style),
 			})
 			continue
 		}
 		mapped := adminstudio.Action{
 			ID:         action.ID,
 			Label:      action.Label,
+			Labels:     cloneStringMap(action.Labels),
 			Scope:      string(action.Scope),
 			Permission: action.Permission,
 			When:       action.When,
+			Style:      strings.TrimSpace(action.Style),
+			Confirm:    toAdminConfirm(action.Confirm),
 			Inputs:     toAdminActionInputs(action.Inputs),
 		}
 		if action.Scope == collections.ActionScopeBulk {

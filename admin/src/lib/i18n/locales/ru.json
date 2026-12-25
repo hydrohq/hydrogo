@@ -2898,5 +2898,7 @@
   "demo.confirmResetDesc": "Все изменения в этой песочнице браузера будут сброшены.",
   "commerce.confirm.enableTitle": "Активировать этот код?",
   "commerce.confirm.enableDesc": "Покупатели снова смогут применять {code} при оформлении заказа.",
-  "commerce.confirm.enableButton": "Активировать"
+  "commerce.confirm.enableButton": "Активировать",
+  "confirm.typeToConfirm": "Введите «{text}» для подтверждения",
+  "confirm.typePlaceholder": "Введите {text}"
 }

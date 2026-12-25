@@ -661,7 +661,7 @@
     {/if}
 
     {#if bulkEnabled && selectedIds.length > 0}
-      <ListBulkToolbar {selectedIds} {items} fields={collection.fields} endpoint={collection.api_path || `/api/v1/admin/content/${type}`} onclear={() => { selected = {}; }} ondelete={() => { bulkDeleteOpen = true; }} onmutated={() => { selected = {}; tabCountsRefresh++; void loadItems(); }} />
+      <ListBulkToolbar {selectedIds} {items} fields={collection.fields} endpoint={collection.api_path || `/api/v1/admin/content/${type}`} collectionType={type} bulkActions={collection.bulk_actions ?? []} onclear={() => { selected = {}; }} ondelete={() => { bulkDeleteOpen = true; }} onmutated={() => { selected = {}; tabCountsRefresh++; void loadItems(); }} />
     {/if}
     {#if importMessage}
       <p class="border-b border-border px-4 py-1.5 text-xs lg:px-5 {importFailed ? 'text-destructive' : 'text-muted-foreground'}" role={importFailed ? 'alert' : 'status'}>{importMessage}</p>
