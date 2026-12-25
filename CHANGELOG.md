@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-25
+
+### CRM & ERP-Lite Core Primitives
+- **Declarative Document Conversion Chains (`#223` / `HG-53`):** Added `conversions:` YAML declarations (`Quote -> Order -> Delivery -> Invoice -> Receipt`), `POST /api/v1/admin/content/{type}/{id}/convert/{conversion}`, exact `*big.Rat` decimal line transfer, `single: true` advisory and DB uniqueness guards, `Idempotency-Key` replay, fail-closed field/cell permissions, atomic `source_state` transition, `content.convert` audit events, and Admin UI confirm/redirect flow.
+- **Record Notes, `@Mentions`, Attachments & Follow-Up Tasks (`#224` / `HG-50`):** Added three-dialect `FORCE RLS` migration `202612160001_record_notes`, CRUD endpoints (`/notes`), `@mention` extraction, pinned-first ordering, attachment ownership verification, follow-up task assignment/completion, outbox events (`content.note_added`, `content.note_assigned`), and tabbed `All` / `Notes` / `History` UI in `RecordActivityPanel`.
+- **Transactional Bulk Field Edit & Atomic Record Merge (`#225` / `HG-51`):** Added `POST .../_bulk-update` (transactional with `write_permission`, `read_only_when`, versions, rules, and rollback on failure) and `POST .../_merge` (repoints incoming relations with deduplication and self-loop removal, merges 1–20 secondary records atomically), plus `BulkEditModal`, `RecordMergeModal`, and `ListBulkToolbar`.
+- **Unified Record Communication Timeline (`#226` / `HG-52`):** Added three-dialect `FORCE RLS` migration `202612160002_notify_outbox_record_ref` linking `notification_outbox` entries to `(collection_id, record_id)`, RLS-safe list/retry endpoints (`/communications`), recipient/error sanitization (`MaskRecipient`, `SanitizeDeliveryError`), and `RecordCommsPanel` inside `RecordActivityPanel`.
+- **Double-Entry Ledger Financial Statements & Curated Starter Packs (`#227` / `HG-56`):** Added exact `*big.Rat` Trial Balance (`GET /api/v1/admin/ledger/reports/trial-balance`) and AR/AP 0–30 / 31–60 / 61–90 / 90+ day Aging reports (`GET /api/v1/admin/ledger/reports/aging?kind=ar|ap`) with JSON, formula-safe CSV, and `@media print` UI in `/admin/ledger`. Added CI-verified `examples/packs/crm-core` and `examples/packs/erp-lite` starter packs (including `quotes -> invoices` conversion in `erp-lite`).
+
+### UI Polish & Maintenance
+- **Admin Shell & Visual Polish (`#222`):** Refined dual-axis dashboard chart, mobile tab responsiveness, KPI/donut layout, and list toolbar alignment.
+- **Dependencies & Security Tooling (`#214`–`#221`):** Bumped `golang.org/x/crypto` (`0.62.0`), `maxminddb-golang/v2` (`2.10.0`), `vite` (`8.4.4`), `@sveltejs/vite-plugin-svelte` (`7.4.0`), `jsdom` (`31.3.0`), `@playwright/test` (`1.66.1`), and `github/codeql-action` (`4.39.7`).
+
 ## [0.18.1] - 2026-12-16
 
 ### Positioning, Documentation & Onboarding Alignment
