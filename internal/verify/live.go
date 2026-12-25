@@ -435,9 +435,9 @@ func doJSON(client *http.Client, method, url string, sess Session, payload any, 
 	if sess.Bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+sess.Bearer)
 	} else if sess.CookieName != "" && sess.CookieVal != "" {
-		req.AddCookie(&http.Cookie{Name: sess.CookieName, Value: sess.CookieVal})
+		req.AddCookie(&http.Cookie{Name: sess.CookieName, Value: sess.CookieVal}) // #nosec G124 -- outbound request Cookie header for live verification client
 		if sess.CSRFToken != "" && slices.Contains([]string{"POST", "PUT", "PATCH", "DELETE"}, method) {
-			req.AddCookie(&http.Cookie{Name: "hydro_csrf", Value: sess.CSRFToken})
+			req.AddCookie(&http.Cookie{Name: "hydro_csrf", Value: sess.CSRFToken}) // #nosec G124 -- outbound CSRF request Cookie header for live verification client
 			req.Header.Set("X-CSRF-Token", sess.CSRFToken)
 		}
 	}
