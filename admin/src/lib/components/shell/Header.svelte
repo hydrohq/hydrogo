@@ -12,7 +12,16 @@
   import SidebarWidgets from '$lib/components/shell/SidebarWidgets.svelte';
 
   const path = $derived(router.path);
+  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true';
   let showSearchModal = $state(false);
+  let showDemoMenu = $state(false);
+  let demoMenuEl = $state<HTMLDivElement | null>(null);
+
+  async function handleResetDemo() {
+    showDemoMenu = false;
+    const { resetDemoState } = await import('$lib/demo/mockApi');
+    resetDemoState();
+  }
 
   const pageTitle = $derived.by(() => {
     if (path === '/' || path === '/dashboard' || path === '/admin' || path === '/admin/' || path === '') {
@@ -95,6 +104,13 @@
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       showSearchModal = true;
+    } else if (e.key === 'Escape' && showDemoMenu) {
+      showDemoMenu = false;
+    }
+  }}
+  onclick={(e) => {
+    if (showDemoMenu && demoMenuEl && !demoMenuEl.contains(e.target as Node)) {
+      showDemoMenu = false;
     }
   }}
 />
@@ -151,6 +167,54 @@
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
       </button>
+
+      {#if isDemoMode}
+        <div class="relative shrink-0" bind:this={demoMenuEl}>
+          <button
+            type="button"
+            onclick={() => (showDemoMenu = !showDemoMenu)}
+            aria-expanded={showDemoMenu}
+            aria-haspopup="dialog"
+            title={t('demo.liveBadge')}
+            aria-label={t('demo.liveBadge')}
+            class="inline-flex h-8 w-8 sm:w-auto items-center justify-center sm:gap-1.5 rounded-full border border-border/80 bg-card sm:px-2.5 text-xs font-medium text-foreground shadow-2xs hover:bg-accent/70 transition-all duration-150 cursor-pointer"
+          >
+            <span class="size-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.65)]" aria-hidden="true"></span>
+            <span class="hidden sm:inline">Demo</span>
+          </button>
+
+          {#if showDemoMenu}
+            <div
+              role="dialog"
+              aria-label={t('demo.liveBadge')}
+              class="absolute right-0 top-full mt-2 z-50 w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-border/80 bg-popover p-3.5 text-popover-foreground shadow-xl space-y-3"
+            >
+              <div class="flex items-center gap-2 text-xs font-semibold text-foreground">
+                <span class="size-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.65)]" aria-hidden="true"></span>
+                <span>{t('demo.liveBadge')}</span>
+              </div>
+              <p class="text-xs leading-relaxed text-muted-foreground">
+                {t('demo.runningInBrowser')} <code class="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">localStorage</code> {t('demo.noDatabase')}
+              </p>
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-border/60">
+                <a
+                  href="/"
+                  class="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-2 whitespace-nowrap"
+                >
+                  {t('demo.backToSite')}
+                </a>
+                <button
+                  type="button"
+                  onclick={handleResetDemo}
+                  class="inline-flex h-7 items-center rounded-full border border-border/80 bg-muted/60 px-2.5 text-[11px] font-medium text-foreground hover:bg-accent cursor-pointer whitespace-nowrap"
+                >
+                  {t('demo.resetData')}
+                </button>
+              </div>
+            </div>
+          {/if}
+        </div>
+      {/if}
 
       {#if schema.siteUrl}
       <a
