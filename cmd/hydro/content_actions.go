@@ -23,11 +23,12 @@ func (a *serveApp) contentActionIdempotency() contenttypes.ActionIdempotency {
 // contentActionOptions wires the declarative actions a content type declares
 // to the workflow engine and Go action registry.
 type contentActionOptions struct {
-	Runner      contenttypes.ActionRunner
-	Idempotency contenttypes.ActionIdempotency
-	SavedViews  *contenttypes.SavedViewStore
-	Notes       *contenttypes.NoteStore
-	NoteEvents  contenttypes.NoteEventEmitter
+	Runner         contenttypes.ActionRunner
+	Idempotency    contenttypes.ActionIdempotency
+	SavedViews     *contenttypes.SavedViewStore
+	Notes          *contenttypes.NoteStore
+	NoteEvents     contenttypes.NoteEventEmitter
+	Communications contenttypes.CommunicationStore
 }
 
 // contentActionRunner executes a content type's declarative actions: a

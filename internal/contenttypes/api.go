@@ -83,6 +83,8 @@ type AdminAPI struct {
 	Notes *NoteStore
 	// NoteEvents optionally publishes content.note_added / content.note_assigned events.
 	NoteEvents NoteEventEmitter
+	// Communications lists/retries outbound notifications linked to a record.
+	Communications CommunicationStore
 }
 
 func (a AdminAPI) types() []Definition {

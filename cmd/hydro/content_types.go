@@ -130,6 +130,9 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 		if option.NoteEvents != nil {
 			admin.NoteEvents = option.NoteEvents
 		}
+		if option.Communications != nil {
+			admin.Communications = option.Communications
+		}
 	}
 	routes := []router.Route{
 		{Pattern: "GET /api/v1/content/{type}", Access: router.Public, Handler: rateLimitedPublicContent(publicLimiter, http.HandlerFunc(public.List))},

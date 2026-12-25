@@ -118,10 +118,19 @@ func (s OutboxStore) enqueueNotification(ctx context.Context, db database.Execut
 	if err != nil {
 		return fmt.Errorf("marshal notification request: %w", err)
 	}
-	return s.enqueueRaw(ctx, db, string(ch), string(payloadBytes))
+	collectionID := sanitizeRef(req.Metadata["collection"])
+	if collectionID == "" {
+		collectionID = sanitizeRef(req.Metadata["collection_id"])
+	}
+	recordID := sanitizeRef(req.Metadata["record_id"])
+	return s.enqueueRawWithRef(ctx, db, string(ch), string(payloadBytes), collectionID, recordID)
 }
 
 func (s OutboxStore) enqueueRaw(ctx context.Context, db database.Executor, channel, payload string) error {
+	return s.enqueueRawWithRef(ctx, db, channel, payload, "", "")
+}
+
+func (s OutboxStore) enqueueRawWithRef(ctx context.Context, db database.Executor, channel, payload, collectionID, recordID string) error {
 	if err := database.RequireExecutor(db); err != nil {
 		return err
 	}
@@ -134,9 +143,9 @@ func (s OutboxStore) enqueueRaw(ctx context.Context, db database.Executor, chann
 		return fmt.Errorf("generate notification id: %w", err)
 	}
 	now := time.Now().UTC()
-	query := `INSERT INTO notification_outbox (id, channel, payload, attempts, next_attempt_at, last_error, tenant_id) VALUES (` +
-		s.p(1) + `, ` + s.p(2) + `, ` + s.p(3) + `, 0, ` + s.p(4) + `, '', ` + s.p(5) + `)`
-	_, err = db.ExecContext(ctx, query, id, channel, payload, s.dbTime(now), tid)
+	query := `INSERT INTO notification_outbox (id, channel, payload, attempts, next_attempt_at, last_error, tenant_id, collection_id, record_id) VALUES (` +
+		s.p(1) + `, ` + s.p(2) + `, ` + s.p(3) + `, 0, ` + s.p(4) + `, '', ` + s.p(5) + `, ` + s.p(6) + `, ` + s.p(7) + `)`
+	_, err = db.ExecContext(ctx, query, id, channel, payload, s.dbTime(now), tid, collectionID, recordID)
 	return err
 }
 

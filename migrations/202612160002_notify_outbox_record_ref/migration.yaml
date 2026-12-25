@@ -1,0 +1,28 @@
+id: "202612160002_notify_outbox_record_ref"
+module: "core"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "94a01576f2917cefa5f663a62cc61749293caf8c53d4e9a730e5c0a09cbfe14b"
+  postgres: "7585ba0376bd9963e0ddeb19a4394aded93971edef25592efb7d4d133d30db3e"
+  mysql: "8c53bfb1a4cc4a9881a60ab85cb93b60d73e4730cbe16c46ac654a8dcee0ab94"
+dependencies:
+  - "202612150004_admin_saved_views"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "core notification_outbox table exists"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Adds two empty TEXT/VARCHAR columns and one index to notification_outbox"
+compatibility: "Additive expand-only migration; safe upgrade from v0.18.x and earlier releases"
+smoke:
+  - "Outbound notifications referencing (collection_id, record_id) can be queried and retried per record."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "Ignore unused columns on rollback; no destructive down migration."

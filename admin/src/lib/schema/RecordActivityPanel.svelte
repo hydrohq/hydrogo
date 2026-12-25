@@ -3,6 +3,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import Badge from '$lib/components/ui/Badge.svelte';
   import RecordNotesTab, { type RecordNoteItem } from './RecordNotesTab.svelte';
+  import RecordCommsPanel from './RecordCommsPanel.svelte';
   import { formatDateTime, isDateTimeString } from './format';
 
   export interface ActivityChangeItem {
@@ -263,5 +264,6 @@
         {/if}
       {/if}
     {/if}
+    <RecordCommsPanel {endpoint} {recordId} />
   </div>
 {/if}

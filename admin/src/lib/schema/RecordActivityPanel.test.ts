@@ -23,6 +23,9 @@ describe('RecordActivityPanel', () => {
     vi.clearAllMocks();
     i18n.locale = 'en';
     (api.get as any).mockImplementation((url: string) => {
+      if (url.endsWith('/communications')) {
+        return Promise.resolve({ data: [] });
+      }
       if (url.endsWith('/notes')) {
         return Promise.resolve({
           data: [
@@ -104,5 +107,41 @@ describe('RecordActivityPanel', () => {
     // Switch to History tab
     await fireEvent.click(screen.getByRole('tab', { name: 'History' }));
     expect(screen.getByText('updated')).toBeTruthy();
+  });
+
+  it('pages past the first twenty entries using the metadata envelope', async () => {
+    const first = Array.from({ length: 20 }, (_, i) => ({
+      kind: 'audit',
+      id: `aud-${i}`,
+      action: 'content.update',
+      at: '2026-12-13T09:00:00Z',
+    }));
+    const second = [{ kind: 'audit', id: 'aud-20', action: 'content.create', at: '2026-12-13T08:00:00Z' }];
+
+    (api.get as any).mockImplementation((url: string, options?: { params?: Record<string, unknown> }) => {
+      if (url.endsWith('/communications') || url.endsWith('/notes')) {
+        return Promise.resolve({ data: [] });
+      }
+      const offset = Number(options?.params?.offset ?? 0);
+      return Promise.resolve({
+        data: offset === 0 ? first : second,
+        metadata: { has_more: offset === 0 },
+      });
+    });
+
+    render(RecordActivityPanel, {
+      props: { endpoint: '/api/v1/admin/content/invoices', recordId: 'inv-1' },
+    });
+
+    await waitFor(() => expect(screen.getAllByText('content.update')).toHaveLength(20));
+    const more = screen.getByRole('button', { name: 'Load more' });
+    await fireEvent.click(more);
+
+    await waitFor(() => expect(screen.getByText('content.create')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    const offsets = (api.get as any).mock.calls
+      .filter((call: any[]) => String(call[0]).endsWith('/activity'))
+      .map((call: any[]) => call[1]?.params?.offset);
+    expect(offsets).toEqual([0, 20]);
   });
 });
