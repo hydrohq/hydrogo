@@ -103,7 +103,7 @@
     revokingId = revokeTarget.id;
     clearError();
     try {
-      await api.post(`/api/v1/admin/ai-access/tokens/${encodeURIComponent(revokeTarget.id)}/revoke`, {});
+      await api.post(`/api/v1/admin/ai-access/tokens/${encodeURIComponent(revokeTarget.id)}/revoke`, {}); // confirmguard:allow guarded by revokeTarget confirmation Modal
       revokeTarget = null;
       await loadOverview();
     } catch (err: any) {

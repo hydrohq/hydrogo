@@ -273,6 +273,9 @@ jobs:
       - name: Enforce code shape (no HTML in Go strings, file size ratchet)
         if: needs.changes.outputs.docs_only != 'true'
         run: go run ./tools/codeguard
+      - name: Enforce admin confirmation dialogs on destructive actions
+        if: needs.changes.outputs.docs_only != 'true'
+        run: go run ./tools/confirmguard
       - name: Enforce internal module boundaries
         if: needs.changes.outputs.docs_only != 'true'
         run: go run ./tools/moduleguard -root modules -allow modules/api -dependencies modules/dependencies.json -optional modules/payments,modules/shipping,modules/invoicing

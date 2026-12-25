@@ -16,7 +16,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 | `other` | 5 |  |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
 | `tests` | 3 | Contract and end-to-end tests. |
-| `tools` | 14 | Repository guards and developer tooling. |
+| `tools` | 15 | Repository guards and developer tooling. |
 
 ## How layers import each other
 
@@ -242,6 +242,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `tools/check`: Command check runs the fast local verification every change must pass: build, vet, formatting, repository guards and the test suite. (in 0, out 0)
 - `tools/codegraph`: Command codegraph maps the Go packages of this repository: which layer each belongs to, what it imports and what imports it. (in 0, out 0)
 - `tools/codeguard`: Command codeguard ratchets two code-shape rules for tracked Go sources: (in 0, out 0)
+- `tools/confirmguard`: Command confirmguard verifies that destructive or high-impact admin UI mutations under admin/src are guarded by confirmAction or ConfirmDialog. (in 0, out 0)
 - `tools/devserver`: Command devserver provides a local-only live development proxy for HydroGo. (in 0, out 1)
 - `tools/e2egen`: Command e2egen generates deterministic Playwright tests from explicit Admin Studio and frontend manifests. (in 0, out 0)
 - `tools/htmlguard`: Command htmlguard keeps raw HTML injection points out of the admin app. (in 0, out 0)
