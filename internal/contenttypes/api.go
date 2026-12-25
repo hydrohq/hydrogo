@@ -79,6 +79,10 @@ type AdminAPI struct {
 	ImportStore *ImportIdempotencyStore
 	// SavedViews stores per-user and shared saved list views.
 	SavedViews *SavedViewStore
+	// Notes stores internal comments, pinned notes, mentions, and follow-up tasks.
+	Notes *NoteStore
+	// NoteEvents optionally publishes content.note_added / content.note_assigned events.
+	NoteEvents NoteEventEmitter
 }
 
 func (a AdminAPI) types() []Definition {

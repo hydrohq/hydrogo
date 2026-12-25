@@ -70,3 +70,21 @@ func subscribesToSite(webhooks []config.Webhook) bool {
 	}
 	return false
 }
+
+// noteEventEmitter publishes content.note_added / content.note_assigned events
+// into the outbox so webhooks and workflows can notify mentioned or assigned staff.
+type noteEventEmitter struct {
+	db      database.Executor
+	store   outboxstore.Store
+	enabled bool
+}
+
+func (e noteEventEmitter) EmitNoteEvent(ctx context.Context, topic, aggregateID string, _ map[string]any) error {
+	if !e.enabled || e.db == nil {
+		return nil
+	}
+	random := make([]byte, 8)
+	_, _ = rand.Read(random)
+	id := "note-" + hex.EncodeToString(random)
+	return e.store.Enqueue(ctx, e.db, id, topic, aggregateID, 1)
+}

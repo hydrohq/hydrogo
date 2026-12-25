@@ -38,7 +38,8 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 		return nil, nil
 	}
 	collectionDB := collectionstore.Store{DB: db, Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope, MaxRecords: cfg.Limits.RecordsPerType}
-	collectionDB.Events = contentEvents(cfg, outboxstore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope})
+	outbox := outboxstore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope}
+	collectionDB.Events = contentEvents(cfg, outbox)
 	keyProvider, err := fieldEncryptionKeyProvider()
 	if err != nil {
 		return nil, fmt.Errorf("field encryption keys: %w", err)
@@ -77,7 +78,17 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 		Dialect:            cfg.Database.Dialect,
 		RequireTenantScope: a.requireTenantScope,
 	}
-	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), a.modules, printEngine, pdfConverter, detailAudit, attDeps, a.contentTimeline(), contentActionOptions{Runner: contentActionRunner{app: a}, Idempotency: a.contentActionIdempotency(), SavedViews: savedViewStore})
+	noteStore := &contenttypes.NoteStore{
+		DB:                 db,
+		Dialect:            cfg.Database.Dialect,
+		RequireTenantScope: a.requireTenantScope,
+	}
+	noteEmitter := noteEventEmitter{
+		db:      db,
+		store:   outbox,
+		enabled: !cfg.SafeMode && subscribesToContent(cfg.Webhooks),
+	}
+	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), a.modules, printEngine, pdfConverter, detailAudit, attDeps, a.contentTimeline(), contentActionOptions{Runner: contentActionRunner{app: a}, Idempotency: a.contentActionIdempotency(), SavedViews: savedViewStore, Notes: noteStore, NoteEvents: noteEmitter})
 	if err != nil {
 		return nil, err
 	}
