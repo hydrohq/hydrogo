@@ -1,0 +1,48 @@
+id: invoices
+label: Invoices
+group: ERP
+title_field: number
+revisions: true
+rules:
+  - when: "status == 'issued' || status == 'paid' || status == 'void'"
+    immutable: true
+    message: "Issued, paid, or void invoices cannot be edited directly."
+states:
+  field: status
+  initial: draft
+  transitions:
+    - {from: draft, to: approved}
+    - {from: approved, to: issued, when: "total > 0", message: "Invoice total must be greater than zero."}
+    - {from: issued, to: paid}
+    - {from: approved, to: void}
+    - {from: issued, to: void}
+  amend:
+    cancel_state: void
+    amended_from_field: amended_from
+    number_field: number
+fields:
+  - {id: number, label: Invoice No, kind: text, sequence: {prefix: "INV-{yyyy}-", pad: 5}, list: true, searchable: true}
+  - {id: customer, label: Customer, kind: relation, to: customers, required: true, list: true, filterable: true}
+  - {id: status, label: Status, kind: select, options: [draft, approved, issued, paid, void], list: true, filterable: true}
+  - {id: issue_date, label: Issue Date, kind: date, list: true, filterable: true}
+  - {id: due_date, label: Due Date, kind: date, list: true, filterable: true}
+  - {id: total, label: Total, kind: number, decimals: 2, list: true, filterable: true}
+  - {id: amended_from, label: Amended From, kind: relation, to: invoices}
+  - {id: source_type, label: Source Type, kind: text}
+  - {id: source_id, label: Source ID, kind: text}
+  - id: lines
+    label: Line Items
+    kind: lines
+    quantity_field: qty
+    unit_price_field: unit_price
+    total_field: line_total
+    rollup_field: total
+    fields:
+      - {id: description, label: Description, kind: text, required: true}
+      - {id: qty, label: Qty, kind: number, decimals: 2, required: true}
+      - {id: unit_price, label: Unit Price, kind: number, decimals: 2, required: true}
+      - {id: line_total, label: Line Total, kind: number, decimals: 2}
+views:
+  tabs:
+    - {id: open, label: Issued, filter: "status=issued"}
+    - {id: paid, label: Paid, filter: "status=paid"}

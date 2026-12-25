@@ -42,6 +42,8 @@ func (h Handler) Routes() []Route {
 		{Pattern: "GET /api/v1/admin/ledger/accounts/{id}/balance", Protected: true, Permission: PermissionRead, Handler: http.HandlerFunc(h.getBalance)},
 		{Pattern: "GET /api/v1/admin/ledger/accounts/{id}/statement", Protected: true, Permission: PermissionRead, Handler: http.HandlerFunc(h.getStatement)},
 		{Pattern: "GET /api/v1/admin/ledger/reconcile", Protected: true, Permission: PermissionRead, Handler: http.HandlerFunc(h.reconcile)},
+		{Pattern: "GET /api/v1/admin/ledger/reports/trial-balance", Protected: true, Permission: PermissionRead, Handler: http.HandlerFunc(h.trialBalance)},
+		{Pattern: "GET /api/v1/admin/ledger/reports/aging", Protected: true, Permission: PermissionRead, Handler: http.HandlerFunc(h.agingReport)},
 	}
 }
 

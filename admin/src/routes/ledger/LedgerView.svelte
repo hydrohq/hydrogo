@@ -13,9 +13,10 @@
   import Button from '$lib/components/ui/Button.svelte';
   import Modal from '$lib/components/ui/Modal.svelte';
   import PageSpinner from '$lib/components/ui/PageSpinner.svelte';
+  import LedgerReportsTab from './LedgerReportsTab.svelte';
   import { t } from '$lib/i18n/index.svelte';
 
-  type TabKind = 'accounts' | 'statement' | 'reconcile';
+  type TabKind = 'accounts' | 'statement' | 'reconcile' | 'reports';
 
   let activeTab = $state<TabKind>('accounts');
   let loading = $state(true);
@@ -277,6 +278,15 @@
     >
       {t('ledger.tab.reconcile')}
     </button>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={activeTab === 'reports'}
+      onclick={() => switchTab('reports')}
+      class="px-3 py-2 text-sm font-medium border-b-2 transition-colors {activeTab === 'reports' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}"
+    >
+      {t('ledger.tab.reports')}
+    </button>
   </div>
 
   {#if errorMessage}
@@ -496,6 +506,8 @@
         </div>
       </div>
     {/if}
+  {:else if activeTab === 'reports'}
+    <LedgerReportsTab />
   {/if}
 </div>
 

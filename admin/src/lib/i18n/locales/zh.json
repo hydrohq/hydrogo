@@ -2794,5 +2794,14 @@
   "schema.comms.errRetry": "Failed to retry communication.",
   "schema.comms.retry": "Retry",
   "schema.comms.retrying": "Retrying...",
-  "schema.comms.title": "Communications"
+  "schema.comms.title": "Communications",
+  "ledger.reports.apAging": "AP Aging (Payables)",
+  "ledger.reports.arAging": "AR Aging (Receivables)",
+  "ledger.reports.asOf": "As of",
+  "ledger.reports.balanced": "Balanced (0.00)",
+  "ledger.reports.discrepancy": "Discrepancy",
+  "ledger.reports.emptyAging": "No open receivables or payables as of this date.",
+  "ledger.reports.total": "Total",
+  "ledger.reports.trialBalance": "Trial Balance",
+  "ledger.tab.reports": "Financial Statements"
 }

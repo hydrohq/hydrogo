@@ -1,0 +1,28 @@
+id: deals
+label: Deals
+group: CRM
+title_field: title
+revisions: true
+states:
+  field: stage
+  initial: discovery
+  transitions:
+    - {from: discovery, to: proposal}
+    - {from: proposal, to: negotiation}
+    - {from: negotiation, to: won}
+    - {from: discovery, to: lost}
+    - {from: proposal, to: lost}
+    - {from: negotiation, to: lost}
+fields:
+  - {id: title, label: Deal Title, kind: text, required: true, list: true, searchable: true}
+  - {id: account, label: Account, kind: relation, to: accounts, required: true, list: true, filterable: true}
+  - {id: amount, label: Amount, kind: number, decimals: 2, list: true, filterable: true}
+  - {id: currency, label: Currency, kind: select, options: [USD, EUR, TRY], list: true}
+  - {id: stage, label: Stage, kind: select, options: [discovery, proposal, negotiation, won, lost], list: true, filterable: true}
+  - {id: expected_close, label: Expected Close, kind: date, list: true, filterable: true}
+  - {id: owner, label: Owner, kind: text, list: true, filterable: true}
+views:
+  kanban: {id: board, label: Deal Board, field: stage, title_field: title}
+  tabs:
+    - {id: open, label: Open Deals, filter: "stage=proposal"}
+    - {id: won, label: Won, filter: "stage=won"}

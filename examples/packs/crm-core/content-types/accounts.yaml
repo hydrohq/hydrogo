@@ -1,0 +1,16 @@
+id: accounts
+label: Accounts
+group: CRM
+title_field: name
+revisions: true
+fields:
+  - {id: name, label: Company Name, kind: text, required: true, list: true, searchable: true}
+  - {id: industry, label: Industry, kind: select, options: [saas, ecommerce, manufacturing, services, other], list: true, filterable: true}
+  - {id: tier, label: Tier, kind: select, options: [prospect, standard, enterprise], list: true, filterable: true}
+  - {id: owner, label: Owner, kind: text, list: true, filterable: true}
+  - {id: website, label: Website, kind: text}
+  - {id: notes, label: Summary, kind: textarea}
+views:
+  tabs:
+    - {id: enterprise, label: Enterprise, filter: "tier=enterprise"}
+    - {id: mine, label: Mine, filter: "owner=@auth.id"}

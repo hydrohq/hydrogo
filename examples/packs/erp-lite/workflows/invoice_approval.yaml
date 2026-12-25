@@ -1,0 +1,13 @@
+id: invoice_approval
+name: High-Value Invoice Approval
+description: Routes high-value invoices to the Admin Approval Inbox before issue.
+trigger:
+  event: content.created
+steps:
+  - id: manager_approval
+    label: Finance Approval
+    action: approval
+    approver_roles: [admin]
+    title_template: "Approve Invoice"
+    timeout: 72h
+    on_timeout: reject

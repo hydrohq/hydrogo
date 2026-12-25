@@ -1,0 +1,5 @@
+id: crm-core
+name: CRM Core Starter Pack
+version: 0.1.0
+min_hydro_version: v0.18.0
+description: Ready-to-run CRM starter pack with Accounts, Leads, Deals, Tasks, follow-up workflow, and dashboard configuration.
