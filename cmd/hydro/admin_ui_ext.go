@@ -52,18 +52,20 @@ type adminAppShell struct {
 }
 
 type adminDashboardSummary struct {
-	ID          string            `json:"id"`
-	Title       string            `json:"title"`
-	Titles      map[string]string `json:"titles,omitempty"`
-	Description string            `json:"description,omitempty"`
-	Icon        string            `json:"icon,omitempty"`
-	Path        string            `json:"path"`
-	WidgetCount int               `json:"widget_count"`
+	ID           string            `json:"id"`
+	Title        string            `json:"title"`
+	Titles       map[string]string `json:"titles,omitempty"`
+	Description  string            `json:"description,omitempty"`
+	Descriptions map[string]string `json:"descriptions,omitempty"`
+	Icon         string            `json:"icon,omitempty"`
+	Path         string            `json:"path"`
+	WidgetCount  int               `json:"widget_count"`
 }
 
 type adminAppWorkspace struct {
 	ID              string                 `json:"id"`
 	Label           string                 `json:"label"`
+	Labels          map[string]string      `json:"labels,omitempty"`
 	Icon            string                 `json:"icon,omitempty"`
 	AppMode         bool                   `json:"app_mode"`
 	DefaultRoute    string                 `json:"default_route,omitempty"`
@@ -76,14 +78,16 @@ type adminAppWorkspace struct {
 type adminAppSidebarGroup struct {
 	ID          string                `json:"id"`
 	Label       string                `json:"label"`
+	Labels      map[string]string     `json:"labels,omitempty"`
 	Collapsible bool                  `json:"collapsible,omitempty"`
 	Items       []adminAppSidebarItem `json:"items"`
 }
 
 type adminAppSidebarItem struct {
-	ID       string `json:"id"`
-	Label    string `json:"label"`
-	Path     string `json:"path"`
+	ID       string            `json:"id"`
+	Label    string            `json:"label"`
+	Labels   map[string]string `json:"labels,omitempty"`
+	Path     string            `json:"path"`
 	Icon     string `json:"icon,omitempty"`
 	BadgeKey string `json:"badge_key,omitempty"`
 	Order    int    `json:"order,omitempty"`
@@ -306,11 +310,15 @@ func (a *serveApp) resolveAdminAppShellContext(ctx context.Context, user *auth.U
 			appendGroupItem(gid, strings.TrimSpace(g.Label), g.Collapsible, adminAppSidebarItem{
 				ID:       id,
 				Label:    strings.TrimSpace(item.Label),
+				Labels:   item.Labels,
 				Path:     routePath,
 				Icon:     strings.TrimSpace(item.Icon),
 				BadgeKey: strings.TrimSpace(item.BadgeKey),
 				Order:    ii,
 			})
+			if len(g.Labels) > 0 && len(groups) > 0 {
+				groups[len(groups)-1].Labels = g.Labels
+			}
 		}
 	}
 
@@ -438,6 +446,7 @@ func resolveAdminAppWorkspaces(configured []config.AdminWorkspace, user *auth.Us
 				items = append(items, adminAppSidebarItem{
 					ID:       itemID,
 					Label:    strings.TrimSpace(it.Label),
+					Labels:   it.Labels,
 					Path:     normalizeAdminSubRoute(it.Path),
 					Icon:     strings.TrimSpace(it.Icon),
 					BadgeKey: strings.TrimSpace(it.BadgeKey),
@@ -453,6 +462,7 @@ func resolveAdminAppWorkspaces(configured []config.AdminWorkspace, user *auth.Us
 			groups = append(groups, adminAppSidebarGroup{
 				ID:          groupID,
 				Label:       strings.TrimSpace(grp.Label),
+				Labels:      grp.Labels,
 				Collapsible: grp.Collapsible,
 				Items:       items,
 			})
@@ -466,6 +476,7 @@ func resolveAdminAppWorkspaces(configured []config.AdminWorkspace, user *auth.Us
 		out = append(out, adminAppWorkspace{
 			ID:              strings.TrimSpace(ws.ID),
 			Label:           strings.TrimSpace(ws.Label),
+			Labels:          ws.Labels,
 			Icon:            strings.TrimSpace(ws.Icon),
 			AppMode:         ws.AppMode,
 			DefaultRoute:    normalizeAdminSubRoute(ws.DefaultRoute),

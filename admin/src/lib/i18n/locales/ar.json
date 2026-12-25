@@ -2803,7 +2803,7 @@
   "ledger.reports.emptyAging": "No open receivables or payables as of this date.",
   "ledger.reports.total": "Total",
   "ledger.reports.trialBalance": "Trial Balance",
-  "ledger.tab.reports": "Financial Statements",
+  "ledger.tab.reports": "التقارير المالية",
   "nav.myWeek": "أسبوعي",
   "schema.related.viewList": "قائمة",
   "schema.related.viewGraph": "مخطط",
@@ -2861,5 +2861,9 @@
   "dashboard.studio.card.heatmap.desc": "كثافة الطلبات والتدقيق حسب اليوم والساعة.",
   "dashboard.studio.heatmapPeak": "الذروة: {day} {slot} ({count})",
   "dashboard.studio.heatmapLow": "منخفض",
-  "dashboard.studio.heatmapHigh": "مرتفع"
+  "dashboard.studio.heatmapHigh": "مرتفع",
+  "demo.pill": "تجريبي",
+  "approvals.scopeLabel": "نطاق الموافقات",
+  "dashboards.dateRange": "النطاق الزمني",
+  "dashboards.emptyValue": "(فارغ)"
 }

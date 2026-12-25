@@ -17,8 +17,9 @@ import (
 // CalendarView is a time grid built from two datetime fields of a type. A type
 // has at most one calendar: the field is a single view, not a list.
 type CalendarView struct {
-	ID    string `json:"id,omitempty" yaml:"id,omitempty"`
-	Label string `json:"label,omitempty" yaml:"label,omitempty"`
+	ID     string            `json:"id,omitempty" yaml:"id,omitempty"`
+	Label  string            `json:"label,omitempty" yaml:"label,omitempty"`
+	Labels map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
 	// StartsAt and EndsAt name datetime fields; a record occupies the half-open
 	// interval [starts_at, ends_at).
 	StartsAt string `json:"starts_at" yaml:"starts_at"`

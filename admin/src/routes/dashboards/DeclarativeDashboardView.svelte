@@ -231,6 +231,10 @@
     return 'col-span-12 sm:col-span-6 lg:col-span-3 min-w-0';
   }
 
+  const widgetTitle = (w: AdminDashboardWidget) => w.titles?.[i18n.locale] || w.title;
+  const dashTitle = (d: AdminDashboardConfig) => d.titles?.[i18n.locale] || d.title;
+  const dashDescription = (d: AdminDashboardConfig) => d.descriptions?.[i18n.locale] || d.description || '';
+
   function exportCsv() {
     if (!dashboard) return;
     const lines = ['widget,group,count,value'];
@@ -239,10 +243,10 @@
       const res = widgetResults[w.id];
       if (!res) continue;
       if (res.rows.length === 0) {
-        lines.push([esc(w.title), esc('total'), String(res.totalCount), esc(res.totalValue)].join(','));
+        lines.push([esc(widgetTitle(w)), esc('total'), String(res.totalCount), esc(res.totalValue)].join(','));
       } else {
         for (const row of res.rows) {
-          lines.push([esc(w.title), esc(row.label), String(row.count ?? 0), esc(row.rawValue)].join(','));
+          lines.push([esc(widgetTitle(w)), esc(row.label), String(row.count ?? 0), esc(row.rawValue)].join(','));
         }
       }
     }
@@ -271,16 +275,16 @@
   {:else if dashboard}
     <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
       <div class="min-w-0">
-        <h1 class="text-2xl font-semibold tracking-tight text-foreground">{dashboard.titles?.[i18n.locale] || dashboard.title}</h1>
-        {#if dashboard.description}
-          <p class="mt-1 text-sm text-muted-foreground">{dashboard.description}</p>
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">{dashTitle(dashboard)}</h1>
+        {#if dashDescription(dashboard)}
+          <p class="mt-1 text-sm text-muted-foreground">{dashDescription(dashboard)}</p>
         {/if}
       </div>
 
       <div class="flex flex-wrap items-center gap-2 print:hidden">
         <div class="relative inline-flex items-center">
           <select
-            aria-label="Date range"
+            aria-label={t('dashboards.dateRange')}
             bind:value={rangePreset}
             onchange={() => { if (rangePreset !== 'custom' && dashboard) void refreshWidgets(dashboard); }}
             class="h-8 appearance-none rounded-full border border-border/80 bg-card pl-3.5 pr-8 text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-foreground/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 cursor-pointer"
@@ -338,7 +342,7 @@
             </div>
           {:else if result.error}
             <div class="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive">
-              <div class="font-semibold">{widget.title}</div>
+              <div class="font-semibold">{widgetTitle(widget)}</div>
               <div class="mt-1">{result.error}</div>
               {#if result.requestId}
                 <div class="mt-0.5 opacity-80">{t('workflows.requestId', { id: result.requestId })}</div>
@@ -346,41 +350,43 @@
             </div>
           {:else if widget.type === 'kpi'}
             <KpiCard
-              title={widget.title}
+              title={widgetTitle(widget)}
               value={result.totalValue}
               subtitle={`${result.totalCount} ${t('dashboards.count').toLowerCase()}`}
               format={fmtOpts}
             />
           {:else if widget.type === 'bar'}
             <BarChart
-              title={widget.title}
+              title={widgetTitle(widget)}
               rows={result.rows}
               format={fmtOpts}
               emptyLabel={t('dashboards.emptyWidget')}
             />
           {:else if widget.type === 'line'}
             <LineChart
-              title={widget.title}
+              title={widgetTitle(widget)}
               rows={result.rows}
               format={fmtOpts}
               emptyLabel={t('dashboards.emptyWidget')}
             />
           {:else if widget.type === 'donut'}
             <DonutChart
-              title={widget.title}
+              title={widgetTitle(widget)}
               rows={result.rows}
               format={fmtOpts}
               emptyLabel={t('dashboards.emptyWidget')}
+              emptyValueLabel={t('dashboards.emptyValue')}
             />
           {:else}
             <SummaryTable
-              title={widget.title}
+              title={widgetTitle(widget)}
               rows={result.rows}
               format={fmtOpts}
               groupLabel={t('dashboards.group')}
               valueLabel={t('dashboards.value')}
               countLabel={t('dashboards.count')}
               emptyLabel={t('dashboards.emptyWidget')}
+              emptyValueLabel={t('dashboards.emptyValue')}
             />
           {/if}
         </div>

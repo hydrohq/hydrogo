@@ -5,6 +5,7 @@
   import { kanbanCardTitle, kanbanColumns } from './views';
   import { makeIdempotencyKey } from './calendar';
   import { formatFieldCell } from './format';
+  import { humanizeOptionLabel } from './aggregateQuery';
 
   interface Props {
     collection: Collection;
@@ -18,6 +19,10 @@
 
   const kanban = $derived(collection.views?.kanban as KanbanView);
   const columns = $derived(kanban ? kanbanColumns(collection, kanban) : []);
+  const kanbanField = $derived(
+    kanban ? (collection.fields ?? []).find((f) => (f.id || f.name) === kanban.field) : undefined,
+  );
+  const colLabel = (col: string) => humanizeOptionLabel(col, kanbanField?.options);
 
   let draggedId = $state<string | null>(null);
   let dragOverCol = $state<string | null>(null);
@@ -108,7 +113,7 @@
       <div
         data-kanban-column={col}
         role="region"
-        aria-label={col}
+        aria-label={colLabel(col)}
         ondragover={(e) => {
           e.preventDefault();
           dragOverCol = col;
@@ -128,7 +133,7 @@
           : 'border-border'}"
       >
         <div class="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-border/70">
-          <span class="text-xs font-semibold text-foreground uppercase tracking-wide">{col}</span>
+          <span class="text-xs font-semibold text-foreground uppercase tracking-wide">{colLabel(col)}</span>
           <span class="inline-flex items-center justify-center rounded-full bg-background border border-border px-2 h-5 text-[11px] font-mono tabular-nums text-muted-foreground">
             {colItems.length}
           </span>
@@ -187,7 +192,7 @@
                     class="h-6 w-full rounded border border-input bg-background px-1.5 text-[11px] text-muted-foreground focus:outline-none"
                   >
                     {#each columns as opt (opt)}
-                      <option value={opt}>{opt}</option>
+                      <option value={opt}>{colLabel(opt)}</option>
                     {/each}
                   </select>
                 </div>

@@ -10,6 +10,7 @@
     valueLabel?: string;
     countLabel?: string;
     emptyLabel?: string;
+    emptyValueLabel?: string;
   }
 
   let {
@@ -20,6 +21,7 @@
     valueLabel = 'Value',
     countLabel = 'Records',
     emptyLabel = 'No matching records in range.',
+    emptyValueLabel = '(empty)',
   }: Props = $props();
 
   const maxMag = $derived(Math.max(1, ...rows.map((r) => Math.max(0, exactToPlotMagnitude(r.rawValue)))));
@@ -52,7 +54,7 @@
             {@const pct = Math.min(100, Math.max(4, Math.round((Math.max(0, exactToPlotMagnitude(row.rawValue)) / maxMag) * 100)))}
             <tr class="transition-colors hover:bg-muted/40">
               <td class="py-2.5 pr-3">
-                <div class="font-medium text-foreground">{row.label || '(empty)'}</div>
+                <div class="font-medium text-foreground">{row.label || emptyValueLabel}</div>
                 <div class="mt-1.5 h-1.5 w-full max-w-[160px] overflow-hidden rounded-full bg-muted/70" aria-hidden="true">
                   <div
                     class="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400"

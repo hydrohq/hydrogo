@@ -14,6 +14,7 @@
     type CalendarSpan,
   } from './calendar';
   import { applyTabFilter } from './views';
+  import { humanizeOptionLabel } from './aggregateQuery';
 
   interface Props {
     collection: Collection;
@@ -50,9 +51,12 @@
     return f ? (f.id || f.name || '') : '';
   });
 
+  const statusFieldDef = $derived(
+    statusFieldId ? (collection.fields ?? []).find((x) => (x.id || x.name) === statusFieldId) : undefined,
+  );
   const statusOptions = $derived.by(() => {
     if (!statusFieldId) return [] as string[];
-    const f = (collection.fields ?? []).find((x) => (x.id || x.name) === statusFieldId);
+    const f = statusFieldDef;
     if (f?.options?.length) {
       return f.options.map((o) => (typeof o === 'string' ? o : String(o.value)));
     }
@@ -294,7 +298,7 @@
           onclick={() => { statusFilter = opt; }}
           class="inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium cursor-pointer transition-colors {statusFilter === opt ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:text-foreground'}"
         >
-          <span>{opt}</span>
+          <span>{humanizeOptionLabel(opt, statusFieldDef?.options)}</span>
           <span class="tabular-nums opacity-75">{statusCounts[opt] ?? 0}</span>
         </button>
       {/each}

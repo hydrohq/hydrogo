@@ -180,7 +180,7 @@
             class="inline-flex h-8 w-8 sm:w-auto items-center justify-center sm:gap-1.5 rounded-full border border-border/80 bg-card sm:px-2.5 text-xs font-medium text-foreground shadow-2xs hover:bg-accent/70 transition-all duration-150 cursor-pointer"
           >
             <span class="size-1.5 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.65)]" aria-hidden="true"></span>
-            <span class="hidden sm:inline">Demo</span>
+            <span class="hidden sm:inline">{t('demo.pill')}</span>
           </button>
 
           {#if showDemoMenu}

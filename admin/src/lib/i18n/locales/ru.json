@@ -2803,7 +2803,7 @@
   "ledger.reports.emptyAging": "No open receivables or payables as of this date.",
   "ledger.reports.total": "Total",
   "ledger.reports.trialBalance": "Trial Balance",
-  "ledger.tab.reports": "Financial Statements",
+  "ledger.tab.reports": "Финансовая отчетность",
   "nav.myWeek": "Моя неделя",
   "schema.related.viewList": "Список",
   "schema.related.viewGraph": "Граф",
@@ -2861,5 +2861,9 @@
   "dashboard.studio.card.heatmap.desc": "Интенсивность заказов и аудита по дням и часам.",
   "dashboard.studio.heatmapPeak": "Пик: {day} {slot} ({count})",
   "dashboard.studio.heatmapLow": "Низко",
-  "dashboard.studio.heatmapHigh": "Высоко"
+  "dashboard.studio.heatmapHigh": "Высоко",
+  "demo.pill": "Демо",
+  "approvals.scopeLabel": "Область согласования",
+  "dashboards.dateRange": "Период",
+  "dashboards.emptyValue": "(пусто)"
 }

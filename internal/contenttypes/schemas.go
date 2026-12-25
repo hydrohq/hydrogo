@@ -101,7 +101,7 @@ func readPermissionOr(d Definition, fallback string) string {
 func (d Definition) AdminCollection() adminstudio.Collection {
 	recordActions, bulkActions := d.adminActions()
 	collection := adminstudio.Collection{
-		ID: d.ID, Label: d.Label, Labels: d.Labels, Description: d.Description, Group: d.Group, Icon: d.Icon,
+		ID: d.ID, Label: d.Label, Labels: d.Labels, Description: d.Description, Descriptions: d.Descriptions, Group: d.Group, Icon: d.Icon,
 		TitleField: d.TitleField, Versioned: true, Revisions: d.Revisions, Localization: d.Localized(),
 		Source: adminstudio.SourceContentType, APIPath: AdminAPIPath + "/" + d.ID,
 		ReadPermission:  readPermissionOr(d, auth.PermissionContentRead),
@@ -159,7 +159,7 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		}
 		admin := adminstudio.Field{
 			ID: field.ID, Label: field.Label, Labels: field.Labels, Required: field.Required, VisibleInList: field.List,
-			Searchable: field.Searchable, Filterable: field.Filterable, Private: field.Private, Options: append([]string(nil), field.Options...),
+			Searchable: field.Searchable, Filterable: field.Filterable, Private: field.Private, Options: append([]string(nil), field.Options...), OptionLabels: field.OptionLabels,
 			Encrypted: field.Encrypted, BlindIndex: field.BlindIndex, ExactMatchOnly: field.Encrypted && field.BlindIndex, NonSortable: field.Encrypted,
 			Localized:        field.Localized,
 			ReadOnly:         field.ReadOnly || field.Sequence != nil || field.Computed != "" || field.Rollup != nil || lineRollups[field.ID] || (d.States != nil && d.States.Field == field.ID) || (amendedFromField != "" && field.ID == amendedFromField),

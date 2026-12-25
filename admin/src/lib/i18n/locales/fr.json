@@ -2803,7 +2803,7 @@
   "ledger.reports.emptyAging": "No open receivables or payables as of this date.",
   "ledger.reports.total": "Total",
   "ledger.reports.trialBalance": "Trial Balance",
-  "ledger.tab.reports": "Financial Statements",
+  "ledger.tab.reports": "États financiers",
   "nav.myWeek": "Ma semaine",
   "schema.related.viewList": "Liste",
   "schema.related.viewGraph": "Graphe",
@@ -2861,5 +2861,9 @@
   "dashboard.studio.card.heatmap.desc": "Intensité des commandes et audits par jour et créneau.",
   "dashboard.studio.heatmapPeak": "Pic : {day} {slot} ({count})",
   "dashboard.studio.heatmapLow": "Faible",
-  "dashboard.studio.heatmapHigh": "Élevé"
+  "dashboard.studio.heatmapHigh": "Élevé",
+  "demo.pill": "Démo",
+  "approvals.scopeLabel": "Périmètre d’approbation",
+  "dashboards.dateRange": "Période",
+  "dashboards.emptyValue": "(vide)"
 }

@@ -11,9 +11,10 @@ type Views struct {
 
 // CalendarView declares a resource/time calendar projection on a collection.
 type CalendarView struct {
-	ID             string   `json:"id,omitempty"`
-	Label          string   `json:"label,omitempty"`
-	StartsAt       string   `json:"starts_at"`
+	ID             string            `json:"id,omitempty"`
+	Label          string            `json:"label,omitempty"`
+	Labels         map[string]string `json:"labels,omitempty"`
+	StartsAt       string            `json:"starts_at"`
 	EndsAt         string   `json:"ends_at"`
 	ResourceField  string   `json:"resource_field,omitempty"`
 	TitleField     string   `json:"title_field,omitempty"`
@@ -25,20 +26,22 @@ type CalendarView struct {
 // with the caller's macros expanded and is only present when the request had
 // a signed-in subject (see contenttypes.ResolveViewFilter).
 type ViewTab struct {
-	ID             string `json:"id"`
-	Label          string `json:"label"`
-	Filter         string `json:"filter"`
-	Icon           string `json:"icon,omitempty"`
-	ResolvedFilter string `json:"resolved_filter,omitempty"`
+	ID             string            `json:"id"`
+	Label          string            `json:"label"`
+	Labels         map[string]string `json:"labels,omitempty"`
+	Filter         string            `json:"filter"`
+	Icon           string            `json:"icon,omitempty"`
+	ResolvedFilter string            `json:"resolved_filter,omitempty"`
 }
 
 // KanbanView groups a collection's records by one select (or state) field.
 // TitleField is the card heading, CardFields the extra values on the card and
 // Columns the order of the board; an empty Columns shows the field's options.
 type KanbanView struct {
-	ID         string   `json:"id"`
-	Label      string   `json:"label"`
-	Field      string   `json:"field"`
+	ID         string            `json:"id"`
+	Label      string            `json:"label"`
+	Labels     map[string]string `json:"labels,omitempty"`
+	Field      string            `json:"field"`
 	TitleField string   `json:"title_field,omitempty"`
 	CardFields []string `json:"card_fields,omitempty"`
 	Columns    []string `json:"columns,omitempty"`

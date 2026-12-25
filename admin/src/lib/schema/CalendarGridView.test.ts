@@ -137,7 +137,7 @@ describe('CalendarGridView', () => {
     await waitFor(() => expect(container.querySelector('[data-calendar-event="b1"]')).toBeTruthy());
 
     // Filter by status = pending
-    await fireEvent.click(getByRole('button', { name: /pending/ }));
+    await fireEvent.click(getByRole('button', { name: /pending/i }));
     expect(container.querySelector('[data-calendar-event="b1"]')).toBeNull();
     expect(container.querySelector('[data-calendar-event="b2"]')).toBeTruthy();
 

@@ -51,6 +51,7 @@ type AdminApp struct {
 type AdminWorkspace struct {
 	ID              string             `yaml:"id"`
 	Label           string             `yaml:"label"`
+	Labels          map[string]string  `yaml:"labels,omitempty" json:"labels,omitempty"`
 	Icon            string             `yaml:"icon"`
 	AppMode         bool               `yaml:"app_mode"`
 	DefaultRoute    string             `yaml:"default_route"`
@@ -81,15 +82,17 @@ type AdminSidebarConfig struct {
 type AdminSidebarGroup struct {
 	ID          string             `yaml:"id"`
 	Label       string             `yaml:"label"`
+	Labels      map[string]string  `yaml:"labels,omitempty" json:"labels,omitempty"`
 	Collapsible bool               `yaml:"collapsible"`
 	Items       []AdminSidebarItem `yaml:"items"`
 }
 
 // AdminSidebarItem defines a navigation entry inside an AdminSidebarGroup.
 type AdminSidebarItem struct {
-	ID         string   `yaml:"id"`
-	Label      string   `yaml:"label"`
-	Path       string   `yaml:"path"`
+	ID         string            `yaml:"id"`
+	Label      string            `yaml:"label"`
+	Labels     map[string]string `yaml:"labels,omitempty" json:"labels,omitempty"`
+	Path       string            `yaml:"path"`
 	Icon       string   `yaml:"icon"`
 	BadgeKey   string   `yaml:"badge_key"`
 	Permission string   `yaml:"permission"`

@@ -2803,7 +2803,7 @@
   "ledger.reports.emptyAging": "No open receivables or payables as of this date.",
   "ledger.reports.total": "Total",
   "ledger.reports.trialBalance": "Trial Balance",
-  "ledger.tab.reports": "Financial Statements",
+  "ledger.tab.reports": "Financiële overzichten",
   "nav.myWeek": "Mijn week",
   "schema.related.viewList": "Lijst",
   "schema.related.viewGraph": "Grafiek",
@@ -2861,5 +2861,9 @@
   "dashboard.studio.card.heatmap.desc": "Order- en auditintensiteit per dag en uurblok.",
   "dashboard.studio.heatmapPeak": "Piek: {day} {slot} ({count})",
   "dashboard.studio.heatmapLow": "Laag",
-  "dashboard.studio.heatmapHigh": "Hoog"
+  "dashboard.studio.heatmapHigh": "Hoog",
+  "demo.pill": "Demo",
+  "approvals.scopeLabel": "Goedkeuringsbereik",
+  "dashboards.dateRange": "Periode",
+  "dashboards.emptyValue": "(leeg)"
 }

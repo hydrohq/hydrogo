@@ -27,6 +27,7 @@ type DashboardConfig struct {
 	Title        string            `yaml:"title" json:"title"`
 	Titles       map[string]string `yaml:"titles,omitempty" json:"titles,omitempty"`
 	Description  string            `yaml:"description,omitempty" json:"description,omitempty"`
+	Descriptions map[string]string `yaml:"descriptions,omitempty" json:"descriptions,omitempty"`
 	Icon         string            `yaml:"icon,omitempty" json:"icon,omitempty"`
 	Permission   string            `yaml:"permission,omitempty" json:"permission,omitempty"`
 	Roles        []string          `yaml:"roles,omitempty" json:"roles,omitempty"`
@@ -41,6 +42,7 @@ type DashboardWidget struct {
 	ID         string            `yaml:"id" json:"id"`
 	Type       string            `yaml:"type" json:"type"`
 	Title      string            `yaml:"title" json:"title"`
+	Titles     map[string]string `yaml:"titles,omitempty" json:"titles,omitempty"`
 	Span       int               `yaml:"span,omitempty" json:"span,omitempty"`
 	Collection string            `yaml:"collection" json:"collection"`
 	Metric     string            `yaml:"metric,omitempty" json:"metric,omitempty"`
@@ -113,10 +115,30 @@ func NormalizeDashboard(d DashboardConfig) DashboardConfig {
 	return normalizeDashboard(d)
 }
 
+func trimLocaleMap(src map[string]string) map[string]string {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(src))
+	for k, v := range src {
+		tk := strings.ToLower(strings.TrimSpace(k))
+		tv := strings.TrimSpace(v)
+		if tk != "" && tv != "" {
+			out[tk] = tv
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func normalizeDashboard(d DashboardConfig) DashboardConfig {
 	d.ID = strings.TrimSpace(d.ID)
 	d.Title = strings.TrimSpace(d.Title)
+	d.Titles = trimLocaleMap(d.Titles)
 	d.Description = strings.TrimSpace(d.Description)
+	d.Descriptions = trimLocaleMap(d.Descriptions)
 	d.Icon = strings.TrimSpace(d.Icon)
 	d.Permission = strings.TrimSpace(d.Permission)
 	d.DefaultRange = strings.ToLower(strings.TrimSpace(d.DefaultRange))
@@ -133,6 +155,7 @@ func normalizeDashboard(d DashboardConfig) DashboardConfig {
 			w.ID = strings.TrimSpace(w.ID)
 			w.Type = strings.ToLower(strings.TrimSpace(w.Type))
 			w.Title = strings.TrimSpace(w.Title)
+			w.Titles = trimLocaleMap(w.Titles)
 			w.Collection = strings.TrimSpace(w.Collection)
 			w.Metric = strings.ToLower(strings.TrimSpace(w.Metric))
 			if w.Metric == "" {

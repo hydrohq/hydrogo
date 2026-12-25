@@ -2,7 +2,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { en } from './en';
 import { tr } from './tr';
-import { LOCALES, SUPPORTED_LOCALES, interpolate, isLocale, isRTLLocale, pickUserChoice, resolveLocale } from './index.svelte';
+import { LOCALES, SUPPORTED_LOCALES, i18n, interpolate, isLocale, isRTLLocale, pickUserChoice, registerMessages, resolveLocale, tKey } from './index.svelte';
+import { registerAdminExtension, resetRuntimeExtensionsForTest } from '$lib/extensions/registry';
 
 describe('admin i18n', () => {
   it('has the same keys in every catalog', () => {
@@ -99,5 +100,29 @@ describe('admin i18n', () => {
     expect(isLocale('xx')).toBe(false);
     expect(isRTLLocale('ar')).toBe(true);
     expect(isRTLLocale('en')).toBe(false);
+  });
+
+  it('registers custom extension messages without overriding core keys', () => {
+    resetRuntimeExtensionsForTest();
+    const prev = i18n.locale;
+    i18n.locale = 'tr';
+    registerMessages('en', { 'ext.greeting': 'Hello {name}', 'nav.dashboard': 'Override Attempt' });
+    registerMessages('tr', { 'ext.greeting': 'Merhaba {name}' });
+
+    expect(tKey('ext.greeting', { name: 'Arda' })).toBe('Merhaba Arda');
+    expect(tKey('nav.dashboard')).toBe('Panel');
+
+    registerAdminExtension({
+      id: 'billing_ext',
+      messages: {
+        en: { 'billing.title': 'Billing Hub' },
+      },
+    });
+    // Falls back to extension's en catalog when tr is missing.
+    expect(tKey('billing.title')).toBe('Billing Hub');
+    expect(tKey('billing.unknown')).toBe('billing.unknown');
+
+    i18n.locale = prev;
+    resetRuntimeExtensionsForTest();
   });
 });

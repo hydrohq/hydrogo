@@ -140,6 +140,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return errors.New("version accepts only --json")
 	case "content-type":
 		return contentTypeCommand(args[1:], stdout, stderr)
+	case "i18n":
+		return i18nCommand(args[1:], stdout, stderr)
 	case "new", "init":
 		return newCommand(args[0], args[1:], stdin, stdout, stderr)
 	case "plugin":

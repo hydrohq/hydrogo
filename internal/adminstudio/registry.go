@@ -64,7 +64,8 @@ type Field struct {
 	BlindIndex       bool              `json:"blind_index,omitempty"`
 	ExactMatchOnly   bool              `json:"exact_match_only,omitempty"`
 	NonSortable      bool              `json:"non_sortable,omitempty"`
-	Options          []string          `json:"options,omitempty"`
+	Options          []string                     `json:"options,omitempty"`
+	OptionLabels     map[string]map[string]string `json:"option_labels,omitempty"`
 	Relation         *RelationRef      `json:"relation,omitempty"`
 	ReadPermission   string            `json:"read_permission,omitempty"`
 	WritePermission  string            `json:"write_permission,omitempty"`
@@ -121,8 +122,9 @@ type Collection struct {
 	ID          string            `json:"id"`
 	Type        string            `json:"type,omitempty"`
 	Label       string            `json:"label"`
-	Labels      map[string]string `json:"labels,omitempty"`
-	Description string            `json:"description"`
+	Labels       map[string]string `json:"labels,omitempty"`
+	Description  string            `json:"description"`
+	Descriptions map[string]string `json:"descriptions,omitempty"`
 	Group       string            `json:"group,omitempty"`
 	Icon        string            `json:"icon,omitempty"`
 	Hidden      bool              `json:"hidden,omitempty"`
@@ -358,6 +360,17 @@ func cloneCollection(collection Collection) Collection {
 	for i, field := range collection.Fields {
 		clone.Fields[i] = field
 		clone.Fields[i].Options = append([]string(nil), field.Options...)
+		if len(field.OptionLabels) > 0 {
+			ol := make(map[string]map[string]string, len(field.OptionLabels))
+			for opt, locs := range field.OptionLabels {
+				inner := make(map[string]string, len(locs))
+				for k, v := range locs {
+					inner[k] = v
+				}
+				ol[opt] = inner
+			}
+			clone.Fields[i].OptionLabels = ol
+		}
 		if field.Relation != nil {
 			relation := *field.Relation
 			clone.Fields[i].Relation = &relation

@@ -2803,7 +2803,7 @@
   "ledger.reports.emptyAging": "No open receivables or payables as of this date.",
   "ledger.reports.total": "Total",
   "ledger.reports.trialBalance": "Trial Balance",
-  "ledger.tab.reports": "Financial Statements",
+  "ledger.tab.reports": "財務諸表",
   "nav.myWeek": "今週の予定",
   "schema.related.viewList": "リスト",
   "schema.related.viewGraph": "グラフ",
@@ -2861,5 +2861,9 @@
   "dashboard.studio.card.heatmap.desc": "曜日・時間帯別の注文と監査の件数。",
   "dashboard.studio.heatmapPeak": "ピーク: {day} {slot} ({count})",
   "dashboard.studio.heatmapLow": "低",
-  "dashboard.studio.heatmapHigh": "高"
+  "dashboard.studio.heatmapHigh": "高",
+  "demo.pill": "デモ",
+  "approvals.scopeLabel": "承認範囲",
+  "dashboards.dateRange": "期間",
+  "dashboards.emptyValue": "(空)"
 }

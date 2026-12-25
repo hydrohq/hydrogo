@@ -2803,7 +2803,7 @@
   "ledger.reports.emptyAging": "No open receivables or payables as of this date.",
   "ledger.reports.total": "Total",
   "ledger.reports.trialBalance": "Trial Balance",
-  "ledger.tab.reports": "Financial Statements",
+  "ledger.tab.reports": "财务报表",
   "nav.myWeek": "本周工作",
   "schema.related.viewList": "列表",
   "schema.related.viewGraph": "关系图",
@@ -2861,5 +2861,9 @@
   "dashboard.studio.card.heatmap.desc": "按星期与时段统计订单与审计热度。",
   "dashboard.studio.heatmapPeak": "峰值：{day} {slot} ({count})",
   "dashboard.studio.heatmapLow": "低",
-  "dashboard.studio.heatmapHigh": "高"
+  "dashboard.studio.heatmapHigh": "高",
+  "demo.pill": "演示",
+  "approvals.scopeLabel": "审批范围",
+  "dashboards.dateRange": "日期范围",
+  "dashboards.emptyValue": "(空)"
 }

@@ -219,8 +219,9 @@ type Definition struct {
 	ID    string `json:"id" yaml:"id"`
 	Label string `json:"label" yaml:"label"`
 	// Labels translates Label for the admin UI, keyed by admin locale (en, tr).
-	Labels      map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
-	Description string            `json:"description,omitempty" yaml:"description,omitempty"`
+	Labels       map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Description  string            `json:"description,omitempty" yaml:"description,omitempty"`
+	Descriptions map[string]string `json:"descriptions,omitempty" yaml:"descriptions,omitempty"`
 	Group       string            `json:"group,omitempty" yaml:"group,omitempty"`
 	Icon        string            `json:"icon,omitempty" yaml:"icon,omitempty"`
 	TitleField  string            `json:"title_field,omitempty" yaml:"title_field,omitempty"`
@@ -300,7 +301,8 @@ type Field struct {
 	Required   bool              `json:"required" yaml:"required,omitempty"`
 	Unique     bool              `json:"unique" yaml:"unique,omitempty"`
 	List       bool              `json:"list" yaml:"list,omitempty"`
-	Options    []string          `json:"options,omitempty" yaml:"options,omitempty"`
+	Options      []string                     `json:"options,omitempty" yaml:"options,omitempty"`
+	OptionLabels map[string]map[string]string `json:"option_labels,omitempty" yaml:"option_labels,omitempty"`
 	To         string            `json:"to,omitempty" yaml:"to,omitempty"`
 	Many       bool              `json:"many,omitempty" yaml:"many,omitempty"`
 	ValueField string            `json:"value_field,omitempty" yaml:"value_field,omitempty"`

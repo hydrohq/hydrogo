@@ -125,6 +125,7 @@ export interface Field {
   unit_price_field?: string;
   rollup_field?: string;
   options?: (SelectOption | string)[];
+  option_labels?: Record<string, Record<string, string>>;
   relation?: FieldRelation;
   default?: unknown;
 }
@@ -170,6 +171,7 @@ export interface CollectionStateMachine {
 export interface ViewTab {
   id: string;
   label: string;
+  labels?: Record<string, string>;
   filter: string;
   icon?: string;
   resolved_filter?: string;
@@ -178,6 +180,7 @@ export interface ViewTab {
 export interface KanbanView {
   id: string;
   label: string;
+  labels?: Record<string, string>;
   field: string;
   title_field?: string;
   card_fields?: string[];
@@ -187,6 +190,7 @@ export interface KanbanView {
 export interface CalendarView {
   id?: string;
   label?: string;
+  labels?: Record<string, string>;
   starts_at: string;
   ends_at: string;
   resource_field?: string;
@@ -208,6 +212,7 @@ export interface Collection {
   singular?: string;
   plural?: string;
   description?: string;
+  descriptions?: Record<string, string>;
   group?: string;
   icon?: string;
   source?: 'content_type' | 'module' | string;
@@ -261,6 +266,7 @@ export interface AdminThemeConfig {
 export interface AdminAppSidebarItem {
   id: string;
   label: string;
+  labels?: Record<string, string>;
   path: string;
   icon?: string;
   badge_key?: string;
@@ -270,6 +276,7 @@ export interface AdminAppSidebarItem {
 export interface AdminAppSidebarGroup {
   id: string;
   label: string;
+  labels?: Record<string, string>;
   collapsible?: boolean;
   items: AdminAppSidebarItem[];
 }
@@ -297,6 +304,7 @@ export interface AdminRemoteExtension {
 export interface AdminAppWorkspace {
   id: string;
   label: string;
+  labels?: Record<string, string>;
   icon?: string;
   app_mode: boolean;
   default_route?: string;
@@ -311,6 +319,7 @@ export interface AdminDashboardSummary {
   title: string;
   titles?: Record<string, string>;
   description?: string;
+  descriptions?: Record<string, string>;
   icon?: string;
   path: string;
   widget_count: number;
@@ -320,6 +329,7 @@ export interface AdminDashboardWidget {
   id: string;
   type: 'kpi' | 'bar' | 'line' | 'donut' | 'table' | string;
   title: string;
+  titles?: Record<string, string>;
   span?: number;
   collection: string;
   metric?: 'count' | 'sum' | 'avg' | 'min' | 'max' | string;
@@ -341,6 +351,7 @@ export interface AdminDashboardConfig {
   title: string;
   titles?: Record<string, string>;
   description?: string;
+  descriptions?: Record<string, string>;
   icon?: string;
   default_range?: string;
   date_field?: string;

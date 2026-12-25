@@ -2803,7 +2803,7 @@
   "ledger.reports.emptyAging": "No open receivables or payables as of this date.",
   "ledger.reports.total": "Total",
   "ledger.reports.trialBalance": "Trial Balance",
-  "ledger.tab.reports": "Financial Statements",
+  "ledger.tab.reports": "재무제표",
   "nav.myWeek": "이번 주",
   "schema.related.viewList": "목록",
   "schema.related.viewGraph": "그래프",
@@ -2861,5 +2861,9 @@
   "dashboard.studio.card.heatmap.desc": "요일 및 시간대별 주문·감사 밀도.",
   "dashboard.studio.heatmapPeak": "최고: {day} {slot} ({count})",
   "dashboard.studio.heatmapLow": "낮음",
-  "dashboard.studio.heatmapHigh": "높음"
+  "dashboard.studio.heatmapHigh": "높음",
+  "demo.pill": "데모",
+  "approvals.scopeLabel": "승인 범위",
+  "dashboards.dateRange": "기간",
+  "dashboards.emptyValue": "(비어 있음)"
 }

@@ -130,6 +130,7 @@ class I18nState {
   userChoice = $state<Locale | null>(null);
   projectDefault = $state<Locale | null>(null);
   private loadedCatalogs = $state<Partial<Record<Locale, Record<MessageKey, string>>>>({ en, tr });
+  private extensionCatalogs = $state<Record<string, Record<string, string>>>({});
   private pendingLoads = new Map<Locale, Promise<void>>();
   private userId = '';
 
@@ -177,7 +178,26 @@ class I18nState {
 
   t(key: MessageKey, params?: Record<string, string | number>): string {
     const catalog = this.loadedCatalogs[this.locale];
-    return interpolate(catalog?.[key] ?? en[key] ?? key, params);
+    return interpolate(catalog?.[key] ?? en[key] ?? this.extensionCatalogs[this.locale]?.[key] ?? this.extensionCatalogs.en?.[key] ?? key, params);
+  }
+
+  /** Translate a built-in key or an extension-registered custom key reactively. */
+  tKey(key: string, params?: Record<string, string | number>): string {
+    const core = this.loadedCatalogs[this.locale]?.[key as MessageKey] ?? en[key as MessageKey];
+    if (core !== undefined) return interpolate(core, params);
+    const ext = this.extensionCatalogs[this.locale]?.[key] ?? this.extensionCatalogs.en?.[key];
+    return interpolate(ext ?? key, params);
+  }
+
+  /** Register custom plugin/extension translations for one locale without overriding core keys. */
+  registerMessages(locale: string, messages: Record<string, string>): void {
+    const loc = locale.trim().toLowerCase();
+    if (!loc || !messages || typeof messages !== 'object') return;
+    const prev = this.extensionCatalogs[loc] ?? {};
+    this.extensionCatalogs = {
+      ...this.extensionCatalogs,
+      [loc]: { ...prev, ...messages },
+    };
   }
 
   /** Sets (or, with null, clears) the signed-in user's own language. */
@@ -220,4 +240,14 @@ export const i18n = new I18nState();
 /** Translate a key in the active admin language. Reactive inside templates. */
 export function t(key: MessageKey, params?: Record<string, string | number>): string {
   return i18n.t(key, params);
+}
+
+/** Translate a built-in or extension-registered key in the active admin language. */
+export function tKey(key: string, params?: Record<string, string | number>): string {
+  return i18n.tKey(key, params);
+}
+
+/** Register custom extension translations for a locale (e.g. 'en', 'tr', 'de'). */
+export function registerMessages(locale: string, messages: Record<string, string>): void {
+  i18n.registerMessages(locale, messages);
 }

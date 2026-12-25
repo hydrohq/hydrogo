@@ -7,9 +7,10 @@
     rows: ChartSeriesRow[];
     format?: FormatExactOptions;
     emptyLabel?: string;
+    emptyValueLabel?: string;
   }
 
-  let { title, rows, format = {}, emptyLabel = 'No matching records in range.' }: Props = $props();
+  let { title, rows, format = {}, emptyLabel = 'No matching records in range.', emptyValueLabel = '(empty)' }: Props = $props();
   let activeIdx = $state<number | null>(null);
 
   const PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#f43f5e'];
@@ -81,7 +82,7 @@
                 class="cursor-pointer transition-all duration-150 focus-visible:outline-none {activeIdx !== null && !isActive ? 'opacity-35' : 'opacity-100'}"
                 role="button"
                 tabindex="0"
-                aria-label="{seg.row.label || '(empty)'}: {formatExactDecimal(seg.row.rawValue, format)} ({seg.pct}%)"
+                aria-label="{seg.row.label || emptyValueLabel}: {formatExactDecimal(seg.row.rawValue, format)} ({seg.pct}%)"
                 onmouseenter={() => { activeIdx = idx; }}
                 onmouseleave={() => { activeIdx = null; }}
                 onfocus={() => { activeIdx = idx; }}
@@ -98,7 +99,7 @@
               {formatExactDecimal(activeSeg.row.rawValue, format)}
             </span>
             <span class="mt-1 text-[10px] font-medium text-muted-foreground tabular-nums truncate max-w-full">
-              {activeSeg.pct}% · {activeSeg.row.label || '(empty)'}
+              {activeSeg.pct}% · {activeSeg.row.label || emptyValueLabel}
             </span>
           {:else}
             <span class="text-xl font-semibold leading-none tracking-tight text-foreground tabular-nums">{totalDisplay}</span>
@@ -119,7 +120,7 @@
           >
             <span class="flex min-w-0 items-center gap-2">
               <span class="size-2.5 shrink-0 rounded-full" style="background-color: {seg.color};" aria-hidden="true"></span>
-              <span class="truncate text-foreground">{seg.row.label || '(empty)'}</span>
+              <span class="truncate text-foreground">{seg.row.label || emptyValueLabel}</span>
             </span>
             <span class="flex shrink-0 items-center gap-2">
               <span class="rounded-full bg-muted/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">

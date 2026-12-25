@@ -202,7 +202,7 @@
     <div class="flex flex-wrap items-center gap-2">
       {#if isAdmin}
         <select
-          aria-label="Scope"
+          aria-label={t('approvals.scopeLabel')}
           bind:value={scopeMode}
           onchange={() => void loadApprovals()}
           class="h-9 rounded-md border border-border bg-card px-2.5 text-sm text-foreground"
