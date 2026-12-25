@@ -696,7 +696,7 @@ export function createErpDemoData(daysAgoIso: (days: number) => string): ErpDemo
       ],
     },
     sessions: [
-      { id: 'sess_current', user_agent: 'Browser Sandbox Session (v0.18.1)', ip_address: '127.0.0.1', current: true, last_active_at: daysAgoIso(0) },
+      { id: 'sess_current', user_agent: 'Browser Sandbox Session (v0.19.0)', ip_address: '127.0.0.1', current: true, last_active_at: daysAgoIso(0) },
     ],
     devices: [
       { device_id: 'ios-ipad-01', platform: 'apns', device_name: 'Operations iPad Pro', app_version: '1.4.0', privacy_mode: 'masked', last_seen_at: daysAgoIso(0), created_at: daysAgoIso(12) },

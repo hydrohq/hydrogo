@@ -389,7 +389,7 @@ export async function handleDemoRequest<T>(
       window_end_hour: 5,
       env_locked: false,
       last_outcome: 'applied',
-      last_applied_version: '0.18.1',
+      last_applied_version: '0.19.0',
     };
     if (method === 'POST' || method === 'PUT') {
       const next = {
@@ -409,15 +409,15 @@ export async function handleDemoRequest<T>(
   if (path.startsWith('/api/v1/admin/system/updates')) {
     return {
       data: {
-        current_version: '0.18.1',
-        latest_version: '0.18.1',
+        current_version: '0.19.0',
+        latest_version: '0.19.0',
         update_available: false,
         edition: 'core',
         runtime_mode: 'standalone',
         can_self_update: true,
         auto_update_allowed: false,
         change_type: 'none',
-        notes: '### HydroGo v0.18.1\n- Clearer ERP-lite primitive scope, YAML workflow source-of-truth & opt-in module docs\n- Compound filter builder (`contains`), saved views & column picker\n- Editable Dashboard Studio with sparkline KPIs, charts & Add Card drawer\n- Active-module OpenAPI route filtering, CLI `--config` & starter presets',
+        notes: '### HydroGo v0.19.0\n- Declarative document conversion chains (`Quote -> Invoice`) with exact decimal line transfer\n- Record notes, `@mentions`, attachments & follow-up task assignment\n- Transactional bulk field edit & atomic record merge with relation repointing\n- Unified notification outbox communication timeline with masking & retry\n- Ledger Trial Balance / AR-AP Aging reports and curated `crm-core` / `erp-lite` starter packs',
         checked_at: new Date().toISOString(),
       },
     } as T;
@@ -427,7 +427,7 @@ export async function handleDemoRequest<T>(
     const cur = state.telemetryState ?? { state: 'enabled', enabled: true, env_locked: false };
     const preview_payload = {
       install_id: 'demo-00000000-0000-4000-8000-000000000001',
-      version: '0.18.1',
+      version: '0.19.0',
       edition: 'core',
       os: 'linux',
       arch: 'arm64',
@@ -496,7 +496,7 @@ export async function handleDemoRequest<T>(
   if (path.startsWith('/api/v1/admin/system')) {
     return {
       data: {
-        version: '0.18.1',
+        version: '0.19.0',
         go_version: 'go1.27.5',
         dialect: 'sqlite',
         capacity_profile: 'standard',
