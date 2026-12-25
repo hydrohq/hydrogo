@@ -4,13 +4,15 @@
   import { schema } from '$lib/stores/schema.svelte';
   import { sidebar } from '$lib/stores/sidebar.svelte';
 
-  let { moduleOn, can, isActive, handleNavigate, unresolvedRefundCount, pendingReviews }: {
+  let { moduleOn, can, isActive, handleNavigate, unresolvedRefundCount, pendingReviews, isGroupCollapsed, toggleGroup }: {
     moduleOn: (name: string) => boolean;
     can: (permission: string) => boolean;
     isActive: (target: string) => boolean;
     handleNavigate: (path: string) => void;
     unresolvedRefundCount: number;
     pendingReviews: number;
+    isGroupCollapsed: (groupName: string) => boolean;
+    toggleGroup: (groupName: string) => void;
   } = $props();
 </script>
 
@@ -36,10 +38,23 @@
 
 <!-- Store Navigation -->
 {#if moduleOn('commerce') && can('admin.commerce.read')}
+{@const storeCollapsed = sidebar.open && isGroupCollapsed('Store')}
 <div class="mt-4 flex flex-col gap-0.5">
   {#if sidebar.open}
-    <div class="flex h-7 items-center px-2.5 text-xs font-medium text-sidebar-foreground/60">{t('nav.store')}</div>
+    <button
+      type="button"
+      onclick={() => toggleGroup('Store')}
+      aria-expanded={!storeCollapsed}
+      data-testid="nav-group-Store"
+      class="flex h-7 items-center justify-between px-2.5 text-left text-xs font-medium text-sidebar-foreground/60 transition-colors hover:text-sidebar-foreground cursor-pointer"
+    >
+      <span>{t('nav.store')}</span>
+      <svg class="size-3.5 transition-transform duration-150 {storeCollapsed ? '-rotate-90' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="6 9 12 15 18 9"></polyline>
+      </svg>
+    </button>
   {/if}
+  {#if !storeCollapsed}
   <!-- Products -->
   {#if (schema.schema?.resources?.length ?? 0) === 0 || schema.getCollection('products')}
   <a
@@ -163,15 +178,29 @@
       <span class="shrink-0 font-mono text-[11px] tabular-nums font-medium text-destructive">{unresolvedRefundCount}</span>
     {/if}
   </a>
+  {/if}
 </div>
 {/if}
 
 <!-- Customers & Community -->
 {#if (moduleOn('members') && can('admin.members.manage')) || schema.getCollection('reviews') || schema.getCollection('leads')}
+{@const customersCollapsed = sidebar.open && isGroupCollapsed('Customers')}
 <div class="mt-4 flex flex-col gap-0.5">
   {#if sidebar.open}
-    <div class="flex h-7 items-center px-2.5 text-xs font-medium text-sidebar-foreground/60">{t('nav.customers')}</div>
+    <button
+      type="button"
+      onclick={() => toggleGroup('Customers')}
+      aria-expanded={!customersCollapsed}
+      data-testid="nav-group-Customers"
+      class="flex h-7 items-center justify-between px-2.5 text-left text-xs font-medium text-sidebar-foreground/60 transition-colors hover:text-sidebar-foreground cursor-pointer"
+    >
+      <span>{t('nav.customers')}</span>
+      <svg class="size-3.5 transition-transform duration-150 {customersCollapsed ? '-rotate-90' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="6 9 12 15 18 9"></polyline>
+      </svg>
+    </button>
   {/if}
+  {#if !customersCollapsed}
 
   {#if moduleOn('members') && can('admin.members.manage')}
   <!-- Members -->
@@ -229,6 +258,7 @@
       <span class="truncate">{t('nav.leads')}</span>
     {/if}
   </a>
+  {/if}
   {/if}
 </div>
 {/if}

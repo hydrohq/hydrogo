@@ -495,8 +495,8 @@
 {:else}
   <div class="-mx-4 -my-4 lg:-mx-6 lg:-my-6 flex flex-1 flex-col bg-background">
     <!-- Band 1: Unified Full-Bleed Views, Saved Presets & Controls Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-background px-4 py-1.5 lg:px-5 min-h-11">
-      <div class="flex min-w-0 basis-full sm:basis-auto sm:flex-1 flex-wrap items-center gap-1.5">
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background px-4 py-2 lg:px-6 min-h-11">
+      <div class="flex min-w-0 basis-full flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:basis-auto sm:flex-1">
         {#if hasStatus}
           <div class="inline-flex h-7 items-center rounded-md bg-muted/60 p-0.5 text-muted-foreground">
             <button
@@ -516,7 +516,6 @@
             >{t('news.list.drafts')}</button>
           </div>
         {/if}
-
         {#if collection.views?.tabs?.length}
           <ViewTabsBar
             endpoint={csvBase}
@@ -585,7 +584,8 @@
           <span>{t('schema.add', { name: collection.singular || collection.label || t('schema.item') })}</span>
         </button>
 
-        <div class="order-3 sm:order-2 flex w-full sm:w-auto flex-wrap items-center justify-start gap-1.5">
+        <div class="hidden h-4 w-px shrink-0 bg-border sm:block sm:order-2"></div>
+        <div class="order-3 sm:order-3 flex w-full sm:w-auto flex-wrap items-center justify-start gap-1.5">
           {#if collection.source === 'content_type'}
             <CompoundFilterBuilder
               fields={compoundFilterFields}
@@ -595,7 +595,6 @@
               onchange={(nextRules) => { filterRules = nextRules; }}
             />
           {/if}
-
           {#if viewMode === 'list' && allListableFields.length > 1}
             <ColumnPickerMenu
               allFields={allListableFields}

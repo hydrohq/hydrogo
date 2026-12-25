@@ -72,12 +72,12 @@
     {/if}
   </div>
 
-  <div class="flex flex-1 items-center p-4">
+  <div class="flex flex-1 items-center p-3.5">
     {#if computed.total <= 0}
       <div class="flex flex-1 items-center justify-center py-8 text-xs text-muted-foreground">{emptyLabel ?? t('dashboard.studio.noItems')}</div>
     {:else}
-      <div class="flex w-full flex-col items-center gap-5 @[20rem]:flex-row">
-        <div class="relative size-32 shrink-0">
+      <div class="flex w-full flex-col items-center gap-3.5 @[20rem]:flex-row">
+        <div class="relative size-28 shrink-0">
           <svg viewBox="0 0 128 128" class="size-full" role="img" aria-label={title}>
             <circle cx="64" cy="64" r={radius} fill="none" stroke="currentColor" class="text-muted/35" stroke-width={strokeW} />
             <g transform="rotate(-90 64 64)">
@@ -119,13 +119,13 @@
               onmouseleave={() => { hoveredIdx = null; }}
               class="flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-muted/40"
             >
-              <span class="flex min-w-0 items-center gap-2">
-                <span class="size-2.5 shrink-0 rounded-[3px]" style="background-color: {item.color};"></span>
+              <span class="flex min-w-0 items-center gap-1.5">
+                <span class="size-2 shrink-0 rounded-[2px]" style="background-color: {item.color};"></span>
                 <span class="truncate text-foreground/90">{item.label}</span>
               </span>
-              <span class="flex shrink-0 items-center gap-2.5 tabular-nums">
+              <span class="flex shrink-0 items-center gap-1.5 tabular-nums">
                 <span class="font-medium text-foreground">{item.formattedValue ?? item.value}</span>
-                <span class="w-8 text-right text-muted-foreground">{item.pct}%</span>
+                <span class="w-7 text-right text-muted-foreground">{item.pct}%</span>
               </span>
             </button>
           {/each}

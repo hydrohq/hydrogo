@@ -62,10 +62,10 @@
     class="group flex h-full w-full flex-col justify-between gap-2 rounded-lg border border-border bg-card px-4 py-3 text-left transition-colors hover:border-muted-foreground/40 hover:bg-muted/20 cursor-pointer"
   >
     <span class="truncate text-xs font-medium text-muted-foreground">{label}</span>
-    <div class="flex items-center justify-between gap-3">
-      <span class="truncate text-2xl font-normal tracking-tight text-foreground tabular-nums">{value}</span>
+    <div class="flex items-center justify-between gap-2">
+      <span class="truncate text-xl font-normal tracking-tight text-foreground tabular-nums xl:text-2xl">{value}</span>
       {#if spark}
-        <svg viewBox="0 0 72 24" class="h-6 w-[72px] shrink-0 overflow-visible" aria-hidden="true">
+        <svg viewBox="0 0 72 24" class="h-5 w-14 shrink-0 overflow-visible xl:h-6 xl:w-[72px]" aria-hidden="true">
           <polyline
             fill="none"
             stroke="currentColor"
@@ -91,10 +91,10 @@
 {:else}
   <div class="flex h-full w-full flex-col justify-between gap-2 rounded-lg border border-border bg-card px-4 py-3 text-left">
     <span class="truncate text-xs font-medium text-muted-foreground">{label}</span>
-    <div class="flex items-center justify-between gap-3">
-      <span class="truncate text-2xl font-normal tracking-tight text-foreground tabular-nums">{value}</span>
+    <div class="flex items-center justify-between gap-2">
+      <span class="truncate text-xl font-normal tracking-tight text-foreground tabular-nums xl:text-2xl">{value}</span>
       {#if spark}
-        <svg viewBox="0 0 72 24" class="h-6 w-[72px] shrink-0 overflow-visible" aria-hidden="true">
+        <svg viewBox="0 0 72 24" class="h-5 w-14 shrink-0 overflow-visible xl:h-6 xl:w-[72px]" aria-hidden="true">
           <polyline
             fill="none"
             stroke="currentColor"

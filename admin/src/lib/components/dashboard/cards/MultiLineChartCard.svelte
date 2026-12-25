@@ -21,6 +21,8 @@
     actionLabel?: string;
     actionHref?: string;
     formatTick?: (v: number) => string;
+    dualAxis?: boolean;
+    formatTickB?: (v: number) => string;
     emptyLabel?: string;
   }
 
@@ -35,6 +37,8 @@
     actionLabel,
     actionHref,
     formatTick = (v) => String(Math.round(v)),
+    dualAxis = false,
+    formatTickB = (v) => String(Math.round(v)),
     emptyLabel,
   }: Props = $props();
 
@@ -43,15 +47,21 @@
   const W = 560;
   const H = 190;
   const padL = 48;
-  const padR = 14;
+  const padR = $derived(dualAxis ? 34 : 14);
   const padT = 12;
   const padB = 22;
-  const innerW = W - padL - padR;
+  const innerW = $derived(W - padL - padR);
   const innerH = H - padT - padB;
 
-  const maxY = $derived.by(() => {
-    const peak = Math.max(1, ...points.flatMap((p) => [p.a, p.b]));
+  const maxYA = $derived.by(() => {
+    const peak = Math.max(1, ...points.flatMap((p) => (dualAxis ? [p.a] : [p.a, p.b])));
     return Math.ceil(peak * 1.15);
+  });
+
+  const maxYB = $derived.by(() => {
+    if (!dualAxis) return maxYA;
+    const peak = Math.max(1, ...points.map((p) => p.b));
+    return Math.max(2, Math.ceil(peak * 1.15));
   });
 
   const plotted = $derived.by(() => {
@@ -59,17 +69,24 @@
     return points.map((p, idx) => {
       const rx = points.length === 1 ? 0.5 : idx / (points.length - 1);
       const x = Math.round(padL + rx * innerW);
-      const yA = Math.round(padT + innerH - (p.a / maxY) * innerH);
-      const yB = Math.round(padT + innerH - (p.b / maxY) * innerH);
+      const yA = Math.round(padT + innerH - (p.a / maxYA) * innerH);
+      const yB = Math.round(padT + innerH - (p.b / maxYB) * innerH);
       return { ...p, x, yA, yB };
     });
   });
 
   const polyA = $derived(plotted.map((p) => `${p.x},${p.yA}`).join(' '));
   const polyB = $derived(plotted.map((p) => `${p.x},${p.yB}`).join(' '));
-  const yTicks = $derived([0, maxY * 0.5, maxY]);
-  const labelStride = $derived(Math.max(1, Math.ceil(points.length / 7)));
+  const yTicks = $derived([0, 0.5, 1]);
+  const labelStride = $derived(Math.max(1, Math.ceil(points.length / 6)));
   const active = $derived(hoveredIdx !== null ? plotted[hoveredIdx] : null);
+
+  function shouldShowXLabel(idx: number): boolean {
+    const last = plotted.length - 1;
+    if (idx === 0 || idx === last) return true;
+    const minGap = Math.max(2, Math.ceil(labelStride * 0.75));
+    return idx % labelStride === 0 && last - idx >= minGap;
+  }
 </script>
 
 <div class="flex h-full flex-col rounded-lg border border-border bg-card">
@@ -129,8 +146,8 @@
     {:else}
       <div class="relative w-full">
         <svg viewBox="0 0 {W} {H}" class="h-48 w-full overflow-visible" role="img" aria-label={title}>
-          {#each yTicks as tv, i (i)}
-            {@const ty = Math.round(padT + innerH - (tv / maxY) * innerH)}
+          {#each yTicks as ratio, i (i)}
+            {@const ty = Math.round(padT + innerH - ratio * innerH)}
             <line
               x1={padL}
               y1={ty}
@@ -146,8 +163,19 @@
               text-anchor="end"
               class="fill-muted-foreground text-[10px] tabular-nums"
             >
-              {formatTick(tv)}
+              {formatTick(maxYA * ratio)}
             </text>
+            {#if dualAxis}
+              <text
+                x={W - padR + 8}
+                y={ty + 3}
+                text-anchor="start"
+                data-axis="right"
+                class="fill-orange-500/80 text-[10px] tabular-nums"
+              >
+                {formatTickB(maxYB * ratio)}
+              </text>
+            {/if}
           {/each}
 
           {#if active}
@@ -188,8 +216,8 @@
                 <circle cx={pt.x} cy={pt.yB} r="3.5" fill="#f97316" class="stroke-card" stroke-width="1.5" />
                 <circle cx={pt.x} cy={pt.yA} r="3.5" fill="#3b82f6" class="stroke-card" stroke-width="1.5" />
               {/if}
-              {#if idx % labelStride === 0 || idx === plotted.length - 1}
-                <text x={pt.x} y={H - 4} text-anchor="middle" class="fill-muted-foreground text-[10px] tabular-nums">
+              {#if shouldShowXLabel(idx)}
+                <text x={pt.x} y={H - 4} text-anchor="middle" data-x-label={pt.label} class="fill-muted-foreground text-[10px] tabular-nums">
                   {pt.label}
                 </text>
               {/if}
