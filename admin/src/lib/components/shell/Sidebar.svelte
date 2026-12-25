@@ -541,7 +541,7 @@
     </div>
 
     {#if showStoreSection}
-      <SidebarStoreNav {moduleOn} {can} {isActive} {handleNavigate} {unresolvedRefundCount} {pendingReviews} />
+      <SidebarStoreNav {moduleOn} {can} {isActive} {handleNavigate} {unresolvedRefundCount} {pendingReviews} {isGroupCollapsed} {toggleGroup} />
     {/if}
 
     {#if showOperationsNav && visibleCollections.length > 0}
@@ -574,7 +574,7 @@
 
     {#if showSystem}
     <!-- NavSecondary (Matches official nav-secondary.tsx - pinned to mt-auto) -->
-    <div class="mt-auto flex flex-col gap-0.5 pt-4">
+    <div class="mt-auto flex flex-col gap-0.5 border-t border-sidebar-border/60 pt-3">
       {#if moduleOn('site') && can('admin.site.manage')}
       <a
         href="/admin/site"
@@ -693,6 +693,25 @@
         </svg>
         {#if sidebar.open}
           <span class="truncate">{t('nav.aiAccess')}</span>
+        {/if}
+      </a>
+      {/if}
+
+      {#if isAdmin}
+      <a
+        href="/admin/audit"
+        onclick={() => handleNavigate('/audit')}
+        class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors duration-150 {isActive('/audit') ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-xs' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground'}"
+        title={t('nav.auditLog')}
+      >
+        <svg class="size-4 shrink-0 text-sidebar-foreground/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+        </svg>
+        {#if sidebar.open}
+          <span class="truncate">{t('nav.auditLog')}</span>
         {/if}
       </a>
       {/if}

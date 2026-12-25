@@ -127,4 +127,13 @@ describe('Header', () => {
     expect(link.getAttribute('href')).toBe('http://localhost:3000');
     expect(link.getAttribute('target')).toBe('_blank');
   });
+
+  it('does not render a disabled Soon AI assistant placeholder even when ai module is enabled', () => {
+    schema.schema = { modules: { ai: true }, resources: [] } as any;
+
+    render(Header, { props: {} });
+
+    expect(screen.queryByText('Soon')).toBeNull();
+    expect(screen.queryByRole('button', { name: /AI Assistant/i })).toBeNull();
+  });
 });

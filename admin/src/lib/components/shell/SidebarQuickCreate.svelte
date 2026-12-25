@@ -10,7 +10,7 @@
     canWriteAny: boolean;
     canWriteMedia: boolean;
     canWriteCommerce: boolean;
-    isAdmin: boolean;
+    isAdmin?: boolean;
     moduleOn: (name: string) => boolean;
     onToggle: () => void;
     onNavigate: (path: string) => void;
@@ -21,7 +21,7 @@
     canWriteAny,
     canWriteMedia,
     canWriteCommerce,
-    isAdmin,
+    isAdmin: _isAdmin = false,
     moduleOn,
     onToggle,
     onNavigate,
@@ -44,21 +44,6 @@
       {#if sidebar.open}
         <span class="truncate">{t('nav.quickCreate')}</span>
       {/if}
-    </button>
-  {/if}
-
-  {#if sidebar.open && isAdmin}
-    <button
-      type="button"
-      onclick={() => onNavigate('/audit')}
-      class="size-8 shrink-0 flex items-center justify-center rounded-md border border-sidebar-border bg-background/70 hover:bg-sidebar-accent text-sidebar-foreground/80 hover:text-sidebar-foreground transition-colors cursor-pointer"
-      title={t('nav.auditLog')}
-    >
-      <svg class="size-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect width="20" height="16" x="2" y="4" rx="2"></rect>
-        <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
-      </svg>
-      <span class="sr-only">{t('nav.audit')}</span>
     </button>
   {/if}
 

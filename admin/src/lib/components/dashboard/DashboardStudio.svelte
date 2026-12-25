@@ -411,7 +411,7 @@
               points={seriesTrend.map((d) => ({
                 label: d.label,
                 a: d.revenueMajor,
-                b: d.orderCount * 500,
+                b: d.orderCount,
                 formattedA: formatMoney(d.paidCents, currency, loc),
                 formattedB: `${d.orderCount} ${t('dashboard.studio.ordersUnit').toLowerCase()}`,
               }))}
@@ -425,6 +425,8 @@
               actionLabel={t('nav.orders')}
               actionHref="/commerce"
               formatTick={formatShortMoney}
+              dualAxis={true}
+              formatTickB={(v) => String(Math.round(v))}
             />
           {:else if inst.cardId === 'chart_orders_status'}
             <RingDonutCard

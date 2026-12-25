@@ -171,9 +171,9 @@
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleWindowKey} onresize={closePopovers} onscroll={closePopovers} />
 
-<div class="flex items-center gap-1 min-w-0 max-w-full" bind:this={containerEl}>
+<div class="flex shrink-0 flex-nowrap items-center gap-1" bind:this={containerEl}>
   {#if views.length > 0}
-    <div class="flex items-center gap-1 overflow-x-auto min-w-0 py-0.5">
+    <div class="flex shrink-0 items-center gap-1 py-0.5">
       <button
         type="button"
         onclick={() => onSelect(null)}

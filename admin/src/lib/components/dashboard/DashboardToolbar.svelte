@@ -220,7 +220,7 @@
 
 <div class="flex flex-col gap-3">
   <div class="flex flex-col gap-2.5 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
-    <div class="flex min-w-0 items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0" role="tablist" aria-label={t('nav.dashboard')}>
+    <div class="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:pb-0" role="tablist" aria-label={t('nav.dashboard')}>
       {#each tabs as tab (tab.id)}
         {@const active = tab.id === activeTabId}
         {#if renamingTabId === tab.id}
@@ -256,7 +256,7 @@
                 <rect x="3" y="14" width="7" height="7" rx="1" />
                 <rect x="14" y="14" width="7" height="7" rx="1" />
               </svg>
-              <span>{tabLabel(tab)}</span>
+              <span class="whitespace-nowrap">{tabLabel(tab)}</span>
             </button>
             {#if active}
               <button
@@ -314,7 +314,7 @@
       {/if}
     </div>
 
-    <div class="flex shrink-0 items-center justify-end gap-2">
+    <div class="flex w-full shrink-0 items-center justify-between gap-2 sm:w-auto sm:justify-end">
       <button
         type="button"
         data-testid="edit-cards-toggle"

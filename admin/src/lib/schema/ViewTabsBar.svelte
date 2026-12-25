@@ -42,13 +42,13 @@
 </script>
 
 {#if tabs.length > 0}
-  <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label={t('schema.views.all')}>
+  <div class="flex shrink-0 flex-nowrap items-center gap-1" role="tablist" aria-label={t('schema.views.all')}>
     <button
       type="button"
       role="tab"
       aria-selected={activeTabId === null}
       onclick={() => onSelect(null)}
-      class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {activeTabId === null
+      class="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {activeTabId === null
         ? 'bg-muted text-foreground border-border/80 font-medium'
         : 'bg-transparent text-muted-foreground border-transparent hover:bg-muted/60 hover:text-foreground'}"
     >
@@ -62,7 +62,7 @@
         aria-selected={active}
         data-view-tab={tab.id}
         onclick={() => onSelect(tab)}
-        class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {active
+        class="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs transition-colors cursor-pointer {active
           ? 'bg-muted text-foreground border-border/80 font-medium'
           : 'bg-transparent text-muted-foreground border-transparent hover:bg-muted/60 hover:text-foreground'}"
       >
