@@ -17,14 +17,14 @@
   let { showUserMenu, onToggle, updateAvailable, showSystem, handleNavigate }: Props = $props();
 </script>
 
-<!-- SidebarFooter: NavUser -->
-<div class="border-t border-sidebar-border p-2 relative" data-dropdown="user-menu">
+<!-- SidebarFooter: Floating Grove-style profile card -->
+<div class="border-t border-sidebar-border/70 p-2 relative" data-dropdown="user-menu">
   <button
     type="button"
     onclick={onToggle}
-    class="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left text-sm hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer"
+    class="flex w-full items-center gap-2.5 rounded-xl border border-border/75 bg-card p-2 text-left text-sm shadow-2xs hover:border-foreground/20 transition-all cursor-pointer"
   >
-    <div class="size-8 rounded-lg bg-muted border border-border flex items-center justify-center font-medium text-xs text-foreground uppercase shrink-0">
+    <div class="size-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center font-semibold text-xs text-white uppercase shadow-2xs shrink-0">
       {auth.user?.email?.[0] || 'A'}
     </div>
     {#if sidebar.open}

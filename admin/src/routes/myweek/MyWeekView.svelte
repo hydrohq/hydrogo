@@ -211,69 +211,81 @@
     </div>
   {/if}
 
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-    <div class="rounded-xl border border-border bg-card p-4 shadow-xs">
-      <div class="text-[11px] font-medium text-muted-foreground">{t('myWeek.kpi.overdue')}</div>
-      <div class="mt-1.5 text-2xl font-semibold tabular-nums {overdueCount > 0 ? 'text-destructive' : 'text-foreground'}">
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+    <div class="hydro-card rounded-2xl border border-border/80 bg-card p-5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-muted-foreground">{t('myWeek.kpi.overdue')}</span>
+        <span class="size-2 rounded-full bg-rose-500"></span>
+      </div>
+      <div class="mt-2.5 text-[28px] font-semibold leading-none tabular-nums {overdueCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground'}">
         {overdueCount}
       </div>
     </div>
-    <div class="rounded-xl border border-border bg-card p-4 shadow-xs">
-      <div class="text-[11px] font-medium text-muted-foreground">{t('myWeek.kpi.dueWeek')}</div>
-      <div class="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">{dueWeekCount}</div>
+    <div class="hydro-card rounded-2xl border border-border/80 bg-card p-5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-muted-foreground">{t('myWeek.kpi.dueWeek')}</span>
+        <span class="size-2 rounded-full bg-amber-500"></span>
+      </div>
+      <div class="mt-2.5 text-[28px] font-semibold leading-none tabular-nums text-foreground">{dueWeekCount}</div>
     </div>
-    <div class="rounded-xl border border-border bg-card p-4 shadow-xs">
-      <div class="text-[11px] font-medium text-muted-foreground">{t('myWeek.kpi.approvals')}</div>
-      <div class="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">{approvals.length}</div>
+    <div class="hydro-card rounded-2xl border border-border/80 bg-card p-5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-muted-foreground">{t('myWeek.kpi.approvals')}</span>
+        <span class="size-2 rounded-full bg-indigo-500"></span>
+      </div>
+      <div class="mt-2.5 text-[28px] font-semibold leading-none tabular-nums text-foreground">{approvals.length}</div>
     </div>
-    <div class="rounded-xl border border-border bg-card p-4 shadow-xs">
-      <div class="text-[11px] font-medium text-muted-foreground">{t('myWeek.kpi.completed')}</div>
-      <div class="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">{completedCount}</div>
+    <div class="hydro-card rounded-2xl border border-border/80 bg-card p-5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-muted-foreground">{t('myWeek.kpi.completed')}</span>
+        <span class="size-2 rounded-full bg-emerald-500"></span>
+      </div>
+      <div class="mt-2.5 text-[28px] font-semibold leading-none tabular-nums text-foreground">{completedCount}</div>
     </div>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-    <section class="lg:col-span-8 rounded-xl border border-border bg-card shadow-xs">
-      <div class="flex items-center justify-between border-b border-border px-4 py-3">
+    <section class="hydro-card lg:col-span-8 rounded-2xl border border-border/80 bg-card">
+      <div class="flex items-center justify-between border-b border-border/70 px-5 py-3.5">
         <h2 class="text-xs font-semibold text-foreground">{t('myWeek.tasksTitle')}</h2>
-        <span class="text-[11px] text-muted-foreground tabular-nums">{tasks.length}</span>
+        <span class="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">{tasks.length}</span>
       </div>
 
-      <div class="p-4">
+      <div class="p-4 sm:p-5">
         {#if loading}
           <div class="py-8 text-center text-xs text-muted-foreground">{t('myWeek.loading')}</div>
         {:else if groupedTasks.length === 0}
-          <div class="rounded-lg border border-dashed border-border py-10 text-center space-y-1">
+          <div class="rounded-xl border border-dashed border-border py-10 text-center space-y-1">
             <div class="text-xs font-medium text-foreground">{t('myWeek.emptyTitle')}</div>
             <div class="text-[11px] text-muted-foreground">{t('myWeek.emptyDesc')}</div>
           </div>
         {:else}
           <div class="space-y-5">
             {#each groupedTasks as group (group.key)}
-              <div class="space-y-2">
+              <div class="space-y-2.5">
                 <div class="flex items-center gap-2">
                   <Badge variant={group.tone} size="sm">{group.label}</Badge>
                   <span class="text-[11px] text-muted-foreground tabular-nums">{group.items.length}</span>
                 </div>
-                <div class="divide-y divide-border rounded-lg border border-border bg-background/40">
+                <div class="space-y-2">
                   {#each group.items as item (item.id)}
-                    <div class="flex items-start gap-3 p-3 text-xs">
+                    <div class="flex items-start gap-3 rounded-xl border p-3.5 text-xs transition-all hover:shadow-2xs {group.key === 'overdue' ? 'border-rose-500/20 bg-rose-500/[0.04]' : item.completed_at ? 'border-emerald-500/15 bg-emerald-500/[0.03]' : 'border-border/75 bg-background/60 hover:border-foreground/15'}">
                       <input
                         type="checkbox"
                         checked={Boolean(item.completed_at)}
                         disabled={togglingId === item.id}
                         aria-label={t('schema.notes.completeTask')}
                         onchange={() => toggleTask(item)}
-                        class="mt-0.5 size-3.5 shrink-0 rounded border-input accent-primary cursor-pointer"
+                        class="mt-0.5 size-4 shrink-0 rounded border-input accent-primary cursor-pointer"
                       />
-                      <div class="min-w-0 flex-1 space-y-1">
-                        <p class="whitespace-pre-wrap break-words {item.completed_at ? 'line-through text-muted-foreground' : 'text-foreground'}">
+                      <div class="min-w-0 flex-1 space-y-1.5">
+                        <p class="whitespace-pre-wrap break-words leading-relaxed {item.completed_at ? 'line-through text-muted-foreground' : 'text-foreground'}">
                           {item.body}
                         </p>
                         <div class="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                          <Badge variant="outline" size="sm">{colTitle(item.collection_id)}</Badge>
+                          <span class="inline-flex items-center rounded-full border border-border/80 bg-card px-2 py-0.5 text-[10px] font-medium text-foreground">{colTitle(item.collection_id)}</span>
                           {#if item.due_at}
-                            <span class="font-mono tabular-nums {group.key === 'overdue' ? 'text-destructive font-medium' : ''}">
+                            <span class="font-mono tabular-nums {group.key === 'overdue' ? 'text-rose-600 dark:text-rose-400 font-medium' : ''}">
                               {item.due_at.slice(0, 10)}
                             </span>
                           {/if}
@@ -285,7 +297,7 @@
                       <button
                         type="button"
                         onclick={() => router.navigate(`/content/${item.collection_id}/${item.record_id}`)}
-                        class="shrink-0 h-7 px-2 rounded-md border border-input bg-card hover:bg-accent text-[11px] font-medium text-foreground cursor-pointer transition-colors"
+                        class="shrink-0 h-7 px-3 rounded-full border border-border/80 bg-card hover:bg-accent text-[11px] font-medium text-foreground shadow-2xs cursor-pointer transition-all"
                       >
                         {t('myWeek.openRecord')} →
                       </button>
@@ -301,8 +313,8 @@
 
     <aside class="lg:col-span-4 space-y-4">
       {#if hasWorkflows}
-        <section class="rounded-xl border border-border bg-card shadow-xs">
-          <div class="flex items-center justify-between border-b border-border px-4 py-3">
+        <section class="hydro-card rounded-2xl border border-border/80 bg-card">
+          <div class="flex items-center justify-between border-b border-border/70 px-5 py-3.5">
             <h2 class="text-xs font-semibold text-foreground">{t('myWeek.approvalsTitle')}</h2>
             <button
               type="button"
@@ -336,8 +348,8 @@
       {/if}
 
       {#if isAdmin}
-        <section class="rounded-xl border border-border bg-card shadow-xs">
-          <div class="flex items-center justify-between border-b border-border px-4 py-3">
+        <section class="hydro-card rounded-2xl border border-border/80 bg-card">
+          <div class="flex items-center justify-between border-b border-border/70 px-5 py-3.5">
             <h2 class="text-xs font-semibold text-foreground">{t('myWeek.activityTitle')}</h2>
             <button
               type="button"

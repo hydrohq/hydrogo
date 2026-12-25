@@ -27,9 +27,9 @@
   const maxCount = $derived(Math.max(1, ...stages.map((s) => s.count)));
 </script>
 
-<div class="flex h-full flex-col rounded-lg border border-border bg-card">
-  <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-    <h3 class="truncate text-xs font-medium text-foreground">{title}</h3>
+<div class="hydro-card flex h-full flex-col rounded-2xl border border-border/80 bg-card">
+  <div class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4">
+    <h3 class="truncate text-xs font-semibold text-foreground">{title}</h3>
     {#if actionLabel && actionHref}
       <button
         type="button"
@@ -51,7 +51,7 @@
           <span class="truncate text-muted-foreground">{st.label}</span>
           <div class="flex items-center gap-2 min-w-0">
             <div
-              class="h-5 rounded-r-[4px] bg-blue-500 transition-all duration-300"
+              class="h-5 rounded-full bg-gradient-to-r from-blue-600 to-sky-400 transition-all duration-300"
               style="width: {pctWidth}%"
             ></div>
             <span class="font-medium text-foreground tabular-nums">{st.count}</span>

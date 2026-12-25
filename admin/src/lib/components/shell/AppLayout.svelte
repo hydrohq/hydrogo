@@ -19,7 +19,7 @@
 
 <div class="flex h-screen w-full bg-sidebar text-sidebar-foreground overflow-hidden font-sans">
   <Sidebar />
-  <div class="relative flex min-w-0 flex-1 flex-col bg-background md:m-2 md:ml-0 md:rounded-xl md:border md:border-border md:shadow-xs overflow-hidden">
+  <div class="relative flex min-w-0 flex-1 flex-col bg-background md:m-2 md:ml-0 md:rounded-2xl md:border md:border-border/80 md:shadow-sm overflow-hidden">
     {#if isDemoMode}
       <div class="flex items-center justify-between gap-3 border-b border-border bg-muted/60 px-4 py-1.5 text-xs text-muted-foreground">
         <span>

@@ -51,12 +51,12 @@
   });
 
   function cellTone(count: number, max: number): string {
-    if (count <= 0 || max <= 0) return 'bg-muted/40 border-border/50';
+    if (count <= 0 || max <= 0) return 'bg-muted/45 border-border/50';
     const ratio = count / max;
-    if (ratio >= 0.75) return 'bg-primary border-primary/80 text-primary-foreground';
-    if (ratio >= 0.5) return 'bg-primary/70 border-primary/60';
-    if (ratio >= 0.25) return 'bg-primary/45 border-primary/40';
-    return 'bg-primary/20 border-primary/25';
+    if (ratio >= 0.75) return 'bg-blue-500 border-blue-400 shadow-[0_0_12px_rgba(59,130,246,0.38)]';
+    if (ratio >= 0.5) return 'bg-blue-500/75 border-blue-500/65';
+    if (ratio >= 0.25) return 'bg-blue-500/45 border-blue-500/40';
+    return 'bg-blue-500/20 border-blue-500/25';
   }
 
   function handleCellKeydown(e: KeyboardEvent, day: number, slot: number) {
@@ -75,18 +75,18 @@
   }
 </script>
 
-<div class="flex h-full flex-col rounded-lg border border-border bg-card">
-  <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3 sm:px-4">
-    <h3 class="truncate text-xs font-medium text-foreground">{title}</h3>
+<div class="hydro-card flex h-full flex-col rounded-2xl border border-border/80 bg-card">
+  <div class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4">
+    <h3 class="truncate text-xs font-semibold text-foreground">{title}</h3>
     <div class="flex items-center gap-2 shrink-0">
       {#if matrix.total > 0}
-        <div class="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-[11px]">
+        <div class="inline-flex items-center rounded-full border border-border/80 bg-muted/50 p-0.5 text-[11px]">
           <button
             type="button"
             aria-pressed={viewMode === 'chart'}
             onclick={() => { viewMode = 'chart'; }}
-            class="rounded-[4px] px-1.5 py-0.5 font-medium transition-colors cursor-pointer {viewMode === 'chart'
-              ? 'bg-background text-foreground shadow-2xs'
+            class="rounded-full px-2.5 py-0.5 font-medium transition-all cursor-pointer {viewMode === 'chart'
+              ? 'bg-card text-foreground shadow-2xs'
               : 'text-muted-foreground hover:text-foreground'}"
           >
             {t('dashboard.chart.viewChart')}
@@ -95,8 +95,8 @@
             type="button"
             aria-pressed={viewMode === 'table'}
             onclick={() => { viewMode = 'table'; }}
-            class="rounded-[4px] px-1.5 py-0.5 font-medium transition-colors cursor-pointer {viewMode === 'table'
-              ? 'bg-background text-foreground shadow-2xs'
+            class="rounded-full px-2.5 py-0.5 font-medium transition-all cursor-pointer {viewMode === 'table'
+              ? 'bg-card text-foreground shadow-2xs'
               : 'text-muted-foreground hover:text-foreground'}"
           >
             {t('dashboard.chart.viewTable')}
@@ -165,7 +165,7 @@
                   onfocus={() => { activeCell = { day: dIdx, slot: sIdx }; }}
                   onblur={() => { activeCell = null; }}
                   onkeydown={(e) => handleCellKeydown(e, dIdx, sIdx)}
-                  class="h-6 rounded-[4px] border transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-ring {cellTone(count, matrix.max)}"
+                  class="h-7 rounded-md border transition-all cursor-pointer focus:outline-none focus:ring-1 focus:ring-ring {cellTone(count, matrix.max)}"
                 ></button>
               {/each}
             </div>
@@ -185,11 +185,11 @@
         </span>
         <span class="hidden sm:inline-flex items-center gap-1 shrink-0 text-[10px]">
           <span>{t('dashboard.studio.heatmapLow')}</span>
-          <span class="size-2.5 rounded-[2px] border border-border/50 bg-muted/40"></span>
-          <span class="size-2.5 rounded-[2px] bg-primary/20"></span>
-          <span class="size-2.5 rounded-[2px] bg-primary/45"></span>
-          <span class="size-2.5 rounded-[2px] bg-primary/70"></span>
-          <span class="size-2.5 rounded-[2px] bg-primary"></span>
+          <span class="size-2.5 rounded-[3px] border border-border/50 bg-muted/45"></span>
+          <span class="size-2.5 rounded-[3px] bg-blue-500/20"></span>
+          <span class="size-2.5 rounded-[3px] bg-blue-500/45"></span>
+          <span class="size-2.5 rounded-[3px] bg-blue-500/75"></span>
+          <span class="size-2.5 rounded-[3px] bg-blue-500"></span>
           <span>{t('dashboard.studio.heatmapHigh')}</span>
         </span>
       </div>

@@ -232,12 +232,12 @@
 </script>
 
 {#if recordId}
-  <div class="rounded-xl border border-border bg-card p-5 shadow-xs space-y-3">
+  <div class="hydro-card rounded-2xl border border-border/80 bg-card p-5 space-y-3.5">
     <div class="flex items-center justify-between gap-2">
       <div class="text-xs font-semibold text-foreground">{t('schema.activity.title')}</div>
     </div>
 
-    <div role="tablist" class="inline-flex w-full rounded-lg border border-border bg-background/60 p-0.5 text-[11px]">
+    <div role="tablist" class="inline-flex w-full rounded-full border border-border/80 bg-muted/50 p-0.5 text-[11px]">
       {#each [
         { id: 'all' as TabId, label: t('schema.activity.tabAll') },
         { id: 'notes' as TabId, label: notes.length > 0 ? `${t('schema.activity.tabNotes')} (${notes.length})` : t('schema.activity.tabNotes') },
@@ -249,7 +249,7 @@
           role="tab"
           aria-selected={activeTab === tab.id}
           onclick={() => { activeTab = tab.id; }}
-          class="flex-1 h-7 rounded-md font-medium transition-colors cursor-pointer truncate px-1 {activeTab === tab.id ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'}"
+          class="flex-1 h-7 rounded-full font-medium transition-all cursor-pointer truncate px-1.5 {activeTab === tab.id ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}"
         >{tab.label}</button>
       {/each}
     </div>
@@ -313,10 +313,13 @@
       {/if}
     {:else}
       {#if pinnedNotes.length > 0}
-        <div class="space-y-2 rounded-lg border border-primary/25 bg-primary/5 p-2.5">
-          <div class="text-[10px] font-semibold uppercase tracking-wide text-primary">{t('schema.notes.pinned')}</div>
+        <div class="space-y-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.07] p-3">
+          <div class="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+            <span class="size-1.5 rounded-full bg-amber-500"></span>
+            <span>{t('schema.notes.pinned')}</span>
+          </div>
           {#each pinnedNotes as pn (pn.id)}
-            <div class="rounded-md border border-border bg-card p-2 space-y-1 text-xs">
+            <div class="rounded-lg border border-border/75 bg-card p-2.5 space-y-1 text-xs shadow-2xs">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-medium text-foreground truncate">{pn.author_actor || t('schema.notes.staff')}</span>
                 <span class="text-[10px] text-muted-foreground shrink-0">{formatTime(pn.created_at)}</span>

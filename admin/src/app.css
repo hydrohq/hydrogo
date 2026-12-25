@@ -46,8 +46,8 @@
 
 :root {
   color-scheme: light;
-  /* Unslop Paper-Graphite Ramp (Light) */
-  --background: 0 0% 98%;
+  /* Elevated Paper-Alabaster Ramp (Light) */
+  --background: 220 20% 97.4%;
   --foreground: 240 6% 9%;
 
   --card: 0 0% 100%;
@@ -59,72 +59,72 @@
   --primary: 240 6% 10%;
   --primary-foreground: 0 0% 98%;
 
-  --secondary: 240 5% 95.5%;
+  --secondary: 220 14% 94.5%;
   --secondary-foreground: 240 6% 10%;
 
-  --muted: 240 5% 95.5%;
-  --muted-foreground: 240 4% 45%;
+  --muted: 220 14% 94.5%;
+  --muted-foreground: 220 8% 44%;
 
-  --accent: 240 5% 94%;
+  --accent: 220 16% 93.5%;
   --accent-foreground: 240 6% 10%;
 
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 98%;
 
-  --border: 240 6% 90%;
-  --input: 240 6% 88%;
+  --border: 220 13% 90.5%;
+  --input: 220 13% 88.5%;
   --ring: 240 6% 20%;
 
-  --sidebar-background: 240 5% 96.5%;
-  --sidebar-foreground: 240 5% 24%;
+  --sidebar-background: 220 22% 96%;
+  --sidebar-foreground: 225 10% 24%;
   --sidebar-primary: 240 6% 10%;
   --sidebar-primary-foreground: 0 0% 98%;
-  --sidebar-accent: 240 5% 92%;
+  --sidebar-accent: 0 0% 100%;
   --sidebar-accent-foreground: 240 6% 10%;
-  --sidebar-border: 240 6% 90%;
+  --sidebar-border: 220 13% 90%;
   --sidebar-ring: 240 5% 60%;
 
-  --radius: 0.5rem;
+  --radius: 0.875rem;
 }
 
 :root.dark {
   color-scheme: dark;
-  /* Unslop Graphite Ramp (Dark: #0f0f10 sidebar -> #141415 page -> #19191b card -> #232325 raised) */
-  --background: 240 4% 8.2%;
-  --foreground: 0 0% 93%;
+  /* Elevated Graphite Ramp (Dark: deep rail -> obsidian canvas -> velvet cards) */
+  --background: 240 6% 7.2%;
+  --foreground: 0 0% 94%;
 
-  --card: 240 4% 10.4%;
-  --card-foreground: 0 0% 93%;
+  --card: 240 5% 10.2%;
+  --card-foreground: 0 0% 94%;
 
-  --popover: 240 4% 10.4%;
-  --popover-foreground: 0 0% 93%;
+  --popover: 240 5% 11.5%;
+  --popover-foreground: 0 0% 94%;
 
-  --primary: 0 0% 93%;
-  --primary-foreground: 240 4% 8.2%;
+  --primary: 0 0% 94%;
+  --primary-foreground: 240 6% 7.2%;
 
-  --secondary: 240 4% 14.5%;
-  --secondary-foreground: 0 0% 93%;
+  --secondary: 240 5% 14.5%;
+  --secondary-foreground: 0 0% 94%;
 
-  --muted: 240 4% 14.5%;
-  --muted-foreground: 240 4% 58%;
+  --muted: 240 5% 14.5%;
+  --muted-foreground: 240 5% 58%;
 
-  --accent: 240 4% 14.5%;
-  --accent-foreground: 0 0% 93%;
+  --accent: 240 5% 15.5%;
+  --accent-foreground: 0 0% 94%;
 
-  --destructive: 0 68% 42%;
+  --destructive: 0 68% 46%;
   --destructive-foreground: 0 0% 98%;
 
-  --border: 240 4% 16.5%;
-  --input: 240 4% 18%;
-  --ring: 240 4% 72%;
+  --border: 240 5% 16.5%;
+  --input: 240 5% 19%;
+  --ring: 240 5% 72%;
 
-  --sidebar-background: 240 4% 6%;
+  --sidebar-background: 240 6% 5.5%;
   --sidebar-foreground: 240 4% 84%;
-  --sidebar-primary: 0 0% 93%;
-  --sidebar-primary-foreground: 240 4% 6%;
-  --sidebar-accent: 240 4% 14.5%;
-  --sidebar-accent-foreground: 0 0% 93%;
-  --sidebar-border: 240 4% 15%;
+  --sidebar-primary: 0 0% 94%;
+  --sidebar-primary-foreground: 240 6% 5.5%;
+  --sidebar-accent: 240 5% 14.5%;
+  --sidebar-accent-foreground: 0 0% 94%;
+  --sidebar-border: 240 5% 14.5%;
   --sidebar-ring: 240 4% 65%;
 }
 
@@ -211,7 +211,15 @@ body {
   background-color: hsl(var(--background));
   color: hsl(var(--foreground));
   font-family: var(--admin-font-sans, inherit);
-  font-feature-settings: "rlig" 1, "calt" 1;
+  font-feature-settings: "rlig" 1, "calt" 1, "cv02" 1, "cv11" 1;
+}
+
+.hydro-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px -8px rgba(15, 23, 42, 0.05);
+}
+
+:root.dark .hydro-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 8px 24px -10px rgba(0, 0, 0, 0.55);
 }
 
 /* Custom scrollbar */

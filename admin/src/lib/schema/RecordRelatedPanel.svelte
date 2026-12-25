@@ -122,7 +122,7 @@
 </script>
 
 {#if recordId && (loadingTabs || tabs.length > 0 || error)}
-  <div class="rounded-xl border border-border bg-card p-5 shadow-xs space-y-3">
+  <div class="hydro-card rounded-2xl border border-border/80 bg-card p-5 space-y-3.5">
     <div class="flex items-center justify-between gap-2">
       <div class="text-xs font-semibold text-foreground">{t('schema.related.title')}</div>
       {#if tabs.length > 0}

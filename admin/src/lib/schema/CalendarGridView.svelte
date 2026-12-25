@@ -229,9 +229,9 @@
 <div class="flex flex-col gap-3">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div class="flex items-center gap-1.5">
-      <button type="button" onclick={() => { anchor = stepAnchor(anchor, span, -1); }} class="h-8 px-2.5 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium cursor-pointer">{t('schema.calendar.prev')}</button>
-      <button type="button" onclick={() => { anchor = new Date(); }} class="h-8 px-2.5 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium cursor-pointer">{t('schema.calendar.today')}</button>
-      <button type="button" onclick={() => { anchor = stepAnchor(anchor, span, 1); }} class="h-8 px-2.5 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium cursor-pointer">{t('schema.calendar.next')}</button>
+      <button type="button" onclick={() => { anchor = stepAnchor(anchor, span, -1); }} class="h-8 px-3 rounded-full border border-border/80 bg-card hover:bg-accent text-xs font-medium shadow-2xs cursor-pointer transition-all">{t('schema.calendar.prev')}</button>
+      <button type="button" onclick={() => { anchor = new Date(); }} class="h-8 px-3 rounded-full border border-border/80 bg-card hover:bg-accent text-xs font-medium shadow-2xs cursor-pointer transition-all">{t('schema.calendar.today')}</button>
+      <button type="button" onclick={() => { anchor = stepAnchor(anchor, span, 1); }} class="h-8 px-3 rounded-full border border-border/80 bg-card hover:bg-accent text-xs font-medium shadow-2xs cursor-pointer transition-all">{t('schema.calendar.next')}</button>
       <span class="ml-2 text-xs font-mono text-muted-foreground">
         {dayKey(range.from)} → {dayKey(new Date(range.to.getTime() - 86400_000))}
       </span>
@@ -239,40 +239,40 @@
 
     <div class="flex flex-wrap items-center gap-2">
       {#if hasLanes}
-        <select aria-label={t('schema.calendar.resource')} bind:value={resourceFilter} class="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground">
+        <select aria-label={t('schema.calendar.resource')} bind:value={resourceFilter} class="h-8 rounded-full border border-border/80 bg-card px-3 text-xs text-foreground shadow-2xs">
           <option value="">{t('schema.calendar.allResources')}</option>
           {#each resourceOptions as resOpt (resOpt)}
             <option value={resOpt}>{resOpt}</option>
           {/each}
         </select>
 
-        <div class="inline-flex h-8 items-center rounded-md border border-input bg-muted p-0.5 text-muted-foreground">
+        <div class="inline-flex h-8 items-center rounded-full border border-border/80 bg-muted/50 p-0.5 text-muted-foreground">
           <button
             type="button"
             aria-pressed={layoutMode === 'grid'}
             onclick={() => { layoutMode = 'grid'; }}
-            class="h-7 px-2 rounded text-xs font-medium cursor-pointer transition-colors {layoutMode === 'grid' ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
+            class="h-7 px-3 rounded-full text-xs font-medium cursor-pointer transition-all {layoutMode === 'grid' ? 'bg-card text-foreground shadow-2xs' : 'hover:text-foreground'}"
           >{t('schema.calendar.viewGrid')}</button>
           <button
             type="button"
             aria-pressed={layoutMode === 'lanes'}
             onclick={() => { layoutMode = 'lanes'; if (span === 'month') span = 'week'; }}
-            class="h-7 px-2 rounded text-xs font-medium cursor-pointer transition-colors {layoutMode === 'lanes' ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
+            class="h-7 px-3 rounded-full text-xs font-medium cursor-pointer transition-all {layoutMode === 'lanes' ? 'bg-card text-foreground shadow-2xs' : 'hover:text-foreground'}"
           >{t('schema.calendar.viewLanes')}</button>
         </div>
       {/if}
 
-      <div class="inline-flex h-8 items-center rounded-md border border-input bg-muted p-0.5 text-muted-foreground">
+      <div class="inline-flex h-8 items-center rounded-full border border-border/80 bg-muted/50 p-0.5 text-muted-foreground">
         {#each (['day', 'week', 'month'] as const) as mode}
           <button
             type="button"
             onclick={() => { span = mode; if (mode === 'month' && layoutMode === 'lanes') layoutMode = 'grid'; }}
-            class="h-7 px-2.5 rounded text-xs font-medium cursor-pointer transition-colors {span === mode ? 'bg-background text-foreground shadow-xs' : 'hover:text-foreground'}"
+            class="h-7 px-3 rounded-full text-xs font-medium cursor-pointer transition-all {span === mode ? 'bg-card text-foreground shadow-2xs' : 'hover:text-foreground'}"
           >{t(`schema.calendar.${mode}`)}</button>
         {/each}
       </div>
 
-      <button type="button" onclick={() => openQuickAdd(dayKey(anchor))} class="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 cursor-pointer">+ {t('schema.calendar.newEvent')}</button>
+      <button type="button" onclick={() => openQuickAdd(dayKey(anchor))} class="h-8 px-3.5 rounded-full bg-foreground text-background text-xs font-medium shadow-xs hover:opacity-90 cursor-pointer transition-opacity">+ {t('schema.calendar.newEvent')}</button>
     </div>
   </div>
 
@@ -311,7 +311,7 @@
   {#if loading}
     <div class="p-10 text-center text-xs text-muted-foreground">...</div>
   {:else if layoutMode === 'lanes' && hasLanes}
-    <div class="overflow-x-auto rounded-lg border border-border bg-card">
+    <div class="hydro-card overflow-x-auto rounded-2xl border border-border/80 bg-card">
       <table class="w-full min-w-[680px] border-collapse text-xs">
         <thead>
           <tr class="border-b border-border bg-muted/40">
@@ -354,7 +354,7 @@
                           draggedId = id;
                           e.dataTransfer?.setData('text/plain', id);
                         }}
-                        class="rounded border border-border bg-card p-1.5 text-[11px] shadow-2xs hover:border-primary/50 {movingId === id ? 'opacity-60' : ''}"
+                        class="rounded-lg border border-border/80 border-l-2 border-l-blue-500 bg-card p-2 text-[11px] shadow-2xs hover:border-primary/50 transition-all {movingId === id ? 'opacity-60' : ''}"
                       >
                         <button type="button" onclick={() => onOpenRecord(id)} class="w-full text-left font-medium text-foreground truncate cursor-pointer">
                           {calendarEventTitle(ev, calendar, collection)}

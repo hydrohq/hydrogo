@@ -99,7 +99,7 @@
   }}
 />
 
-<header class="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background">
+<header class="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 bg-background/85 backdrop-blur-xs">
   <div class="flex w-full items-center justify-between gap-2 px-3 sm:px-4 lg:px-6">
     <!-- Left: SidebarTrigger, Vertical Separator, Page Title -->
     <div class="flex flex-1 items-center min-w-0">
@@ -127,7 +127,7 @@
       <button
         type="button"
         onclick={() => (showSearchModal = true)}
-        class="hidden sm:flex items-center gap-2 h-8 w-44 lg:w-56 rounded-md bg-muted/40 border border-input px-2.5 text-xs text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors duration-150 cursor-pointer"
+        class="hidden sm:flex items-center gap-2 h-8 w-44 lg:w-60 rounded-full bg-card border border-border/80 px-3 text-xs text-muted-foreground shadow-2xs hover:border-foreground/20 hover:text-foreground transition-all duration-150 cursor-pointer"
         title={t('header.searchTip')}
       >
         <svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -135,14 +135,14 @@
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
         <span class="truncate flex-1 text-left">{t('header.search')}</span>
-        <kbd class="px-1.5 py-0.5 text-[10px] font-mono bg-background text-muted-foreground border border-border rounded">Ctrl K</kbd>
+        <kbd class="px-1.5 py-0.5 text-[10px] font-mono bg-muted/70 text-muted-foreground border border-border/80 rounded-full">Ctrl K</kbd>
       </button>
 
       <!-- Search button (mobile) -->
       <button
         type="button"
         onclick={() => (showSearchModal = true)}
-        class="flex sm:hidden size-8 items-center justify-center rounded-md border border-input bg-background hover:bg-accent text-muted-foreground hover:text-foreground transition-colors duration-150 cursor-pointer"
+        class="flex sm:hidden size-8 items-center justify-center rounded-full border border-border/80 bg-card shadow-2xs hover:bg-accent text-muted-foreground hover:text-foreground transition-all duration-150 cursor-pointer"
         title={t('header.quickSearch')}
         aria-label={t('header.quickSearch')}
       >
@@ -159,7 +159,7 @@
         rel="noopener noreferrer"
         title={t('header.live')}
         aria-label={t('header.live')}
-        class="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground h-8 w-8 sm:w-auto sm:px-2.5 rounded-md border border-input bg-background hover:bg-accent transition-colors duration-150 shadow-xs"
+        class="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground h-8 w-8 sm:w-auto sm:px-3 rounded-full border border-border/80 bg-card hover:bg-accent/70 transition-all duration-150 shadow-2xs"
       >
         <span class="hidden sm:inline">{t('header.live')}</span>
         <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -181,7 +181,7 @@
       <button
         type="button"
         onclick={() => theme.toggle()}
-        class="flex size-8 items-center justify-center rounded-md border border-input bg-background hover:bg-accent text-muted-foreground hover:text-foreground transition-colors duration-150 cursor-pointer shadow-xs"
+        class="flex size-8 items-center justify-center rounded-full border border-border/80 bg-card hover:bg-accent/70 text-muted-foreground hover:text-foreground transition-all duration-150 cursor-pointer shadow-2xs"
         title={theme.isDark ? t('header.toLight') : t('header.toDark')}
         aria-label={t('header.toggleTheme')}
       >
