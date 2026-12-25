@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { api } from '$lib/api/client';
+  import { confirmAction } from '$lib/confirm';
   import type { ApiResponse } from '$lib/api/types';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
@@ -209,6 +210,14 @@
   }
 
   async function handleRevokeOtherSessions() {
+    const ok = await confirmAction({
+      title: t('account.confirm.revokeOtherSessionsTitle'),
+      description: t('account.confirm.revokeOtherSessionsDesc'),
+      confirmLabel: t('account.signOutOthers'),
+      cancelLabel: t('common.cancel'),
+      variant: 'destructive',
+    });
+    if (!ok) return;
     revokingSessions = true;
     revokeSuccess = null;
     try {

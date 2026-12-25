@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { confirmAction } from '$lib/confirm';
   import { dashboardTabLabel, type DashboardTabConfig } from '$lib/stores/dashboardLayout.svelte';
   import { t } from '$lib/i18n/index.svelte';
 
@@ -393,7 +394,20 @@
       <button
         type="button"
         role="menuitem"
-        onclick={() => { closeMenu(); onDeleteTab(menuTab.id); }}
+        onclick={async () => {
+          const target = menuTab;
+          closeMenu();
+          if (!target) return;
+          const label = dashboardTabLabel(target, (key) => t(key as Parameters<typeof t>[0]));
+          const ok = await confirmAction({
+            title: t('dashboard.studio.confirmDeleteTabTitle'),
+            description: t('dashboard.studio.confirmDeleteTabDesc', { name: label }),
+            confirmLabel: t('common.delete'),
+            cancelLabel: t('common.cancel'),
+            variant: 'destructive',
+          });
+          if (ok) onDeleteTab(target.id);
+        }}
         class="flex w-full items-center rounded-md px-2.5 py-1.5 text-xs text-destructive hover:bg-destructive/10 focus:bg-destructive/10 focus:outline-none cursor-pointer"
       >
         {t('dashboard.studio.deleteTab')}

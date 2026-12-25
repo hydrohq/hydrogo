@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '$lib/api/client';
+  import { confirmAction } from '$lib/confirm';
   import type {
     ApiResponse,
     WorkflowDefinition,
@@ -166,12 +167,24 @@
 
   async function toggleLive() {
     if (!detail || readOnly) return;
+    const enabling = !detail.workflow.enabled;
+    const name = detail.workflow.name || detail.workflow.id;
+    const ok = await confirmAction({
+      title: enabling ? t('workflows.confirm.enableTitle') : t('workflows.confirm.disableTitle'),
+      description: enabling
+        ? t('workflows.confirm.enableDesc', { name })
+        : t('workflows.confirm.disableDesc', { name }),
+      confirmLabel: enabling ? t('members.enable') : t('members.disable'),
+      cancelLabel: t('common.cancel'),
+      variant: enabling ? 'primary' : 'destructive',
+    });
+    if (!ok) return;
     toggling = true;
     errorMessage = '';
     try {
       const res = await api.post<ApiResponse<WorkflowDetail>>(
         `/api/v1/admin/workflows/${encodeURIComponent(detail.workflow.id)}/toggle`,
-        { enabled: !detail.workflow.enabled },
+        { enabled: enabling },
       );
       detail = res.data;
     } catch (err: any) {
@@ -248,6 +261,15 @@
 
   async function deleteWorkflow() {
     if (!detail || readOnly) return;
+    const name = detail.workflow.name || detail.workflow.id;
+    const ok = await confirmAction({
+      title: t('workflows.confirm.deleteTitle'),
+      description: t('workflows.confirm.deleteDesc', { name }),
+      confirmLabel: t('common.delete'),
+      cancelLabel: t('common.cancel'),
+      variant: 'destructive',
+    });
+    if (!ok) return;
     try {
       await api.delete(`/api/v1/admin/workflows/${encodeURIComponent(detail.workflow.id)}`);
       router.navigate('/workflows');

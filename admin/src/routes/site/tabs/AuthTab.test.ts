@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { confirmAction } from '$lib/confirm';
 import { i18n } from '$lib/i18n/index.svelte';
+
+vi.mock('$lib/confirm', () => ({
+  confirmAction: vi.fn(async () => true),
+}));
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -29,6 +34,7 @@ import AuthTab from './AuthTab.svelte';
 describe('AuthTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(confirmAction).mockResolvedValue(true);
     i18n.locale = 'en';
   });
 
@@ -82,9 +88,14 @@ describe('AuthTab', () => {
       expect(screen.getByText('Not configured')).toBeTruthy();
     });
 
+    vi.mocked(confirmAction).mockResolvedValueOnce(false);
+    await fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+    expect(mocks.put).not.toHaveBeenCalled();
+
     await fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
 
     await waitFor(() => {
+      expect(confirmAction).toHaveBeenCalledTimes(2);
       expect(mocks.put).toHaveBeenCalledWith('/api/v1/admin/auth/oauth', {
         provider: 'google',
         enabled: false,

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, ApiClientError } from '$lib/api/client';
+  import { confirmAction } from '$lib/confirm';
   import { t } from '$lib/i18n/index.svelte';
   import Badge from '$lib/components/ui/Badge.svelte';
 
@@ -88,8 +89,16 @@
     }
   }
 
-  async function handleDelete(attId: string) {
+  async function handleDelete(attId: string, filename = attId) {
     if (!baseUrl || readOnly) return;
+    const ok = await confirmAction({
+      title: t('schema.attachment.confirmDeleteTitle'),
+      description: t('schema.attachment.confirmDeleteDesc', { name: filename }),
+      confirmLabel: t('common.delete'),
+      cancelLabel: t('common.cancel'),
+      variant: 'destructive',
+    });
+    if (!ok) return;
     deletingId = attId;
     localError = null;
     try {
@@ -138,7 +147,7 @@
                 <button
                   type="button"
                   disabled={deletingId === att.id}
-                  onclick={() => handleDelete(att.id)}
+                  onclick={() => handleDelete(att.id, att.filename)}
                   class="rounded border border-input bg-background px-2.5 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50 cursor-pointer transition-colors"
                 >{t('schema.attachment.delete')}</button>
               {/if}

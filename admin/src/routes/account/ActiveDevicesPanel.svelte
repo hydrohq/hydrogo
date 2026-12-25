@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '$lib/api/client';
+  import { confirmAction } from '$lib/confirm';
   import type { ApiResponse } from '$lib/api/types';
   import Badge from '$lib/components/ui/Badge.svelte';
   import Button from '$lib/components/ui/Button.svelte';
@@ -52,7 +53,15 @@
     }
   }
 
-  async function revokeDevice(deviceId: string) {
+  async function revokeDevice(deviceId: string, deviceName = deviceId) {
+    const ok = await confirmAction({
+      title: t('account.confirm.revokeDeviceTitle'),
+      description: t('account.confirm.revokeDeviceDesc', { name: deviceName }),
+      confirmLabel: t('account.revoke'),
+      cancelLabel: t('common.cancel'),
+      variant: 'destructive',
+    });
+    if (!ok) return;
     workingId = deviceId;
     statusMsg = null;
     errorMsg = null;
@@ -71,6 +80,14 @@
   }
 
   async function revokeAllDevices() {
+    const ok = await confirmAction({
+      title: t('account.confirm.revokeAllDevicesTitle'),
+      description: t('account.confirm.revokeAllDevicesDesc'),
+      confirmLabel: t('account.revokeAllDevices'),
+      cancelLabel: t('common.cancel'),
+      variant: 'destructive',
+    });
+    if (!ok) return;
     revokingAll = true;
     statusMsg = null;
     errorMsg = null;
@@ -153,7 +170,7 @@
             variant="danger"
             size="sm"
             disabled={workingId === dev.device_id}
-            onclick={() => revokeDevice(dev.device_id)}
+            onclick={() => revokeDevice(dev.device_id, dev.device_name || dev.device_id)}
           >
             {t('account.revoke')}
           </Button>

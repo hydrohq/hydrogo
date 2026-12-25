@@ -1,5 +1,6 @@
 <script lang="ts">
   import { i18n, t } from '$lib/i18n/index.svelte';
+  import { confirmAction } from '$lib/confirm';
   import { collectionLabel } from '$lib/i18n/labels';
   import { router } from '$lib/router.svelte';
   import { schema } from '$lib/stores/schema.svelte';
@@ -19,6 +20,14 @@
 
   async function handleResetDemo() {
     showDemoMenu = false;
+    const ok = await confirmAction({
+      title: t('demo.confirmResetTitle'),
+      description: t('demo.confirmResetDesc'),
+      confirmLabel: t('demo.resetData'),
+      cancelLabel: t('common.cancel'),
+      variant: 'destructive',
+    });
+    if (!ok) return;
     const { resetDemoState } = await import('$lib/demo/mockApi');
     resetDemoState();
   }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, ApiClientError } from '$lib/api/client';
+  import { confirmAction } from '$lib/confirm';
   import { t } from '$lib/i18n/index.svelte';
   import Badge from '$lib/components/ui/Badge.svelte';
 
@@ -96,6 +97,14 @@
   }
 
   async function removeNote(noteId: string) {
+    const ok = await confirmAction({
+      title: t('schema.notes.confirmDeleteTitle'),
+      description: t('schema.notes.confirmDeleteDesc'),
+      confirmLabel: t('common.delete'),
+      cancelLabel: t('common.cancel'),
+      variant: 'destructive',
+    });
+    if (!ok) return;
     actionError = null;
     try {
       await api.delete(`${notesEndpoint}/${encodeURIComponent(noteId)}`);

@@ -2,8 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { api } from '$lib/api/client';
+import { confirmAction } from '$lib/confirm';
 import { i18n } from '$lib/i18n/index.svelte';
 import AttachmentField from './AttachmentField.svelte';
+
+vi.mock('$lib/confirm', () => ({
+  confirmAction: vi.fn(async () => true),
+}));
 
 vi.mock('$lib/api/client', async () => {
   const actual = await vi.importActual<typeof import('$lib/api/client')>('$lib/api/client');
@@ -20,6 +25,7 @@ vi.mock('$lib/api/client', async () => {
 describe('AttachmentField', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(confirmAction).mockResolvedValue(true);
     i18n.locale = 'en';
   });
 
@@ -87,8 +93,13 @@ describe('AttachmentField', () => {
     });
 
     const deleteButtons = screen.getAllByText('Delete');
+    vi.mocked(confirmAction).mockResolvedValueOnce(false);
+    await fireEvent.click(deleteButtons[0]);
+    expect(api.delete).not.toHaveBeenCalled();
+
     await fireEvent.click(deleteButtons[0]);
     await waitFor(() => {
+      expect(confirmAction).toHaveBeenCalledTimes(2);
       expect(api.delete).toHaveBeenCalledWith('/api/v1/admin/content/intake_forms/rec-1/attachments/att-1');
       expect(screen.queryByText('signed-consent.pdf')).toBeNull();
     });
