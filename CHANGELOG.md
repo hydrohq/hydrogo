@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-25
+
+### Admin Confirmation Guardrails (`#231`)
+- **Confirmation Dialogs Across 12 Admin Actions:** Added consistent confirmation prompts (with destructive styling where appropriate) across Member disable/enable (`MembersView`), Workflow enable/disable (`WorkflowsView`), Workflow live toggle & delete (`WorkflowEditorView`), single/all active device revoke (`ActiveDevicesPanel`), revoke other sessions (`AccountView`), OAuth provider toggle (`AuthTab`), saved view delete (`SavedViewsBar`), private attachment delete (`AttachmentField`), internal note delete (`RecordNotesTab`), Dashboard Studio tab delete (`DashboardToolbar`), demo sandbox reset (`Header`), and discount code re-enable (`DiscountCodesView`).
+- **13-Locale i18n & Test Coverage:** Added confirmation titles and descriptions across all 13 supported admin locales and updated unit tests to cover both cancel and confirm paths (`126/126` test files, `475/475` tests).
+
 ## [0.20.0] - 2026-12-25
 
 ### Admin UI Elevation, Responsive Dashboards & CRM/ERP UX (`#229`)
