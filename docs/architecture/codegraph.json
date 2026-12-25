@@ -543,7 +543,7 @@
       "id": "internal/collections",
       "layer": "internal",
       "doc": "Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables.",
-      "files": 24,
+      "files": 25,
       "fan_in": 7,
       "fan_out": 3,
       "imports": [
@@ -612,7 +612,7 @@
       "id": "internal/contenttypes",
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
-      "files": 51,
+      "files": 52,
       "fan_in": 8,
       "fan_out": 14,
       "imports": [
@@ -2400,7 +2400,7 @@
   "external": [
     {
       "path": "gopkg.in/yaml.v3",
-      "packages": 11
+      "packages": 12
     },
     {
       "path": "golang.org/x/net",

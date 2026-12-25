@@ -257,7 +257,7 @@ By import path prefix, with the number of repository packages that import them.
 
 | Module | Packages |
 |---|---:|
-| `gopkg.in/yaml.v3` | 11 |
+| `gopkg.in/yaml.v3` | 12 |
 | `golang.org/x/net` | 6 |
 | `github.com/redis/go-redis` | 5 |
 | `github.com/go-sql-driver/mysql` | 4 |
