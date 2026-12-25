@@ -183,6 +183,21 @@
                             <div class="w-1.5 h-3 bg-blue-500 rounded-t-xs"></div>
                             <div class="w-1.5 h-3.5 bg-blue-500 rounded-t-xs"></div>
                           </div>
+                        {:else if item.previewKind === 'heatmap'}
+                          <div class="grid grid-cols-4 gap-0.5">
+                            <div class="size-1.5 rounded-[1px] bg-primary/20"></div>
+                            <div class="size-1.5 rounded-[1px] bg-primary/60"></div>
+                            <div class="size-1.5 rounded-[1px] bg-primary"></div>
+                            <div class="size-1.5 rounded-[1px] bg-primary/35"></div>
+                            <div class="size-1.5 rounded-[1px] bg-primary/50"></div>
+                            <div class="size-1.5 rounded-[1px] bg-primary/20"></div>
+                            <div class="size-1.5 rounded-[1px] bg-primary/80"></div>
+                            <div class="size-1.5 rounded-[1px] bg-primary/40"></div>
+                            <div class="size-1.5 rounded-[1px] bg-muted"></div>
+                            <div class="size-1.5 rounded-[1px] bg-primary/45"></div>
+                            <div class="size-1.5 rounded-[1px] bg-primary/65"></div>
+                            <div class="size-1.5 rounded-[1px] bg-primary"></div>
+                          </div>
                         {:else}
                           <div class="flex flex-col gap-1 w-8">
                             <div class="h-1 w-full rounded bg-muted-foreground/50"></div>

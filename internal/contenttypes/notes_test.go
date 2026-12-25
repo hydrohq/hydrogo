@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -317,5 +318,85 @@ func TestExtractMentionsBoundedAndDeduplicated(t *testing.T) {
 	got := extractMentions("Hi @Alice, ping @alice and @ops@example.com; not email@domain.com")
 	if len(got) != 2 || got[0] != "alice" || got[1] != "ops@example.com" {
 		t.Fatalf("unexpected mentions: %v", got)
+	}
+}
+
+func TestListMyTasksBucketsPermissionsAndTenantIsolation(t *testing.T) {
+	baseAPI, _, call := newNotesTestAPI(t, false)
+	ctx := context.Background()
+	deal, err := baseAPI.Service.CreateRecord(ctx, "crm_deals", map[string]any{"title": "Q1 Deal", "owner": "bob@test.local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	priv, err := baseAPI.Service.CreateRecord(ctx, "crm_private_deals", map[string]any{"title": "Secret Deal", "owner": "alice@test.local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().UTC()
+	yesterday := now.AddDate(0, 0, -1).Format("2006-01-02")
+	today := now.Format("2006-01-02")
+	in3Days := now.AddDate(0, 0, 3).Format("2006-01-02")
+
+	// Overdue assigned by email
+	if w := call(http.MethodPost, "/api/v1/admin/content/crm_deals/"+deal.ID+"/notes", `{"body":"Overdue task","assignee_id":"bob@test.local","due_at":"`+yesterday+`"}`, "alice@test.local", nil, nil); w.Code != http.StatusCreated {
+		t.Fatalf("create overdue: %d %s", w.Code, w.Body.String())
+	}
+	// Due today assigned by user ID
+	if w := call(http.MethodPost, "/api/v1/admin/content/crm_deals/"+deal.ID+"/notes", `{"body":"Today task","assignee_id":"user_bob","due_at":"`+today+`"}`, "alice@test.local", nil, nil); w.Code != http.StatusCreated {
+		t.Fatalf("create today: %d %s", w.Code, w.Body.String())
+	}
+	// Due in 3 days, completed
+	w := call(http.MethodPost, "/api/v1/admin/content/crm_deals/"+deal.ID+"/notes", `{"body":"Done task","assignee_id":"bob@test.local","due_at":"`+in3Days+`"}`, "alice@test.local", nil, nil)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create done: %d %s", w.Code, w.Body.String())
+	}
+	var doneResp struct {
+		Data RecordNote `json:"data"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &doneResp)
+	if pw := call(http.MethodPatch, "/api/v1/admin/content/crm_deals/"+deal.ID+"/notes/"+doneResp.Data.ID, `{"completed":true}`, "alice@test.local", nil, nil); pw.Code != http.StatusOK {
+		t.Fatalf("complete task: %d %s", pw.Code, pw.Body.String())
+	}
+	// Assigned on restricted collection Bob does not own
+	if w := call(http.MethodPost, "/api/v1/admin/content/crm_private_deals/"+priv.ID+"/notes", `{"body":"Hidden task","assignee_id":"bob@test.local","due_at":"`+today+`"}`, "alice@test.local", nil, nil); w.Code != http.StatusCreated {
+		t.Fatalf("create hidden: %d %s", w.Code, w.Body.String())
+	}
+
+	// Unauthenticated -> 401
+	if w := call(http.MethodGet, "/api/v1/admin/my-tasks", "", "bob@test.local", nil, nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated my-tasks: want 401 got %d", w.Code)
+	}
+
+	bobCtx := auth.WithUser(ctx, &auth.User{ID: "user_bob", Email: "bob@test.local", Role: auth.RoleEditor})
+	bobPerms := map[string]bool{"crm.deals.read": true, "crm.deals.write": true}
+	w = call(http.MethodGet, "/api/v1/admin/my-tasks?include_completed=true", "", "bob@test.local", bobPerms, bobCtx)
+	if w.Code != http.StatusOK {
+		t.Fatalf("my-tasks: want 200 got %d: %s", w.Code, w.Body.String())
+	}
+	var resp struct {
+		Data     []RecordNote   `json:"data"`
+		Metadata map[string]int `json:"metadata"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Data) != 3 {
+		t.Fatalf("expected 3 visible tasks (hidden filtered out), got %d: %+v", len(resp.Data), resp.Data)
+	}
+	if resp.Metadata["open_count"] != 2 || resp.Metadata["overdue_count"] != 1 || resp.Metadata["due_today_count"] != 1 || resp.Metadata["due_week_count"] != 1 || resp.Metadata["completed_7d_count"] != 1 {
+		t.Fatalf("unexpected metadata: %+v", resp.Metadata)
+	}
+
+	// No deals read permission -> 0 tasks returned (fail-closed)
+	w = call(http.MethodGet, "/api/v1/admin/my-tasks", "", "bob@test.local", map[string]bool{}, bobCtx)
+	if w.Code != http.StatusOK {
+		t.Fatalf("my-tasks no perms: %d", w.Code)
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Data) != 0 {
+		t.Fatalf("expected 0 tasks without permission, got %+v", resp.Data)
 	}
 }

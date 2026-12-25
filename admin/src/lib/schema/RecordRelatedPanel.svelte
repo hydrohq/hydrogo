@@ -4,6 +4,7 @@
   import { schema } from '$lib/stores/schema.svelte';
   import { router } from '$lib/router.svelte';
   import Badge from '$lib/components/ui/Badge.svelte';
+  import RecordRelationGraph from './RecordRelationGraph.svelte';
 
   export interface RelatedTab {
     id: string;
@@ -28,6 +29,7 @@
   let loadingMore = $state(false);
   let hasMore = $state(false);
   let error = $state<string | null>(null);
+  let viewMode = $state<'list' | 'graph'>('list');
 
   const PAGE_SIZE = 10;
   // Every tab load gets a token. A slow response for a tab the user already
@@ -121,12 +123,40 @@
 
 {#if recordId && (loadingTabs || tabs.length > 0 || error)}
   <div class="rounded-xl border border-border bg-card p-5 shadow-xs space-y-3">
-    <div class="text-xs font-semibold text-foreground">{t('schema.related.title')}</div>
+    <div class="flex items-center justify-between gap-2">
+      <div class="text-xs font-semibold text-foreground">{t('schema.related.title')}</div>
+      {#if tabs.length > 0}
+        <div class="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-[11px]">
+          <button
+            type="button"
+            aria-pressed={viewMode === 'list'}
+            onclick={() => { viewMode = 'list'; }}
+            class="rounded-[4px] px-2 py-0.5 font-medium cursor-pointer transition-colors {viewMode === 'list' ? 'bg-background text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}"
+          >{t('schema.related.viewList')}</button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'graph'}
+            onclick={() => { viewMode = 'graph'; }}
+            class="rounded-[4px] px-2 py-0.5 font-medium cursor-pointer transition-colors {viewMode === 'graph' ? 'bg-background text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}"
+          >{t('schema.related.viewGraph')}</button>
+        </div>
+      {/if}
+    </div>
 
     {#if loadingTabs}
       <div class="text-xs text-muted-foreground">{t('schema.related.loading')}</div>
     {:else if error && tabs.length === 0}
       <p class="text-xs text-destructive">{error}</p>
+    {:else if viewMode === 'graph'}
+      <RecordRelationGraph
+        centerLabel={recordId ?? ''}
+        {tabs}
+        {activeTab}
+        {rows}
+        {rowTitle}
+        onSelectTab={(id) => { activeId = id; }}
+        onOpenRecord={(col, id) => router.navigate(`/content/${col}/${id}`)}
+      />
     {:else}
       <div class="flex flex-wrap gap-1.5 border-b border-border pb-2.5">
         {#each tabs as tab (tab.id)}

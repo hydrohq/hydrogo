@@ -18,6 +18,7 @@
     if (path === '/' || path === '/dashboard' || path === '/admin' || path === '/admin/' || path === '') {
       return t('nav.dashboard');
     }
+    if (path.startsWith('/my-week')) return t('nav.myWeek');
     if (path.startsWith('/content/')) {
       const parts = path.split('/');
       const type = parts[2];

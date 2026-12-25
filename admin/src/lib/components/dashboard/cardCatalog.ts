@@ -1,7 +1,7 @@
 import type { CardHeight, CardWidth, DashboardContextFlags } from '$lib/stores/dashboardLayout.svelte';
 
 export type CardCategory = 'metrics' | 'charts' | 'lists';
-export type CardPreviewKind = 'spark' | 'line' | 'donut' | 'funnel' | 'bar' | 'segmented' | 'list';
+export type CardPreviewKind = 'spark' | 'line' | 'donut' | 'funnel' | 'bar' | 'segmented' | 'list' | 'heatmap';
 
 export interface CardSizeOption {
   w: CardWidth;
@@ -245,6 +245,17 @@ export const DASHBOARD_CARD_CATALOG: DashboardCardDefinition[] = [
     allowedSizes: CHART_SIZES,
     previewKind: 'line',
     available: (c) => c.hasOverviewStats,
+  },
+  {
+    id: 'chart_activity_heatmap',
+    category: 'charts',
+    titleKey: 'dashboard.studio.card.heatmap.title',
+    descriptionKey: 'dashboard.studio.card.heatmap.desc',
+    defaultW: 6,
+    defaultH: 4,
+    allowedSizes: CHART_SIZES,
+    previewKind: 'heatmap',
+    available: (c) => c.hasCommerce || c.canViewAudit,
   },
   {
     id: 'chart_content_mix',

@@ -42,7 +42,8 @@
     emptyLabel,
   }: Props = $props();
 
-  let hoveredIdx = $state<number | null>(null);
+  let activeIdx = $state<number | null>(null);
+  let viewMode = $state<'chart' | 'table'>('chart');
 
   const W = 560;
   const H = 190;
@@ -79,7 +80,7 @@
   const polyB = $derived(plotted.map((p) => `${p.x},${p.yB}`).join(' '));
   const yTicks = $derived([0, 0.5, 1]);
   const labelStride = $derived(Math.max(1, Math.ceil(points.length / 6)));
-  const active = $derived(hoveredIdx !== null ? plotted[hoveredIdx] : null);
+  const active = $derived(activeIdx !== null ? plotted[activeIdx] : null);
 
   function shouldShowXLabel(idx: number): boolean {
     const last = plotted.length - 1;
@@ -87,14 +88,58 @@
     const minGap = Math.max(2, Math.ceil(labelStride * 0.75));
     return idx % labelStride === 0 && last - idx >= minGap;
   }
+
+  function handleChartKeydown(e: KeyboardEvent) {
+    if (plotted.length === 0) return;
+    const last = plotted.length - 1;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      activeIdx = activeIdx === null ? 0 : Math.min(last, activeIdx + 1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      activeIdx = activeIdx === null ? last : Math.max(0, activeIdx - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      activeIdx = 0;
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      activeIdx = last;
+    } else if (e.key === 'Escape') {
+      activeIdx = null;
+    }
+  }
 </script>
 
 <div class="flex h-full flex-col rounded-lg border border-border bg-card">
   <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-3 sm:px-4">
     <h3 class="truncate text-xs font-medium text-foreground">{title}</h3>
-    <div class="flex items-center gap-2.5 shrink-0">
-      {#if rangeOptions.length > 0 && onRangeChange}
+    <div class="flex items-center gap-2 shrink-0">
+      {#if points.length > 0}
         <div class="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-[11px]">
+          <button
+            type="button"
+            aria-pressed={viewMode === 'chart'}
+            onclick={() => { viewMode = 'chart'; }}
+            class="rounded-[4px] px-1.5 py-0.5 font-medium transition-colors cursor-pointer {viewMode === 'chart'
+              ? 'bg-background text-foreground shadow-2xs'
+              : 'text-muted-foreground hover:text-foreground'}"
+          >
+            {t('dashboard.chart.viewChart')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'table'}
+            onclick={() => { viewMode = 'table'; }}
+            class="rounded-[4px] px-1.5 py-0.5 font-medium transition-colors cursor-pointer {viewMode === 'table'
+              ? 'bg-background text-foreground shadow-2xs'
+              : 'text-muted-foreground hover:text-foreground'}"
+          >
+            {t('dashboard.chart.viewTable')}
+          </button>
+        </div>
+      {/if}
+      {#if rangeOptions.length > 0 && onRangeChange}
+        <div class="hidden sm:inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-[11px]">
           {#each rangeOptions as opt (opt.id)}
             <button
               type="button"
@@ -112,7 +157,7 @@
         <button
           type="button"
           onclick={() => router.navigate(actionHref!)}
-          class="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+          class="hidden sm:inline text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
         >
           {actionLabel} →
         </button>
@@ -132,19 +177,52 @@
           <span>{seriesBLabel}</span>
         </span>
       </div>
-      {#if active}
-        <div class="hidden sm:flex items-center gap-3 rounded-md border border-border bg-popover px-2.5 py-1 text-[11px] text-popover-foreground shadow-sm tabular-nums">
+      {#if active && viewMode === 'chart'}
+        <div
+          aria-live="polite"
+          class="flex items-center gap-2 sm:gap-3 rounded-md border border-border bg-popover px-2 py-0.5 text-[11px] text-popover-foreground shadow-sm tabular-nums"
+        >
           <span class="font-medium">{active.label}</span>
           <span class="text-blue-500 font-medium">{active.formattedA ?? formatTick(active.a)}</span>
-          <span class="text-orange-500 font-medium">{active.formattedB ?? formatTick(active.b)}</span>
+          <span class="text-orange-500 font-medium">{active.formattedB ?? formatTickB(active.b)}</span>
         </div>
       {/if}
     </div>
 
     {#if points.length === 0}
       <div class="flex flex-1 items-center justify-center py-8 text-xs text-muted-foreground">{emptyLabel ?? t('dashboard.studio.noItems')}</div>
+    {:else if viewMode === 'table'}
+      <div class="max-h-52 overflow-auto rounded-md border border-border">
+        <table class="w-full text-xs">
+          <thead class="sticky top-0 bg-muted/80 text-muted-foreground backdrop-blur-xs">
+            <tr>
+              <th class="px-2.5 py-1.5 text-left font-medium">{t('dashboard.chart.colDate')}</th>
+              <th class="px-2.5 py-1.5 text-right font-medium">{seriesALabel}</th>
+              <th class="px-2.5 py-1.5 text-right font-medium">{seriesBLabel}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-border/70">
+            {#each points as pt, idx (`tbl-${pt.label}-${idx}`)}
+              <tr class="hover:bg-muted/30">
+                <td class="px-2.5 py-1.5 text-foreground">{pt.label}</td>
+                <td class="px-2.5 py-1.5 text-right font-mono tabular-nums text-foreground">{pt.formattedA ?? formatTick(pt.a)}</td>
+                <td class="px-2.5 py-1.5 text-right font-mono tabular-nums text-muted-foreground">{pt.formattedB ?? formatTickB(pt.b)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {:else}
-      <div class="relative w-full">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div
+        role="application"
+        tabindex="0"
+        aria-label="{title} — {t('dashboard.chart.kbdHint')}"
+        onkeydown={handleChartKeydown}
+        onblur={() => { activeIdx = null; }}
+        class="relative w-full rounded-md focus:outline-none focus:ring-1 focus:ring-ring"
+      >
         <svg viewBox="0 0 {W} {H}" class="h-48 w-full overflow-visible" role="img" aria-label={title}>
           {#each yTicks as ratio, i (i)}
             {@const ty = Math.round(padT + innerH - ratio * innerH)}
@@ -201,8 +279,8 @@
             <g
               role="group"
               aria-label={pt.label}
-              onmouseenter={() => { hoveredIdx = idx; }}
-              onmouseleave={() => { hoveredIdx = null; }}
+              onmouseenter={() => { activeIdx = idx; }}
+              onmouseleave={() => { activeIdx = null; }}
             >
               <rect
                 x={pt.x - colW / 2}
@@ -212,7 +290,7 @@
                 fill="transparent"
                 class="cursor-crosshair"
               />
-              {#if hoveredIdx === idx}
+              {#if activeIdx === idx}
                 <circle cx={pt.x} cy={pt.yB} r="3.5" fill="#f97316" class="stroke-card" stroke-width="1.5" />
                 <circle cx={pt.x} cy={pt.yA} r="3.5" fill="#3b82f6" class="stroke-card" stroke-width="1.5" />
               {/if}

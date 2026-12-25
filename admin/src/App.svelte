@@ -21,6 +21,7 @@
   // Each route view ships in its own chunk, downloaded only when visited —
   // keeps the app shell small (the Pages/News editors pull in TipTap).
   const loadDashboardView = () => import('./routes/dashboard/DashboardView.svelte');
+  const loadMyWeekView = () => import('./routes/myweek/MyWeekView.svelte');
   const loadDeclarativeDashboardView = () => import('./routes/dashboards/DeclarativeDashboardView.svelte');
   const loadGenericListView = () => import('$lib/schema/GenericListView.svelte');
   const loadGenericFormView = () => import('$lib/schema/GenericFormView.svelte');
@@ -339,6 +340,8 @@
         <LazyView load={loadSystemView} />
       {:else if routeInfo.module === 'account'}
         <LazyView load={loadAccountView} />
+      {:else if routeInfo.module === 'my-week'}
+        <LazyView load={loadMyWeekView} />
       {:else if routeInfo.module === 'workflows'}
         <LazyView load={loadWorkflowsView} props={{ workflowId: routeInfo.workflowId }} />
       {:else if routeInfo.module === 'approvals'}

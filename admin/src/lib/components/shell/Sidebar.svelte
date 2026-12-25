@@ -436,6 +436,21 @@
         {/if}
       </a>
 
+      <a
+        href="/admin/my-week"
+        onclick={() => handleNavigate('/my-week')}
+        class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors duration-150 {isActive('/my-week') ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-xs' : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground'}"
+        title={t('nav.myWeek')}
+      >
+        <svg class="size-4 shrink-0 text-sidebar-foreground/60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect width="18" height="18" x="3" y="4" rx="2"></rect>
+          <path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"></path>
+        </svg>
+        {#if sidebar.open}
+          <span class="truncate">{t('nav.myWeek')}</span>
+        {/if}
+      </a>
+
       {#each schema.appShell?.dashboards ?? [] as dash (dash.id)}
       <a
         href="/admin{dash.path}"

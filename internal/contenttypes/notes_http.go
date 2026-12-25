@@ -19,6 +19,7 @@ func (a AdminAPI) noteRoutes(record string) []router.Route {
 		pattern string
 		handler func(AdminAPI, http.ResponseWriter, *http.Request)
 	}{
+		{"GET /api/v1/admin/my-tasks", AdminAPI.listMyTasks},
 		{"GET " + record + "/notes", AdminAPI.listNotes},
 		{"POST " + record + "/notes", AdminAPI.createNote},
 		{"PATCH " + record + "/notes/{note_id}", AdminAPI.updateNote},
@@ -82,6 +83,106 @@ func normalizeDueAt(raw string) (string, bool) {
 		return t.UTC().Format(time.RFC3339), true
 	}
 	return "", false
+}
+
+func (a AdminAPI) listMyTasks(w http.ResponseWriter, r *http.Request) {
+	emptyMeta := map[string]any{
+		"open_count":         0,
+		"overdue_count":      0,
+		"due_today_count":    0,
+		"due_week_count":     0,
+		"completed_7d_count": 0,
+	}
+	if a.Notes == nil {
+		api.WriteData(w, http.StatusOK, []RecordNote{}, emptyMeta)
+		return
+	}
+	user := auth.UserFromContext(r.Context())
+	if user == nil {
+		api.WriteError(w, r, http.StatusUnauthorized, "unauthorized", nil)
+		return
+	}
+	assignees := []string{user.ID, user.Email}
+	includeCompleted := true
+	if raw := strings.TrimSpace(r.URL.Query().Get("include_completed")); raw != "" {
+		includeCompleted = !strings.EqualFold(raw, "false") && raw != "0"
+	}
+	limit := MaxNotesLimit
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil && v >= 1 && v <= MaxNotesLimit {
+			limit = v
+		}
+	}
+	notes, err := a.Notes.ListAssigned(r.Context(), assignees, includeCompleted, limit)
+	if err != nil {
+		api.WriteError(w, r, http.StatusInternalServerError, "failed to load assigned tasks", nil)
+		return
+	}
+
+	// Fail-closed: only expose notes from collections & records the user may read.
+	defs := make(map[string]Definition)
+	allowed := make(map[string]bool)
+	for _, d := range a.types() {
+		defs[d.ID] = d
+		allowed[d.ID] = a.allowed(r, d, true, false)
+	}
+	filtered := make([]RecordNote, 0, len(notes))
+	for _, n := range notes {
+		def, ok := defs[n.CollectionID]
+		if !ok || !allowed[n.CollectionID] {
+			continue
+		}
+		if subject, restricted := a.restriction(r, def); restricted && !a.owns(r.Context(), def, subject, n.RecordID) {
+			continue
+		}
+		filtered = append(filtered, n)
+	}
+
+	now := time.Now().UTC()
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	tomorrowStart := todayStart.AddDate(0, 0, 1)
+	weekEnd := todayStart.AddDate(0, 0, 7)
+	sevenDaysAgo := now.AddDate(0, 0, -7)
+
+	openCount, overdueCount, dueTodayCount, dueWeekCount, completed7dCount := 0, 0, 0, 0, 0
+	for _, n := range filtered {
+		if n.CompletedAt != "" {
+			if completedAt, err := time.Parse(time.RFC3339Nano, n.CompletedAt); err == nil && !completedAt.Before(sevenDaysAgo) {
+				completed7dCount++
+			} else if completedAt, err := time.Parse(time.RFC3339, n.CompletedAt); err == nil && !completedAt.Before(sevenDaysAgo) {
+				completed7dCount++
+			}
+			continue
+		}
+		openCount++
+		if n.DueAt == "" {
+			continue
+		}
+		due, err := time.Parse(time.RFC3339, n.DueAt)
+		if err != nil {
+			due, err = time.Parse("2006-01-02", n.DueAt)
+			if err != nil {
+				continue
+			}
+		}
+		dueUTC := due.UTC()
+		if dueUTC.Before(todayStart) {
+			overdueCount++
+		} else if dueUTC.Before(tomorrowStart) {
+			dueTodayCount++
+			dueWeekCount++
+		} else if dueUTC.Before(weekEnd) {
+			dueWeekCount++
+		}
+	}
+
+	api.WriteData(w, http.StatusOK, filtered, map[string]any{
+		"open_count":         openCount,
+		"overdue_count":      overdueCount,
+		"due_today_count":    dueTodayCount,
+		"due_week_count":     dueWeekCount,
+		"completed_7d_count": completed7dCount,
+	})
 }
 
 func (a AdminAPI) listNotes(w http.ResponseWriter, r *http.Request) {

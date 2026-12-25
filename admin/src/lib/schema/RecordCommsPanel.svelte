@@ -20,9 +20,10 @@
   interface Props {
     endpoint: string;
     recordId?: string;
+    showEmpty?: boolean;
   }
 
-  let { endpoint, recordId }: Props = $props();
+  let { endpoint, recordId, showEmpty = false }: Props = $props();
 
   let items = $state<CommunicationItem[]>([]);
   let loading = $state(false);
@@ -88,9 +89,11 @@
   });
 </script>
 
-{#if recordId && (loading || items.length > 0 || error)}
-  <div class="border-t border-border pt-3 space-y-2.5">
-    <div class="text-xs font-semibold text-foreground">{t('schema.comms.title')}</div>
+{#if recordId && (showEmpty || loading || items.length > 0 || error)}
+  <div class="{showEmpty ? '' : 'border-t border-border pt-3'} space-y-2.5">
+    {#if !showEmpty}
+      <div class="text-xs font-semibold text-foreground">{t('schema.comms.title')}</div>
+    {/if}
 
     {#if error}
       <p class="text-xs text-destructive" role="alert">{error}</p>
@@ -98,6 +101,8 @@
 
     {#if loading}
       <div class="text-xs text-muted-foreground">{t('schema.activity.loading')}</div>
+    {:else if items.length === 0 && showEmpty}
+      <div class="text-xs text-muted-foreground">{t('schema.comms.empty')}</div>
     {:else if items.length > 0}
       <div class="space-y-2">
         {#each items as item (item.id)}

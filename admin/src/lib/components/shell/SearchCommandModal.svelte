@@ -59,6 +59,7 @@
 
   const baseNavItems = $derived<SearchEntry[]>([
     { title: t('nav.dashboard'), category: t('search.cat.navigation'), path: '/dashboard', icon: 'dashboard', desc: t('search.desc.dashboard'), group: 'nav' },
+    { title: t('nav.myWeek'), category: t('search.cat.navigation'), path: '/my-week', icon: 'dashboard', desc: t('myWeek.subtitle'), group: 'nav' },
     ...dashboardNavItems,
     ...(workflowsEnabled
       ? [
