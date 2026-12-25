@@ -133,8 +133,8 @@
         {@const meta = parseMetadata(entry.after_json)}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 hover:bg-muted/40 transition-colors">
           <div class="flex items-start gap-3 min-w-0">
-            <div class="shrink-0 pt-0.5 w-32">
-              <Badge variant={badgeInfo.variant} size="sm">{badgeInfo.label}</Badge>
+            <div class="shrink-0 pt-0.5 w-44 max-w-full overflow-hidden" title={badgeInfo.label}>
+              <Badge variant={badgeInfo.variant} size="sm" class="max-w-full truncate">{badgeInfo.label}</Badge>
             </div>
             <div class="min-w-0 flex-1">
               <div class="font-mono text-xs font-medium text-foreground truncate">

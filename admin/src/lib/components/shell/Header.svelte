@@ -115,7 +115,7 @@
   }}
 />
 
-<header class="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 bg-background/85 backdrop-blur-xs">
+<header class="relative z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border/70 bg-background/85 backdrop-blur-xs">
   <div class="flex w-full items-center justify-between gap-2 px-3 sm:px-4 lg:px-6">
     <!-- Left: SidebarTrigger, Vertical Separator, Page Title -->
     <div class="flex flex-1 items-center min-w-0">
