@@ -47,37 +47,37 @@ func (r FieldRegistry) Supports(kind FieldKind) bool {
 }
 
 type Field struct {
-	ID               string            `json:"id"`
-	Label            string            `json:"label"`
-	Labels           map[string]string `json:"labels,omitempty"`
-	Kind             FieldKind         `json:"kind"`
-	Widget           string            `json:"widget,omitempty"`
-	Required         bool              `json:"required"`
-	ReadOnly         bool              `json:"read_only,omitempty"`
-	ReadOnlyWhen     string            `json:"read_only_when,omitempty"`
-	Private          bool              `json:"private,omitempty"`
-	Localized        bool              `json:"localized,omitempty"`
-	VisibleInList    bool              `json:"visible_in_list"`
-	Searchable       bool              `json:"searchable,omitempty"`
-	Filterable       bool              `json:"filterable,omitempty"`
-	Encrypted        bool              `json:"encrypted,omitempty"`
-	BlindIndex       bool              `json:"blind_index,omitempty"`
-	ExactMatchOnly   bool              `json:"exact_match_only,omitempty"`
-	NonSortable      bool              `json:"non_sortable,omitempty"`
+	ID               string                       `json:"id"`
+	Label            string                       `json:"label"`
+	Labels           map[string]string            `json:"labels,omitempty"`
+	Kind             FieldKind                    `json:"kind"`
+	Widget           string                       `json:"widget,omitempty"`
+	Required         bool                         `json:"required"`
+	ReadOnly         bool                         `json:"read_only,omitempty"`
+	ReadOnlyWhen     string                       `json:"read_only_when,omitempty"`
+	Private          bool                         `json:"private,omitempty"`
+	Localized        bool                         `json:"localized,omitempty"`
+	VisibleInList    bool                         `json:"visible_in_list"`
+	Searchable       bool                         `json:"searchable,omitempty"`
+	Filterable       bool                         `json:"filterable,omitempty"`
+	Encrypted        bool                         `json:"encrypted,omitempty"`
+	BlindIndex       bool                         `json:"blind_index,omitempty"`
+	ExactMatchOnly   bool                         `json:"exact_match_only,omitempty"`
+	NonSortable      bool                         `json:"non_sortable,omitempty"`
 	Options          []string                     `json:"options,omitempty"`
 	OptionLabels     map[string]map[string]string `json:"option_labels,omitempty"`
-	Relation         *RelationRef      `json:"relation,omitempty"`
-	ReadPermission   string            `json:"read_permission,omitempty"`
-	WritePermission  string            `json:"write_permission,omitempty"`
-	ConditionalField string            `json:"conditional_field,omitempty"`
-	ConditionalValue any               `json:"conditional_value,omitempty"`
-	Fields           []Field           `json:"fields,omitempty"`
-	MinRows          *int              `json:"min_rows,omitempty"`
-	MaxRows          *int              `json:"max_rows,omitempty"`
-	TotalField       string            `json:"total_field,omitempty"`
-	QuantityField    string            `json:"quantity_field,omitempty"`
-	UnitPriceField   string            `json:"unit_price_field,omitempty"`
-	RollupField      string            `json:"rollup_field,omitempty"`
+	Relation         *RelationRef                 `json:"relation,omitempty"`
+	ReadPermission   string                       `json:"read_permission,omitempty"`
+	WritePermission  string                       `json:"write_permission,omitempty"`
+	ConditionalField string                       `json:"conditional_field,omitempty"`
+	ConditionalValue any                          `json:"conditional_value,omitempty"`
+	Fields           []Field                      `json:"fields,omitempty"`
+	MinRows          *int                         `json:"min_rows,omitempty"`
+	MaxRows          *int                         `json:"max_rows,omitempty"`
+	TotalField       string                       `json:"total_field,omitempty"`
+	QuantityField    string                       `json:"quantity_field,omitempty"`
+	UnitPriceField   string                       `json:"unit_price_field,omitempty"`
+	RollupField      string                       `json:"rollup_field,omitempty"`
 }
 
 type RelationRef struct {
@@ -119,15 +119,15 @@ const (
 // Collection is presentation metadata only. Mutations must still go through
 // the module application service and its authorization policy.
 type Collection struct {
-	ID          string            `json:"id"`
-	Type        string            `json:"type,omitempty"`
-	Label       string            `json:"label"`
+	ID           string            `json:"id"`
+	Type         string            `json:"type,omitempty"`
+	Label        string            `json:"label"`
 	Labels       map[string]string `json:"labels,omitempty"`
 	Description  string            `json:"description"`
 	Descriptions map[string]string `json:"descriptions,omitempty"`
-	Group       string            `json:"group,omitempty"`
-	Icon        string            `json:"icon,omitempty"`
-	Hidden      bool              `json:"hidden,omitempty"`
+	Group        string            `json:"group,omitempty"`
+	Icon         string            `json:"icon,omitempty"`
+	Hidden       bool              `json:"hidden,omitempty"`
 	// Source says who serves the collection (SourceContentType or
 	// SourceModule) and APIPath where its admin JSON API is mounted.
 	Source  string `json:"source,omitempty"`

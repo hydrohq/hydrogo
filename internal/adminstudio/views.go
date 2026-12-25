@@ -15,10 +15,10 @@ type CalendarView struct {
 	Label          string            `json:"label,omitempty"`
 	Labels         map[string]string `json:"labels,omitempty"`
 	StartsAt       string            `json:"starts_at"`
-	EndsAt         string   `json:"ends_at"`
-	ResourceField  string   `json:"resource_field,omitempty"`
-	TitleField     string   `json:"title_field,omitempty"`
-	ReleasedStates []string `json:"released_states,omitempty"`
+	EndsAt         string            `json:"ends_at"`
+	ResourceField  string            `json:"resource_field,omitempty"`
+	TitleField     string            `json:"title_field,omitempty"`
+	ReleasedStates []string          `json:"released_states,omitempty"`
 }
 
 // ViewTab is one saved list filter. Filter is the raw query-string fragment
@@ -42,7 +42,7 @@ type KanbanView struct {
 	Label      string            `json:"label"`
 	Labels     map[string]string `json:"labels,omitempty"`
 	Field      string            `json:"field"`
-	TitleField string   `json:"title_field,omitempty"`
-	CardFields []string `json:"card_fields,omitempty"`
-	Columns    []string `json:"columns,omitempty"`
+	TitleField string            `json:"title_field,omitempty"`
+	CardFields []string          `json:"card_fields,omitempty"`
+	Columns    []string          `json:"columns,omitempty"`
 }

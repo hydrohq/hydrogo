@@ -88,9 +88,9 @@ type adminAppSidebarItem struct {
 	Label    string            `json:"label"`
 	Labels   map[string]string `json:"labels,omitempty"`
 	Path     string            `json:"path"`
-	Icon     string `json:"icon,omitempty"`
-	BadgeKey string `json:"badge_key,omitempty"`
-	Order    int    `json:"order,omitempty"`
+	Icon     string            `json:"icon,omitempty"`
+	BadgeKey string            `json:"badge_key,omitempty"`
+	Order    int               `json:"order,omitempty"`
 }
 
 type adminExtensionManifest struct {

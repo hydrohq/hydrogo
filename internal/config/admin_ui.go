@@ -93,10 +93,10 @@ type AdminSidebarItem struct {
 	Label      string            `yaml:"label"`
 	Labels     map[string]string `yaml:"labels,omitempty" json:"labels,omitempty"`
 	Path       string            `yaml:"path"`
-	Icon       string   `yaml:"icon"`
-	BadgeKey   string   `yaml:"badge_key"`
-	Permission string   `yaml:"permission"`
-	Roles      []string `yaml:"roles"`
+	Icon       string            `yaml:"icon"`
+	BadgeKey   string            `yaml:"badge_key"`
+	Permission string            `yaml:"permission"`
+	Roles      []string          `yaml:"roles"`
 }
 
 var (

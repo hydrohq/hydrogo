@@ -222,10 +222,10 @@ type Definition struct {
 	Labels       map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
 	Description  string            `json:"description,omitempty" yaml:"description,omitempty"`
 	Descriptions map[string]string `json:"descriptions,omitempty" yaml:"descriptions,omitempty"`
-	Group       string            `json:"group,omitempty" yaml:"group,omitempty"`
-	Icon        string            `json:"icon,omitempty" yaml:"icon,omitempty"`
-	TitleField  string            `json:"title_field,omitempty" yaml:"title_field,omitempty"`
-	Public      bool              `json:"public" yaml:"public"`
+	Group        string            `json:"group,omitempty" yaml:"group,omitempty"`
+	Icon         string            `json:"icon,omitempty" yaml:"icon,omitempty"`
+	TitleField   string            `json:"title_field,omitempty" yaml:"title_field,omitempty"`
+	Public       bool              `json:"public" yaml:"public"`
 	// Drafts adds a draft/published status to every record. New records
 	// start as drafts, the admin publishes and unpublishes them, and the
 	// public API only returns published records.
@@ -294,19 +294,19 @@ func (p Permissions) For(write bool) string {
 // Field kinds: text, textarea, richtext, number, boolean, date, datetime,
 // select, media, relation (with to and optionally many).
 type Field struct {
-	ID         string            `json:"id" yaml:"id"`
-	Label      string            `json:"label" yaml:"label"`
-	Labels     map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
-	Kind       string            `json:"kind" yaml:"kind"`
-	Required   bool              `json:"required" yaml:"required,omitempty"`
-	Unique     bool              `json:"unique" yaml:"unique,omitempty"`
-	List       bool              `json:"list" yaml:"list,omitempty"`
+	ID           string                       `json:"id" yaml:"id"`
+	Label        string                       `json:"label" yaml:"label"`
+	Labels       map[string]string            `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Kind         string                       `json:"kind" yaml:"kind"`
+	Required     bool                         `json:"required" yaml:"required,omitempty"`
+	Unique       bool                         `json:"unique" yaml:"unique,omitempty"`
+	List         bool                         `json:"list" yaml:"list,omitempty"`
 	Options      []string                     `json:"options,omitempty" yaml:"options,omitempty"`
 	OptionLabels map[string]map[string]string `json:"option_labels,omitempty" yaml:"option_labels,omitempty"`
-	To         string            `json:"to,omitempty" yaml:"to,omitempty"`
-	Many       bool              `json:"many,omitempty" yaml:"many,omitempty"`
-	ValueField string            `json:"value_field,omitempty" yaml:"value_field,omitempty"`
-	OnDelete   string            `json:"on_delete,omitempty" yaml:"on_delete,omitempty"`
+	To           string                       `json:"to,omitempty" yaml:"to,omitempty"`
+	Many         bool                         `json:"many,omitempty" yaml:"many,omitempty"`
+	ValueField   string                       `json:"value_field,omitempty" yaml:"value_field,omitempty"`
+	OnDelete     string                       `json:"on_delete,omitempty" yaml:"on_delete,omitempty"`
 	// Permission hides the field from everyone without it: it is left out of
 	// admin reads, ignored on writes (stored values stay), and cannot be
 	// filtered, sorted, grouped or summed. Not allowed on required, unique,

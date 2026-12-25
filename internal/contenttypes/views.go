@@ -57,9 +57,9 @@ type KanbanView struct {
 	Label      string            `json:"label" yaml:"label"`
 	Labels     map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
 	Field      string            `json:"field" yaml:"field"`
-	TitleField string   `json:"title_field,omitempty" yaml:"title_field,omitempty"`
-	CardFields []string `json:"card_fields,omitempty" yaml:"card_fields,omitempty"`
-	Columns    []string `json:"columns,omitempty" yaml:"columns,omitempty"`
+	TitleField string            `json:"title_field,omitempty" yaml:"title_field,omitempty"`
+	CardFields []string          `json:"card_fields,omitempty" yaml:"card_fields,omitempty"`
+	Columns    []string          `json:"columns,omitempty" yaml:"columns,omitempty"`
 }
 
 const (
