@@ -227,6 +227,10 @@ func (h HTTPHandler) enrollMFA(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "MFA is already enabled", http.StatusConflict)
 			return
 		}
+		if errors.Is(err, ErrMFAUnavailable) {
+			http.Error(w, "MFA unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		writeAuthDependencyError(w, "MFA enrollment failed", err, http.StatusInternalServerError)
 		return
 	}
@@ -269,6 +273,10 @@ func (h HTTPHandler) enableMFA(w http.ResponseWriter, r *http.Request) {
 	}); err != nil {
 		if errors.Is(err, ErrMFAInvalidCode) {
 			http.Error(w, "invalid MFA code", http.StatusUnauthorized)
+			return
+		}
+		if errors.Is(err, ErrMFAUnavailable) {
+			http.Error(w, "MFA unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		writeAuthDependencyError(w, "MFA enable failed", err, http.StatusInternalServerError)

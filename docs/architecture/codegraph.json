@@ -2312,6 +2312,16 @@
       "imported_by": []
     },
     {
+      "id": "tools/confirmguard",
+      "layer": "tools",
+      "doc": "Command confirmguard verifies that destructive or high-impact admin UI mutations under admin/src are guarded by confirmAction or ConfirmDialog.",
+      "files": 1,
+      "fan_in": 0,
+      "fan_out": 0,
+      "imports": [],
+      "imported_by": []
+    },
+    {
       "id": "tools/devserver",
       "layer": "tools",
       "doc": "Command devserver provides a local-only live development proxy for HydroGo.",
