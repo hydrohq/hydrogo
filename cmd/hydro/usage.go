@@ -43,6 +43,7 @@ Usage:
   hydro content-type validate [--dir content-types] [--json]
   hydro content-type apply --file PATH [--dir content-types] [--dry-run] [--json]
   hydro content-type diff [--dir content-types] [--json]
+  hydro i18n check [--config config.yaml] [--json] [--strict]
   hydro audit head|verify|relink [--anchor TENANT:SEQ:HASH] [runtime flags]
   hydro service-account create|revoke --name NAME [--permissions a,b] [--expires-days N] [runtime flags]
   hydro create-admin --email EMAIL --password-stdin [runtime flags]

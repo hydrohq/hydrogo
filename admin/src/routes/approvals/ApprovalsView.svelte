@@ -193,7 +193,7 @@
   }
 </script>
 
-<div class="mx-auto flex w-full max-w-6xl flex-col gap-6">
+<div class="flex w-full flex-col gap-5">
   <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
     <div>
       <h1 class="text-2xl font-semibold tracking-tight">{t('approvals.title')}</h1>
@@ -202,7 +202,7 @@
     <div class="flex flex-wrap items-center gap-2">
       {#if isAdmin}
         <select
-          aria-label="Scope"
+          aria-label={t('approvals.scopeLabel')}
           bind:value={scopeMode}
           onchange={() => void loadApprovals()}
           class="h-9 rounded-md border border-border bg-card px-2.5 text-sm text-foreground"
@@ -223,12 +223,12 @@
     </div>
   </div>
 
-  <div class="flex flex-wrap items-center gap-1.5 border-b border-border pb-3">
+  <div class="flex max-w-full items-center gap-1.5 overflow-x-auto border-b border-border pb-3">
     {#each ['pending', 'approved', 'rejected', 'expired', 'all'] as statusOpt}
       <button
         type="button"
         onclick={() => { filterStatus = statusOpt; void loadApprovals(); }}
-        class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer {filterStatus === statusOpt ? 'bg-primary text-primary-foreground shadow-xs' : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'}"
+        class="shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer {filterStatus === statusOpt ? 'bg-primary text-primary-foreground shadow-xs' : 'border border-border/80 bg-card text-muted-foreground hover:bg-muted hover:text-foreground'}"
       >
         {t(`approvals.filter.${statusOpt}` as any)}
       </button>
@@ -245,18 +245,18 @@
   {/if}
 
   {#if loading}
-    <div class="flex min-h-[220px] items-center justify-center rounded-xl border border-border bg-card">
+    <div class="flex min-h-[220px] items-center justify-center rounded-2xl border border-border/80 bg-card hydro-card">
       <PageSpinner />
     </div>
   {:else if approvals.length === 0}
-    <div class="rounded-xl border border-border bg-card px-6 py-12 text-center text-sm text-muted-foreground">
+    <div class="rounded-2xl border border-border/80 bg-card px-6 py-12 text-center text-sm text-muted-foreground hydro-card">
       {t('approvals.empty')}
     </div>
   {:else}
     <div class="flex flex-col gap-3">
       {#each approvals as item (item.id)}
         {@const entries = summaryEntries(item)}
-        <div class="rounded-xl border border-border bg-card p-4 shadow-xs transition-colors hover:border-primary/30">
+        <div class="rounded-2xl border border-border/80 bg-card p-5 hydro-card transition-colors hover:border-primary/30">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div class="min-w-0 space-y-1.5">
               <div class="flex flex-wrap items-center gap-2">

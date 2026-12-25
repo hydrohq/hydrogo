@@ -41,10 +41,11 @@ type Views struct {
 // validated when the type loads, and counted server-side for the tab badges
 // (see AdminAPI.viewCounts), but the list itself still runs it as a query.
 type ViewTab struct {
-	ID     string `json:"id" yaml:"id"`
-	Label  string `json:"label" yaml:"label"`
-	Filter string `json:"filter" yaml:"filter"`
-	Icon   string `json:"icon,omitempty" yaml:"icon,omitempty"`
+	ID     string            `json:"id" yaml:"id"`
+	Label  string            `json:"label" yaml:"label"`
+	Labels map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Filter string            `json:"filter" yaml:"filter"`
+	Icon   string            `json:"icon,omitempty" yaml:"icon,omitempty"`
 }
 
 // KanbanView groups a type's records by one select field (or its state field).
@@ -52,12 +53,13 @@ type ViewTab struct {
 // and Columns the order of the board; an empty Columns shows the field's
 // options in their declared order.
 type KanbanView struct {
-	ID         string   `json:"id" yaml:"id"`
-	Label      string   `json:"label" yaml:"label"`
-	Field      string   `json:"field" yaml:"field"`
-	TitleField string   `json:"title_field,omitempty" yaml:"title_field,omitempty"`
-	CardFields []string `json:"card_fields,omitempty" yaml:"card_fields,omitempty"`
-	Columns    []string `json:"columns,omitempty" yaml:"columns,omitempty"`
+	ID         string            `json:"id" yaml:"id"`
+	Label      string            `json:"label" yaml:"label"`
+	Labels     map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Field      string            `json:"field" yaml:"field"`
+	TitleField string            `json:"title_field,omitempty" yaml:"title_field,omitempty"`
+	CardFields []string          `json:"card_fields,omitempty" yaml:"card_fields,omitempty"`
+	Columns    []string          `json:"columns,omitempty" yaml:"columns,omitempty"`
 }
 
 const (
@@ -444,17 +446,17 @@ func (d Definition) adminViews() *adminstudio.Views {
 	}
 	views := &adminstudio.Views{}
 	for _, tab := range d.Views.Tabs {
-		views.Tabs = append(views.Tabs, adminstudio.ViewTab{ID: tab.ID, Label: tab.Label, Filter: tab.Filter, Icon: tab.Icon})
+		views.Tabs = append(views.Tabs, adminstudio.ViewTab{ID: tab.ID, Label: tab.Label, Labels: tab.Labels, Filter: tab.Filter, Icon: tab.Icon})
 	}
 	if kanban := d.Views.Kanban; kanban != nil {
 		views.Kanban = &adminstudio.KanbanView{
-			ID: kanban.ID, Label: kanban.Label, Field: kanban.Field, TitleField: kanban.TitleField,
+			ID: kanban.ID, Label: kanban.Label, Labels: kanban.Labels, Field: kanban.Field, TitleField: kanban.TitleField,
 			CardFields: append([]string(nil), kanban.CardFields...), Columns: append([]string(nil), kanban.Columns...),
 		}
 	}
 	if cal := d.Views.Calendar; cal != nil {
 		views.Calendar = &adminstudio.CalendarView{
-			ID: cal.ID, Label: cal.Label, StartsAt: cal.StartsAt, EndsAt: cal.EndsAt,
+			ID: cal.ID, Label: cal.Label, Labels: cal.Labels, StartsAt: cal.StartsAt, EndsAt: cal.EndsAt,
 			ResourceField: cal.ResourceField, TitleField: cal.TitleField,
 			ReleasedStates: append([]string(nil), cal.ReleasedStates...),
 		}

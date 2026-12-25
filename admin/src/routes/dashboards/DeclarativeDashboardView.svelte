@@ -204,18 +204,36 @@
     }
   });
 
-  function spanClass(span?: number): string {
-    switch (span) {
-      case 1:
-        return 'col-span-1';
-      case 3:
-        return 'col-span-1 md:col-span-2 lg:col-span-3';
-      case 4:
-        return 'col-span-1 md:col-span-2 lg:col-span-4';
-      default:
-        return 'col-span-1 md:col-span-2';
+  function spanClass(widgets: AdminDashboardWidget[], idx: number): string {
+    const widget = widgets[idx];
+    const s = widget?.span ?? 2;
+    if (s === 4) return 'col-span-12 min-w-0';
+    if (s === 3) return 'col-span-12 lg:col-span-9 min-w-0';
+    if (s !== 1) return 'col-span-12 lg:col-span-6 min-w-0';
+
+    // Find contiguous run of span === 1 widgets so partial rows expand evenly across 12 cols.
+    let start = idx;
+    while (start > 0 && (widgets[start - 1]?.span ?? 2) === 1) start--;
+    let end = idx;
+    while (end + 1 < widgets.length && (widgets[end + 1]?.span ?? 2) === 1) end++;
+    const runLen = end - start + 1;
+    const nextSpan = end + 1 < widgets.length ? (widgets[end + 1]?.span ?? 2) : 4;
+
+    if (runLen === 3 && nextSpan >= 2) {
+      return 'col-span-12 sm:col-span-6 lg:col-span-4 min-w-0';
     }
+    if (runLen === 2 && nextSpan >= 3) {
+      return 'col-span-12 sm:col-span-6 min-w-0';
+    }
+    if (runLen === 1 && nextSpan === 4) {
+      return 'col-span-12 min-w-0';
+    }
+    return 'col-span-12 sm:col-span-6 lg:col-span-3 min-w-0';
   }
+
+  const widgetTitle = (w: AdminDashboardWidget) => w.titles?.[i18n.locale] || w.title;
+  const dashTitle = (d: AdminDashboardConfig) => d.titles?.[i18n.locale] || d.title;
+  const dashDescription = (d: AdminDashboardConfig) => d.descriptions?.[i18n.locale] || d.description || '';
 
   function exportCsv() {
     if (!dashboard) return;
@@ -225,10 +243,10 @@
       const res = widgetResults[w.id];
       if (!res) continue;
       if (res.rows.length === 0) {
-        lines.push([esc(w.title), esc('total'), String(res.totalCount), esc(res.totalValue)].join(','));
+        lines.push([esc(widgetTitle(w)), esc('total'), String(res.totalCount), esc(res.totalValue)].join(','));
       } else {
         for (const row of res.rows) {
-          lines.push([esc(w.title), esc(row.label), String(row.count ?? 0), esc(row.rawValue)].join(','));
+          lines.push([esc(widgetTitle(w)), esc(row.label), String(row.count ?? 0), esc(row.rawValue)].join(','));
         }
       }
     }
@@ -242,84 +260,89 @@
   }
 </script>
 
-<div class="mx-auto flex w-full max-w-6xl flex-col gap-6 print:gap-4">
+<div class="flex w-full flex-col gap-5 print:gap-4">
   {#if loading}
-    <div class="flex min-h-[260px] items-center justify-center rounded-xl border border-border bg-card">
+    <div class="flex min-h-[260px] items-center justify-center rounded-2xl border border-border/80 bg-card hydro-card">
       <PageSpinner />
     </div>
   {:else if errorMessage}
-    <div class="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+    <div class="rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
       <p class="font-medium">{errorMessage}</p>
       {#if errorRequestId}
         <p class="mt-0.5 text-xs opacity-80">{t('workflows.requestId', { id: errorRequestId })}</p>
       {/if}
     </div>
   {:else if dashboard}
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight">{dashboard.titles?.[i18n.locale] || dashboard.title}</h1>
-        {#if dashboard.description}
-          <p class="mt-1 text-sm text-muted-foreground">{dashboard.description}</p>
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+      <div class="min-w-0">
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground">{dashTitle(dashboard)}</h1>
+        {#if dashDescription(dashboard)}
+          <p class="mt-1 text-sm text-muted-foreground">{dashDescription(dashboard)}</p>
         {/if}
       </div>
 
       <div class="flex flex-wrap items-center gap-2 print:hidden">
-        <select
-          aria-label="Date range"
-          bind:value={rangePreset}
-          onchange={() => { if (rangePreset !== 'custom' && dashboard) void refreshWidgets(dashboard); }}
-          class="h-9 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground"
-        >
-          <option value="7d">{t('dashboards.range.7d')}</option>
-          <option value="30d">{t('dashboards.range.30d')}</option>
-          <option value="90d">{t('dashboards.range.90d')}</option>
-          <option value="365d">{t('dashboards.range.365d')}</option>
-          <option value="all">{t('dashboards.range.all')}</option>
-          <option value="custom">{t('dashboards.range.custom')}</option>
-        </select>
+        <div class="relative inline-flex items-center">
+          <select
+            aria-label={t('dashboards.dateRange')}
+            bind:value={rangePreset}
+            onchange={() => { if (rangePreset !== 'custom' && dashboard) void refreshWidgets(dashboard); }}
+            class="h-8 appearance-none rounded-full border border-border/80 bg-card pl-3.5 pr-8 text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-foreground/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 cursor-pointer"
+          >
+            <option value="7d">{t('dashboards.range.7d')}</option>
+            <option value="30d">{t('dashboards.range.30d')}</option>
+            <option value="90d">{t('dashboards.range.90d')}</option>
+            <option value="365d">{t('dashboards.range.365d')}</option>
+            <option value="all">{t('dashboards.range.all')}</option>
+            <option value="custom">{t('dashboards.range.custom')}</option>
+          </select>
+          <svg class="pointer-events-none absolute right-2.5 size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"></path>
+          </svg>
+        </div>
 
         {#if rangePreset === 'custom'}
           <input
             type="date"
             aria-label={t('dashboards.from')}
             bind:value={customFrom}
-            class="h-9 rounded-md border border-border bg-card px-2 text-xs text-foreground"
+            class="h-8 rounded-full border border-border/80 bg-card px-3 text-xs text-foreground shadow-2xs"
           />
           <input
             type="date"
             aria-label={t('dashboards.to')}
             bind:value={customTo}
-            class="h-9 rounded-md border border-border bg-card px-2 text-xs text-foreground"
+            class="h-8 rounded-full border border-border/80 bg-card px-3 text-xs text-foreground shadow-2xs"
           />
-          <Button variant="primary" size="sm" onclick={() => dashboard && void refreshWidgets(dashboard)}>
+          <Button variant="primary" size="sm" class="rounded-full px-3.5" onclick={() => dashboard && void refreshWidgets(dashboard)}>
             {t('dashboards.apply')}
           </Button>
         {/if}
 
-        <Button variant="outline" size="sm" onclick={exportCsv}>
+        <Button variant="outline" size="sm" class="rounded-full border-border/80 bg-card px-3.5 shadow-2xs hover:bg-accent/70" onclick={exportCsv}>
           {t('dashboards.exportCsv')}
         </Button>
-        <Button variant="outline" size="sm" onclick={() => window.print()}>
+        <Button variant="outline" size="sm" class="rounded-full border-border/80 bg-card px-3.5 shadow-2xs hover:bg-accent/70" onclick={() => window.print()}>
           {t('dashboards.print')}
         </Button>
-        <Button variant="outline" size="sm" onclick={() => dashboard && void refreshWidgets(dashboard)}>
+        <Button variant="outline" size="sm" class="rounded-full border-border/80 bg-card px-3.5 shadow-2xs hover:bg-accent/70" onclick={() => dashboard && void refreshWidgets(dashboard)}>
           {t('dashboards.refresh')}
         </Button>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-      {#each dashboard.widgets as widget (widget.id)}
+    <div class="grid grid-cols-12 gap-4">
+      {#each dashboard.widgets as widget, idx (widget.id)}
         {@const result = widgetResults[widget.id]}
         {@const fmtOpts = { format: widget.format, currency: widget.currency, decimals: widget.decimals }}
-        <div class={spanClass(widget.span)} data-testid="dashboard-widget-{widget.id}">
+        <div class={spanClass(dashboard.widgets, idx)} data-testid="dashboard-widget-{widget.id}">
           {#if !result || result.loading}
-            <div class="flex min-h-[140px] items-center justify-center rounded-xl border border-border bg-card p-4">
+            <div class="flex min-h-[140px] items-center justify-center rounded-2xl border border-border/80 bg-card p-4 hydro-card">
               <PageSpinner />
             </div>
           {:else if result.error}
-            <div class="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive">
-              <div class="font-semibold">{widget.title}</div>
+            <div class="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive">
+              <div class="font-semibold">{widgetTitle(widget)}</div>
               <div class="mt-1">{result.error}</div>
               {#if result.requestId}
                 <div class="mt-0.5 opacity-80">{t('workflows.requestId', { id: result.requestId })}</div>
@@ -327,41 +350,43 @@
             </div>
           {:else if widget.type === 'kpi'}
             <KpiCard
-              title={widget.title}
+              title={widgetTitle(widget)}
               value={result.totalValue}
               subtitle={`${result.totalCount} ${t('dashboards.count').toLowerCase()}`}
               format={fmtOpts}
             />
           {:else if widget.type === 'bar'}
             <BarChart
-              title={widget.title}
+              title={widgetTitle(widget)}
               rows={result.rows}
               format={fmtOpts}
               emptyLabel={t('dashboards.emptyWidget')}
             />
           {:else if widget.type === 'line'}
             <LineChart
-              title={widget.title}
+              title={widgetTitle(widget)}
               rows={result.rows}
               format={fmtOpts}
               emptyLabel={t('dashboards.emptyWidget')}
             />
           {:else if widget.type === 'donut'}
             <DonutChart
-              title={widget.title}
+              title={widgetTitle(widget)}
               rows={result.rows}
               format={fmtOpts}
               emptyLabel={t('dashboards.emptyWidget')}
+              emptyValueLabel={t('dashboards.emptyValue')}
             />
           {:else}
             <SummaryTable
-              title={widget.title}
+              title={widgetTitle(widget)}
               rows={result.rows}
               format={fmtOpts}
               groupLabel={t('dashboards.group')}
               valueLabel={t('dashboards.value')}
               countLabel={t('dashboards.count')}
               emptyLabel={t('dashboards.emptyWidget')}
+              emptyValueLabel={t('dashboards.emptyValue')}
             />
           {/if}
         </div>

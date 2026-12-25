@@ -100,11 +100,11 @@
   </div>
 {/if}
 
-<form onsubmit={onFilter} class="p-3 rounded-xl border border-border bg-card shadow-xs grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+<form onsubmit={onFilter} class="p-3 rounded-2xl border border-border/80 bg-card hydro-card grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
   <Input label={t('audit.filter.actor')} placeholder={t('audit.filter.actorPlaceholder')} bind:value={filterActor} />
   <Input label={t('audit.filter.action')} placeholder={t('audit.filter.actionPlaceholder')} bind:value={filterAction} />
   <Input label={t('audit.filter.resource')} placeholder={t('audit.filter.resourcePlaceholder')} bind:value={filterResource} />
-  <div class="flex gap-2">
+  <div class="flex flex-wrap gap-2">
     <button
       type="submit"
       class="h-9 px-4 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium shadow-xs transition-colors cursor-pointer"

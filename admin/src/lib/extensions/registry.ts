@@ -1,5 +1,6 @@
 import type { Component } from 'svelte';
 import type { AdminAppSidebarGroup } from '$lib/api/types';
+import { registerMessages } from '$lib/i18n/index.svelte';
 
 export type ExtensionLoader = () => Promise<{ default: Component<any> }>;
 
@@ -40,6 +41,8 @@ export interface AdminExtension {
   routes?: AdminExtensionRoute[];
   navItems?: AdminExtensionNavItem[];
   widgets?: AdminExtensionWidget[];
+  /** Optional translations keyed by locale (e.g. { en: { 'my.key': 'Hello' }, tr: { 'my.key': 'Merhaba' } }). */
+  messages?: Record<string, Record<string, string>>;
 }
 
 export interface MatchedExtensionRoute {
@@ -61,10 +64,19 @@ const discoveredModules = import.meta.glob<{
 }>('../../extensions/*/index.{ts,js}', { eager: true });
 
 const buildExtensions: AdminExtension[] = [];
+function registerExtensionMessages(ext: AdminExtension): void {
+  if (!ext.messages) return;
+  for (const [loc, dict] of Object.entries(ext.messages)) {
+    registerMessages(loc, dict);
+  }
+}
+
 for (const mod of Object.values(discoveredModules)) {
   const ext = mod?.default ?? mod?.extension;
   if (ext && typeof ext.id === 'string' && ext.id.trim()) {
-    buildExtensions.push({ ...ext, id: ext.id.trim() });
+    const normalized = { ...ext, id: ext.id.trim() };
+    registerExtensionMessages(normalized);
+    buildExtensions.push(normalized);
   }
 }
 
@@ -75,6 +87,7 @@ export function registerAdminExtension(ext: AdminExtension): void {
     throw new Error('AdminExtension.id is required');
   }
   const normalized: AdminExtension = { ...ext, id: ext.id.trim() };
+  registerExtensionMessages(normalized);
   runtimeExtensions.set(normalized.id, normalized);
 }
 

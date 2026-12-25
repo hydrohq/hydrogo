@@ -45,9 +45,9 @@
   }
 </script>
 
-<div class="flex h-full flex-col rounded-lg border border-border bg-card">
-  <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-    <h3 class="truncate text-xs font-medium text-foreground">{title}</h3>
+<div class="hydro-card flex h-full flex-col rounded-2xl border border-border/80 bg-card">
+  <div class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4">
+    <h3 class="truncate text-xs font-semibold text-foreground">{title}</h3>
     {#if actionLabel && actionHref}
       <button
         type="button"

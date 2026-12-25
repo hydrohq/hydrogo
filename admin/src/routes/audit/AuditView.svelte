@@ -242,9 +242,9 @@
     <div class="flex flex-col gap-4 md:gap-6">
 
       <!-- Top Security Posture & Metrics Overview Cards -->
-      <div class="grid grid-cols-1 gap-4 px-4 sm:grid-cols-2 lg:grid-cols-4 lg:px-6">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <!-- Posture Card -->
-        <div class="rounded-xl border border-border bg-card p-5 shadow-xs text-card-foreground relative">
+        <div class="rounded-2xl border border-border/80 bg-card p-5 hydro-card text-card-foreground relative">
           <div class="flex items-center justify-between pb-2">
             <span class="text-xs font-medium text-muted-foreground">{t('audit.posture')}</span>
             <span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
@@ -259,7 +259,7 @@
         </div>
 
         <!-- Logins Metric -->
-        <div class="rounded-xl border border-border bg-card p-5 shadow-xs text-card-foreground">
+        <div class="rounded-2xl border border-border/80 bg-card p-5 hydro-card text-card-foreground">
           <div class="flex items-center justify-between pb-2">
             <span class="text-xs font-medium text-muted-foreground">{t('audit.signInTraffic')}</span>
             <span class="text-xs font-mono text-muted-foreground">{t('audit.eventsCount', { count: total })}</span>
@@ -276,7 +276,7 @@
         </div>
 
         <!-- Blocked Anomalies Metric -->
-        <div class="rounded-xl border border-border bg-card p-5 shadow-xs text-card-foreground">
+        <div class="rounded-2xl border border-border/80 bg-card p-5 hydro-card text-card-foreground">
           <div class="flex items-center justify-between pb-2">
             <span class="text-xs font-medium text-muted-foreground">{t('audit.securityBlocks')}</span>
             <svg class="size-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -288,7 +288,7 @@
         </div>
 
         <!-- 404 Probed Routes Metric -->
-        <div class="rounded-xl border border-border bg-card p-5 shadow-xs text-card-foreground">
+        <div class="rounded-2xl border border-border/80 bg-card p-5 hydro-card text-card-foreground">
           <div class="flex items-center justify-between pb-2">
             <span class="text-xs font-medium text-muted-foreground">{t('audit.probed404')}</span>
             <span class="text-xs font-mono text-muted-foreground">{t('audit.routesCount', { count: notFoundHits.length })}</span>
@@ -303,7 +303,7 @@
       <!-- Segmented Navigation Tabs -->
       <div class="">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
-          <div class="inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground">
+          <div class="inline-flex h-9 max-w-full items-center justify-start overflow-x-auto rounded-lg bg-muted p-1 text-muted-foreground">
             <button
               type="button"
               onclick={() => (activeTab = 'events')}

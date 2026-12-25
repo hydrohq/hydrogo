@@ -19,12 +19,27 @@ vi.mock('$lib/api/client', async () => {
 });
 
 describe('RecordActivityPanel', () => {
+  const nowIso = new Date().toISOString();
+
   beforeEach(() => {
     vi.clearAllMocks();
     i18n.locale = 'en';
     (api.get as any).mockImplementation((url: string) => {
       if (url.endsWith('/communications')) {
-        return Promise.resolve({ data: [] });
+        return Promise.resolve({
+          data: [
+            {
+              id: 'comm_1',
+              channel: 'email',
+              status: 'sent',
+              recipient_masked: 'a***@test.local',
+              subject: 'Renewal Quote',
+              attempts: 1,
+              timestamp: nowIso,
+              can_retry: false,
+            },
+          ],
+        });
       }
       if (url.endsWith('/notes')) {
         return Promise.resolve({
@@ -39,8 +54,8 @@ describe('RecordActivityPanel', () => {
               pinned: true,
               assignee_id: 'bob@test.local',
               due_at: '2026-12-30T00:00:00Z',
-              created_at: '2026-12-25T10:00:00Z',
-              updated_at: '2026-12-25T10:00:00Z',
+              created_at: nowIso,
+              updated_at: nowIso,
             },
           ],
         });
@@ -52,7 +67,7 @@ describe('RecordActivityPanel', () => {
             id: 'rev_1',
             action: 'updated',
             actor: 'alice@test.local',
-            at: '2026-12-25T09:00:00Z',
+            at: nowIso,
             version: 2,
           },
         ],
@@ -61,7 +76,7 @@ describe('RecordActivityPanel', () => {
     });
   });
 
-  it('switches between All, Notes, and History tabs and creates/toggles notes', async () => {
+  it('switches between All, Notes, History, and Comms tabs and creates/toggles notes', async () => {
     (api.post as any).mockResolvedValue({ data: { id: 'note_2' } });
     (api.patch as any).mockResolvedValue({ data: { id: 'note_1' } });
     (api.delete as any).mockResolvedValue({});
@@ -73,6 +88,7 @@ describe('RecordActivityPanel', () => {
     await waitFor(() => {
       expect(screen.getByText('Call @bob@test.local tomorrow')).toBeTruthy();
       expect(screen.getByText('updated')).toBeTruthy();
+      expect(screen.getByText(/a\*\*\*@test\.local/)).toBeTruthy();
     });
 
     // Switch to Notes tab and post a new note
@@ -106,6 +122,32 @@ describe('RecordActivityPanel', () => {
 
     // Switch to History tab
     await fireEvent.click(screen.getByRole('tab', { name: 'History' }));
+    expect(screen.getByText('updated')).toBeTruthy();
+
+    // Switch to Comms tab
+    await fireEvent.click(screen.getByRole('tab', { name: /Comms/ }));
+    await waitFor(() => expect(screen.getByText(/a\*\*\*@test\.local/)).toBeTruthy());
+  });
+
+  it('collapses date groups and resets filters when no entries match', async () => {
+    render(RecordActivityPanel, {
+      props: { endpoint: '/api/v1/admin/content/deals', recordId: 'd1' },
+    });
+
+    await waitFor(() => expect(screen.getByText('updated')).toBeTruthy());
+
+    // Collapse the Today group
+    const groupBtn = screen.getByRole('button', { name: /Today/ });
+    expect(groupBtn.getAttribute('aria-expanded')).toBe('true');
+    await fireEvent.click(groupBtn);
+    expect(groupBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('updated')).toBeNull();
+    await fireEvent.click(groupBtn);
+    expect(screen.getByText('updated')).toBeTruthy();
+
+    // Filter to Changes then re-click All
+    await fireEvent.click(screen.getByRole('button', { name: /Changes/ }));
+    expect(screen.queryByText(/a\*\*\*@test\.local/)).toBeNull();
     expect(screen.getByText('updated')).toBeTruthy();
   });
 

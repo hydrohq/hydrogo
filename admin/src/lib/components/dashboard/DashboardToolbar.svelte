@@ -236,9 +236,9 @@
             <button type="button" onclick={() => { renamingTabId = null; }} class="text-[11px] text-muted-foreground px-1 cursor-pointer">×</button>
           </form>
         {:else}
-          <div class="inline-flex shrink-0 items-center rounded-md transition-colors {active
-            ? 'bg-accent text-foreground'
-            : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'}">
+          <div class="inline-flex shrink-0 items-center rounded-full transition-all {active
+            ? 'bg-card text-foreground border border-border/80 shadow-2xs'
+            : 'text-muted-foreground border border-transparent hover:bg-muted/60 hover:text-foreground'}">
             <button
               type="button"
               role="tab"
@@ -248,7 +248,7 @@
                 closeMenu();
                 onSelectTab(tab.id);
               }}
-              class="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium cursor-pointer"
+              class="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium cursor-pointer"
             >
               <svg class="size-3.5 shrink-0 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
                 <rect x="3" y="3" width="7" height="7" rx="1" />
@@ -306,7 +306,7 @@
           type="button"
           data-testid="add-dashboard-tab"
           onclick={() => { creatingTab = true; }}
-          class="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
+          class="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-xs font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
         >
           <span>+</span>
           <span>{t('dashboard.studio.addDashboard')}</span>
@@ -320,7 +320,7 @@
         data-testid="edit-cards-toggle"
         aria-pressed={editMode}
         onclick={onToggleEdit}
-        class="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent cursor-pointer"
+        class="inline-flex h-8 items-center gap-1.5 rounded-full border border-border/80 bg-card px-3.5 text-xs font-medium text-foreground shadow-2xs transition-all hover:bg-accent cursor-pointer"
       >
         {#if editMode}
           <svg class="size-3.5 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -340,7 +340,7 @@
         type="button"
         data-testid="open-add-card"
         onclick={onOpenAddCard}
-        class="inline-flex h-8 items-center gap-1.5 rounded-md bg-foreground px-3 text-xs font-medium text-background transition-opacity hover:opacity-90 cursor-pointer"
+        class="inline-flex h-8 items-center gap-1.5 rounded-full bg-foreground px-3.5 text-xs font-medium text-background shadow-xs transition-opacity hover:opacity-90 cursor-pointer"
       >
         <span>+</span>
         <span>{t('dashboard.studio.addCard')}</span>

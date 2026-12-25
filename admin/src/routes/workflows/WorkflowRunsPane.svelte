@@ -57,7 +57,7 @@
 
 <div class="grid gap-4 lg:grid-cols-[260px_1fr_300px]">
   <!-- Left: Run History List -->
-  <div class="flex flex-col rounded-xl border border-border bg-card overflow-hidden">
+  <div class="flex min-w-0 flex-col rounded-xl border border-border bg-card overflow-hidden">
     <div class="flex items-center justify-between border-b border-border px-3 py-2.5">
       <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('workflows.runsTab')}</span>
       <Button variant="outline" size="sm" onclick={() => onrunnow?.()}>
@@ -103,7 +103,7 @@
   </div>
 
   <!-- Right: Step Execution Summary & Logs -->
-  <div class="flex flex-col rounded-xl border border-border bg-card overflow-hidden">
+  <div class="flex min-w-0 flex-col rounded-xl border border-border bg-card overflow-hidden">
     <div class="flex items-center justify-between border-b border-border px-3 py-2.5">
       <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('workflows.stepsTimeline')}</span>
       {#if selectedRun?.run.status === 'failed'}

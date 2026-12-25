@@ -29,38 +29,50 @@
     emptyLabel,
   }: Props = $props();
 
-  let hoveredIdx = $state<number | null>(null);
+  let activeIdx = $state<number | null>(null);
 
   const radius = 53;
-  const strokeW = 18;
+  const strokeW = 16;
   const circumference = 2 * Math.PI * radius;
 
   const computed = $derived.by(() => {
     const total = slices.reduce((acc, s) => acc + Math.max(0, s.value), 0);
     if (total <= 0) return { total: 0, items: [] };
     let offset = 0;
-    const gap = slices.filter((s) => s.value > 0).length > 1 ? 2.5 : 0;
+    const positiveCount = slices.filter((s) => s.value > 0).length;
+    const gap = positiveCount > 1 ? 4 : 0;
+    const capTrim = positiveCount > 1 ? strokeW * 0.55 : 0;
     const items = slices.map((s) => {
       const val = Math.max(0, s.value);
       const frac = val / total;
       const pct = Math.round(frac * 100);
-      const len = Math.max(0, frac * circumference - (val > 0 ? gap : 0));
-      const dashOffset = -offset;
-      offset += frac * circumference;
+      const rawLen = frac * circumference;
+      const canRound = val > 0 && rawLen > capTrim + gap + 4;
+      const len = val > 0 ? Math.max(2, rawLen - gap - (canRound ? capTrim : 0)) : 0;
+      const startPad = canRound ? (gap + capTrim) / 2 : gap / 2;
+      const dashOffset = -(offset + startPad);
+      offset += rawLen;
       return {
         ...s,
         pct,
+        canRound,
         dashArray: `${len} ${Math.max(0, circumference - len)}`,
         dashOffset,
       };
     });
     return { total, items };
   });
+
+  const activeSlice = $derived(activeIdx !== null ? computed.items[activeIdx] : null);
+  const displayValue = $derived(
+    activeSlice ? String(activeSlice.formattedValue ?? activeSlice.value) : centerValue
+  );
+  const displayLabel = $derived(activeSlice ? activeSlice.label : centerLabel);
 </script>
 
-<div class="@container flex h-full flex-col rounded-lg border border-border bg-card">
-  <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-    <h3 class="truncate text-xs font-medium text-foreground">{title}</h3>
+<div class="hydro-card @container flex h-full flex-col rounded-2xl border border-border/80 bg-card">
+  <div class="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4">
+    <h3 class="truncate text-xs font-semibold text-foreground">{title}</h3>
     {#if actionLabel && actionHref}
       <button
         type="button"
@@ -91,13 +103,14 @@
                     r={radius}
                     fill="none"
                     stroke={item.color}
-                    stroke-width={strokeW}
+                    stroke-width={activeIdx === idx ? strokeW + 2 : strokeW}
+                    stroke-linecap={item.canRound ? 'round' : 'butt'}
                     stroke-dasharray={item.dashArray}
                     stroke-dashoffset={item.dashOffset}
-                    opacity={hoveredIdx === null || hoveredIdx === idx ? 1 : 0.35}
-                    class="transition-opacity cursor-pointer"
-                    onmouseenter={() => { hoveredIdx = idx; }}
-                    onmouseleave={() => { hoveredIdx = null; }}
+                    opacity={activeIdx === null || activeIdx === idx ? 1 : 0.35}
+                    class="transition-all cursor-pointer"
+                    onmouseenter={() => { activeIdx = idx; }}
+                    onmouseleave={() => { activeIdx = null; }}
                   >
                     <title>{item.label}: {item.formattedValue ?? item.value} ({item.pct}%)</title>
                   </circle>
@@ -105,22 +118,24 @@
               {/each}
             </g>
           </svg>
-          <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span class="text-lg font-medium leading-none tracking-tight text-foreground tabular-nums">{centerValue}</span>
-            <span class="mt-1 text-[10px] text-muted-foreground">{centerLabel}</span>
+          <div aria-live="polite" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+            <span class="text-lg font-medium leading-none tracking-tight text-foreground tabular-nums truncate max-w-full">{displayValue}</span>
+            <span class="mt-1 text-[10px] text-muted-foreground truncate max-w-full">{displayLabel}</span>
           </div>
         </div>
 
-        <div class="flex min-w-0 flex-1 flex-col gap-2 text-xs">
+        <div class="flex min-w-0 flex-1 flex-col gap-1.5 text-xs">
           {#each computed.items as item, idx (item.label + '-' + idx)}
             <button
               type="button"
-              onmouseenter={() => { hoveredIdx = idx; }}
-              onmouseleave={() => { hoveredIdx = null; }}
-              class="flex w-full items-center justify-between gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-muted/40"
+              onmouseenter={() => { activeIdx = idx; }}
+              onmouseleave={() => { activeIdx = null; }}
+              onfocus={() => { activeIdx = idx; }}
+              onblur={() => { activeIdx = null; }}
+              class="flex w-full items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left transition-colors cursor-pointer focus:outline-none focus:ring-1 focus:ring-ring {activeIdx === idx ? 'bg-muted/60' : 'hover:bg-muted/40'}"
             >
               <span class="flex min-w-0 items-center gap-1.5">
-                <span class="size-2 shrink-0 rounded-[2px]" style="background-color: {item.color};"></span>
+                <span class="size-2 shrink-0 rounded-full" style="background-color: {item.color};"></span>
                 <span class="truncate text-foreground/90">{item.label}</span>
               </span>
               <span class="flex shrink-0 items-center gap-1.5 tabular-nums">

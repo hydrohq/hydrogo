@@ -33,7 +33,7 @@
     <button
       type="button"
       onclick={onToggle}
-      class="flex flex-1 items-center justify-center gap-2 h-8 rounded-md border border-sidebar-border bg-background/70 text-sidebar-foreground text-xs font-medium hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer px-2.5 {sidebar.open ? '' : 'justify-center !px-0'}"
+      class="flex flex-1 items-center justify-center gap-2 h-8.5 rounded-xl border border-border/80 bg-card text-foreground text-xs font-medium shadow-2xs hover:border-foreground/20 hover:bg-accent/60 transition-all cursor-pointer px-3 {sidebar.open ? '' : 'justify-center !px-0'}"
       title={t('nav.quickCreate')}
     >
       <svg class="size-3.5 shrink-0 text-sidebar-foreground/75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

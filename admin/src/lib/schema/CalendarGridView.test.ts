@@ -38,6 +38,7 @@ const bookingsCollection: Collection = {
     { id: 'starts_at', label: 'Starts At', kind: 'datetime' },
     { id: 'ends_at', label: 'Ends At', kind: 'datetime' },
     { id: 'room', label: 'Room', kind: 'select', options: ['A', 'B'] },
+    { id: 'status', label: 'Status', kind: 'select', options: ['confirmed', 'pending'] },
   ],
 };
 
@@ -113,5 +114,51 @@ describe('CalendarGridView', () => {
 
     // Event is reverted to its original day cell.
     expect(container.querySelector(`[data-calendar-day="${todayStr}"] [data-calendar-event="b1"]`)).toBeTruthy();
+  });
+
+  it('filters events by status pills and switches to staff/resource lanes with cross-lane drop', async () => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    vi.mocked(api.get).mockResolvedValue({
+      data: [
+        { id: 'b1', title: 'Alpha', starts_at: `${todayStr}T09:00:00Z`, ends_at: `${todayStr}T10:00:00Z`, room: 'A', status: 'confirmed', version: 1 },
+        { id: 'b2', title: 'Beta', starts_at: `${todayStr}T11:00:00Z`, ends_at: `${todayStr}T12:00:00Z`, room: 'B', status: 'pending', version: 1 },
+      ],
+    });
+    vi.mocked(api.put).mockResolvedValue({ data: { id: 'b1' } });
+
+    const { container, getByRole } = render(CalendarGridView, {
+      props: {
+        collection: bookingsCollection,
+        endpoint: '/api/v1/admin/content/bookings',
+        onOpenRecord: vi.fn(),
+      },
+    });
+
+    await waitFor(() => expect(container.querySelector('[data-calendar-event="b1"]')).toBeTruthy());
+
+    // Filter by status = pending
+    await fireEvent.click(getByRole('button', { name: /pending/i }));
+    expect(container.querySelector('[data-calendar-event="b1"]')).toBeNull();
+    expect(container.querySelector('[data-calendar-event="b2"]')).toBeTruthy();
+
+    // Reset filter and switch to lanes
+    await fireEvent.click(getByRole('button', { name: /All statuses/ }));
+    await fireEvent.click(getByRole('button', { name: 'Lanes' }));
+
+    await waitFor(() => expect(container.querySelector(`[data-calendar-lane="A"][data-calendar-day="${todayStr}"] [data-calendar-event="b1"]`)).toBeTruthy());
+
+    // Drag Alpha from lane A to lane B on same day
+    const card = container.querySelector('[data-calendar-event="b1"]')!;
+    const laneBCell = container.querySelector(`[data-calendar-lane="B"][data-calendar-day="${todayStr}"]`)!;
+    await fireEvent.dragStart(card);
+    await fireEvent.drop(laneBCell);
+
+    await waitFor(() => {
+      expect(api.put).toHaveBeenCalledWith(
+        '/api/v1/admin/content/bookings/b1',
+        expect.objectContaining({ room: 'B' }),
+        expect.any(Object)
+      );
+    });
   });
 });

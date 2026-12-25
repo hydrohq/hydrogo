@@ -29,7 +29,7 @@
   );
 </script>
 
-<div class="flex h-full flex-col justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3.5">
+<div class="hydro-card flex h-full flex-col justify-between gap-3 rounded-2xl border border-border/80 bg-card px-5 py-4">
   <div class="flex items-center justify-between gap-3">
     {#if href}
       <button

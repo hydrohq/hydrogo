@@ -86,7 +86,7 @@
       <!-- Toolbar (exact shadcn Tabs + Search + CTA layout) -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <!-- Segmented Status Tabs -->
-        <div class="inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground">
+        <div class="inline-flex h-9 max-w-full items-center justify-start overflow-x-auto rounded-lg bg-muted p-1 text-muted-foreground">
           <button
             type="button"
             class="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium ring-offset-background transition-all cursor-pointer {statusFilter === '' ? 'bg-background text-foreground shadow-xs' : 'hover:bg-background/50 hover:text-foreground'}"

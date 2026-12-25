@@ -18,7 +18,13 @@ func TestLoadDashboardsDirAndValidation(t *testing.T) {
 	dir := t.TempDir()
 	validYAML := `id: finance_overview
 title: Finance Overview
+titles:
+  en: Finance Overview
+  TR: " Finans Ozeti "
 description: Exact revenue & pipeline dashboard
+descriptions:
+  en: Exact revenue & pipeline dashboard
+  tr: " Canli finans panosu "
 icon: chart
 default_range: 90d
 date_field: issued_at
@@ -29,6 +35,9 @@ widgets:
   - id: total_revenue
     type: kpi
     title: Total Revenue
+    titles:
+      en: Total Revenue
+      tr: " Toplam Ciro "
     collection: invoices
     metric: sum
     field: total
@@ -55,6 +64,9 @@ widgets:
 	}
 	if len(loaded) != 1 || loaded[0].ID != "finance_overview" || len(loaded[0].Widgets) != 2 {
 		t.Fatalf("unexpected loaded dashboards: %+v", loaded)
+	}
+	if loaded[0].Titles["tr"] != "Finans Ozeti" || loaded[0].Descriptions["tr"] != "Canli finans panosu" || loaded[0].Widgets[0].Titles["tr"] != "Toplam Ciro" {
+		t.Fatalf("localized dashboard maps not normalized: %+v", loaded[0])
 	}
 	if loaded[0].Widgets[0].Span != 1 || loaded[0].Widgets[1].Span != 2 {
 		t.Fatalf("unexpected default spans: %+v", loaded[0].Widgets)

@@ -4,6 +4,7 @@ import {
   computeDemoViewCounts,
   handleDemoSavedViews,
 } from './demoFiltersAndViews';
+import { handleDemoTasksAndNotes } from './demoTasks';
 
 export interface DemoHandlerHelpers {
   save: (state: DemoState) => void;
@@ -714,6 +715,9 @@ export function handleErpDemoRequest(
       return { handled: true, response: { data: copy } };
     }
   }
+
+  const taskRes = handleDemoTasksAndNotes(state, path, method, payload);
+  if (taskRes.handled) return taskRes;
 
   const wfRes = handleWorkflowsAndApprovals(state, path, method, params, payload, h);
   if (wfRes.handled) return wfRes;

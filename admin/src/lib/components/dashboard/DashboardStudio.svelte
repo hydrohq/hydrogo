@@ -20,6 +20,7 @@
   import FunnelBarCard from './cards/FunnelBarCard.svelte';
   import ColumnBarCard from './cards/ColumnBarCard.svelte';
   import SegmentedDistCard from './cards/SegmentedDistCard.svelte';
+  import ActivityHeatmapCard from './cards/ActivityHeatmapCard.svelte';
   import ScrollListCard, { type ScrollListRow } from './cards/ScrollListCard.svelte';
   import {
     buildDailyOrderSeries,
@@ -242,6 +243,10 @@
   const invoiceTotalNum = $derived(
     snapshot.invoices.reduce((acc, inv) => acc + (Number(inv.total) || 0), 0)
   );
+  const activityTimestamps = $derived([
+    ...snapshot.orders.map((o) => o.created_at),
+    ...snapshot.audit.map((a) => a.at),
+  ]);
 
 </script>
 
@@ -488,6 +493,13 @@
               }))}
               actionLabel={t('nav.telemetry')}
               actionHref="/system"
+            />
+          {:else if inst.cardId === 'chart_activity_heatmap'}
+            <ActivityHeatmapCard
+              title={t('dashboard.studio.card.heatmap.title')}
+              timestamps={activityTimestamps}
+              actionLabel={flags.canViewAudit ? t('nav.auditLog') : t('nav.orders')}
+              actionHref={flags.canViewAudit ? '/audit' : '/commerce'}
             />
           {:else if inst.cardId === 'chart_content_mix'}
             {@const pCnt = snapshot.overview?.content?.pages_published ?? 0}

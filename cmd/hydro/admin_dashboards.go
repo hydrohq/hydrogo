@@ -160,13 +160,14 @@ func (a *serveApp) visibleDashboardSummaries(ctx context.Context, user *auth.Use
 			continue
 		}
 		out = append(out, adminDashboardSummary{
-			ID:          filtered.ID,
-			Title:       filtered.Title,
-			Titles:      filtered.Titles,
-			Description: filtered.Description,
-			Icon:        filtered.Icon,
-			Path:        "/dashboards/" + filtered.ID,
-			WidgetCount: len(filtered.Widgets),
+			ID:           filtered.ID,
+			Title:        filtered.Title,
+			Titles:       filtered.Titles,
+			Description:  filtered.Description,
+			Descriptions: filtered.Descriptions,
+			Icon:         filtered.Icon,
+			Path:         "/dashboards/" + filtered.ID,
+			WidgetCount:  len(filtered.Widgets),
 		})
 	}
 	return out

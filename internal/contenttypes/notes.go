@@ -215,6 +215,76 @@ func (s NoteStore) List(ctx context.Context, collectionID, recordID string, limi
 	return notes, total, nil
 }
 
+func (s NoteStore) ListAssigned(ctx context.Context, assignees []string, includeCompleted bool, limit int) ([]RecordNote, error) {
+	tenantID, err := s.scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(assignees))
+	norm := make([]string, 0, len(assignees))
+	for _, a := range assignees {
+		v := strings.ToLower(strings.TrimSpace(a))
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		norm = append(norm, v)
+	}
+	if len(norm) == 0 {
+		return []RecordNote{}, nil
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > MaxNotesLimit {
+		limit = MaxNotesLimit
+	}
+
+	args := []any{tenantID}
+	clauses := []string{fmt.Sprintf("tenant_id = %s", s.p(len(args)))}
+	placeholders := make([]string, 0, len(norm))
+	for _, a := range norm {
+		args = append(args, a)
+		placeholders = append(placeholders, s.p(len(args)))
+	}
+	clauses = append(clauses, fmt.Sprintf("LOWER(assignee_id) IN (%s)", strings.Join(placeholders, ", ")))
+	if !includeCompleted {
+		clauses = append(clauses, "(completed_at IS NULL OR completed_at = '')")
+	}
+	args = append(args, limit)
+	limitPlaceholder := s.p(len(args))
+
+	var notes []RecordNote
+	err = database.NewTenantTransactor(s.DB, s.Dialect, s.RequireTenantScope).WithinQuery(ctx, func(q database.QueryExecutor) error {
+		query := fmt.Sprintf(
+			`SELECT %s FROM record_notes WHERE %s ORDER BY CASE WHEN completed_at IS NULL OR completed_at = '' THEN 0 ELSE 1 END ASC, CASE WHEN due_at IS NULL OR due_at = '' THEN 1 ELSE 0 END ASC, due_at ASC, created_at DESC LIMIT %s`,
+			noteColumns,
+			strings.Join(clauses, " AND "),
+			limitPlaceholder,
+		)
+		rows, qErr := q.QueryContext(ctx, query, args...)
+		if qErr != nil {
+			return qErr
+		}
+		defer rows.Close()
+		for rows.Next() {
+			note, sErr := scanNoteRow(rows.Scan)
+			if sErr != nil {
+				return sErr
+			}
+			notes = append(notes, note)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	if notes == nil {
+		notes = []RecordNote{}
+	}
+	return notes, nil
+}
+
 func (s NoteStore) Get(ctx context.Context, collectionID, recordID, noteID string) (RecordNote, error) {
 	tenantID, err := s.scope(ctx)
 	if err != nil {

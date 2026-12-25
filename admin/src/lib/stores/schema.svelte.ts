@@ -1,15 +1,110 @@
 import { api } from '$lib/api/client';
-import type { AdminAppShell, AdminSchema, Collection, ApiResponse } from '$lib/api/types';
+import type { AdminAppShell, AdminAppSidebarGroup, AdminSchema, Collection, ApiResponse, Field } from '$lib/api/types';
 import { i18n } from '$lib/i18n/index.svelte';
 
-/** Swaps in the content type's own translation for the active admin language, if it has one. */
+function localizeField(field: Field, locale: string): Field {
+  const nextLabel = field.labels?.[locale];
+  const hasOptionLabels = Boolean(
+    field.options?.length &&
+      field.option_labels &&
+      field.options.some((opt) => {
+        const val = typeof opt === 'string' ? opt : String(opt.value);
+        return Boolean(field.option_labels?.[val]?.[locale]);
+      }),
+  );
+  if (!nextLabel && !hasOptionLabels) return field;
+  const nextOptions = hasOptionLabels
+    ? field.options!.map((opt) => {
+        const val = typeof opt === 'string' ? opt : String(opt.value);
+        const translated = field.option_labels?.[val]?.[locale];
+        if (!translated) return opt;
+        return { value: val, label: translated };
+      })
+    : field.options;
+  return {
+    ...field,
+    label: nextLabel || field.label,
+    ...(hasOptionLabels ? { options: nextOptions } : {}),
+  };
+}
+
+/** Swaps in the content type's own translations (label, description, options, views) for the active admin language. */
 export function localizeCollection(collection: Collection, locale: string): Collection {
-  const fields = collection.fields?.some((field) => field.labels?.[locale])
-    ? collection.fields.map((field) => (field.labels?.[locale] ? { ...field, label: field.labels[locale] } : field))
-    : collection.fields;
-  const label = collection.labels?.[locale];
-  if (!label && fields === collection.fields) return collection;
-  return { ...collection, label: label || collection.label, fields };
+  let fieldsChanged = false;
+  const nextFields = collection.fields?.map((field) => {
+    const localized = localizeField(field, locale);
+    if (localized !== field) fieldsChanged = true;
+    return localized;
+  });
+  const nextLabel = collection.labels?.[locale];
+  const nextDescription = collection.descriptions?.[locale];
+
+  let viewsChanged = false;
+  let nextViews = collection.views;
+  if (collection.views) {
+    const nextTabs = collection.views.tabs?.map((tab) => {
+      const tl = tab.labels?.[locale];
+      if (!tl) return tab;
+      viewsChanged = true;
+      return { ...tab, label: tl };
+    });
+    const kanbanLabel = collection.views.kanban?.labels?.[locale];
+    const nextKanban = kanbanLabel && collection.views.kanban
+      ? ((viewsChanged = true), { ...collection.views.kanban, label: kanbanLabel })
+      : collection.views.kanban;
+    const calLabel = collection.views.calendar?.labels?.[locale];
+    const nextCalendar = calLabel && collection.views.calendar
+      ? ((viewsChanged = true), { ...collection.views.calendar, label: calLabel })
+      : collection.views.calendar;
+    if (viewsChanged) {
+      nextViews = {
+        ...collection.views,
+        ...(nextTabs ? { tabs: nextTabs } : {}),
+        ...(nextKanban ? { kanban: nextKanban } : {}),
+        ...(nextCalendar ? { calendar: nextCalendar } : {}),
+      };
+    }
+  }
+
+  if (!nextLabel && !nextDescription && !fieldsChanged && !viewsChanged) return collection;
+  return {
+    ...collection,
+    label: nextLabel || collection.label,
+    description: nextDescription || collection.description,
+    fields: fieldsChanged ? nextFields! : collection.fields,
+    ...(viewsChanged ? { views: nextViews } : {}),
+  };
+}
+
+function localizeSidebarGroups(groups: AdminAppSidebarGroup[] | undefined, locale: string): AdminAppSidebarGroup[] | undefined {
+  if (!groups?.length) return groups;
+  return groups.map((g) => ({
+    ...g,
+    label: g.labels?.[locale] || g.label,
+    items: (g.items || []).map((it) => ({
+      ...it,
+      label: it.labels?.[locale] || it.label,
+    })),
+  }));
+}
+
+/** Localizes sidebar groups, workspaces, and dashboard summaries for the active admin language. */
+export function localizeAppShell(shell: AdminAppShell | null | undefined, locale: string): AdminAppShell | null {
+  if (!shell) return null;
+  return {
+    ...shell,
+    sidebar_groups: localizeSidebarGroups(shell.sidebar_groups, locale),
+    workspaces: shell.workspaces?.map((ws) => ({
+      ...ws,
+      label: ws.labels?.[locale] || ws.label,
+      sidebar_groups: localizeSidebarGroups(ws.sidebar_groups, locale),
+    })),
+    dashboards: shell.dashboards?.map((d) => ({
+      ...d,
+      title: d.titles?.[locale] || d.title,
+      description: d.descriptions?.[locale] || d.description,
+    })),
+  };
 }
 
 class SchemaState {
@@ -20,6 +115,10 @@ class SchemaState {
   // Derived once per schema/language change, so callers keep stable object identities.
   readonly resources: Collection[] = $derived(
     (this.schema?.resources || []).map((collection) => localizeCollection(collection, i18n.locale))
+  );
+
+  readonly appShell: AdminAppShell | null = $derived(
+    localizeAppShell(this.schema?.app_shell, i18n.locale)
   );
 
   get collections(): Collection[] {
@@ -48,10 +147,6 @@ class SchemaState {
 
   get externalStorefront(): boolean {
     return Boolean(this.schema?.external_storefront);
-  }
-
-  get appShell(): AdminAppShell | null {
-    return this.schema?.app_shell ?? null;
   }
 
   getCollection(id: string): Collection | undefined {

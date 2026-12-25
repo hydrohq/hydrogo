@@ -441,7 +441,7 @@
     {/if}
 
     {#if activeTab === 'editor'}
-      <div class="grid gap-4 lg:grid-cols-[1fr_340px]">
+      <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <WorkflowCanvas
           trigger={draft.trigger}
           steps={draft.steps}
