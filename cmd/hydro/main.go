@@ -194,6 +194,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return doctor(args[1:], stdout, stderr)
 	case "validate":
 		return validateCommand(args[1:], stdout, stderr)
+	case "verify":
+		return verifyCommand(args[1:], stdout, stderr)
 	case "test":
 		return testCommand(args[1:], stdout, stderr)
 	case "backup":

@@ -31,9 +31,9 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 104,
+      "files": 105,
       "fan_in": 0,
-      "fan_out": 95,
+      "fan_out": 96,
       "imports": [
         ".",
         "content-types",
@@ -106,6 +106,7 @@
         "internal/trash/sqlstore",
         "internal/trash/transport",
         "internal/updater",
+        "internal/verify",
         "internal/webhooks",
         "internal/workflows",
         "internal/workflows/sqlstore",
@@ -581,7 +582,7 @@
       "id": "internal/config",
       "layer": "internal",
       "files": 11,
-      "fan_in": 2,
+      "fan_in": 3,
       "fan_out": 7,
       "imports": [
         "internal/assetintegrity",
@@ -594,7 +595,8 @@
       ],
       "imported_by": [
         "cmd/hydro",
-        "internal/storefront"
+        "internal/storefront",
+        "internal/verify"
       ]
     },
     {
@@ -613,7 +615,7 @@
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
       "files": 52,
-      "fan_in": 8,
+      "fan_in": 9,
       "fan_out": 14,
       "imports": [
         "internal/adminstudio",
@@ -639,7 +641,8 @@
         "internal/openapi",
         "internal/pack",
         "internal/search",
-        "internal/testgen"
+        "internal/testgen",
+        "internal/verify"
       ]
     },
     {
@@ -1643,7 +1646,7 @@
       "id": "internal/testgen",
       "layer": "internal",
       "doc": "Package testgen turns content-type definitions into Playwright specs that prove every admin role gets exactly the read/write access its declared permissions ...",
-      "files": 1,
+      "files": 2,
       "fan_in": 1,
       "fan_out": 1,
       "imports": [
@@ -1752,6 +1755,22 @@
       ]
     },
     {
+      "id": "internal/verify",
+      "layer": "internal",
+      "doc": "Package verify provides static auditing and zero-Node live contract testing for any HydroGo project (content-types, workflows, dashboards, and i18n).",
+      "files": 2,
+      "fan_in": 1,
+      "fan_out": 3,
+      "imports": [
+        "internal/config",
+        "internal/contenttypes",
+        "internal/workflows"
+      ],
+      "imported_by": [
+        "cmd/hydro"
+      ]
+    },
+    {
       "id": "internal/webhooks",
       "layer": "internal",
       "doc": "Package webhooks delivers signed application events to configured external systems.",
@@ -1774,7 +1793,7 @@
       "layer": "internal",
       "doc": "Package workflows provides declarative, crash-recoverable durable workflows backed by SQL persistence, retry policies, delays, and tenant isolation.",
       "files": 8,
-      "fan_in": 3,
+      "fan_in": 4,
       "fan_out": 3,
       "imports": [
         "internal/cron",
@@ -1784,6 +1803,7 @@
       "imported_by": [
         "cmd/hydro",
         "internal/mcp",
+        "internal/verify",
         "internal/workflows/sqlstore"
       ]
     },
@@ -2410,7 +2430,7 @@
   "external": [
     {
       "path": "gopkg.in/yaml.v3",
-      "packages": 12
+      "packages": 13
     },
     {
       "path": "golang.org/x/net",
@@ -2461,6 +2481,10 @@
       "packages": 2
     },
     {
+      "path": "modernc.org/sqlite",
+      "packages": 2
+    },
+    {
       "path": "github.com/SherClockHolmes/webpush-go",
       "packages": 1
     },
@@ -2502,10 +2526,6 @@
     },
     {
       "path": "go.opentelemetry.io/otel/sdk",
-      "packages": 1
-    },
-    {
-      "path": "modernc.org/sqlite",
       "packages": 1
     }
   ]

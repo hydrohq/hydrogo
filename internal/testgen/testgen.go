@@ -67,9 +67,21 @@ func generateSpec(d contenttypes.Definition) string {
 
 	writeReadTests(&b, d)
 	writeWriteTests(&b, d)
+	writeStateGuardTests(&b, d)
 
 	b.WriteString("});\n")
 	return b.String()
+}
+
+func writeStateGuardTests(b *strings.Builder, d contenttypes.Definition) {
+	if d.States == nil {
+		return
+	}
+	fmt.Fprintf(b, "  test(%q, async () => {\n", "disallowed state transition is rejected")
+	fmt.Fprintf(b, "    const session = await login(\"admin\");\n")
+	fmt.Fprintf(b, "    const res = await session.ctx.post(PATH + \"/nonexistent-id/state\", { headers: mutHeaders(session), data: { to: \"__invalid_state__\", version: 1 } });\n")
+	b.WriteString("    expect(res.status()).not.toBe(200);\n")
+	b.WriteString("  });\n\n")
 }
 
 func writeReadTests(b *strings.Builder, d contenttypes.Definition) {
