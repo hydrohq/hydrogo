@@ -21,6 +21,7 @@
   import ColumnPickerMenu from './ColumnPickerMenu.svelte';
   import SavedViewsBar from './SavedViewsBar.svelte';
   import ListOverflowMenu from './ListOverflowMenu.svelte';
+  import ListBulkToolbar from './ListBulkToolbar.svelte';
   import RecordPreviewDrawer from './RecordPreviewDrawer.svelte';
   import { buildAggregateFilterParams, type CalcMetric } from './aggregateQuery';
   import {
@@ -660,13 +661,7 @@
     {/if}
 
     {#if bulkEnabled && selectedIds.length > 0}
-      <div class="flex items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs lg:px-5">
-        <span>{t('schema.selected', { count: selectedIds.length })}</span>
-        <div class="flex items-center gap-2">
-          <button type="button" class="h-7 px-2.5 rounded-md border border-input bg-background hover:bg-accent cursor-pointer" onclick={() => { selected = {}; }}>{t('schema.clearSelection')}</button>
-          <button type="button" class="h-7 px-2.5 rounded-md bg-destructive text-white hover:bg-destructive/90 cursor-pointer" onclick={() => { bulkDeleteOpen = true; }}>{t('schema.bulkDelete')}</button>
-        </div>
-      </div>
+      <ListBulkToolbar {selectedIds} {items} fields={collection.fields} endpoint={collection.api_path || `/api/v1/admin/content/${type}`} onclear={() => { selected = {}; }} ondelete={() => { bulkDeleteOpen = true; }} onmutated={() => { selected = {}; tabCountsRefresh++; void loadItems(); }} />
     {/if}
     {#if importMessage}
       <p class="border-b border-border px-4 py-1.5 text-xs lg:px-5 {importFailed ? 'text-destructive' : 'text-muted-foreground'}" role={importFailed ? 'alert' : 'status'}>{importMessage}</p>

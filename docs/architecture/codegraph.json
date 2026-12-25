@@ -543,7 +543,7 @@
       "id": "internal/collections",
       "layer": "internal",
       "doc": "Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables.",
-      "files": 23,
+      "files": 24,
       "fan_in": 7,
       "fan_out": 3,
       "imports": [
@@ -565,7 +565,7 @@
       "id": "internal/collections/sqlstore",
       "layer": "internal",
       "doc": "Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables.",
-      "files": 10,
+      "files": 11,
       "fan_in": 1,
       "fan_out": 3,
       "imports": [
@@ -612,7 +612,7 @@
       "id": "internal/contenttypes",
       "layer": "internal",
       "doc": "Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a...",
-      "files": 49,
+      "files": 50,
       "fan_in": 8,
       "fan_out": 14,
       "imports": [
