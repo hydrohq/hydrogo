@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { api, ApiClientError } from '$lib/api/client';
+  import { confirmAction } from '$lib/confirm';
   import { brandingStore } from '$lib/stores/branding.svelte';
   import type { ApiResponse } from '$lib/api/types';
   import Badge from '$lib/components/ui/Badge.svelte';
@@ -37,6 +38,19 @@
 
   async function toggleProvider(provider: OAuthProviderStatus) {
     if (!provider.configured) return;
+    const enabling = !provider.enabled;
+    const ok = await confirmAction({
+      title: enabling
+        ? t('site.auth.confirm.enableTitle', { provider: provider.label })
+        : t('site.auth.confirm.disableTitle', { provider: provider.label }),
+      description: enabling
+        ? t('site.auth.confirm.enableDesc', { provider: provider.label })
+        : t('site.auth.confirm.disableDesc', { provider: provider.label }),
+      confirmLabel: enabling ? t('site.auth.enable') : t('site.auth.disable'),
+      cancelLabel: t('common.cancel'),
+      variant: enabling ? 'primary' : 'destructive',
+    });
+    if (!ok) return;
     savingId = provider.id;
     errorMessage = null;
     try {

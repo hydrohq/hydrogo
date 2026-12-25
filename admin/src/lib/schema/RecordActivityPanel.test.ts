@@ -2,8 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { api } from '$lib/api/client';
+import { confirmAction } from '$lib/confirm';
 import { i18n } from '$lib/i18n/index.svelte';
 import RecordActivityPanel from './RecordActivityPanel.svelte';
+
+vi.mock('$lib/confirm', () => ({
+  confirmAction: vi.fn(async () => true),
+}));
 
 vi.mock('$lib/api/client', async () => {
   const actual = await vi.importActual<typeof import('$lib/api/client')>('$lib/api/client');
@@ -23,6 +28,7 @@ describe('RecordActivityPanel', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(confirmAction).mockResolvedValue(true);
     i18n.locale = 'en';
     (api.get as any).mockImplementation((url: string) => {
       if (url.endsWith('/communications')) {
@@ -114,9 +120,14 @@ describe('RecordActivityPanel', () => {
       );
     });
 
-    // Delete note
+    // Delete note (cancel first, then confirm)
+    vi.mocked(confirmAction).mockResolvedValueOnce(false);
+    await fireEvent.click(screen.getByText('Delete'));
+    expect(api.delete).not.toHaveBeenCalled();
+
     await fireEvent.click(screen.getByText('Delete'));
     await waitFor(() => {
+      expect(confirmAction).toHaveBeenCalledTimes(2);
       expect(api.delete).toHaveBeenCalledWith('/api/v1/admin/content/deals/d1/notes/note_1');
     });
 

@@ -27,6 +27,7 @@
   let actionLoading = $state(false);
   let revokeConfirmOpen = $state(false);
   let deleteConfirmOpen = $state(false);
+  let toggleTarget = $state<Member | null>(null);
   let feedbackMessage = $state<{ type: 'success' | 'error'; text: string } | null>(null);
 
   let editEmail = $state('');
@@ -73,13 +74,23 @@
     }
   }
 
-  async function toggleActive(member: Member, e: MouseEvent) {
+  function toggleActive(member: Member, e: MouseEvent) {
     e.stopPropagation();
+    toggleTarget = member;
+  }
+
+  async function confirmToggleActive() {
+    if (!toggleTarget) return;
+    const member = toggleTarget;
+    actionLoading = true;
     try {
       await api.patch(`/api/v1/admin/members/${member.id}`, { active: !member.active });
       member.active = !member.active;
+      toggleTarget = null;
     } catch (err: any) {
       console.error('Update status failed:', err);
+    } finally {
+      actionLoading = false;
     }
   }
 
@@ -228,6 +239,19 @@
   loading={actionLoading}
   onconfirm={confirmDeleteMember}
   oncancel={() => { if (!actionLoading) deleteConfirmOpen = false; }}
+/>
+
+<ConfirmDialog
+  open={toggleTarget !== null}
+  title={toggleTarget?.active ? t('members.confirm.disableTitle') : t('members.confirm.enableTitle')}
+  description={toggleTarget?.active
+    ? t('members.confirm.disableDesc', { email: toggleTarget?.email ?? '' })
+    : t('members.confirm.enableDesc', { email: toggleTarget?.email ?? '' })}
+  confirmLabel={toggleTarget?.active ? t('members.disable') : t('members.enable')}
+  variant={toggleTarget?.active ? 'destructive' : 'primary'}
+  loading={actionLoading}
+  onconfirm={confirmToggleActive}
+  oncancel={() => { if (!actionLoading) toggleTarget = null; }}
 />
 
 <!-- Create Member Modal -->

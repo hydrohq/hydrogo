@@ -123,6 +123,8 @@ export const en = {
   'schema.attachment.errLoad': 'Failed to load attachments.',
   'schema.attachment.errUpload': 'Failed to upload attachment.',
   'schema.attachment.errDelete': 'Failed to delete attachment.',
+  'schema.attachment.confirmDeleteTitle': 'Delete attachment?',
+  'schema.attachment.confirmDeleteDesc': '"{name}" will be permanently removed from this record.',
   'schema.related.title': 'Related records',
   'schema.related.viewList': 'List',
   'schema.related.viewGraph': 'Graph',
@@ -155,6 +157,8 @@ export const en = {
   'schema.notes.errCreate': 'Failed to post note.',
   'schema.notes.errUpdate': 'Failed to update note.',
   'schema.notes.errDelete': 'Failed to delete note.',
+  'schema.notes.confirmDeleteTitle': 'Delete this note?',
+  'schema.notes.confirmDeleteDesc': 'This internal note will be permanently deleted.',
   'schema.comms.title': 'Communications',
   'schema.comms.empty': 'No communications sent for this record yet.',
   'schema.activity.tabComms': 'Comms',
@@ -337,6 +341,8 @@ export const en = {
   'schema.savedViews.update': 'Save changes',
   'schema.savedViews.saveFailed': 'Could not save view.',
   'schema.savedViews.deleteFailed': 'Could not delete view.',
+  'schema.savedViews.confirmDeleteTitle': 'Delete saved view?',
+  'schema.savedViews.confirmDeleteDesc': '"{name}" will be removed permanently.',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -464,6 +470,8 @@ export const tr: Record<keyof typeof en, string> = {
   'schema.attachment.errLoad': 'Ek dosyalar yüklenemedi.',
   'schema.attachment.errUpload': 'Ek dosya yüklenemedi.',
   'schema.attachment.errDelete': 'Ek dosya silinemedi.',
+  'schema.attachment.confirmDeleteTitle': 'Ek dosya silinsin mi?',
+  'schema.attachment.confirmDeleteDesc': '"{name}" bu kayıttan kalıcı olarak kaldırılacak.',
   'schema.related.title': 'İlişkili kayıtlar',
   'schema.related.viewList': 'Liste',
   'schema.related.viewGraph': 'Ağ',
@@ -496,6 +504,8 @@ export const tr: Record<keyof typeof en, string> = {
   'schema.notes.errCreate': 'Not eklenemedi.',
   'schema.notes.errUpdate': 'Not güncellenemedi.',
   'schema.notes.errDelete': 'Not silinemedi.',
+  'schema.notes.confirmDeleteTitle': 'Bu not silinsin mi?',
+  'schema.notes.confirmDeleteDesc': 'Bu iç not kalıcı olarak silinecek.',
   'schema.comms.title': 'İletişim Geçmişi',
   'schema.comms.empty': 'Bu kayıt için henüz gönderilmiş iletişim yok.',
   'schema.activity.tabComms': 'İletişim',
@@ -678,4 +688,6 @@ export const tr: Record<keyof typeof en, string> = {
   'schema.savedViews.update': 'Güncelle',
   'schema.savedViews.saveFailed': 'Görünüm kaydedilemedi.',
   'schema.savedViews.deleteFailed': 'Görünüm silinemedi.',
+  'schema.savedViews.confirmDeleteTitle': 'Kayıtlı görünüm silinsin mi?',
+  'schema.savedViews.confirmDeleteDesc': '"{name}" kalıcı olarak kaldırılacak.',
 };

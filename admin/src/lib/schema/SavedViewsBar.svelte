@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { api, ApiClientError } from '$lib/api/client';
+  import { confirmAction } from '$lib/confirm';
   import type { ApiResponse } from '$lib/api/types';
   import { t } from '$lib/i18n/index.svelte';
   import type { SavedView, SavedViewConfig } from './filterRules';
@@ -153,6 +154,14 @@
 
   async function deleteView() {
     if (!activeView?.is_owner || saving) return;
+    const ok = await confirmAction({
+      title: t('schema.savedViews.confirmDeleteTitle'),
+      description: t('schema.savedViews.confirmDeleteDesc', { name: activeView.name }),
+      confirmLabel: t('common.delete'),
+      cancelLabel: t('common.cancel'),
+      variant: 'destructive',
+    });
+    if (!ok) return;
     saving = true;
     errorMsg = '';
     try {

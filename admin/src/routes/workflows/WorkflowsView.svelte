@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '$lib/api/client';
+  import { confirmAction } from '$lib/confirm';
   import type {
     ApiResponse,
     WorkflowDefinition,
@@ -172,11 +173,22 @@
 
   async function toggleDefinition(def: WorkflowDefinition) {
     if (def.read_only) return;
+    const enabling = def.enabled === false;
+    const ok = await confirmAction({
+      title: enabling ? t('workflows.confirm.enableTitle') : t('workflows.confirm.disableTitle'),
+      description: enabling
+        ? t('workflows.confirm.enableDesc', { name: def.name || def.id })
+        : t('workflows.confirm.disableDesc', { name: def.name || def.id }),
+      confirmLabel: enabling ? t('members.enable') : t('members.disable'),
+      cancelLabel: t('common.cancel'),
+      variant: enabling ? 'primary' : 'destructive',
+    });
+    if (!ok) return;
     togglingId = def.id;
     clearError();
     try {
       await api.post(`/api/v1/admin/workflows/${encodeURIComponent(def.id)}/toggle`, {
-        enabled: def.enabled === false,
+        enabled: enabling,
       });
       await loadAll();
     } catch (err: any) {

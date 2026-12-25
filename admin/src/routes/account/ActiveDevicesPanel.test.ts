@@ -2,7 +2,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { api } from '$lib/api/client';
+import { confirmAction } from '$lib/confirm';
 import ActiveDevicesPanel from './ActiveDevicesPanel.svelte';
+
+vi.mock('$lib/confirm', () => ({
+  confirmAction: vi.fn(async () => true),
+}));
 
 vi.mock('$lib/api/client', () => ({
   api: {
@@ -15,9 +20,10 @@ vi.mock('$lib/api/client', () => ({
 describe('ActiveDevicesPanel', () => {
   afterEach(() => {
     vi.clearAllMocks();
+    vi.mocked(confirmAction).mockResolvedValue(true);
   });
 
-  it('lists self-service mobile devices, revokes a device, and revokes all', async () => {
+  it('lists self-service mobile devices, confirms revoke, skips on cancel, and revokes all', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({
       data: {
         devices: [
@@ -55,6 +61,12 @@ describe('ActiveDevicesPanel', () => {
     expect(await screen.findByText('Clinic iPad')).toBeTruthy();
     expect(api.get).toHaveBeenCalledWith('/api/v1/admin/account/devices');
 
+    // Cancel path does not delete
+    vi.mocked(confirmAction).mockResolvedValueOnce(false);
+    await fireEvent.click(screen.getByText('Revoke'));
+    expect(api.delete).not.toHaveBeenCalled();
+
+    // Confirm path deletes
     await fireEvent.click(screen.getByText('Revoke'));
     await waitFor(() => {
       expect(api.delete).toHaveBeenCalledWith('/api/v1/admin/account/devices/ios-1');

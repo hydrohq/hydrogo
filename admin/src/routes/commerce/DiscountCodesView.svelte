@@ -124,7 +124,16 @@
 
   async function toggle(item: DiscountCode) {
     feedback = '';
-    if (item.active && !(await confirmAction({ title: t('commerce.confirm.disableTitle'), description: t('commerce.confirm.disableDesc', { code: item.code }), confirmLabel: t('commerce.confirm.disableButton'), cancelLabel: t('commerce.confirm.keep'), variant: 'destructive' }))) return;
+    const ok = await confirmAction({
+      title: item.active ? t('commerce.confirm.disableTitle') : t('commerce.confirm.enableTitle'),
+      description: item.active
+        ? t('commerce.confirm.disableDesc', { code: item.code })
+        : t('commerce.confirm.enableDesc', { code: item.code }),
+      confirmLabel: item.active ? t('commerce.confirm.disableButton') : t('commerce.confirm.enableButton'),
+      cancelLabel: t('commerce.confirm.keep'),
+      variant: item.active ? 'destructive' : 'primary',
+    });
+    if (!ok) return;
     try {
       await api.post(`/api/v1/admin/commerce/discount-codes/${encodeURIComponent(item.id)}/active`, { active: !item.active });
       await load();

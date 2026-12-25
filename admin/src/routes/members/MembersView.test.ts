@@ -71,19 +71,28 @@ describe('MembersView', () => {
     expect(screen.getByText('dave@example.com')).toBeTruthy();
   });
 
-  it('toggles a member active state from the row button', async () => {
+  it('toggles a member active state from the row button through the confirm dialog and supports cancel', async () => {
     // Arrange
     vi.mocked(api.get).mockResolvedValue({ data: [member()] });
     vi.mocked(api.patch).mockResolvedValue({});
     render(MembersView, { props: {} });
     await waitFor(() => expect(screen.getByText('carol@example.com')).toBeTruthy());
 
-    // Act
-    await fireEvent.click(screen.getByText('Disable'));
+    // Cancel path does not call API
+    await fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(api.patch).not.toHaveBeenCalled();
+
+    // Confirm path disables member
+    await fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+    const dialog = screen.getByRole('alertdialog');
+    const confirmBtn = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Disable')!;
+    await fireEvent.click(confirmBtn);
 
     // Assert
-    expect(api.patch).toHaveBeenCalledWith('/api/v1/admin/members/m1', { active: false });
-    await waitFor(() => expect(screen.getByText('Enable')).toBeTruthy());
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/v1/admin/members/m1', { active: false }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Enable' })).toBeTruthy());
   });
 
   it('opens the detail modal and marks the email verified', async () => {
