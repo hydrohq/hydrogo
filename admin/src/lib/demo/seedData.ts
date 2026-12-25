@@ -256,14 +256,14 @@ export function createInitialDemoState(): DemoState {
     news: [
       {
         id: 'nw_015',
-        title: 'HydroGo v0.20.1 — Confirmation Guardrails Across Admin Actions',
+        title: 'HydroGo v0.21.0 — Declarative YAML Confirmations, Styles & Field UX',
         slug: 'hydrogo-v018-release',
         category: 'Release',
         status: 'published',
         featured: true,
         author_name: 'admin@example.com',
         summary: 'Editable Dashboard Studio, compound filter builder, saved team views, record-targeted audit timelines, and clearer ERP-lite onboarding.',
-        body: 'v0.20.1 adds consistent 13-locale confirmation dialogs across 12 destructive and toggle admin actions including member disable/enable, workflow toggles/delete, device & session revocation, OAuth provider toggles, saved views, attachments, notes, dashboard tabs, demo reset, and discount code re-enable.',
+        body: 'v0.21.0 extends content-type YAML with declarative confirm prompts (including typed require_text gates), semantic button styles, multi-language action/transition labels, field help/placeholder/default values, ListBulkToolbar bulk_actions support, and extended hydro i18n check auditing.',
         published_at: daysAgoIso(0),
         created_at: daysAgoIso(1),
         updated_at: daysAgoIso(0),
@@ -330,7 +330,7 @@ export function createInitialDemoState(): DemoState {
       changelog: [
         {
           id: 'chg_015',
-          version: 'v0.20.1',
+          version: 'v0.21.0',
           summary: 'Editable Dashboard Studio, compound filter builder, saved views, column picker, active-module OpenAPI filtering, and starter ERP/CRM samples.',
           status: 'published',
           updated_at: daysAgoIso(0),
@@ -443,7 +443,7 @@ export function createInitialDemoState(): DemoState {
       { id: 'aud_06', at: daysAgoIso(4), action: 'schema.update', resource: 'content_types', actor: 'admin@example.com', target: 'changelog', request_id: 'req_3e1099cc8877', after_json: JSON.stringify({ ip: '127.0.0.1', method: 'PATCH', email: 'admin@example.com' }) },
     ],
     notifications: [
-      { id: 'ntf_01', title: 'v0.20.1 Live Sandbox Ready', message: 'Try the elevated Admin Studio with confirmation dialogs across members, workflows, devices, OAuth providers, notes, attachments & more.', read: false, created_at: daysAgoIso(0) },
+      { id: 'ntf_01', title: 'v0.21.0 Live Sandbox Ready', message: 'Open an approved invoice to try YAML field help text, danger Void transition with typed VOID confirmation, and localized record actions.', read: false, created_at: daysAgoIso(0) },
       { id: 'ntf_02', title: 'Security Check Passed', message: 'Signed update manifest verified and system health checks passed.', read: true, created_at: daysAgoIso(1) },
     ],
     dashboards: erp.dashboards,
@@ -469,7 +469,7 @@ export function createInitialDemoState(): DemoState {
       window_end_hour: 5,
       env_locked: false,
       last_outcome: 'applied',
-      last_applied_version: '0.20.1',
+      last_applied_version: '0.21.0',
     },
     telemetryState: {
       state: 'enabled',
