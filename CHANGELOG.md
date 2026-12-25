@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-25
+
+### Declarative YAML Confirmations, Semantic Styles & Field UX (`#233`)
+- **Declarative Confirmations (`confirm:`):** Added shorthand (`confirm: true` / `false`) and full mapping support (`title`/`titles`, `message`/`messages`, `button`/`buttons`, `style`, `require_text`) on `actions`, `states.transitions`, and `conversions` with strict YAML key validation. Added typed confirmation input gating (`ConfirmDialog` `requireText`) across all 13 locales.
+- **Semantic Styles & Multi-Language Labels:** Added `style` (`default` | `primary` | `danger`) and `labels` on `actions`, `states.transitions`, and `conversions`, applied reactively in `FormActionsCard`, `FormStateStepper`, `FormWorkflowCard`, `GenericFormView`, `GenericItemModal`, and `ListBulkToolbar`.
+- **Field UX Primitives:** Added `help`/`helps`, `placeholder`/`placeholders`, and validated `default` values (disallowed on server-managed, unique, and state fields).
+- **Bulk Actions Toolbar:** `ListBulkToolbar` now renders declared `bulk_actions` with permission checks, styling, optional `ActionInputModal`, `confirm`, and `Idempotency-Key`.
+- **`hydro i18n check` & Docs:** Extended static YAML i18n auditing to cover `help`/`helps`, `placeholder`/`placeholders`, action/transition `label`/`labels`, and `confirm` locale maps. Documented in `docs/content-types.md` and showcased on `invoices` in the live demo sandbox.
+
 ## [0.20.1] - 2026-12-25
 
 ### Admin Confirmation Guardrails (`#231`)

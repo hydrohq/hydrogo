@@ -389,7 +389,7 @@ export async function handleDemoRequest<T>(
       window_end_hour: 5,
       env_locked: false,
       last_outcome: 'applied',
-      last_applied_version: '0.20.1',
+      last_applied_version: '0.21.0',
     };
     if (method === 'POST' || method === 'PUT') {
       const next = {
@@ -409,15 +409,15 @@ export async function handleDemoRequest<T>(
   if (path.startsWith('/api/v1/admin/system/updates')) {
     return {
       data: {
-        current_version: '0.20.1',
-        latest_version: '0.20.1',
+        current_version: '0.21.0',
+        latest_version: '0.21.0',
         update_available: false,
         edition: 'core',
         runtime_mode: 'standalone',
         can_self_update: true,
         auto_update_allowed: false,
         change_type: 'none',
-        notes: '### HydroGo v0.20.1\n- Added confirmation dialogs across 12 destructive & toggle admin actions (members, workflows, devices, sessions, OAuth providers, saved views, attachments, notes, dashboard tabs, demo reset, discount code re-enable)\n- Full 13-locale i18n parity and cancel/confirm unit test coverage',
+        notes: '### HydroGo v0.21.0\n- Declarative YAML `confirm` prompts (`true`/`false` or mapping with `titles`/`messages`/`buttons`/`style`/`require_text`) on `actions`, `states.transitions`, and `conversions`\n- Semantic `style` (`default`/`primary`/`danger`) and localized `labels` across forms, steppers, and `ListBulkToolbar`\n- Field UX metadata: `help`/`helps`, `placeholder`/`placeholders`, and validated `default` values\n- Extended `hydro i18n check`, docs (`docs/content-types.md`), and live `invoices` sandbox showcase',
         checked_at: new Date().toISOString(),
       },
     } as T;
@@ -427,7 +427,7 @@ export async function handleDemoRequest<T>(
     const cur = state.telemetryState ?? { state: 'enabled', enabled: true, env_locked: false };
     const preview_payload = {
       install_id: 'demo-00000000-0000-4000-8000-000000000001',
-      version: '0.20.1',
+      version: '0.21.0',
       edition: 'core',
       os: 'linux',
       arch: 'arm64',
@@ -496,7 +496,7 @@ export async function handleDemoRequest<T>(
   if (path.startsWith('/api/v1/admin/system')) {
     return {
       data: {
-        version: '0.20.1',
+        version: '0.21.0',
         go_version: 'go1.27.5',
         dialect: 'sqlite',
         capacity_profile: 'standard',
