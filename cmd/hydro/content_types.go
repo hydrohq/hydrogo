@@ -81,6 +81,7 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 	// sanitized on save are still served to storefronts that use innerHTML.
 	attStore := attDeps.store
 	attBlobs := attDeps.blobs
+	writeIdempotency := contenttypes.NewIdempotencyStore(contenttypes.DefaultIdempotencyEntries)
 	public := contenttypes.PublicAPI{
 		Service:          service,
 		Types:            types,
@@ -92,24 +93,26 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 		ResolvePrincipal: principalResolver,
 		Attachments:      attStore,
 		AttachmentBlobs:  attBlobs,
+		Idempotency:      writeIdempotency,
 	}
 	admin := contenttypes.AdminAPI{
-		Service:         service,
-		Types:           types,
-		TypesFunc:       provider,
-		TypesForContext: ctxProvider,
-		Locales:         locales,
-		Presence:        presence,
-		Actor:           contentTypeActor,
-		Subject:         contentTypeActor,
-		Hook:            hook,
-		Audit:           detailAudit,
-		Authorize:       contentTypeAccess,
-		Can:             contentTypeCan,
-		Print:           printEngine,
-		PDFConverter:    pdfConverter,
-		Attachments:     attStore,
-		AttachmentBlobs: attBlobs,
+		Service:          service,
+		Types:            types,
+		TypesFunc:        provider,
+		TypesForContext:  ctxProvider,
+		Locales:          locales,
+		Presence:         presence,
+		Actor:            contentTypeActor,
+		Subject:          contentTypeActor,
+		Hook:             hook,
+		Audit:            detailAudit,
+		Authorize:        contentTypeAccess,
+		Can:              contentTypeCan,
+		Print:            printEngine,
+		PDFConverter:     pdfConverter,
+		Attachments:      attStore,
+		AttachmentBlobs:  attBlobs,
+		WriteIdempotency: writeIdempotency,
 	}
 	if timelineOpts.Activity != nil {
 		admin.Activity = timelineOpts.Activity
