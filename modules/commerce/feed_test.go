@@ -128,3 +128,68 @@ func TestRenderMerchantFeed(t *testing.T) {
 		t.Errorf("empty description should fall back to title, got %q", second.Description)
 	}
 }
+
+func TestRenderMetaCatalogFeed(t *testing.T) {
+	data, err := RenderMetaCatalogFeed(MerchantFeed{
+		Title: "Meta Store",
+		Link:  "https://shop.example.test",
+		Items: []MerchantFeedItem{
+			{
+				ID:          "SKU-BLUE-M",
+				ItemGroupID: "SKU-GROUP",
+				Title:       "Merino Sweater - M / Navy",
+				Description: "<p>Soft <b>merino</b> wool.</p>",
+				Link:        "https://shop.example.test/products/merino",
+				ImageLink:   "https://shop.example.test/media/navy-m.webp",
+				Available:   7,
+				PriceCents:  129900,
+				Currency:    "TRY",
+				Brand:       "Meta Store",
+				Size:        "M",
+				Color:       "Navy",
+			},
+			{
+				ID:         "SKU-OUT",
+				Title:      "Sold Out Cap",
+				Link:       "https://shop.example.test/products/cap",
+				ImageLink:  "https://shop.example.test/media/cap.webp",
+				Available:  -2,
+				PriceCents: 35000,
+				Currency:   "TRY",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("RenderMetaCatalogFeed: %v", err)
+	}
+	var parsed struct {
+		Channel struct {
+			Items []struct {
+				ID           string `xml:"id"`
+				ItemGroupID  string `xml:"item_group_id"`
+				Availability string `xml:"availability"`
+				Inventory    *int   `xml:"inventory"`
+				Color        string `xml:"color"`
+				Size         string `xml:"size"`
+				Price        string `xml:"price"`
+			} `xml:"item"`
+		} `xml:"channel"`
+	}
+	if err := xml.Unmarshal(data, &parsed); err != nil {
+		t.Fatalf("unmarshal meta xml: %v\n%s", err, string(data))
+	}
+	if len(parsed.Channel.Items) != 2 {
+		t.Fatalf("item count = %d, want 2", len(parsed.Channel.Items))
+	}
+	inStock := parsed.Channel.Items[0]
+	if inStock.Availability != "in stock" || inStock.Inventory == nil || *inStock.Inventory != 7 {
+		t.Fatalf("in-stock item = %+v", inStock)
+	}
+	if inStock.ItemGroupID != "SKU-GROUP" || inStock.Color != "Navy" || inStock.Size != "M" {
+		t.Fatalf("variant fields missing: %+v", inStock)
+	}
+	outStock := parsed.Channel.Items[1]
+	if outStock.Availability != "out of stock" || outStock.Inventory == nil || *outStock.Inventory != 0 {
+		t.Fatalf("out-of-stock item = %+v", outStock)
+	}
+}

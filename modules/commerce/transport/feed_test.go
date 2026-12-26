@@ -60,5 +60,39 @@ func TestGoogleShoppingFeedEndpoint(t *testing.T) {
 		if !strings.Contains(body, "<g:id>VAR-1</g:id>") || !strings.Contains(body, "<g:availability>in_stock</g:availability>") {
 			t.Fatalf("%s unexpected XML body: %s", path, body)
 		}
+		if etag := rec.Header().Get("ETag"); etag == "" {
+			t.Fatalf("%s missing ETag header", path)
+		} else {
+			req304 := httptest.NewRequest(http.MethodGet, path, nil)
+			req304.Header.Set("If-None-Match", etag)
+			rec304 := httptest.NewRecorder()
+			mux.ServeHTTP(rec304, req304)
+			if rec304.Code != http.StatusNotModified {
+				t.Fatalf("%s conditional status = %d, want 304", path, rec304.Code)
+			}
+		}
+	}
+
+	for _, path := range []string{"/feeds/meta-catalog.xml", "/api/v1/commerce/feeds/meta-catalog.xml"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200", path, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "<g:availability>in stock</g:availability>") || !strings.Contains(body, "<g:inventory>5</g:inventory>") {
+			t.Fatalf("%s unexpected Meta XML body: %s", path, body)
+		}
+		etag := rec.Header().Get("ETag")
+		if etag == "" {
+			t.Fatalf("%s missing ETag header", path)
+		}
+		req304 := httptest.NewRequest(http.MethodGet, path, nil)
+		req304.Header.Set("If-None-Match", "W/"+etag)
+		rec304 := httptest.NewRecorder()
+		mux.ServeHTTP(rec304, req304)
+		if rec304.Code != http.StatusNotModified {
+			t.Fatalf("%s weak If-None-Match status = %d, want 304", path, rec304.Code)
+		}
 	}
 }

@@ -110,6 +110,8 @@ func (h Handler) Routes() []Route {
 		{Pattern: "GET /api/v1/commerce/checkout-config", Handler: http.HandlerFunc(h.getCheckoutConfig)},
 		{Pattern: "GET /api/v1/commerce/google-shopping.xml", Handler: http.HandlerFunc(h.getGoogleShoppingFeed)},
 		{Pattern: "GET /google-shopping.xml", Handler: http.HandlerFunc(h.getGoogleShoppingFeed)},
+		{Pattern: "GET /feeds/meta-catalog.xml", Handler: http.HandlerFunc(h.getMetaCatalogFeed)},
+		{Pattern: "GET /api/v1/commerce/feeds/meta-catalog.xml", Handler: http.HandlerFunc(h.getMetaCatalogFeed)},
 		{Pattern: "POST /api/v1/commerce/orders/lookup", Handler: http.HandlerFunc(h.lookupOrder)},
 		{Pattern: "GET /api/v1/commerce/orders/{id}", Handler: http.HandlerFunc(h.getOrder)},
 		{Pattern: "POST /api/v1/commerce/orders/{id}/payment", Handler: http.HandlerFunc(h.startOrderPayment)},

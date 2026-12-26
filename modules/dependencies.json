@@ -1,9 +1,15 @@
 {
+  "modules/integrations": [],
   "modules/invoicing": [
     "modules/commerce"
   ],
   "modules/ledger": [],
+  "modules/marketing": [
+    "modules/commerce",
+    "modules/integrations"
+  ],
   "modules/members": [],
+  "modules/messaging": [],
   "modules/news": [],
   "modules/pages": [
     "modules/seo",

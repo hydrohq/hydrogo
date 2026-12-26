@@ -159,6 +159,7 @@ func (a *serveApp) startWorkers() {
 				a.spawn(func() { runCommerceInvoiceWorker(ctx, a, invoiceProvider, logger, stderr) })
 			}
 		}
+		a.startMarketingWorkers(ctx, db, logger)
 	}
 	if !cfg.SafeMode && !cgiMode && (modules["pages"] || modules["news"] || modules["commerce"] || (modules["collections"] && subscribesToContent(cfg.Webhooks)) || (modules["site"] && subscribesToSite(cfg.Webhooks)) || (modules["members"] && subscribesToMember(cfg.Webhooks))) {
 		a.spawn(func() {
