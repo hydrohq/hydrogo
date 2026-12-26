@@ -278,7 +278,7 @@ jobs:
         run: go run ./tools/confirmguard
       - name: Enforce internal module boundaries
         if: needs.changes.outputs.docs_only != 'true'
-        run: go run ./tools/moduleguard -root modules -allow modules/api -dependencies modules/dependencies.json -optional modules/payments,modules/shipping,modules/invoicing
+        run: go run ./tools/moduleguard -root modules -allow modules/api -dependencies modules/dependencies.json -optional modules/payments,modules/shipping,modules/invoicing,modules/marketing,modules/messaging,modules/integrations
       - name: Enforce migration metadata consistency
         if: needs.changes.outputs.docs_only != 'true'
         run: go run ./tools/migrationguard -root migrations
