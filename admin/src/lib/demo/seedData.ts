@@ -256,14 +256,14 @@ export function createInitialDemoState(): DemoState {
     news: [
       {
         id: 'nw_015',
-        title: 'HydroGo v0.21.0 — Declarative YAML Confirmations, Styles & Field UX',
+        title: 'HydroGo v0.22.0 — Native Verification, Fuzzing & Confirm Guardrails',
         slug: 'hydrogo-v018-release',
         category: 'Release',
         status: 'published',
         featured: true,
         author_name: 'admin@example.com',
-        summary: 'Editable Dashboard Studio, compound filter builder, saved team views, record-targeted audit timelines, and clearer ERP-lite onboarding.',
-        body: 'v0.21.0 extends content-type YAML with declarative confirm prompts (including typed require_text gates), semantic button styles, multi-language action/transition labels, field help/placeholder/default values, ListBulkToolbar bulk_actions support, and extended hydro i18n check auditing.',
+        summary: 'Built-in hydro verify --live audits, Playwright UI/API testgen with drift checks, tools/confirmguard, 3,267-case security matrix, and Go native fuzzing.',
+        body: 'v0.22.0 adds a zero-external-tool verification suite: hydro verify --live --strict, hydro generate tests --ui --check, tools/confirmguard, concurrency invariants (ledger, idempotency, gap-free sequences, audit hash chain), Go native fuzz targets, a 120-render desktop/mobile/light/dark/EN/TR/AR RTL audit, and nightly QA.',
         published_at: daysAgoIso(0),
         created_at: daysAgoIso(1),
         updated_at: daysAgoIso(0),
@@ -330,7 +330,7 @@ export function createInitialDemoState(): DemoState {
       changelog: [
         {
           id: 'chg_015',
-          version: 'v0.21.0',
+          version: 'v0.22.0',
           summary: 'Editable Dashboard Studio, compound filter builder, saved views, column picker, active-module OpenAPI filtering, and starter ERP/CRM samples.',
           status: 'published',
           updated_at: daysAgoIso(0),
@@ -443,7 +443,7 @@ export function createInitialDemoState(): DemoState {
       { id: 'aud_06', at: daysAgoIso(4), action: 'schema.update', resource: 'content_types', actor: 'admin@example.com', target: 'changelog', request_id: 'req_3e1099cc8877', after_json: JSON.stringify({ ip: '127.0.0.1', method: 'PATCH', email: 'admin@example.com' }) },
     ],
     notifications: [
-      { id: 'ntf_01', title: 'v0.21.0 Live Sandbox Ready', message: 'Open an approved invoice to try YAML field help text, danger Void transition with typed VOID confirmation, and localized record actions.', read: false, created_at: daysAgoIso(0) },
+      { id: 'ntf_01', title: 'v0.22.0 Live Sandbox Ready', message: 'Includes declarative YAML confirm/require_text UX plus v0.22.0 native verification (`hydro verify --live`, `confirmguard`, fuzzing & nightly QA).', read: false, created_at: daysAgoIso(0) },
       { id: 'ntf_02', title: 'Security Check Passed', message: 'Signed update manifest verified and system health checks passed.', read: true, created_at: daysAgoIso(1) },
     ],
     dashboards: erp.dashboards,
@@ -469,7 +469,7 @@ export function createInitialDemoState(): DemoState {
       window_end_hour: 5,
       env_locked: false,
       last_outcome: 'applied',
-      last_applied_version: '0.21.0',
+      last_applied_version: '0.22.0',
     },
     telemetryState: {
       state: 'enabled',

@@ -113,6 +113,8 @@ hydro sdk generate --content-types-dir content-types --out ./sdk --lang typescri
 - **Operational Alerts & Outbox Webhooks:** Fan out order and drift alerts to Slack, Discord, and Telegram, and connect n8n / Zapier / Make via HMAC-SHA256 webhooks.
 - **Community MIT & Ecosystem Packs:** Add [`hydro-stripe`](https://github.com/hydrohq/hydro-stripe) (Checkout, Subscriptions, Portal), [`hydro-paddle`](https://github.com/hydrohq/hydro-paddle) (Paddle Billing v2 MoR), [`hydro-meilisearch`](https://github.com/hydrohq/hydro-meilisearch), or commercial **Regional Pack: Turkey** (`hydro-modules`). Enterprise Suite connectors (SAML 2.0, SCIM 2.0, SIEM, Shippo, Stripe Tax, Xero, Twilio) are in **Early Access / Commercial Roadmap** on top of core compile-time add-on hooks — see [hydrogo.dev/integrations](https://hydrogo.dev/integrations).
 - **Scope & Architecture Boundaries:** Core provides **ERP-lite operational primitives** (master-detail exact-decimal lines, human-in-the-loop approvals, immutable cancel/amend, opt-in double-entry ledger primitive), not monolithic country-specific tax, e-invoice, or bank suites (which live in external modules). Declarative YAML files in `workflows/` remain the single source of truth for automation (Visual Workflow Studio edits/visualizes over that model), while `workflows`, `ledger`, `push`, and `commerce` stay opt-in until enabled in `config.yaml`.
+- **Declarative CRM & ERP-Lite Workflows (`v0.19`–`v0.21`):** Document conversion chains (`conversions:`), record notes/`@mentions`/unified comms timeline, transactional bulk edit & atomic record merge, Trial Balance & AR/AP Aging reports, plus declarative YAML `confirm:` (with typed `require_text` gates), semantic `style`, multi-language `labels`, and field `help`/`placeholder`/`default`.
+- **Built-In Verification & Automated Testing (`v0.22`):** Zero-external-tool verification with `hydro verify --live --strict` (static PII/confirm/state/i18n + live RBAC/validation/CAS/transition checks), `hydro generate tests --ui --check` (Playwright API + UI specs with drift detection), `hydro i18n check`, `tools/confirmguard`, a 3,267-case live route security matrix, concurrency invariants, Go native fuzzing, and nightly 120-render UI/RTL audits.
 - **Standalone Auto-TLS (`--ssl=auto`):** Run `hydro serve --config config.yaml --ssl=auto --domain cms.example.com` for automatic Let's Encrypt HTTPS, HSTS, and secure cookies without a reverse proxy.
 - **Native MCP Server:** Built-in `stdio` (`hydro mcp --config config.yaml`) and HTTP (`/api/v1/mcp`) JSON-RPC server exposing 8 tools: `list_content_types` (`schema_list`), `define_content_type` (`schema_apply`), `query_collection` (`content_query`), `mutate_record` (`content_mutate`), `system_info`, `system_verify_audit`, `workflow_list`, and `workflow_runs` (the last two when workflows are enabled).
 - **Tamper-Evident Audit & Forced RLS:** Fail-closed `app.tenant_id` PostgreSQL Row-Level Security and SHA-256 hash-chained audit logs (`hydro audit verify`).
@@ -162,7 +164,7 @@ Run `go run ./tools/bench` to measure your own machine, or point it at a running
 
 | Directory | Purpose |
 |---|---|
-| `cmd/hydro/` | CLI commands (`serve`, `new`, `doctor`, `mcp`, `migrate`, `backup`, `sdk`, `service-account`) |
+| `cmd/hydro/` | CLI commands (`serve`, `new`, `doctor`, `verify`, `generate`, `i18n`, `mcp`, `migrate`, `backup`, `sdk`, `service-account`) |
 | `admin/` | Svelte 5 + TypeScript + Tailwind embedded admin panel SPA |
 | `internal/` | Engine core: database abstraction, collections, cache, security, MCP, media, auth |
 | `modules/` | Domain modules: `pages`, `news`, `members`, `site`, `seo`, `commerce` |
@@ -170,7 +172,7 @@ Run `go run ./tools/bench` to measure your own machine, or point it at a running
 | `migrations/` | Dialect-complete SQL migrations (SQLite, PostgreSQL, MySQL) |
 | `packages/client/` | `@hydrohq/client` typed TypeScript API client |
 | `examples/` | Backend examples: `side-service` (daemon integration), `benchmark` (load schemas) |
-| `tools/` | Development harness: `devserver`, `check` (CI runner), `bench` (load testing) |
+| `tools/` | Development harness: `devserver`, `check` (CI runner), `confirmguard`, `codeguard`, `bench` (load testing) |
 | `docs/` | Architecture Decision Records (ADRs), deployment guides, and API documentation |
 
 ---
