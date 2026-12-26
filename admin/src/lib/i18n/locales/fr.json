@@ -2900,5 +2900,22 @@
   "commerce.confirm.enableDesc": "Les clients pourront réutiliser {code} lors du paiement.",
   "commerce.confirm.enableButton": "Activer",
   "confirm.typeToConfirm": "Tapez « {text} » pour confirmer",
-  "confirm.typePlaceholder": "Saisissez {text}"
+  "confirm.typePlaceholder": "Saisissez {text}",
+  "schema.format.label": "Format",
+  "schema.format.none": "Brut (sans format)",
+  "schema.format.email": "E-mail",
+  "schema.format.phone": "Téléphone",
+  "schema.format.url": "URL",
+  "schema.format.currency": "Devise",
+  "schema.format.percent": "Pourcentage",
+  "schema.format.rating": "Note (0–5)",
+  "schema.format.currencyCode": "Code devise ISO",
+  "schema.format.sendEmail": "Envoyer un e-mail",
+  "schema.format.callPhone": "Appeler",
+  "schema.format.openLink": "Ouvrir le lien",
+  "schema.format.starLabel": "{count} étoiles",
+  "schema.inline.editCell": "Modifier {field}",
+  "schema.inline.doubleClickHint": "Double-cliquez ou appuyez sur Entrée pour modifier",
+  "schema.inline.resizeColumn": "Redimensionner la colonne {field}",
+  "schema.inline.saveFailed": "Impossible de mettre à jour la cellule."
 }

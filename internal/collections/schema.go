@@ -118,7 +118,12 @@ type Field struct {
 	Rollup *Rollup `json:"rollup,omitempty"`
 	// Fields are the nested row definitions of a lines field: simple kinds
 	// only, no relations and no further nesting (see lines.go).
-	Fields []Field `json:"fields,omitempty"`
+	// Format adds semantic validation and UI presentation hints (email, phone,
+	// url for text; currency, percent, rating for number).
+	Format        string  `json:"format,omitempty"`
+	Currency      string  `json:"currency,omitempty"`
+	CurrencyField string  `json:"currency_field,omitempty"`
+	Fields        []Field `json:"fields,omitempty"`
 	// MinRows and MaxRows bound the rows of a lines field (max 500).
 	MinRows *int `json:"min_rows,omitempty"`
 	MaxRows *int `json:"max_rows,omitempty"`
@@ -223,6 +228,9 @@ func (s Schema) Validate() error {
 		}
 		if field.Encrypted && (field.Kind != Text || field.Localized || field.Unique || field.Sequence != nil) {
 			return ErrInvalidSchema
+		}
+		if err := s.validateFieldFormat(field); err != nil {
+			return err
 		}
 		if field.Min != nil && math.IsNaN(*field.Min) || field.Max != nil && math.IsNaN(*field.Max) || field.Min != nil && field.Max != nil && *field.Min > *field.Max {
 			return ErrInvalidSchema
@@ -393,7 +401,7 @@ func validateValue(field Field, value any) error {
 	default:
 		return ErrInvalidRecord
 	}
-	return nil
+	return validateFormattedValue(field, value)
 }
 
 // fitsDecimals reports whether n has at most places decimal places and is

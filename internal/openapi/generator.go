@@ -42,7 +42,22 @@ func FieldToSchema(f contenttypes.Field) map[string]any {
 func fieldValueSchema(f contenttypes.Field) map[string]any {
 	switch f.Kind {
 	case "number":
-		return map[string]any{"type": "number"}
+		schema := map[string]any{"type": "number"}
+		if f.Format == "rating" {
+			if f.Min == nil {
+				schema["minimum"] = 0
+			}
+			if f.Max == nil {
+				schema["maximum"] = 5
+			}
+		}
+		if f.Min != nil {
+			schema["minimum"] = *f.Min
+		}
+		if f.Max != nil {
+			schema["maximum"] = *f.Max
+		}
+		return schema
 	case "boolean":
 		return map[string]any{"type": "boolean"}
 	case "date":
@@ -103,6 +118,12 @@ func fieldValueSchema(f contenttypes.Field) map[string]any {
 			},
 		}
 	default: // text, textarea, richtext, etc.
+		if f.Format == "email" {
+			return map[string]any{"type": "string", "format": "email"}
+		}
+		if f.Format == "url" {
+			return map[string]any{"type": "string", "format": "uri"}
+		}
 		return map[string]any{"type": "string"}
 	}
 }

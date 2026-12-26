@@ -89,6 +89,7 @@ func (a AdminAPI) batch(w http.ResponseWriter, r *http.Request) {
 		inTx := a
 		inTx.hooksDone = true
 		inTx.Service = tx
+		inTx.Audit = nil
 		for index, operation := range input.Operations {
 			result, err := inTx.runBatchOperation(r, index, operation, results)
 			if err != nil {
@@ -117,6 +118,22 @@ func (a AdminAPI) batch(w http.ResponseWriter, r *http.Request) {
 			api.WriteError(w, r, http.StatusInternalServerError, "request could not be completed", nil)
 		}
 		return
+	}
+	if a.Audit != nil {
+		for _, res := range results {
+			def, ok := definitionByID(a.types(), res.Type)
+			if !ok || def.Revisions {
+				continue
+			}
+			switch res.Op {
+			case "create":
+				a.recordContentAudit(r, "content.create", res.Type, res.ID, nil, res.Record)
+			case "update":
+				a.recordContentAudit(r, "content.update", res.Type, res.ID, nil, res.Record)
+			case "delete":
+				a.recordContentAudit(r, "content.delete", res.Type, res.ID, nil, nil)
+			}
+		}
 	}
 	api.WriteData(w, http.StatusOK, map[string]any{"results": results}, nil)
 }

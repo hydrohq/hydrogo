@@ -2900,5 +2900,22 @@
   "commerce.confirm.enableDesc": "顾客在结账时将可再次使用 {code}。",
   "commerce.confirm.enableButton": "启用",
   "confirm.typeToConfirm": "请输入 “{text}” 以确认",
-  "confirm.typePlaceholder": "输入 {text}"
+  "confirm.typePlaceholder": "输入 {text}",
+  "schema.format.label": "格式",
+  "schema.format.none": "纯文本（无格式）",
+  "schema.format.email": "电子邮箱",
+  "schema.format.phone": "电话",
+  "schema.format.url": "URL",
+  "schema.format.currency": "货币",
+  "schema.format.percent": "百分比",
+  "schema.format.rating": "评分 (0–5)",
+  "schema.format.currencyCode": "ISO 货币代码",
+  "schema.format.sendEmail": "发送邮件",
+  "schema.format.callPhone": "拨打电话",
+  "schema.format.openLink": "打开链接",
+  "schema.format.starLabel": "{count} 星",
+  "schema.inline.editCell": "编辑 {field}",
+  "schema.inline.doubleClickHint": "双击或按 Enter 编辑",
+  "schema.inline.resizeColumn": "调整 {field} 列宽",
+  "schema.inline.saveFailed": "更新单元格失败。"
 }

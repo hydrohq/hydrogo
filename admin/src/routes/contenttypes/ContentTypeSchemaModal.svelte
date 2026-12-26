@@ -28,6 +28,8 @@
     many?: boolean;
     value_field?: string;
     widget?: string;
+    format?: string;
+    currency?: string;
     private?: boolean;
     [key: string]: unknown;
   }
@@ -54,6 +56,8 @@
     label: string;
     kind: string;
     widget: string;
+    format: string;
+    currency: string;
     required: boolean;
     list: boolean;
     searchable: boolean;
@@ -147,6 +151,8 @@
         label: f.label,
         kind: f.kind,
         widget: f.widget || '',
+        format: f.format || '',
+        currency: f.currency || '',
         required: !!f.required,
         list: !!f.list,
         searchable: !!f.searchable,
@@ -187,6 +193,8 @@
           label: 'Title',
           kind: 'text',
           widget: '',
+          format: '',
+          currency: '',
           required: true,
           list: true,
           searchable: true,
@@ -225,6 +233,8 @@
         label: '',
         kind: 'text',
         widget: '',
+        format: '',
+        currency: '',
         required: false,
         list: true,
         searchable: false,
@@ -249,6 +259,8 @@
         label: count > 1 ? `${cap} ${count}` : cap,
         kind,
         widget: '',
+        format: '',
+        currency: '',
         required: false,
         list: true,
         searchable: kind === 'text' || kind === 'richtext' || kind === 'textarea',
@@ -316,6 +328,8 @@
           }
         } else if (out.kind === 'relation') {
           delete out.widget;
+          delete out.format;
+          delete out.currency;
           delete out.value_field;
           out.to = f.to.trim();
           if (f.many) out.many = true;
@@ -324,6 +338,18 @@
           delete out.to;
           delete out.many;
           delete out.value_field;
+          if ((out.kind === 'text' && !f.widget) || out.kind === 'number') {
+            if (f.format) out.format = f.format;
+            else delete out.format;
+            if (out.kind === 'number' && f.format === 'currency' && f.currency.trim()) {
+              out.currency = f.currency.trim().toUpperCase();
+            } else {
+              delete out.currency;
+            }
+          } else {
+            delete out.format;
+            delete out.currency;
+          }
         }
         return out;
       });
@@ -595,6 +621,18 @@
                   <option value="media">{t('ct.widget.media')}</option>
                   <option value="relation">{t('ct.widget.relation')}</option>
                 </select>
+                {#if !f.widget}
+                  <select
+                    aria-label={t('schema.format.label')}
+                    bind:value={f.format}
+                    class="rounded-md border border-input bg-background px-2.5 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  >
+                    <option value="">{t('schema.format.none')}</option>
+                    <option value="email">{t('schema.format.email')}</option>
+                    <option value="phone">{t('schema.format.phone')}</option>
+                    <option value="url">{t('schema.format.url')}</option>
+                  </select>
+                {/if}
                 {#if f.widget === 'relation'}
                   <input
                     bind:value={f.to}
@@ -605,6 +643,28 @@
                     bind:value={f.value_field}
                     placeholder={t('ct.valueField')}
                     class="rounded-md border border-input bg-background px-2.5 py-1 text-xs font-mono text-foreground"
+                  />
+                {/if}
+              </div>
+            {:else if f.kind === 'number'}
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select
+                  aria-label={t('schema.format.label')}
+                  bind:value={f.format}
+                  class="rounded-md border border-input bg-background px-2.5 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                >
+                  <option value="">{t('schema.format.none')}</option>
+                  <option value="currency">{t('schema.format.currency')}</option>
+                  <option value="percent">{t('schema.format.percent')}</option>
+                  <option value="rating">{t('schema.format.rating')}</option>
+                </select>
+                {#if f.format === 'currency'}
+                  <input
+                    bind:value={f.currency}
+                    maxlength="3"
+                    placeholder="USD / EUR / TRY"
+                    aria-label={t('schema.format.currencyCode')}
+                    class="rounded-md border border-input bg-background px-2.5 py-1 text-xs font-mono uppercase text-foreground"
                   />
                 {/if}
               </div>

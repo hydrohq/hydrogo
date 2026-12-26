@@ -2900,5 +2900,22 @@
   "commerce.confirm.enableDesc": "고객이 결제 시 {code} 코드를 다시 사용할 수 있습니다.",
   "commerce.confirm.enableButton": "활성화",
   "confirm.typeToConfirm": "확인하려면 \"{text}\"을(를) 입력하세요",
-  "confirm.typePlaceholder": "{text} 입력"
+  "confirm.typePlaceholder": "{text} 입력",
+  "schema.format.label": "형식",
+  "schema.format.none": "일반 (형식 없음)",
+  "schema.format.email": "이메일",
+  "schema.format.phone": "전화번호",
+  "schema.format.url": "URL",
+  "schema.format.currency": "통화",
+  "schema.format.percent": "백분율",
+  "schema.format.rating": "평점 (0–5)",
+  "schema.format.currencyCode": "ISO 통화 코드",
+  "schema.format.sendEmail": "이메일 보내기",
+  "schema.format.callPhone": "전화 걸기",
+  "schema.format.openLink": "링크 열기",
+  "schema.format.starLabel": "{count}점",
+  "schema.inline.editCell": "{field} 편집",
+  "schema.inline.doubleClickHint": "두 번 클릭하거나 Enter 키로 편집",
+  "schema.inline.resizeColumn": "{field} 열 너비 조정",
+  "schema.inline.saveFailed": "셀을 업데이트하지 못했습니다."
 }

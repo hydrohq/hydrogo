@@ -2900,5 +2900,22 @@
   "commerce.confirm.enableDesc": "顧客はチェックアウト時に {code} を再び利用できます。",
   "commerce.confirm.enableButton": "有効化",
   "confirm.typeToConfirm": "確認するには「{text}」と入力してください",
-  "confirm.typePlaceholder": "{text} を入力"
+  "confirm.typePlaceholder": "{text} を入力",
+  "schema.format.label": "書式",
+  "schema.format.none": "標準（書式なし）",
+  "schema.format.email": "メール",
+  "schema.format.phone": "電話番号",
+  "schema.format.url": "URL",
+  "schema.format.currency": "通貨",
+  "schema.format.percent": "パーセント",
+  "schema.format.rating": "評価 (0–5)",
+  "schema.format.currencyCode": "ISO 通貨コード",
+  "schema.format.sendEmail": "メールを送信",
+  "schema.format.callPhone": "電話をかける",
+  "schema.format.openLink": "リンクを開く",
+  "schema.format.starLabel": "{count} つ星",
+  "schema.inline.editCell": "{field} を編集",
+  "schema.inline.doubleClickHint": "ダブルクリックまたは Enter で編集",
+  "schema.inline.resizeColumn": "{field} 列の幅を変更",
+  "schema.inline.saveFailed": "セルを更新できませんでした。"
 }

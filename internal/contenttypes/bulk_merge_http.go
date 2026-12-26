@@ -63,7 +63,7 @@ func (a AdminAPI) validateBulkEditableFields(r *http.Request, definition Definit
 		if isBulkServerManagedField(definition, f) {
 			return http.StatusBadRequest, "cannot edit server-managed field " + k, map[string]string{k: "read_only"}
 		}
-		if !a.fieldWritable(r, f) {
+		if (f.Permission != "" && (a.Can == nil || !a.Can(r, f.Permission))) || !a.fieldWritable(r, f) {
 			return http.StatusForbidden, "forbidden to write field " + k, map[string]string{k: "forbidden"}
 		}
 	}
@@ -94,15 +94,15 @@ func (a AdminAPI) bulkUpdate(w http.ResponseWriter, r *http.Request) {
 	updated := make([]collections.Record, 0, len(ids))
 	err := a.Service.InTransaction(r.Context(), func(tx collections.Service) error {
 		for _, id := range ids {
-			if subject, restricted := a.restriction(r, definition); restricted && !a.owns(r.Context(), definition, subject, id) {
-				return collections.ErrRecordNotFound
-			}
-			if pErr := a.guardPeriod(r, definition, id, nil); pErr != nil {
-				return pErr
-			}
 			stored, gErr := tx.GetRecord(r.Context(), definition.ID, id)
 			if gErr != nil {
 				return gErr
+			}
+			if subject, restricted := a.restriction(r, definition); restricted {
+				owner, _ := stored.Data[definition.Access.Owner].(string)
+				if subject == "" || owner != subject {
+					return collections.ErrRecordNotFound
+				}
 			}
 			expectedVer := input.Versions[id]
 			if expectedVer > 0 && stored.Version != expectedVer {
@@ -110,6 +110,11 @@ func (a AdminAPI) bulkUpdate(w http.ResponseWriter, r *http.Request) {
 			}
 			if definition.RequireVersion && expectedVer < 1 {
 				return collections.ErrVersionConflict
+			}
+			txAPI := a
+			txAPI.Service = tx
+			if pErr := txAPI.guardPeriod(r, definition, id, nil); pErr != nil {
+				return pErr
 			}
 			merged := maps.Clone(stored.Data)
 			if merged == nil {
@@ -124,6 +129,9 @@ func (a AdminAPI) bulkUpdate(w http.ResponseWriter, r *http.Request) {
 			}
 			if roErr := a.checkConditionalReadOnly(r, definition, stored.Data, merged); roErr != nil {
 				return roErr
+			}
+			if subject, restricted := a.restriction(r, definition); restricted {
+				merged[definition.Access.Owner] = subject
 			}
 			rec, uErr := tx.UpdateRecordVersion(r.Context(), definition.ID, id, merged, stored.Version)
 			if uErr != nil {

@@ -127,6 +127,9 @@ func validateLineCell(cell Field) error {
 	if cell.Decimals != nil && (cell.Kind != Number || *cell.Decimals < 0 || *cell.Decimals > MaxDecimals) {
 		return ErrInvalidSchema
 	}
+	if err := validateLineCellFormat(cell); err != nil {
+		return err
+	}
 	if cell.Min != nil && math.IsNaN(*cell.Min) || cell.Max != nil && math.IsNaN(*cell.Max) ||
 		cell.Min != nil && cell.Max != nil && *cell.Min > *cell.Max {
 		return ErrInvalidSchema

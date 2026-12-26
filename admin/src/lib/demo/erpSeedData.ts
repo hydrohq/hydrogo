@@ -113,7 +113,7 @@ export const ERP_COMMERCE_RESOURCES: Collection[] = [
     title_field: 'name',
     fields: [
       { id: 'name', name: 'name', label: 'Name / Company', kind: 'text', required: true, list: true, filterable: true },
-      { id: 'email', name: 'email', label: 'Email', kind: 'text', list: true },
+      { id: 'email', name: 'email', label: 'Email', kind: 'text', format: 'email', list: true },
       { id: 'segment', name: 'segment', label: 'Segment', kind: 'select', options: ['b2b', 'individual'], list: true, filterable: true },
       { id: 'tax_id', name: 'tax_id', label: 'Tax / National ID (Encrypted)', kind: 'text' },
       { id: 'internal_note', name: 'internal_note', label: 'Internal Note', kind: 'text' },
@@ -244,7 +244,7 @@ export const ERP_COMMERCE_RESOURCES: Collection[] = [
         filterable: true,
       },
       { id: 'issue_date', name: 'issue_date', label: 'Issue Date', labels: { en: 'Issue Date', tr: 'Düzenleme Tarihi' }, kind: 'date', list: true, filterable: true },
-      { id: 'total', name: 'total', label: 'Total', labels: { en: 'Total', tr: 'Toplam' }, help: 'Calculated automatically from line items.', helps: { en: 'Calculated automatically from line items.', tr: 'Fatura kalemlerinden otomatik hesaplanır.' }, kind: 'number', list: true, filterable: true },
+      { id: 'total', name: 'total', label: 'Total', labels: { en: 'Total', tr: 'Toplam' }, help: 'Calculated automatically from line items.', helps: { en: 'Calculated automatically from line items.', tr: 'Fatura kalemlerinden otomatik hesaplanır.' }, kind: 'number', format: 'currency', currency: 'TRY', list: true, filterable: true },
       { id: 'locked_code', name: 'locked_code', label: 'Accounting Code', labels: { en: 'Accounting Code', tr: 'Muhasebe Kodu' }, default: '120.01', help: 'Locked once the invoice leaves draft.', helps: { en: 'Locked once the invoice leaves draft.', tr: 'Fatura taslaktan çıktığında kilitlenir.' }, kind: 'text', read_only_when: "status != 'draft'" },
       { id: 'amended_from', name: 'amended_from', label: 'Amended From', labels: { en: 'Amended From', tr: 'Düzeltme Kaynağı' }, kind: 'relation', relation: { collection: 'invoices', cardinality: 'one' } },
       {

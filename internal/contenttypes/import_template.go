@@ -106,6 +106,16 @@ func WriteImportTemplate(dst io.Writer, definition Definition, format string, in
 func exampleCellValue(field Field, sampleIndex int) string {
 	switch field.Kind {
 	case "text", "textarea":
+		if field.Kind == "text" {
+			switch field.Format {
+			case "email":
+				return fmt.Sprintf("example%d@example.com", sampleIndex)
+			case "phone":
+				return fmt.Sprintf("+1555010%04d", sampleIndex)
+			case "url":
+				return fmt.Sprintf("https://example.com/%s-%d", field.ID, sampleIndex)
+			}
+		}
 		base := strings.TrimSpace(field.Label)
 		if base == "" {
 			base = field.ID
@@ -115,6 +125,9 @@ func exampleCellValue(field Field, sampleIndex int) string {
 		return fmt.Sprintf("Example %s %d", field.ID, sampleIndex)
 	case "number":
 		val := float64(sampleIndex * 10)
+		if field.Format == "rating" {
+			val = float64(((sampleIndex - 1) % 5) + 1)
+		}
 		if field.Min != nil && val < *field.Min {
 			val = *field.Min
 		}
@@ -179,6 +192,9 @@ func exampleLineCellValue(cell Field, sampleIndex int) any {
 	switch cell.Kind {
 	case "number":
 		val := float64(sampleIndex * 10)
+		if cell.Format == "rating" {
+			val = float64(((sampleIndex - 1) % 5) + 1)
+		}
 		if cell.Min != nil && val < *cell.Min {
 			val = *cell.Min
 		}

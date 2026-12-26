@@ -2900,5 +2900,22 @@
   "commerce.confirm.enableDesc": "Klanten kunnen {code} weer gebruiken bij het afrekenen.",
   "commerce.confirm.enableButton": "Inschakelen",
   "confirm.typeToConfirm": "Typ \"{text}\" om te bevestigen",
-  "confirm.typePlaceholder": "Voer {text} in"
+  "confirm.typePlaceholder": "Voer {text} in",
+  "schema.format.label": "Indeling",
+  "schema.format.none": "Standaard (geen indeling)",
+  "schema.format.email": "E-mail",
+  "schema.format.phone": "Telefoon",
+  "schema.format.url": "URL",
+  "schema.format.currency": "Valuta",
+  "schema.format.percent": "Procent",
+  "schema.format.rating": "Beoordeling (0–5)",
+  "schema.format.currencyCode": "ISO-valutacode",
+  "schema.format.sendEmail": "E-mail sturen",
+  "schema.format.callPhone": "Bellen",
+  "schema.format.openLink": "Link openen",
+  "schema.format.starLabel": "{count} sterren",
+  "schema.inline.editCell": "{field} bewerken",
+  "schema.inline.doubleClickHint": "Dubbelklik of druk op Enter om te bewerken",
+  "schema.inline.resizeColumn": "Kolom {field} aanpassen",
+  "schema.inline.saveFailed": "Cel bijwerken mislukt."
 }
