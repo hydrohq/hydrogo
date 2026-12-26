@@ -17,7 +17,7 @@ Auth, REST API, an admin studio your editors can actually use, PostgreSQL row-le
 | ERP-lite operations | `hydro new app --preset erp-lite` | Exact-decimal line items, approvals, double-entry ledger primitive, print templates |
 | Store | `hydro new app --preset commerce` | Catalog, cart, checkout and payments, already running live stores |
 
-[Try Live Admin Demo](https://hydrogo.dev/demo/) &bull; [Watch 90s Product Film](https://hydrogo.dev/video/hydrogo-launch-v023.mp4) &bull; [Try Live API Explorer](https://hydrogo.dev/#api-explorer) &bull; [Documentation](https://hydrogo.dev/docs) &bull; [Coming from PocketBase](https://hydrogo.dev/docs/getting-started/coming-from-pocketbase) &bull; [Architecture Vision](docs/VISION.md)
+[Try Live Admin Demo](https://hydrogo.dev/demo/) &bull; [Watch 18s Product Film](https://hydrogo.dev/video/hydrogo-promo-v023-fast.mp4) &bull; [Try Live API Explorer](https://hydrogo.dev/#api-explorer) &bull; [Documentation](https://hydrogo.dev/docs) &bull; [Coming from PocketBase](https://hydrogo.dev/docs/getting-started/coming-from-pocketbase) &bull; [Architecture Vision](docs/VISION.md)
 
 ![HydroGo Admin Studio](https://hydrogo.dev/images/hydro-admin.webp)
 
