@@ -141,6 +141,13 @@ func ApplyRetention(ctx context.Context, db *sql.DB, dialect database.Dialect, t
 				if _, err := db.ExecContext(ctx, delQuery, tenantID, collectionID, rec.id); err != nil {
 					return RetentionReport{}, err
 				}
+				delTrash := `DELETE FROM hydro_collection_trash WHERE tenant_id = ? AND collection_id = ? AND id = ?`
+				if dialect == database.Postgres {
+					delTrash = `DELETE FROM hydro_collection_trash WHERE tenant_id = $1 AND collection_id = $2 AND id = $3`
+				}
+				if _, err := db.ExecContext(ctx, delTrash, tenantID, collectionID, rec.id); err != nil {
+					return RetentionReport{}, err
+				}
 			}
 			report.Deleted++
 			continue

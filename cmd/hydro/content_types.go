@@ -136,6 +136,12 @@ func contentTypeRoutesWithContext(ctx context.Context, dir string, service colle
 		if option.Communications != nil {
 			admin.Communications = option.Communications
 		}
+		if option.Favorites != nil {
+			admin.Favorites = option.Favorites
+		}
+		if option.InboundComms != nil {
+			admin.InboundComms = option.InboundComms
+		}
 	}
 	routes := []router.Route{
 		{Pattern: "GET /api/v1/content/{type}", Access: router.Public, Handler: rateLimitedPublicContent(publicLimiter, http.HandlerFunc(public.List))},

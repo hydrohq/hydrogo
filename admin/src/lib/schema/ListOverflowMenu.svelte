@@ -5,16 +5,18 @@
     manageLabel?: string | null;
     exportHref?: string | null;
     canImport?: boolean;
+    trashLabel?: string | null;
     onManage?: () => void;
     onImport?: () => void;
+    onOpenTrash?: () => void;
   }
 
-  let { manageLabel = null, exportHref = null, canImport = false, onManage, onImport }: Props = $props();
+  let { manageLabel = null, exportHref = null, canImport = false, trashLabel = null, onManage, onImport, onOpenTrash }: Props = $props();
 
   let open = $state(false);
   let containerEl = $state<HTMLDivElement | null>(null);
 
-  const visible = $derived(Boolean(manageLabel || exportHref || canImport));
+  const visible = $derived(Boolean(manageLabel || exportHref || canImport || trashLabel));
 
   function handleWindowClick(e: MouseEvent) {
     if (!open || !containerEl) return;
@@ -83,6 +85,17 @@
             }}
             class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left hover:bg-accent transition-colors cursor-pointer"
           >{t('schema.importCsv')}</button>
+        {/if}
+        {#if trashLabel && onOpenTrash}
+          <button
+            type="button"
+            role="menuitem"
+            onclick={() => {
+              open = false;
+              onOpenTrash();
+            }}
+            class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left hover:bg-accent transition-colors cursor-pointer"
+          >{trashLabel}</button>
         {/if}
       </div>
     {/if}

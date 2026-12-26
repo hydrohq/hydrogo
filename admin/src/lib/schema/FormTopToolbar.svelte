@@ -8,6 +8,7 @@
   import DocumentPresence from '$lib/components/presence/DocumentPresence.svelte';
   import PrintDocumentButton from './PrintDocumentButton.svelte';
   import RecordWorkflowMenu from './RecordWorkflowMenu.svelte';
+  import FavoritePinButton from './FavoritePinButton.svelte';
   import { usesDrafts } from './publication';
   import { getRecordNav } from './recordNav';
   import { recordTitle } from './relations';
@@ -120,6 +121,16 @@
   </div>
 
   <div class="flex flex-wrap items-center gap-2 shrink-0">
+    {#if !isNew && recordId && !singleton}
+      <FavoritePinButton
+        kind="record"
+        collectionId={type}
+        targetId={recordId}
+        label={heading}
+        path={`/content/${type}/${recordId}`}
+        compact
+      />
+    {/if}
     {#if !isNew && recordId && collection.source === 'content_type'}
       <RecordWorkflowMenu
         collectionId={type}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import type { Collection, ContentItem, Field } from '$lib/api/types';
   import Badge from '$lib/components/ui/Badge.svelte';
   import { t } from '$lib/i18n/index.svelte';
@@ -66,6 +67,16 @@
   let savingCell = $state<{ rowId: string; fieldKey: string } | null>(null);
   let colWidths = $state<Record<string, number>>({});
   let tableEl = $state<HTMLTableElement | null>(null);
+  let previewTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function cancelPendingPreview() {
+    if (previewTimer) {
+      clearTimeout(previewTimer);
+      previewTimer = null;
+    }
+  }
+
+  onDestroy(cancelPendingPreview);
 
   $effect(() => {
     colWidths = loadColumnWidths(collection.id);
@@ -233,7 +244,16 @@
     </thead>
     <tbody class="divide-y divide-border/70">
       {#each items as item, rowIdx (item.id)}
-        <tr class="group hover:bg-muted/35 transition-colors cursor-pointer" onclick={() => onPreview(item)}>
+        <tr
+          class="group hover:bg-muted/35 transition-colors cursor-pointer"
+          onclick={() => {
+            cancelPendingPreview();
+            previewTimer = setTimeout(() => {
+              previewTimer = null;
+              if (!editingCell) onPreview(item);
+            }, 220);
+          }}
+        >
           {#if bulkEnabled}
             <td class="w-10 px-4 py-2.5 border-e border-border/50" onclick={(e) => e.stopPropagation()}>
               <input type="checkbox" bind:checked={selected[item.id]} aria-label={t('schema.selectRow')} />
@@ -254,6 +274,7 @@
               class="px-3.5 py-2.5 text-xs text-foreground max-w-xs border-e border-border/50 last:border-e-0 focus:outline-none {isActive ? 'ring-1 ring-inset ring-primary/50' : ''} {colIdx === 0 ? 'md:sticky md:start-0 md:z-[5] bg-background group-hover:bg-muted/40' : ''}"
               onclick={() => { activeCell = { row: rowIdx, col: colIdx }; }}
               ondblclick={(e) => {
+                cancelPendingPreview();
                 if (editable) {
                   e.stopPropagation();
                   activeCell = { row: rowIdx, col: colIdx };
@@ -271,6 +292,7 @@
                 editing={isEditing}
                 saving={isSaving}
                 onStartEdit={() => {
+                  cancelPendingPreview();
                   activeCell = { row: rowIdx, col: colIdx };
                   editingCell = { rowId: String(item.id), fieldKey: key };
                 }}

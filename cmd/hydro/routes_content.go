@@ -38,7 +38,7 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 	if !a.modules["collections"] {
 		return nil, nil
 	}
-	collectionDB := collectionstore.Store{DB: db, Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope, MaxRecords: cfg.Limits.RecordsPerType}
+	collectionDB := collectionstore.Store{DB: db, Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope, TrashEnabled: true, MaxRecords: cfg.Limits.RecordsPerType}
 	outbox := outboxstore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope}
 	collectionDB.Events = contentEvents(cfg, outbox)
 	keyProvider, err := fieldEncryptionKeyProvider()
@@ -89,11 +89,22 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 		store:   outbox,
 		enabled: !cfg.SafeMode && subscribesToContent(cfg.Webhooks),
 	}
-	commsAdapter := contentCommsAdapter{
-		db:    db,
-		store: notify.OutboxStore{Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope},
+	favoriteStore := &contenttypes.FavoriteStore{
+		DB:                 db,
+		Dialect:            cfg.Database.Dialect,
+		RequireTenantScope: a.requireTenantScope,
 	}
-	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), a.modules, printEngine, pdfConverter, detailAudit, attDeps, a.contentTimeline(), contentActionOptions{Runner: contentActionRunner{app: a}, Idempotency: a.contentActionIdempotency(), SavedViews: savedViewStore, Notes: noteStore, NoteEvents: noteEmitter, Communications: commsAdapter})
+	inboundCommStore := &contenttypes.InboundCommStore{
+		DB:                 db,
+		Dialect:            cfg.Database.Dialect,
+		RequireTenantScope: a.requireTenantScope,
+	}
+	commsAdapter := contentCommsAdapter{
+		db:      db,
+		store:   notify.OutboxStore{Dialect: cfg.Database.Dialect, RequireTenantScope: a.requireTenantScope},
+		inbound: inboundCommStore,
+	}
+	definitions, contentRoutes, err := contentTypeRoutesWithContext(ctx, cfg.ContentTypesDir, collectionService, a.getTenantScopes(), a.contentLocales, a.editPresence, a.hookCaller(), a.newRateLimiter(publicContentRate(cfg.Security.PublicContentRatePerMinute), time.Minute), a.realtimeHub, a.resolveContentPrincipal, a.getContentTypes, a.contentTypesForContext, openapi.ForModules(apidocs.PublicContent, a.modules), a.modules, printEngine, pdfConverter, detailAudit, attDeps, a.contentTimeline(), contentActionOptions{Runner: contentActionRunner{app: a}, Idempotency: a.contentActionIdempotency(), SavedViews: savedViewStore, Notes: noteStore, NoteEvents: noteEmitter, Communications: commsAdapter, Favorites: favoriteStore, InboundComms: inboundCommStore})
 	if err != nil {
 		return nil, err
 	}

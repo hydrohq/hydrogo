@@ -85,6 +85,10 @@ type AdminAPI struct {
 	NoteEvents NoteEventEmitter
 	// Communications lists/retries outbound notifications linked to a record.
 	Communications CommunicationStore
+	// Favorites stores per-user pinned sidebar records, saved views, and collections.
+	Favorites *FavoriteStore
+	// InboundComms ingests inbound customer messages correlated to records.
+	InboundComms *InboundCommStore
 }
 
 func (a AdminAPI) types() []Definition {

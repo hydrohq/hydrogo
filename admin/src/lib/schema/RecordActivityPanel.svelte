@@ -423,6 +423,11 @@
                       <div class="rounded-lg border border-border bg-background/50 p-2.5 space-y-1 text-xs">
                         <div class="flex items-center justify-between gap-2">
                           <div class="flex items-center gap-1.5 min-w-0">
+                            {#if row.comm.direction === 'inbound'}
+                              <Badge variant="outline" size="sm">← {t('schema.comms.inbound')}</Badge>
+                            {:else if row.comm.direction === 'outbound'}
+                              <Badge variant="outline" size="sm">→ {t('schema.comms.outbound')}</Badge>
+                            {/if}
                             <Badge variant="outline" size="sm">{row.comm.channel}</Badge>
                             <Badge variant={commStatusVariant(row.comm.status)} size="sm">{row.comm.status}</Badge>
                           </div>
@@ -434,6 +439,9 @@
                             <span> · {row.comm.subject || row.comm.template_key}</span>
                           {/if}
                         </div>
+                        {#if row.comm.snippet}
+                          <p class="text-[11px] text-foreground/90 whitespace-pre-wrap break-words">{row.comm.snippet}</p>
+                        {/if}
                       </div>
                     {:else}
                       <div class="border-l-2 border-border pl-3 space-y-1 text-xs">

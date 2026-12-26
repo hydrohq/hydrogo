@@ -5,16 +5,18 @@
   import type { ApiResponse } from '$lib/api/types';
   import { t } from '$lib/i18n/index.svelte';
   import type { SavedView, SavedViewConfig } from './filterRules';
+  import FavoritePinButton from './FavoritePinButton.svelte';
 
   interface Props {
     endpoint: string;
+    collectionId?: string;
     activeViewId: string | null;
     currentConfig: SavedViewConfig;
     canShare?: boolean;
     onSelect: (view: SavedView | null) => void;
   }
 
-  let { endpoint, activeViewId, currentConfig, canShare = false, onSelect }: Props = $props();
+  let { endpoint, collectionId = '', activeViewId, currentConfig, canShare = false, onSelect }: Props = $props();
 
   let views = $state<SavedView[]>([]);
   let lastEndpoint = '';
@@ -214,6 +216,16 @@
     </div>
   {/if}
 
+  {#if activeView && collectionId}
+    <FavoritePinButton
+      kind="saved_view"
+      {collectionId}
+      targetId={activeView.id}
+      label={activeView.name}
+      path={`/content/${collectionId}?view=${encodeURIComponent(activeView.id)}`}
+      compact
+    />
+  {/if}
   {#if activeView?.is_owner}
     <div class="relative inline-flex items-center shrink-0">
       <button

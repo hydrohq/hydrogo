@@ -319,6 +319,8 @@ export const en = {
   'nav.workspace.operations': 'Operations',
   'nav.workspace.store': 'Store',
   'nav.workspace.content': 'Content',
+  'nav.favorites': 'Favorites',
+  'nav.unpinFavorite': 'Unpin {label}',
 } as const;
 
 export const tr: Record<keyof typeof en, string> = {
@@ -642,4 +644,6 @@ export const tr: Record<keyof typeof en, string> = {
   'nav.workspace.operations': 'Operasyon & Kayıtlar',
   'nav.workspace.store': 'Mağaza',
   'nav.workspace.content': 'İçerik & Site',
+  'nav.favorites': 'Favoriler',
+  'nav.unpinFavorite': '{label} sabitini kaldır',
 };

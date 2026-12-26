@@ -26,6 +26,7 @@
   import SidebarAppNav from './SidebarAppNav.svelte';
   import SidebarWidgets from './SidebarWidgets.svelte';
   import SidebarUserMenu from './SidebarUserMenu.svelte';
+  import SidebarFavoritesNav from './SidebarFavoritesNav.svelte';
 
   // A module that is not enabled adds no navigation. Until the schema has
   // loaded everything shows, so the menu does not flash empty.
@@ -416,6 +417,7 @@
         />
       {/if}
     {:else}
+    <SidebarFavoritesNav open={sidebar.open} {currentPath} onNavigate={handleNavigate} />
     <!-- NavMain (Matches official nav-main.tsx) -->
     <div class="flex flex-col gap-0.5">
       <!-- Grove-style primary pill pair (Dashboard + My Week) when open -->
