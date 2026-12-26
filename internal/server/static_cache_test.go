@@ -15,8 +15,17 @@ import (
 
 const publicPagePath = "/public/pages/en/about/html"
 
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestStaticDiskCacheMiddleware(t *testing.T) {
-	root := t.TempDir()
+	root := realTempDir(t)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte("<html><body>Hello Public Page</body></html>"))
@@ -37,7 +46,7 @@ func TestStaticDiskCacheMiddleware(t *testing.T) {
 }
 
 func TestPurgeStaticDiskCachePathRemovesEveryHostVariant(t *testing.T) {
-	root := t.TempDir()
+	root := realTempDir(t)
 	for _, host := range []string{"localhost", "example.test"} {
 		if err := writeCachedFileForHostLimit(root, host, publicPagePath, []byte("cached"), 10, 1<<20); err != nil {
 			t.Fatal(err)
@@ -138,7 +147,7 @@ func requestCache(t *testing.T, handler http.Handler, method, path string, cooki
 // deploy/hosting/.htaccess) whose decompressed content matches the plain
 // ".html" cache file byte for byte.
 func TestStaticDiskCacheWritesBrotliSibling(t *testing.T) {
-	root := t.TempDir()
+	root := realTempDir(t)
 	body := "<html><body>" + strings.Repeat("Hello Public Page. ", 64) + "</body></html>"
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -165,7 +174,7 @@ func TestStaticDiskCacheWritesBrotliSibling(t *testing.T) {
 // also removes the .br sibling, so a stale compressed copy can never outlive
 // (and so shadow) a purged/updated cache entry.
 func TestStaticDiskCacheBrotliSiblingRemovedOnPurge(t *testing.T) {
-	root := t.TempDir()
+	root := realTempDir(t)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte("<html><body>content</body></html>"))
@@ -189,7 +198,7 @@ func TestStaticDiskCacheBrotliSiblingRemovedOnPurge(t *testing.T) {
 // response carrying a session cookie, which StaticDiskCacheMiddleware's own
 // sameCookieHeaders check also refuses to cache).
 func TestStaticDiskCacheSetsLiteSpeedCacheControlExactlyWhenDiskCacheWould(t *testing.T) {
-	root := t.TempDir()
+	root := realTempDir(t)
 
 	cacheableHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

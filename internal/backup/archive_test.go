@@ -15,8 +15,17 @@ import (
 	"time"
 )
 
+func evalTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestSnapshotArchiveRoundTripAndBudget(t *testing.T) {
-	root := t.TempDir()
+	root := evalTempDir(t)
 	if err := os.Mkdir(filepath.Join(root, "media"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -28,11 +37,11 @@ func TestSnapshotArchiveRoundTripAndBudget(t *testing.T) {
 	if err := WriteSnapshotArchive(context.Background(), &archive, root); err != nil {
 		t.Fatal(err)
 	}
-	archivePath := filepath.Join(t.TempDir(), "backup.tar.gz")
+	archivePath := filepath.Join(evalTempDir(t), "backup.tar.gz")
 	if err := os.WriteFile(archivePath, archive.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	destination := filepath.Join(t.TempDir(), "restored")
+	destination := filepath.Join(evalTempDir(t), "restored")
 	if err := ExtractSnapshotArchive(context.Background(), archivePath, destination, 1<<20); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +49,7 @@ func TestSnapshotArchiveRoundTripAndBudget(t *testing.T) {
 	if err != nil || !bytes.Equal(got, want) {
 		t.Fatalf("restored asset = %q, %v", got, err)
 	}
-	tooSmall := filepath.Join(t.TempDir(), "too-small")
+	tooSmall := filepath.Join(evalTempDir(t), "too-small")
 	if err := ExtractSnapshotArchive(context.Background(), archivePath, tooSmall, 1); err != ErrSnapshotBudget {
 		t.Fatalf("budget error = %v", err)
 	}
@@ -69,11 +78,11 @@ func TestSignedSnapshotArchiveRequiresTrustedKeyAndVerifiesManifest(t *testing.T
 	if err := WriteSignedSnapshotArchive(context.Background(), &archive, root, privateKey); err != nil {
 		t.Fatal(err)
 	}
-	archivePath := filepath.Join(t.TempDir(), "signed.tar.gz")
+	archivePath := filepath.Join(evalTempDir(t), "signed.tar.gz")
 	if err := os.WriteFile(archivePath, archive.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	destination := filepath.Join(t.TempDir(), "restore")
+	destination := filepath.Join(evalTempDir(t), "restore")
 	if err := ExtractSignedSnapshotArchive(context.Background(), archivePath, destination, 1<<20, privateKey.Public().(ed25519.PublicKey)); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +90,7 @@ func TestSignedSnapshotArchiveRequiresTrustedKeyAndVerifiesManifest(t *testing.T
 		t.Fatalf("signature envelope was retained in snapshot: %v", err)
 	}
 	wrongKey := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{8}, ed25519.SeedSize)).Public().(ed25519.PublicKey)
-	wrongDestination := filepath.Join(t.TempDir(), "wrong-key")
+	wrongDestination := filepath.Join(evalTempDir(t), "wrong-key")
 	if err := ExtractSignedSnapshotArchive(context.Background(), archivePath, wrongDestination, 1<<20, wrongKey); err == nil {
 		t.Fatal("accepted an archive from an untrusted signing key")
 	}

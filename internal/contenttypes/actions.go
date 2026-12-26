@@ -233,12 +233,6 @@ func (a AdminAPI) runAction(w http.ResponseWriter, r *http.Request, bulk bool) {
 		api.WriteError(w, r, http.StatusForbidden, "forbidden", nil)
 		return
 	}
-	records, results, err := a.actionRecords(r, definition, schema, action, ids, input, bulk)
-	if err != nil {
-		writeServiceError(w, r, err, schema)
-		return
-	}
-	response := actionResponse{Action: action.ID, Scope: string(action.Scope), Results: results}
 	key, fingerprint, err := a.idempotencyKey(r, definition, action, ids, inputs, input)
 	if err != nil {
 		writeServiceError(w, r, err, schema)
@@ -248,7 +242,18 @@ func (a AdminAPI) runAction(w http.ResponseWriter, r *http.Request, bulk bool) {
 		api.WriteError(w, r, http.StatusNotImplemented, "actions are not available with this runtime", nil)
 		return
 	}
+	var (
+		records  []collections.Record
+		response actionResponse
+	)
 	execute := func() (actionResponse, error) {
+		var results []actionResult
+		var recErr error
+		records, results, recErr = a.actionRecords(r, definition, schema, action, ids, input, bulk)
+		if recErr != nil {
+			return actionResponse{}, recErr
+		}
+		resp := actionResponse{Action: action.ID, Scope: string(action.Scope), Results: results}
 		payload := map[string]any{
 			"type": definition.ID, "action": action.ID, "scope": string(action.Scope),
 			"inputs": inputs, "actor": a.actor(r),
@@ -261,13 +266,12 @@ func (a AdminAPI) runAction(w http.ResponseWriter, r *http.Request, bulk bool) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), maxActionRun)
 		defer cancel()
-		output, err := a.ActionRunner.RunAction(ctx, action.Workflow, action.Handler, payload)
-		if err != nil {
-			return actionResponse{}, err
+		output, runErr := a.ActionRunner.RunAction(ctx, action.Workflow, action.Handler, payload)
+		if runErr != nil {
+			return actionResponse{}, &actionRunError{err: runErr}
 		}
-		done := response
-		done.Output = output
-		return done, nil
+		resp.Output = output
+		return resp, nil
 	}
 	if key == "" {
 		response, err = execute()
@@ -275,9 +279,9 @@ func (a AdminAPI) runAction(w http.ResponseWriter, r *http.Request, bulk bool) {
 		var encoded json.RawMessage
 		var replayed bool
 		encoded, replayed, err = a.Idempotency.Do(key, fingerprint, func() (json.RawMessage, error) {
-			done, err := execute()
-			if err != nil {
-				return nil, err
+			done, runErr := execute()
+			if runErr != nil {
+				return nil, runErr
 			}
 			return json.Marshal(done)
 		})
@@ -292,7 +296,12 @@ func (a AdminAPI) runAction(w http.ResponseWriter, r *http.Request, bulk bool) {
 			writeServiceError(w, r, err, schema)
 			return
 		}
-		api.WriteError(w, r, http.StatusBadGateway, "the action failed", map[string]string{"_action": err.Error()})
+		var runErr *actionRunError
+		if errors.As(err, &runErr) {
+			api.WriteError(w, r, http.StatusBadGateway, "the action failed", map[string]string{"_action": runErr.err.Error()})
+			return
+		}
+		writeServiceError(w, r, err, schema)
 		return
 	}
 	if !response.Replayed && !definition.Revisions {
@@ -308,6 +317,13 @@ func (a AdminAPI) runAction(w http.ResponseWriter, r *http.Request, bulk bool) {
 	}
 	api.WriteData(w, http.StatusOK, response, nil)
 }
+
+type actionRunError struct {
+	err error
+}
+
+func (e *actionRunError) Error() string { return e.err.Error() }
+func (e *actionRunError) Unwrap() error { return e.err }
 
 // actionAllowed decides whether the caller may run the action. An action
 // without its own permission keeps the type's write permission, which resolve

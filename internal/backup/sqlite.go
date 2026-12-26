@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/observability"
+	"github.com/hydrohq/hydrogo/internal/pathguard"
 )
 
 const MaxManifestBytes int64 = 1 << 20
@@ -81,6 +82,9 @@ func SnapshotSQLiteFile(ctx context.Context, db *sql.DB, destination string) err
 	if err != nil {
 		return err
 	}
+	if err := pathguard.RejectSymlinkComponents(filepath.Dir(destination)); err != nil {
+		return err
+	}
 	if _, err := os.Lstat(destination); err == nil {
 		return fmt.Errorf("snapshot destination already exists: %s", destination)
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -133,7 +137,10 @@ func SnapshotSQLiteWithLimits(ctx context.Context, db *sql.DB, mediaDir, destina
 	if err != nil {
 		return Manifest{}, err
 	}
-	if _, err := os.Stat(destination); err == nil {
+	if err := pathguard.RejectSymlinkComponents(filepath.Dir(destination)); err != nil {
+		return Manifest{}, err
+	}
+	if _, err := os.Lstat(destination); err == nil {
 		return Manifest{}, fmt.Errorf("destination already exists: %s", destination)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Manifest{}, err

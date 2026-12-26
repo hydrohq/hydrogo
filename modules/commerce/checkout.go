@@ -183,8 +183,14 @@ func (s Service) PlaceOrder(ctx context.Context, req CheckoutRequest) (Order, bo
 		orderSKUs := make([]string, 0, len(items))
 		for _, item := range items {
 			unitPrice := prices[item.VariantID]
-			lineTotal := unitPrice * int64(item.Quantity)
-			subtotal += lineTotal
+			lineTotal, ok := checkedMulInt64(unitPrice, int64(item.Quantity))
+			if !ok {
+				return errors.New("order line total overflows int64")
+			}
+			subtotal, ok = checkedAddInt64(subtotal, lineTotal)
+			if !ok {
+				return errors.New("order subtotal overflows int64")
+			}
 			itemID, err := newID("oi_")
 			if err != nil {
 				return err

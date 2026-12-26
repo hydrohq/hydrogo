@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -79,7 +80,11 @@ func runMigrate(args []string, skipSnapshot bool, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		snapshot := dbPath + ".bak-" + time.Now().UTC().Format("20060102T150405.000000000Z")
+		snapshotBase := dbPath
+		if realDir, evalErr := filepath.EvalSymlinks(filepath.Dir(dbPath)); evalErr == nil {
+			snapshotBase = filepath.Join(realDir, filepath.Base(dbPath))
+		}
+		snapshot := snapshotBase + ".bak-" + time.Now().UTC().Format("20060102T150405.000000000Z")
 		if err := backupstore.SnapshotSQLiteFile(ctx, db, snapshot); err != nil {
 			return fmt.Errorf("create pre-migration snapshot: %w", err)
 		}
@@ -95,7 +100,8 @@ func runMigrate(args []string, skipSnapshot bool, stderr io.Writer) error {
 
 func sqliteDatabasePath(dsn string) (string, error) {
 	value := strings.TrimSpace(dsn)
-	if strings.HasPrefix(value, "file:") {
+	wasFileURI := strings.HasPrefix(value, "file:")
+	if wasFileURI {
 		value = strings.TrimPrefix(value, "file:")
 	}
 	// database.SQLiteDSN encodes an absolute path as a URI opaque part, which
@@ -112,6 +118,11 @@ func sqliteDatabasePath(dsn string) (string, error) {
 		value = value[:index]
 		if strings.Contains(query, "mode=memory") {
 			return "", errors.New("automatic migration snapshots require a file-backed SQLite database")
+		}
+	}
+	if wasFileURI {
+		if unescaped, err := url.PathUnescape(value); err == nil {
+			value = unescaped
 		}
 	}
 	if value == "" || value == ":memory:" {

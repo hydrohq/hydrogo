@@ -39,7 +39,7 @@ func (s Store) ListDeadLetters(ctx context.Context, db database.Executor, limit 
 	if !ok {
 		return nil, errors.New("database executor does not support row queries")
 	}
-	rows, err := queryer.QueryContext(ctx, `SELECT id, type, payload, available_at, created_at, attempts, dead_lettered, COALESCE(last_error, '') FROM jobs WHERE dead_lettered = `+dead+` ORDER BY created_at, id LIMIT `+s.p(1), limit)
+	rows, err := queryer.QueryContext(ctx, `SELECT id, type, payload, available_at, created_at, attempts, dead_lettered, COALESCE(last_error, '') FROM jobs WHERE dead_lettered = `+dead+` AND type <> 'ext_cron' ORDER BY created_at, id LIMIT `+s.p(1), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func (s Store) List(ctx context.Context, db database.Executor, limit int) ([]Job
 	if !ok {
 		return nil, errors.New("database executor does not support row queries")
 	}
-	rows, err := queryer.QueryContext(ctx, `SELECT id, type, payload, available_at, created_at, attempts, dead_lettered, COALESCE(last_error, ''), COALESCE(lease_owner, ''), lease_until FROM jobs WHERE dead_lettered = `+dead+` ORDER BY available_at, id LIMIT `+s.p(1), limit)
+	rows, err := queryer.QueryContext(ctx, `SELECT id, type, payload, available_at, created_at, attempts, dead_lettered, COALESCE(last_error, ''), COALESCE(lease_owner, ''), lease_until FROM jobs WHERE dead_lettered = `+dead+` AND type <> 'ext_cron' ORDER BY available_at, id LIMIT `+s.p(1), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +285,7 @@ func (s Store) enqueue(ctx context.Context, db database.Executor, job jobs.Job) 
 			return err
 		}
 		var count int
-		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM jobs WHERE dead_lettered = "+s.boolLiteral(false)).Scan(&count); err != nil {
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM jobs WHERE dead_lettered = "+s.boolLiteral(false)+" AND type <> 'ext_cron'").Scan(&count); err != nil {
 			return err
 		}
 		if count >= s.MaxEntries {
@@ -338,7 +338,7 @@ func (s Store) Claim(ctx context.Context, db database.Executor, worker string, n
 	}
 	// restore_controls stores its flags as INTEGER in both dialects. Keep the
 	// quarantine predicate numeric instead of using PostgreSQL's BOOLEAN literal.
-	err := db.QueryRowContext(ctx, `SELECT id, type, payload, available_at, created_at, attempts, dead_lettered, COALESCE(last_error, '') FROM jobs WHERE available_at <= `+s.p(1)+` AND (lease_until IS NULL OR lease_until <= `+s.p(2)+`) AND dead_lettered = `+deadLettered+` AND NOT EXISTS (SELECT 1 FROM restore_controls WHERE id = 1 AND egress_quarantined = 1) ORDER BY available_at, id LIMIT 1`, s.dbTime(now), s.dbTime(now)).Scan(&job.ID, &job.Type, &job.Payload, &available, &created, &attempts, &job.DeadLettered, &job.LastError)
+	err := db.QueryRowContext(ctx, `SELECT id, type, payload, available_at, created_at, attempts, dead_lettered, COALESCE(last_error, '') FROM jobs WHERE type <> 'ext_cron' AND available_at <= `+s.p(1)+` AND (lease_until IS NULL OR lease_until <= `+s.p(2)+`) AND dead_lettered = `+deadLettered+` AND NOT EXISTS (SELECT 1 FROM restore_controls WHERE id = 1 AND egress_quarantined = 1) ORDER BY available_at, id LIMIT 1`, s.dbTime(now), s.dbTime(now)).Scan(&job.ID, &job.Type, &job.Payload, &available, &created, &attempts, &job.DeadLettered, &job.LastError)
 	if errors.Is(err, sql.ErrNoRows) {
 		return jobs.Job{}, "", false, nil
 	}
@@ -355,7 +355,7 @@ func (s Store) Claim(ctx context.Context, db database.Executor, worker string, n
 	}
 	job.Attempts = attempts + 1
 	token := newToken(worker, job.ID, now)
-	result, err := db.ExecContext(ctx, `UPDATE jobs SET lease_owner = `+s.p(1)+`, lease_token = `+s.p(2)+`, lease_until = `+s.p(3)+`, attempts = attempts + 1 WHERE id = `+s.p(4)+` AND (lease_until IS NULL OR lease_until <= `+s.p(5)+`) AND dead_lettered = `+deadLettered+` AND NOT EXISTS (SELECT 1 FROM restore_controls WHERE id = 1 AND egress_quarantined = 1)`, worker, token, s.dbTime(now.Add(duration)), job.ID, s.dbTime(now))
+	result, err := db.ExecContext(ctx, `UPDATE jobs SET lease_owner = `+s.p(1)+`, lease_token = `+s.p(2)+`, lease_until = `+s.p(3)+`, attempts = attempts + 1 WHERE id = `+s.p(4)+` AND type <> 'ext_cron' AND (lease_until IS NULL OR lease_until <= `+s.p(5)+`) AND dead_lettered = `+deadLettered+` AND NOT EXISTS (SELECT 1 FROM restore_controls WHERE id = 1 AND egress_quarantined = 1)`, worker, token, s.dbTime(now.Add(duration)), job.ID, s.dbTime(now))
 	if err != nil {
 		return jobs.Job{}, "", false, err
 	}
@@ -451,7 +451,7 @@ func (s Store) boolLiteral(value bool) string {
 	return "0"
 }
 
-func formatTime(value time.Time) string { return value.UTC().Format(time.RFC3339Nano) }
+func formatTime(value time.Time) string { return value.UTC().Format("2006-01-02T15:04:05.000000000Z") }
 
 func (s Store) dbTime(value time.Time) any {
 	if s.Dialect == database.MySQL {

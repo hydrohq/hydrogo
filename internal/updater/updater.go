@@ -415,6 +415,10 @@ func Apply(ctx context.Context, client *http.Client, opts ApplyOptions) (ApplyRe
 		_ = tmpFile.Close()
 		return ApplyResult{}, err
 	}
+	if err := tmpFile.Sync(); err != nil {
+		_ = tmpFile.Close()
+		return ApplyResult{}, err
+	}
 	if err := tmpFile.Close(); err != nil {
 		return ApplyResult{}, err
 	}
@@ -476,8 +480,14 @@ func Rollback(executablePath string) error {
 		}
 		exePath = resolved
 	}
+	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+		exePath = resolved
+	}
+	if err := pathguard.RejectSymlinkComponents(filepath.Dir(exePath)); err != nil {
+		return err
+	}
 	backupPath := exePath + ".prev"
-	if _, err := os.Stat(backupPath); errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(backupPath); errors.Is(err, os.ErrNotExist) {
 		return ErrNoRollbackAvailable
 	} else if err != nil {
 		return err
@@ -504,6 +514,10 @@ func copyFileAtomic(src, dst string, mode os.FileMode) error {
 		return err
 	}
 	if err := tmp.Chmod(mode); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
 		return err
 	}

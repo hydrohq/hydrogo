@@ -98,6 +98,12 @@ func (s Service) Amend(ctx context.Context, collectionID, id string, expectedVer
 		if err != nil {
 			return err
 		}
+		if tx.KeyProvider != nil {
+			stored.Data, err = DecryptRecordData(schema, tx.KeyProvider, contextTenantID(ctx), stored.Data)
+			if err != nil {
+				return err
+			}
+		}
 		if schema.Calendar != nil && sessionUnlock == nil {
 			_, _, resource, _ := schema.Calendar.slot(stored.Data)
 			if locker, ok := tx.Repository.(AdvisoryLocker); ok {

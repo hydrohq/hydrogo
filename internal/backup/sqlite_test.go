@@ -12,9 +12,18 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+func evalBackupTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestSnapshotSQLiteFileCapturesPreMigrationState(t *testing.T) {
 	ctx := context.Background()
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "live.sqlite"))
+	db, err := sql.Open("sqlite", filepath.Join(evalBackupTempDir(t), "live.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +31,7 @@ func TestSnapshotSQLiteFileCapturesPreMigrationState(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE sample(id INTEGER PRIMARY KEY, value TEXT); INSERT INTO sample(value) VALUES('before')`); err != nil {
 		t.Fatal(err)
 	}
-	snapshot := filepath.Join(t.TempDir(), "app.db.bak-20260928T120000Z")
+	snapshot := filepath.Join(evalBackupTempDir(t), "app.db.bak-20260928T120000Z")
 	if err := SnapshotSQLiteFile(ctx, db, snapshot); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +50,7 @@ func TestSnapshotSQLiteFileCapturesPreMigrationState(t *testing.T) {
 }
 
 func TestSnapshotSQLiteManifestVerifiesAndDetectsTampering(t *testing.T) {
-	root := t.TempDir()
+	root := evalBackupTempDir(t)
 	dbPath := filepath.Join(root, "source.sqlite")
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
@@ -94,7 +103,7 @@ func TestSnapshotSQLiteManifestVerifiesAndDetectsTampering(t *testing.T) {
 }
 
 func TestSnapshotSQLiteEnforcesPreflightBudgets(t *testing.T) {
-	root := t.TempDir()
+	root := evalBackupTempDir(t)
 	db, err := sql.Open("sqlite", filepath.Join(root, "source.sqlite"))
 	if err != nil {
 		t.Fatal(err)

@@ -193,7 +193,10 @@ func TestManifestProvenanceAttestationBindsSubject(t *testing.T) {
 }
 
 func TestRetainAssetsVerifiesInventoryAndRejectsReplacement(t *testing.T) {
-	source := t.TempDir()
+	source, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(source, "static", "release"), 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +211,10 @@ func TestRetainAssetsVerifiesInventoryAndRejectsReplacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared := t.TempDir()
+	shared, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := RetainAssets(source, manifest, shared); err != nil {
 		t.Fatal(err)
 	}

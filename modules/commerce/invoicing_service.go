@@ -25,6 +25,11 @@ var (
 	ErrInvoiceProviderFailed = errors.New("invoice provider request failed")
 )
 
+type invoiceClaimFencedRepo interface {
+	RecordInvoiceIssuedIfClaimed(ctx context.Context, db database.Executor, orderID string, claimedAt time.Time, result InvoiceResult, invoicedAt time.Time) (bool, error)
+	RecordInvoiceFailedIfClaimed(ctx context.Context, db database.Executor, orderID string, claimedAt time.Time, errMsg string, failedAt time.Time) (bool, error)
+}
+
 // IssueOrderInvoice claims a paid, uninvoiced order, builds a cent-balanced
 // invoice document (including optional checkout tax registration info), submits
 // it to provider outside any database transaction, and persists the resulting
@@ -68,20 +73,20 @@ func (s Service) IssueOrderInvoice(ctx context.Context, provider InvoiceProvider
 	if s.InvoiceCustomers != nil {
 		taxInfo, hasTaxInfo, err = s.InvoiceCustomers.ResolveInvoiceCustomer(ctx, order.ID)
 		if err != nil {
-			s.failInvoice(ctx, order.ID, err.Error())
+			s.failInvoiceClaimed(ctx, order.ID, now, err.Error())
 			return Order{}, err
 		}
 	}
 
 	doc, err := BuildInvoiceDocument(order, items, s.Pricing, taxInfo, hasTaxInfo, now)
 	if err != nil {
-		s.failInvoice(ctx, order.ID, err.Error())
+		s.failInvoiceClaimed(ctx, order.ID, now, err.Error())
 		return Order{}, err
 	}
 
 	result, err := provider.IssueInvoice(ctx, doc)
 	if err != nil {
-		s.failInvoice(ctx, order.ID, err.Error())
+		s.failInvoiceClaimed(ctx, order.ID, now, err.Error())
 		return Order{}, fmt.Errorf("%w: %v", ErrInvoiceProviderFailed, err)
 	}
 	if strings.TrimSpace(result.Provider) == "" {
@@ -93,7 +98,15 @@ func (s Service) IssueOrderInvoice(ctx context.Context, provider InvoiceProvider
 
 	var issued Order
 	err = s.Transactions.Within(ctx, func(tx database.Executor) error {
-		updated, err := s.Repository.RecordInvoiceIssued(ctx, tx, order.ID, result, time.Now().UTC())
+		var (
+			updated bool
+			err     error
+		)
+		if fenced, ok := s.Repository.(invoiceClaimFencedRepo); ok {
+			updated, err = fenced.RecordInvoiceIssuedIfClaimed(ctx, tx, order.ID, now, result, time.Now().UTC())
+		} else {
+			updated, err = s.Repository.RecordInvoiceIssued(ctx, tx, order.ID, result, time.Now().UTC())
+		}
 		if err != nil {
 			return err
 		}
@@ -113,6 +126,17 @@ func (s Service) IssueOrderInvoice(ctx context.Context, provider InvoiceProvider
 
 func (s Service) failInvoice(ctx context.Context, orderID, reason string) {
 	_ = s.Transactions.Within(ctx, func(tx database.Executor) error {
+		_, err := s.Repository.RecordInvoiceFailed(ctx, tx, orderID, reason, time.Now().UTC())
+		return err
+	})
+}
+
+func (s Service) failInvoiceClaimed(ctx context.Context, orderID string, claimedAt time.Time, reason string) {
+	_ = s.Transactions.Within(ctx, func(tx database.Executor) error {
+		if fenced, ok := s.Repository.(invoiceClaimFencedRepo); ok {
+			_, err := fenced.RecordInvoiceFailedIfClaimed(ctx, tx, orderID, claimedAt, reason, time.Now().UTC())
+			return err
+		}
 		_, err := s.Repository.RecordInvoiceFailed(ctx, tx, orderID, reason, time.Now().UTC())
 		return err
 	})

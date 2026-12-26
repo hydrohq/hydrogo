@@ -1,0 +1,29 @@
+id: "202612270001_postgres_rls_oauth_identities"
+module: "auth"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "df0dfe80de9c6ea650f688a9471511da3a5249c38fddc44cf8f0e8a9c479d364"
+  postgres: "9d272b0f9cb0b6b6772d67bf628a6687f02e20a6be5181507afe7aec93575462"
+  mysql: "aa399c33de23576a8a6948a02a973e6ad2d28d733d5f5f9548f5fff0ee8b2744"
+dependencies:
+  - "202609280020_social_oauth_identities"
+  - "202611110004_postgres_rls_single_tenant_default_auth"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "auth module enabled"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Replaces the orphaned auth_oauth_tenant_policy on auth_oauth_identities with hydrogo_tenant_isolation"
+compatibility: "Removes the stale app.tenant_rls_enforced check that blocked all OAuth lookups under NOBYPASSRLS and aligns auth_oauth_identities with the standard fail-closed app.current_tenant_id policy (defaulting to '' in single-tenant mode)."
+smoke:
+  - "OAuth identity lookup/insert succeeds under NOBYPASSRLS in both single-tenant ('') and named-tenant modes, and cross-tenant rows remain isolated."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; restore or forward migration only."

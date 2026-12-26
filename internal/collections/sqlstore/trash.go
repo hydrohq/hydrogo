@@ -30,7 +30,7 @@ func (s Store) snapshotToTrash(ctx context.Context, tenantID, collectionID, id s
 	if _, err := s.exec(ctx, `DELETE FROM hydro_collection_trash WHERE tenant_id=`+s.p(1)+` AND collection_id=`+s.p(2)+` AND id=`+s.p(3), tenantID, collectionID, id); err != nil {
 		return err
 	}
-	deletedAt := time.Now().UTC().Format(time.RFC3339Nano)
+	deletedAt := time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
 	deletedBy := collections.ActorFromContext(ctx)
 	ins := `INSERT INTO hydro_collection_trash (tenant_id,collection_id,id,label,data_json,version,created_at,deleted_at,deleted_by) VALUES (` +
 		s.p(1) + `,` + s.p(2) + `,` + s.p(3) + `,` + s.p(4) + `,` + s.p(5) + `,` + s.p(6) + `,` + s.p(7) + `,` + s.p(8) + `,` + s.p(9) + `)`
@@ -45,8 +45,8 @@ func deriveTrashLabel(schema collections.Schema, data map[string]any, fallback s
 		}
 		if text, ok := data[field.ID].(string); ok && strings.TrimSpace(text) != "" {
 			text = strings.TrimSpace(text)
-			if len(text) > 200 {
-				return text[:200]
+			if runes := []rune(text); len(runes) > 200 {
+				return string(runes[:200])
 			}
 			return text
 		}
@@ -76,7 +76,7 @@ func (s Store) ListTrashedRecords(ctx context.Context, collectionID string, cuto
 			FROM hydro_collection_trash
 			WHERE tenant_id=%s AND collection_id=%s AND deleted_at >= %s
 			ORDER BY deleted_at DESC LIMIT %s`, tx.p(1), tx.p(2), tx.p(3), tx.p(4))
-		var cutoffArg any = cutoff.UTC().Format(time.RFC3339Nano)
+		var cutoffArg any = cutoff.UTC().Format("2006-01-02T15:04:05.000000000Z")
 		if tx.Dialect == "postgres" {
 			cutoffArg = cutoff.UTC()
 		}
@@ -112,7 +112,7 @@ func (s Store) GetTrashedRecord(ctx context.Context, collectionID, id string, cu
 		query := fmt.Sprintf(`SELECT label,data_json,version,created_at,deleted_at,deleted_by
 			FROM hydro_collection_trash
 			WHERE tenant_id=%s AND collection_id=%s AND id=%s AND deleted_at >= %s`, tx.p(1), tx.p(2), tx.p(3), tx.p(4))
-		var cutoffArg any = cutoff.UTC().Format(time.RFC3339Nano)
+		var cutoffArg any = cutoff.UTC().Format("2006-01-02T15:04:05.000000000Z")
 		if tx.Dialect == "postgres" {
 			cutoffArg = cutoff.UTC()
 		}

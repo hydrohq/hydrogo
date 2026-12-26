@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -548,7 +549,11 @@ func (s Store) GetStatement(ctx context.Context, q ledger.StatementQuery) (ledge
 			if e.PostedAt, err = parseDBTime(postedRaw); err != nil {
 				return err
 			}
-			running += ledger.NormalBalanceMinor(acc.Type, e.DebitMinor, e.CreditMinor)
+			delta := ledger.NormalBalanceMinor(acc.Type, e.DebitMinor, e.CreditMinor)
+			if (delta > 0 && running > math.MaxInt64-delta) || (delta < 0 && running < math.MinInt64-delta) {
+				return errors.New("ledger running balance overflow")
+			}
+			running += delta
 			e.BalanceAfterMinor = running
 			entries = append(entries, e)
 		}
@@ -603,7 +608,11 @@ func (s Store) ReconcileDay(ctx context.Context, accountID string, dayStart time
 		}
 
 		opening := ledger.NormalBalanceMinor(acc.Type, preD, preC)
-		closing := opening + ledger.NormalBalanceMinor(acc.Type, dayD, dayC)
+		dayDelta := ledger.NormalBalanceMinor(acc.Type, dayD, dayC)
+		if (dayDelta > 0 && opening > math.MaxInt64-dayDelta) || (dayDelta < 0 && opening < math.MinInt64-dayDelta) {
+			return errors.New("ledger closing balance overflow")
+		}
+		closing := opening + dayDelta
 		out = ledger.DailyReconciliation{
 			Account:             acc,
 			Date:                dayUTC.Format("2006-01-02"),

@@ -522,6 +522,12 @@ func (s Service) TransitionWithInputs(ctx context.Context, collectionID, id, to 
 	if err != nil {
 		return Record{}, err
 	}
+	if s.KeyProvider != nil {
+		stored.Data, err = DecryptRecordData(schema, s.KeyProvider, contextTenantID(ctx), stored.Data)
+		if err != nil {
+			return Record{}, err
+		}
+	}
 	// A move from an older version is a conflict whatever the target is now:
 	// the step is looked up from the stored state, so reporting a missing step
 	// for a record the caller has not seen yet would be misleading (and a
@@ -570,7 +576,42 @@ func (s Service) TransitionWithInputs(ctx context.Context, collectionID, id, to 
 		return Record{}, ErrVersionConflict
 	}
 	clean[machine.Field] = to
-	return s.persist(ctx, schema, id, clean, &stored, expectedVersion)
+	saveTransition := func(tx Service) (Record, error) {
+		rec, saveErr := tx.persist(ctx, schema, id, clean, &stored, expectedVersion)
+		if saveErr != nil {
+			return Record{}, saveErr
+		}
+		if tx.Hooks != nil && tx.Hooks.AfterSaveTx != nil {
+			txCtx := ctx
+			if binder, ok := tx.Repository.(TxContextBinder); ok {
+				txCtx = binder.BindTxContext(ctx)
+			}
+			if hookErr := tx.Hooks.AfterSaveTx(txCtx, rec); hookErr != nil {
+				return Record{}, hookErr
+			}
+		}
+		return rec, nil
+	}
+	var saved Record
+	switch {
+	case len(schema.RollupParents) > 0:
+		saved, err = s.withRollups(ctx, schema, id, saveTransition)
+	case s.Hooks != nil && s.Hooks.AfterSaveTx != nil:
+		err = s.InTransaction(ctx, func(tx Service) error {
+			var txErr error
+			saved, txErr = saveTransition(tx)
+			return txErr
+		})
+	default:
+		saved, err = s.persist(ctx, schema, id, clean, &stored, expectedVersion)
+	}
+	if err != nil {
+		return Record{}, err
+	}
+	if s.Hooks != nil && s.Hooks.AfterUpdate != nil {
+		s.Hooks.AfterUpdate(ctx, saved)
+	}
+	return saved, nil
 }
 
 // createNumbered takes the next number of every sequence field and saves the
@@ -638,14 +679,18 @@ func (s Service) DeleteRecord(ctx context.Context, collectionID, id string) erro
 }
 
 func (s Service) deleteChecked(ctx context.Context, collectionID, id string) error {
-	if schema, err := s.Repository.GetSchema(ctx, collectionID); err == nil && schema.hasReadonlyRules() {
-		stored, err := s.Repository.GetRecord(ctx, collectionID, id)
+	schema, schemaErr := s.Repository.GetSchema(ctx, collectionID)
+	if schemaErr != nil || !schema.hasReadonlyRules() {
+		return s.Repository.DeleteRecord(ctx, collectionID, id)
+	}
+	return s.InTransaction(ctx, func(tx Service) error {
+		stored, err := tx.Repository.GetRecord(ctx, collectionID, id)
 		if err != nil {
 			return err
 		}
 		if err := schema.checkReadonly(stored.Data); err != nil {
 			return err
 		}
-	}
-	return s.Repository.DeleteRecord(ctx, collectionID, id)
+		return tx.Repository.DeleteRecord(ctx, collectionID, id)
+	})
 }

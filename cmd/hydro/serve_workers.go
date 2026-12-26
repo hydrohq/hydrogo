@@ -50,13 +50,13 @@ func (a *serveApp) initMetrics() {
 		stats := observability.JobStats{}
 		statsCtx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 		defer cancel()
-		if err := db.QueryRowContext(statsCtx, "SELECT COUNT(*) FROM jobs WHERE dead_lettered = "+jobActive).Scan(&stats.Depth); err != nil {
+		if err := db.QueryRowContext(statsCtx, "SELECT COUNT(*) FROM jobs WHERE dead_lettered = "+jobActive+" AND type <> 'ext_cron'").Scan(&stats.Depth); err != nil {
 			return observability.JobStats{}
 		}
-		if err := db.QueryRowContext(statsCtx, "SELECT COUNT(*) FROM jobs WHERE lease_until IS NOT NULL").Scan(&stats.Leased); err != nil {
+		if err := db.QueryRowContext(statsCtx, "SELECT COUNT(*) FROM jobs WHERE lease_until IS NOT NULL AND type <> 'ext_cron'").Scan(&stats.Leased); err != nil {
 			return observability.JobStats{Depth: stats.Depth}
 		}
-		if err := db.QueryRowContext(statsCtx, "SELECT COUNT(*) FROM jobs WHERE dead_lettered = "+jobDead).Scan(&stats.DeadLettered); err != nil {
+		if err := db.QueryRowContext(statsCtx, "SELECT COUNT(*) FROM jobs WHERE dead_lettered = "+jobDead+" AND type <> 'ext_cron'").Scan(&stats.DeadLettered); err != nil {
 			return observability.JobStats{Depth: stats.Depth, Leased: stats.Leased}
 		}
 		return stats
@@ -235,7 +235,7 @@ func (a *serveApp) startWorkers() {
 	if !a.devMode && !cgiMode {
 		telemetry.Start(ctx, a.spawn, a.telemetryPingConfig())
 		a.startUpdateWatchdog(ctx)
-		if _, _, _, enabled := resolveUpdateConfig(); enabled {
+		if _, _, _, enabled := resolveUpdateConfigWith(a.cfg.Update); enabled {
 			a.spawn(func() { a.runAutoUpdateLoop(ctx) })
 		}
 	}
@@ -341,7 +341,7 @@ func (a *serveApp) runAutoUpdateTick(ctx context.Context) {
 	if policy.Channel == updater.AutoUpdateOff {
 		return
 	}
-	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfig()
+	manifestURL, publicKeyB64, authToken, enabled := resolveUpdateConfigWith(a.cfg.Update)
 	if !enabled {
 		return
 	}
