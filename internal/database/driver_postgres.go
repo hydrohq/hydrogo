@@ -26,7 +26,7 @@ func openPostgres(ctx context.Context, dsn string, options OpenOptions) (*sql.DB
 		return &pgconn.CancelRequestContextWatcherHandler{Conn: conn, DeadlineDelay: 2 * time.Second}
 	}
 	db := sql.OpenDB(stdlib.GetConnector(*config, stdlib.OptionResetSession(func(ctx context.Context, conn *pgx.Conn) error {
-		_, err := conn.Exec(ctx, "DISCARD TEMP; RESET ALL;")
+		_, err := conn.Exec(ctx, "SELECT pg_advisory_unlock_all(); DISCARD TEMP; RESET ALL;")
 		return err
 	})))
 	db.SetMaxOpenConns(options.MaxOpenConns)

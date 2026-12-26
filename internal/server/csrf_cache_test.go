@@ -17,7 +17,10 @@ import (
 // cache per deploy/hosting/.htaccess, which only serves it when %{HTTP_COOKIE} is
 // empty) can therefore never populate the cache.
 func TestCSRFCookieDeadlockedStaticCacheWithoutSkip(t *testing.T) {
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte("<html><body>News list</body></html>"))
@@ -53,7 +56,10 @@ func TestCSRFSkipUnblocksStaticDiskCacheForPublicContent(t *testing.T) {
 		{"/public/news/en/my-article/html", []string{"localhost", "public", "news", "en", "my-article", "html.html"}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			root := t.TempDir()
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
 			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				_, _ = w.Write([]byte("<html><body>content</body></html>"))

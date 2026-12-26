@@ -45,7 +45,10 @@ func TestBackupAndRestoreMySQLCommands(t *testing.T) {
 	dumpTool, restoreTool := writeFakeMySQLTools(t)
 	t.Setenv("HYDRO_MYSQLDUMP", dumpTool)
 	t.Setenv("HYDRO_MYSQL", restoreTool)
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	media := filepath.Join(root, "media")
 	if err := os.MkdirAll(media, 0o750); err != nil {
 		t.Fatal(err)

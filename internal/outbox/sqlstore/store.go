@@ -228,21 +228,26 @@ func (s Store) DeadLetter(ctx context.Context, db database.Executor, event outbo
 	if err := database.RequireExecutor(db); err != nil {
 		return err
 	}
-	if err := insertDeadLetter(ctx, db, s, event, "", reason); err != nil {
-		return err
+	run := func(exec database.Executor) error {
+		// Delete first so a stale/expired lease fails before creating a poison
+		// row in outbox_dead_letters.
+		result, err := exec.ExecContext(ctx, `DELETE FROM outbox_events WHERE id = `+s.placeholder(1)+` AND lease_owner = `+s.placeholder(2)+` AND lease_token = `+s.placeholder(3), event.ID, worker, token)
+		if err != nil {
+			return err
+		}
+		changed, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if changed != 1 {
+			return outbox.ErrLeaseInvalid
+		}
+		return insertDeadLetter(ctx, exec, s, event, "", reason)
 	}
-	result, err := db.ExecContext(ctx, `DELETE FROM outbox_events WHERE id = `+s.placeholder(1)+` AND lease_owner = `+s.placeholder(2)+` AND lease_token = `+s.placeholder(3), event.ID, worker, token)
-	if err != nil {
-		return err
+	if handle, ok := db.(database.DB); ok {
+		return database.NewTenantTransactor(handle, s.Dialect, false).Within(ctx, run)
 	}
-	changed, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if changed != 1 {
-		return outbox.ErrLeaseInvalid
-	}
-	return nil
+	return run(db)
 }
 
 func (s Store) deadLetterScoped(ctx context.Context, db database.Executor, event outbox.Event, worker, token, reason string) error {
@@ -253,9 +258,8 @@ func (s Store) deadLetterScoped(ctx context.Context, db database.Executor, event
 	if err := database.RequireExecutor(db); err != nil {
 		return err
 	}
-	if err := insertDeadLetter(ctx, db, s, event, scope.TenantID, reason); err != nil {
-		return err
-	}
+	// Delete first so a stale/expired lease fails before creating a poison row
+	// in outbox_dead_letters.
 	result, err := db.ExecContext(ctx, `DELETE FROM outbox_events WHERE id = `+s.placeholder(1)+` AND tenant_id = `+s.placeholder(2)+` AND lease_owner = `+s.placeholder(3)+` AND lease_token = `+s.placeholder(4), event.ID, scope.TenantID, worker, token)
 	if err != nil {
 		return err
@@ -267,7 +271,7 @@ func (s Store) deadLetterScoped(ctx context.Context, db database.Executor, event
 	if changed != 1 {
 		return outbox.ErrLeaseInvalid
 	}
-	return nil
+	return insertDeadLetter(ctx, db, s, event, scope.TenantID, reason)
 }
 
 // bound runs fn on db bound to the context tenant for PostgreSQL row-level
@@ -323,9 +327,18 @@ func (s Store) RetryScoped(ctx context.Context, db database.Executor, id, worker
 }
 
 func (s Store) DeadLetterScoped(ctx context.Context, db database.Executor, event outbox.Event, worker, token, reason string) error {
-	return s.bound(ctx, db, func(exec database.Executor) error {
-		return s.deadLetterScoped(ctx, exec, event, worker, token, reason)
-	})
+	if _, err := tenant.Require(ctx); err != nil {
+		return err
+	}
+	if err := database.RequireExecutor(db); err != nil {
+		return err
+	}
+	if handle, ok := db.(database.DB); ok {
+		return database.NewTenantTransactor(handle, s.Dialect, true).Within(ctx, func(exec database.Executor) error {
+			return s.deadLetterScoped(ctx, exec, event, worker, token, reason)
+		})
+	}
+	return s.deadLetterScoped(ctx, db, event, worker, token, reason)
 }
 
 func insertDeadLetter(ctx context.Context, db database.Executor, s Store, event outbox.Event, tenantID, reason string) error {

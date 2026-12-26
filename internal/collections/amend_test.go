@@ -364,8 +364,8 @@ func TestAmendWorkflowAndImmutableRule(t *testing.T) {
 	if res.Amended.Data["status"] != "draft" || res.Amended.Data["number"] != "INV-001-v2" || res.Amended.Data["amended_from"] != posted.ID {
 		t.Fatalf("unexpected amended record: %+v", res.Amended)
 	}
-	if len(hookEvents) != 3 {
-		t.Fatalf("expected 3 hook events (create, update, create), got %v", hookEvents)
+	if len(hookEvents) != 4 {
+		t.Fatalf("expected 4 hook events (create, transition update, amend cancel update, create), got %v", hookEvents)
 	}
 
 	// Double-amend is rejected.

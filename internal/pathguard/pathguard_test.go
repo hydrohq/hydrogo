@@ -23,7 +23,10 @@ func TestRejectSymlinkComponents(t *testing.T) {
 }
 
 func TestRejectSymlinkComponentsAllowsMissingTail(t *testing.T) {
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := RejectSymlinkComponents(filepath.Join(root, "new", "nested")); err != nil {
 		t.Fatalf("missing path rejected: %v", err)
 	}

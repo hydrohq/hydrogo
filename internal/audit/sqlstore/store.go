@@ -29,19 +29,14 @@ func (s Store) Record(ctx context.Context, tx database.Executor, id, action, tar
 
 // RecordChange writes bounded, non-sensitive before/after JSON alongside an immutable event.
 func (s Store) RecordChange(ctx context.Context, tx database.Executor, id, action, targetID string, before, after []byte) error {
-	if ChainEnabled() {
-		// The event and its chain link must land together and the head row
-		// stay locked until then: give a bare connection its own transaction.
-		if db, ok := tx.(*sql.DB); ok && db != nil {
-			dbTx, err := db.BeginTx(ctx, nil)
-			if err != nil {
-				return err
-			}
-			if err := s.recordChange(ctx, dbTx, id, action, targetID, before, after); err != nil {
-				_ = dbTx.Rollback()
-				return err
-			}
-			return dbTx.Commit()
+	// Always bind a bare *sql.DB inside TenantTransactor when Postgres RLS or
+	// chain locking applies so app.current_tenant_id is set and event + chain
+	// link commit atomically.
+	if db, ok := tx.(*sql.DB); ok && db != nil {
+		if ChainEnabled() || s.Dialect == database.Postgres {
+			return database.NewTenantTransactor(db, s.Dialect, s.RequireTenantScope).Within(ctx, func(scopedTx database.Executor) error {
+				return s.recordChange(ctx, scopedTx, id, action, targetID, before, after)
+			})
 		}
 	}
 	return s.recordChange(ctx, tx, id, action, targetID, before, after)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/config"
+	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/modules/site"
 	sitestore "github.com/hydrohq/hydrogo/modules/site/repository/sqlstore"
 	sitetransport "github.com/hydrohq/hydrogo/modules/site/transport"
@@ -59,7 +60,19 @@ func resolveSiteSetting(ctx context.Context, pins map[string]config.SettingPin, 
 	if setting, pinned := pinnedSiteSetting(pins, key); pinned {
 		return setting, true, nil
 	}
-	return store.GetSetting(ctx, db, key)
+	if db == nil || store.Dialect != database.Postgres {
+		return store.GetSetting(ctx, db, key)
+	}
+	var (
+		setting site.Setting
+		found   bool
+	)
+	err := database.NewTenantTransactor(db, store.Dialect, store.RequireTenantScope).WithinQuery(ctx, func(qExec database.QueryExecutor) error {
+		var getErr error
+		setting, found, getErr = store.GetSetting(ctx, qExec, key)
+		return getErr
+	})
+	return setting, found, err
 }
 
 // resolveMaintenanceSetting parses site.maintenance from a config pin. An
@@ -76,7 +89,20 @@ func resolveMaintenanceSetting(ctx context.Context, pins map[string]config.Setti
 			logger.WarnContext(ctx, "invalid pinned site.maintenance; using the database value", "source", string(pins[site.MaintenanceSettingKey].Source))
 		}
 	}
-	setting, found, err := store.GetSetting(ctx, db, site.MaintenanceSettingKey)
+	var (
+		setting site.Setting
+		found   bool
+		err     error
+	)
+	if db != nil && store.Dialect == database.Postgres {
+		err = database.NewTenantTransactor(db, store.Dialect, store.RequireTenantScope).WithinQuery(ctx, func(qExec database.QueryExecutor) error {
+			var getErr error
+			setting, found, getErr = store.GetSetting(ctx, qExec, site.MaintenanceSettingKey)
+			return getErr
+		})
+	} else {
+		setting, found, err = store.GetSetting(ctx, db, site.MaintenanceSettingKey)
+	}
 	if err != nil || !found {
 		return site.MaintenanceSettings{}, found, err
 	}
@@ -87,7 +113,19 @@ func resolveMaintenanceSetting(ctx context.Context, pins map[string]config.Setti
 // readers (SEO, feeds, studio, translation overrides) use it so a pinned value
 // is never served from a stale database row. The result is not an API payload.
 func resolveSiteSettings(ctx context.Context, pins map[string]config.SettingPin, store sitestore.Store, db *sql.DB) ([]site.Setting, error) {
-	settings, err := store.ListPublicSettings(ctx, db)
+	var (
+		settings []site.Setting
+		err      error
+	)
+	if db != nil && store.Dialect == database.Postgres {
+		err = database.NewTenantTransactor(db, store.Dialect, store.RequireTenantScope).WithinQuery(ctx, func(qExec database.QueryExecutor) error {
+			var listErr error
+			settings, listErr = store.ListPublicSettings(ctx, qExec)
+			return listErr
+		})
+	} else {
+		settings, err = store.ListPublicSettings(ctx, db)
+	}
 	if err != nil {
 		return nil, err
 	}

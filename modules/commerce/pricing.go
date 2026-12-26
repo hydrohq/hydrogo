@@ -68,6 +68,35 @@ func (p PricingConfig) Price(subtotalCents, discountCents int64) PricingBreakdow
 	return p.PriceWithSKUs(subtotalCents, discountCents, nil)
 }
 
+func checkedMulInt64(a, b int64) (int64, bool) {
+	if a == 0 || b == 0 {
+		return 0, true
+	}
+	if a > 0 && b > 0 && a > math.MaxInt64/b {
+		return 0, false
+	}
+	if a > 0 && b < 0 && b < math.MinInt64/a {
+		return 0, false
+	}
+	if a < 0 && b > 0 && a < math.MinInt64/b {
+		return 0, false
+	}
+	if a < 0 && b < 0 && a < math.MaxInt64/b {
+		return 0, false
+	}
+	return a * b, true
+}
+
+func checkedAddInt64(a, b int64) (int64, bool) {
+	if b > 0 && a > math.MaxInt64-b {
+		return 0, false
+	}
+	if b < 0 && a < math.MinInt64-b {
+		return 0, false
+	}
+	return a + b, true
+}
+
 // PriceWithSKUs computes a full breakdown like Price, additionally checking
 // whether any line SKU starts with one of ShippingFreeSKUPrefixes to waive
 // the flat shipping fee.
@@ -87,7 +116,11 @@ func (p PricingConfig) PriceWithSKUs(subtotalCents, discountCents int64, skus []
 		afterTax = taxableBase
 	default:
 		taxCents = int64(math.Round(float64(taxableBase) * p.TaxRate))
-		afterTax = taxableBase + taxCents
+		var ok bool
+		afterTax, ok = checkedAddInt64(taxableBase, taxCents)
+		if !ok {
+			afterTax = math.MaxInt64
+		}
 	}
 
 	var shippingCents int64
@@ -95,12 +128,16 @@ func (p PricingConfig) PriceWithSKUs(subtotalCents, discountCents int64, skus []
 		shippingCents = p.ShippingFlatRateCents
 	}
 
+	total, ok := checkedAddInt64(afterTax, shippingCents)
+	if !ok {
+		total = math.MaxInt64
+	}
 	return PricingBreakdown{
 		SubtotalCents: subtotalCents,
 		DiscountCents: discountCents,
 		TaxCents:      taxCents,
 		ShippingCents: shippingCents,
-		TotalCents:    afterTax + shippingCents,
+		TotalCents:    total,
 	}
 }
 

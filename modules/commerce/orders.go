@@ -427,6 +427,13 @@ func (s Service) StartPayment(ctx context.Context, provider PaymentProvider, ord
 	if order.PaymentStatus != PaymentPending {
 		return PaymentStart{}, ErrOrderNotPayable
 	}
+	if strings.HasPrefix(strings.TrimSpace(order.DiscountCode), MethodDiscountPrefix) {
+		wantMethod := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(order.DiscountCode), MethodDiscountPrefix))
+		ctxMethod := strings.TrimSpace(PaymentMethod(ctx))
+		if ctxMethod == "" || (wantMethod != "" && ctxMethod != wantMethod) {
+			return PaymentStart{}, ErrOrderNotPayable
+		}
+	}
 	start, err := provider.StartPayment(ctx, order, items)
 	if err != nil {
 		return PaymentStart{}, err
@@ -434,6 +441,12 @@ func (s Service) StartPayment(ctx context.Context, provider PaymentProvider, ord
 	method := strings.TrimSpace(start.Method)
 	if method == "" {
 		method = strings.TrimSpace(PaymentMethod(ctx))
+	}
+	if strings.HasPrefix(strings.TrimSpace(order.DiscountCode), MethodDiscountPrefix) {
+		wantMethod := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(order.DiscountCode), MethodDiscountPrefix))
+		if wantMethod != "" && method != wantMethod {
+			return PaymentStart{}, ErrOrderNotPayable
+		}
 	}
 	if (method != "" && method != order.PaymentMethod) || (start.ProviderRef != "" && start.ProviderRef != order.PaymentRef) || method != "havale" {
 		if err := s.Transactions.Within(ctx, func(tx database.Executor) error {

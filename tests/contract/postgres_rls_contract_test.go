@@ -113,19 +113,19 @@ func TestPostgresTenantRLSContract(t *testing.T) {
 
 	// 0. No tenant policy may stay fail-open behind the old app.tenant_rls_enforced
 	// switch, which nothing sets; ADR 0032 requires every policy to fail closed.
-	rows, err := db.QueryContext(ctx, `SELECT tablename FROM pg_policies
-		WHERE schemaname = CURRENT_SCHEMA() AND policyname = 'hydrogo_tenant_isolation'
+	rows, err := db.QueryContext(ctx, `SELECT tablename, policyname FROM pg_policies
+		WHERE schemaname = CURRENT_SCHEMA()
 		  AND (coalesce(qual, '') LIKE '%tenant_rls_enforced%' OR coalesce(with_check, '') LIKE '%tenant_rls_enforced%')`)
 	if err != nil {
 		t.Fatalf("query fail-open policies: %v", err)
 	}
 	var failOpen []string
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var tableName, policyName string
+		if err := rows.Scan(&tableName, &policyName); err != nil {
 			t.Fatal(err)
 		}
-		failOpen = append(failOpen, name)
+		failOpen = append(failOpen, tableName+"."+policyName)
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)

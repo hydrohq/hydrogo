@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -226,6 +227,11 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 	stepVars := stripInternalStepState(stepsState)
 	visited := 0
 	for idx := run.CurrentStepIndex; idx >= 0 && idx < len(def.Steps); {
+		if err := ctx.Err(); err != nil {
+			nextAt := e.now()
+			_ = e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusWaiting, idx, def.Steps[idx].ID, marshalJSONMap(stepsState), nextAt, run.Attempts, "", nil)
+			return false, err
+		}
 		visited++
 		if visited > MaxStepsPerWorkflow {
 			doneAt := e.now()
@@ -395,6 +401,15 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 			}
 			nextAt := e.now().Add(delay.Duration)
 			return true, e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusWaiting, nextIdx, nextStepID, marshalJSONMap(stepsState), nextAt, 0, "", nil)
+		}
+		if nextIdx >= 0 && nextIdx < len(def.Steps) {
+			if advancer, ok := e.Store.(interface {
+				AdvanceStep(context.Context, string, string, string, int, string, string) error
+			}); ok {
+				if err := advancer.AdvanceStep(ctx, run.ID, e.workerID(), token, nextIdx, def.Steps[nextIdx].ID, marshalJSONMap(stepsState)); err != nil {
+					return true, err
+				}
+			}
 		}
 		idx = nextIdx
 	}
@@ -577,6 +592,27 @@ func (e Engine) suspendForApproval(ctx context.Context, def Definition, run Run,
 		errMsg := truncateError(err.Error())
 		return true, e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusWaiting, idx, step.ID, marshalJSONMap(stepsState), now.Add(defaultRetryBackoff), run.Attempts+1, errMsg, nil)
 	}
+	if !created && saved.Status != ApprovalPending {
+		stepOut := map[string]any{
+			"approval_id": saved.ID,
+			"status":      string(saved.Status),
+		}
+		stepsState[step.ID] = stepOut
+		if saved.Status == ApprovalApproved {
+			nextIdx := resolveNextStepIndex(def, idx, step.Next)
+			if nextIdx >= 0 && nextIdx < len(def.Steps) {
+				return true, e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusWaiting, nextIdx, def.Steps[nextIdx].ID, marshalJSONMap(stepsState), now, 0, "", nil)
+			}
+			doneAt := e.now()
+			return true, e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusCompleted, len(def.Steps), "", marshalJSONMap(stepsState), doneAt, 0, "", &doneAt)
+		}
+		doneAt := e.now()
+		status := StatusFailed
+		if saved.Status == ApprovalRejected || saved.Status == ApprovalExpired {
+			status = StatusCancelled
+		}
+		return true, e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, status, idx, step.ID, marshalJSONMap(stepsState), doneAt, run.Attempts, "approval "+string(saved.Status), &doneAt)
+	}
 
 	stepOut := map[string]any{
 		"approval_id": saved.ID,
@@ -685,7 +721,11 @@ func truncateError(msg string) string {
 	if len(trimmed) <= maxRunErrorBytes {
 		return trimmed
 	}
-	return trimmed[:maxRunErrorBytes]
+	s := trimmed[:maxRunErrorBytes]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
 }
 
 func newWorkflowID(prefix string) string {

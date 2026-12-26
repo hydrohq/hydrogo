@@ -416,7 +416,7 @@ func (a *serveApp) initMail() error {
 // initPublicCaches sets up the page and public HTML caches, the CGI static
 // disk cache, the page content service and the SQLite external-write monitor.
 func (a *serveApp) initPublicCaches() error {
-	ctx, cfg, db, modules, stderr := a.ctx, a.cfg, a.db, a.modules, a.stderr
+	ctx, cfg, modules, stderr := a.ctx, a.cfg, a.modules, a.stderr
 	requireTenantScope, budget := a.requireTenantScope, a.budget
 	publicPageCache, err := newPageCache(modules["pages"], budget, a.redisClient, cfg.Redis.KeyPrefix)
 	if err != nil {
@@ -466,13 +466,22 @@ func (a *serveApp) initPublicCaches() error {
 	}
 	a.contentService = contentService
 	var sqliteCacheConn *sql.Conn
-	if !a.opts.cgi && cfg.Database.SQLiteExternalWriteWatch && cfg.Database.Dialect == database.SQLite && (publicPageCache != nil || publicNewsCache != nil || publicHTMLCache != nil) {
-		sqliteCacheConn, err = db.Conn(ctx)
+	if !a.opts.cgi && cfg.Database.SQLiteExternalWriteWatch && cfg.Database.Dialect == database.SQLite && cfg.Database.DSN != "" && cfg.Database.DSN != ":memory:" && (publicPageCache != nil || publicNewsCache != nil || publicHTMLCache != nil) {
+		monitorDB, openErr := database.OpenWithOptions(ctx, database.SQLite, cfg.Database.DSN, database.OpenOptions{
+			MaxOpenConns: 1,
+			MaxIdleConns: 1,
+			ReadOnly:     true,
+		})
+		if openErr != nil {
+			return fmt.Errorf("open sqlite cache monitor db: %w", openErr)
+		}
+		a.onClose(func() error { _ = monitorDB.Close(); return nil })
+		sqliteCacheConn, err = monitorDB.Conn(ctx)
 		if err != nil {
 			return fmt.Errorf("open sqlite cache monitor connection: %w", err)
 		}
 		a.onClose(func() error { _ = sqliteCacheConn.Close(); return nil })
-		monitor := cache.NewSQLiteDataVersionMonitor(db)
+		monitor := cache.NewSQLiteDataVersionMonitor(monitorDB)
 		monitor.ReadVersion = func(readCtx context.Context) (int64, error) {
 			var version int64
 			err := sqliteCacheConn.QueryRowContext(readCtx, "PRAGMA data_version").Scan(&version)

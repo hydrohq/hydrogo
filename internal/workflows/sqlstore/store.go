@@ -290,6 +290,32 @@ func (s Store) UpsertStep(ctx context.Context, step workflows.StepExecution) err
 	})
 }
 
+// AdvanceStep durably checkpoints intermediate step progress while keeping the
+// caller's active lease intact so restarts or lease expiry skip completed steps.
+func (s Store) AdvanceStep(ctx context.Context, runID, leaseOwner, leaseToken string, stepIndex int, stepID, stateJSON string) error {
+	tenantID, err := s.tenantID(ctx)
+	if err != nil {
+		return err
+	}
+	return s.within(ctx, func(exec database.Executor) error {
+		q := `UPDATE workflow_runs
+			SET current_step_index = ` + s.p(1) + `, current_step_id = ` + s.p(2) + `, state_json = ` + s.p(3) + `, attempts = 0, updated_at = ` + s.p(4) + `
+			WHERE id = ` + s.p(5) + ` AND tenant_id = ` + s.p(6) + ` AND lease_owner = ` + s.p(7) + ` AND lease_token = ` + s.p(8)
+		res, err := exec.ExecContext(ctx, q, stepIndex, stepID, stateJSON, s.dbTime(time.Now().UTC()), runID, tenantID, leaseOwner, leaseToken)
+		if err != nil {
+			return err
+		}
+		rows, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if rows != 1 {
+			return workflows.ErrLeaseLost
+		}
+		return nil
+	})
+}
+
 func (s Store) CheckpointRun(ctx context.Context, runID, leaseOwner, leaseToken string, status workflows.Status, stepIndex int, stepID, stateJSON string, nextRunAt time.Time, attempts int, lastError string, completedAt *time.Time) error {
 	tenantID, err := s.tenantID(ctx)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/observability"
+	"github.com/hydrohq/hydrogo/internal/pathguard"
 )
 
 const maxPostgresCommandOutput = 64 << 10
@@ -82,7 +83,10 @@ func snapshotDatabase(ctx context.Context, tools interface {
 	if err != nil {
 		return Manifest{}, err
 	}
-	if _, err := os.Stat(destination); err == nil {
+	if err := pathguard.RejectSymlinkComponents(filepath.Dir(destination)); err != nil {
+		return Manifest{}, err
+	}
+	if _, err := os.Lstat(destination); err == nil {
 		return Manifest{}, fmt.Errorf("destination already exists: %s", destination)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Manifest{}, err

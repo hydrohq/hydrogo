@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/hydrohq/hydrogo/internal/pathguard"
 	"io"
 	"math"
 	"os"
@@ -222,6 +223,14 @@ func ExtractSnapshotArchive(ctx context.Context, archivePath, destination string
 	limited := &io.LimitedReader{R: gz, N: archiveLimit}
 	root, err := filepath.Abs(destination)
 	if err != nil {
+		return err
+	}
+	if err := pathguard.RejectSymlinkComponents(filepath.Dir(root)); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(root); err == nil {
+		return fmt.Errorf("restore destination already exists: %s", root)
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if err := os.Mkdir(root, 0o700); err != nil {

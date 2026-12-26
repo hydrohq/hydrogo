@@ -322,6 +322,11 @@ func SQLiteDSN(path string) string {
 	if filepath.IsAbs(path) && !strings.HasPrefix(uriPath, "/") {
 		uriPath = "/" + uriPath
 	}
+	// Escape URI delimiters so '#', '?', or '%' inside filesystem paths cannot
+	// truncate pragma parameters (_foreign_keys, _journal_mode) into fragments.
+	uriPath = strings.ReplaceAll(uriPath, "%", "%25")
+	uriPath = strings.ReplaceAll(uriPath, "#", "%23")
+	uriPath = strings.ReplaceAll(uriPath, "?", "%3F")
 	// Opaque keeps relative paths after the `file:` scheme. Using Path alone
 	// serializes `hydro.sqlite` as `file://hydro.sqlite`, which SQLite treats as
 	// an invalid URI authority instead of a relative filename.
@@ -349,6 +354,9 @@ func ensureSQLiteParentDir(dsn string) error {
 		fsPath = u.Opaque
 		if fsPath == "" {
 			fsPath = u.Path
+		}
+		if unescaped, unerr := url.PathUnescape(fsPath); unerr == nil {
+			fsPath = unescaped
 		}
 	} else {
 		if idx := strings.IndexByte(trimmed, '?'); idx >= 0 {

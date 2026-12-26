@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/adminstudio"
@@ -399,7 +400,11 @@ func (a *serveApp) runPreMigrationSnapshot(ctx context.Context, dataDir, targetV
 		if strings.Contains(a.cfg.Database.DSN, ":memory:") {
 			return nil
 		}
-		snapPath := filepath.Join(dataDir, "backups", fmt.Sprintf("pre-update-%s-%s.db", safeVer, stamp))
+		backupDir := filepath.Join(dataDir, "backups")
+		if realDir, evalErr := filepath.EvalSymlinks(dataDir); evalErr == nil {
+			backupDir = filepath.Join(realDir, "backups")
+		}
+		snapPath := filepath.Join(backupDir, fmt.Sprintf("pre-update-%s-%s.db", safeVer, stamp))
 		return backup.SnapshotSQLiteFile(ctx, a.db, snapPath)
 	case database.Postgres:
 		tools, err := backup.LocatePostgresTools()
@@ -429,7 +434,16 @@ func (a *serveApp) runPreMigrationSnapshot(ctx context.Context, dataDir, targetV
 	}
 }
 
+var (
+	errUpdateInProgress = errors.New("an update is already in progress")
+	updateApplyMu       sync.Mutex
+)
+
 func (a *serveApp) applySignedUpdate(ctx context.Context, siteHost string) (updater.ApplyResult, error) {
+	if !updateApplyMu.TryLock() {
+		return updater.ApplyResult{}, errUpdateInProgress
+	}
+	defer updateApplyMu.Unlock()
 	if isCustomBuild() {
 		return updater.ApplyResult{}, fmt.Errorf("%w: rebuild with %s", updater.ErrCustomBuildLocked, updater.BuildCustomRebuildCommand("", parseBuiltPluginsList(builtPlugins)))
 	}
@@ -491,8 +505,11 @@ func (a *serveApp) applySignedUpdate(ctx context.Context, siteHost string) (upda
 		}
 	}
 
-	// Run migrations with the new binary before restarting; rollback if migrations fail.
-	if out, migErr := a.buildUpdateMigrateCommand(ctx, exePath).CombinedOutput(); migErr != nil {
+	// Run migrations with the new binary using a detached context so a closed
+	// browser tab cannot abort mid-migration; rollback if migrations fail.
+	migCtx, cancelMig := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancelMig()
+	if out, migErr := a.buildUpdateMigrateCommand(migCtx, exePath).CombinedOutput(); migErr != nil {
 		_ = updater.Rollback(exePath)
 		return updater.ApplyResult{}, fmt.Errorf("%w: %v", errUpdateMigrationFailed, errors.Join(migErr, errors.New(string(out))))
 	}
@@ -532,6 +549,10 @@ func (a *serveApp) adminSystemUpdatesApplyHandler(w http.ResponseWriter, r *http
 	siteHost := resolveUpdateSiteHost(a.cfg.HTTP.PublicOrigin, a.cfg.HTTP.SiteURL, a.cfg.HTTP.Domain, r.Host)
 	res, err := a.applySignedUpdate(r.Context(), siteHost)
 	if err != nil {
+		if errors.Is(err, errUpdateInProgress) {
+			api.WriteError(w, r, http.StatusConflict, err.Error(), nil)
+			return
+		}
 		if errors.Is(err, errUpdateMigrationFailed) {
 			api.WriteInternalError(w, r, "migration failed after update, rolled back", err)
 			return

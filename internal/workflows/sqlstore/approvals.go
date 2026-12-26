@@ -230,6 +230,9 @@ func (s Store) RecordApprovalDecision(ctx context.Context, params workflows.Reco
 		if approval.Status != workflows.ApprovalPending {
 			return workflows.ErrApprovalNotPending
 		}
+		if approval.ExpiresAt != nil && !now.Before(*approval.ExpiresAt) {
+			return workflows.ErrApprovalNotPending
+		}
 		if params.ExpectedVersion > 0 && approval.Version != params.ExpectedVersion {
 			return workflows.ErrApprovalVersionConflict
 		}
