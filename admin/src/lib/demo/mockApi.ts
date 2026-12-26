@@ -321,6 +321,26 @@ export async function handleDemoRequest<T>(
     const typeId = parts[5];
     const subId = parts[6];
     if (!state.content[typeId]) state.content[typeId] = [];
+    if (method === 'PATCH' && subId && payload && typeof payload.fields === 'object' && payload.fields !== null) {
+      const rows = state.content[typeId];
+      const idx = rows.findIndex((item) => String(item.id) === subId);
+      if (idx === -1) {
+        const err: any = new Error(`${typeId} not found`);
+        err.status = 404;
+        throw err;
+      }
+      const next = { ...rows[idx] };
+      for (const [k, v] of Object.entries(payload.fields as Record<string, unknown>)) {
+        if (v === null || v === '') delete next[k];
+        else next[k] = v;
+      }
+      next.version = (typeof next.version === 'number' ? next.version : 1) + 1;
+      next.updated_at = new Date().toISOString();
+      rows[idx] = next;
+      recordAudit(state, `${typeId}.patch`, subId, 'PATCH');
+      saveState(state);
+      return { data: next } as T;
+    }
     return crudList(state.content[typeId], method, subId, payload, state, typeId.slice(0, 3), typeId, params) as T;
   }
 

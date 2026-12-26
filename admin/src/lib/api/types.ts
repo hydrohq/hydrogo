@@ -112,6 +112,8 @@ export interface CollectionAction {
   inputs?: ActionInput[];
 }
 
+export type SemanticFieldFormat = 'email' | 'phone' | 'url' | 'currency' | 'percent' | 'rating';
+
 export interface Field {
   id?: string;
   name?: string;
@@ -124,6 +126,9 @@ export interface Field {
   placeholders?: Record<string, string>;
   kind: FieldKind;
   widget?: string;
+  format?: SemanticFieldFormat;
+  currency?: string;
+  currency_field?: string;
   required?: boolean;
   unique?: boolean;
   list?: boolean;

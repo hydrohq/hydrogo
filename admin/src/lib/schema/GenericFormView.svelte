@@ -27,6 +27,7 @@
   import FormStateStepper from './FormStateStepper.svelte';
   import { isActionAvailable, isFieldReadOnly, isFieldVisible } from './fieldConditions';
   import LinesField from './LinesField.svelte';
+  import SemanticFieldInput from './SemanticFieldInput.svelte';
   import { emptyLineRow, sanitizeLinesRows } from './lines';
   import { dateTimeInputStep, toDateTimeLocalValue } from './format';
   import { makeIdempotencyKey } from './calendar';
@@ -597,6 +598,16 @@
         <input type="checkbox" bind:checked={formData[key]} class="size-4 rounded border-input text-primary focus:ring-ring" />
         <span class="text-xs font-medium text-foreground">{field.label || key}</span>
       </label>
+    {:else if field.format && (field.kind === 'text' || field.kind === 'number')}
+      <SemanticFieldInput
+        id={`field-${key}`}
+        {field}
+        {formData}
+        value={formData[key]}
+        error={err}
+        disabled={readOnly}
+        onchange={(next) => { formData[key] = next; }}
+      />
     {:else if field.kind === 'number'}
       <Input id={`field-${key}`} type="number" label={field.label || key} placeholder={field.placeholder} bind:value={formData[key]} required={field.required} error={err} />
     {:else if field.kind === 'date' || field.kind === 'datetime' || field.widget === 'datetime-local'}

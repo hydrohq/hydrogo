@@ -1,7 +1,7 @@
 ﻿<script lang="ts">
   import { untrack } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { api, ApiClientError } from '$lib/api/client';
+  import { api } from '$lib/api/client';
   import ContentImportModal from './ContentImportModal.svelte';
   import { schema } from '$lib/stores/schema.svelte';
   import { auth } from '$lib/stores/auth.svelte';
@@ -41,6 +41,7 @@
   import { hiddenStatusField, setPublication, usesDrafts } from './publication';
   import { confirmAction } from '$lib/confirm';
   import { collectionLabel } from '$lib/i18n/labels';
+  import { formatApiMutationError, patchInlineCell } from './listMutations';
 
   interface Props {
     type: string;
@@ -120,37 +121,18 @@
     void loadItems();
   }
 
-  const filterableFields = $derived.by(() => {
-    if (!collection?.fields) return [];
-    const hidden = hiddenStatusField(collection);
-    return collection.fields.filter(
-      (f) =>
-        f.filterable &&
-        fieldKeyOf(f) !== hidden &&
-        (f.kind === 'select' || f.kind === 'boolean')
-    );
-  });
-
+  const filterableFields = $derived(
+    (collection?.fields ?? []).filter((f) => f.filterable && fieldKeyOf(f) !== hiddenStatusField(collection) && (f.kind === 'select' || f.kind === 'boolean'))
+  );
   const manageSelectField = $derived.by(() => {
-    if (collection?.source !== 'content_type' || !auth.hasPermission('admin.content.write')) {
-      return null;
-    }
-    const hidden = hiddenStatusField(collection);
-    const selects = (collection.fields ?? []).filter(
-      (f) => f.kind === 'select' && fieldKeyOf(f) !== hidden
-    );
+    if (collection?.source !== 'content_type' || !auth.hasPermission('admin.content.write')) return null;
+    const selects = (collection.fields ?? []).filter((f) => f.kind === 'select' && fieldKeyOf(f) !== hiddenStatusField(collection));
     return selects.find((f) => fieldKeyOf(f) === 'category') ?? selects[0] ?? null;
   });
-
-  const hasServerSearch = $derived(
-    collection?.source !== 'content_type' ||
-      (collection?.fields ?? []).some((f) => f.searchable)
-  );
-
+  const hasServerSearch = $derived(collection?.source !== 'content_type' || (collection?.fields ?? []).some((f) => f.searchable));
   const filteredItems = $derived.by(() => {
     const q = search.trim().toLowerCase();
-    if (!q || hasServerSearch) return items;
-    return items.filter((item) => JSON.stringify(item).toLowerCase().includes(q));
+    return !q || hasServerSearch ? items : items.filter((item) => JSON.stringify(item).toLowerCase().includes(q));
   });
 
   const bulkEnabled = $derived(
@@ -175,25 +157,14 @@
 
   async function confirmBulkDelete() {
     if (!collection) return;
-    bulkLoading = true;
-    bulkError = '';
+    bulkLoading = true; bulkError = '';
     try {
-      await api.post('/api/v1/admin/content/_batch', {
-        operations: selectedIds.map((id) => ({ op: 'delete', type, id })),
-      });
-      bulkDeleteOpen = false;
-      selected = {};
-      tabCountsRefresh++;
-      await loadItems();
+      await api.post('/api/v1/admin/content/_batch', { operations: selectedIds.map((id) => ({ op: 'delete', type, id })) });
+      bulkDeleteOpen = false; selected = {}; tabCountsRefresh++; await loadItems();
     } catch (err) {
-      bulkError =
-        err instanceof ApiClientError
-          ? `${err.message}${err.requestId ? ` (${t('schema.requestId')}: ${err.requestId})` : ''}`
-          : t('schema.bulkFailed');
+      bulkError = formatApiMutationError(err, t('schema.requestId'), t('schema.bulkFailed'));
       bulkDeleteOpen = false;
-    } finally {
-      bulkLoading = false;
-    }
+    } finally { bulkLoading = false; }
   }
 
   const csvBase = $derived(collection?.api_path || `/api/v1/admin/content/${type}`);
@@ -373,6 +344,20 @@
     if (router.path !== `/content/${type}`) {
       router.navigate(`/content/${type}`);
     }
+  }
+
+  async function handleInlinePatch(item: ContentItem, fieldKey: string, nextValue: unknown): Promise<boolean> {
+    if (!collection) return false;
+    bulkError = '';
+    const result = await patchInlineCell(csvBase, item, fieldKey, nextValue, (err) =>
+      formatApiMutationError(err, t('schema.requestId'), t('schema.inline.saveFailed'))
+    );
+    if (result.error) { bulkError = result.error; return false; }
+    if (result.data) {
+      items = items.map((row) => (String(row.id) === String(item.id) ? result.data! : row));
+      tabCountsRefresh++;
+    }
+    return true;
   }
 
   function handleDelete(id: string, e: MouseEvent) {
@@ -746,6 +731,7 @@
           onTogglePublication={togglePublication}
           onEdit={openEdit}
           onDelete={handleDelete}
+          onInlinePatch={bulkEnabled ? handleInlinePatch : undefined}
         />
 
         <ListPaginationBar

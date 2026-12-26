@@ -34,6 +34,9 @@ func (r auditRecorderImpl) Record(ctx context.Context, action, targetID string) 
 }
 
 func (r auditRecorderImpl) RecordDetails(ctx context.Context, action, targetID string, before, after []byte) error {
+	if tx, ok := database.TxFromContext(ctx); ok {
+		return r.store.RecordChange(ctx, tx, newAuditID(), action, targetID, before, after)
+	}
 	return database.NewTenantTransactor(r.db, r.dialect, r.requireTenantScope).Within(ctx, func(tx database.Executor) error {
 		return r.store.RecordChange(ctx, tx, newAuditID(), action, targetID, before, after)
 	})

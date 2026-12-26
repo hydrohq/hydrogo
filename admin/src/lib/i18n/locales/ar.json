@@ -2900,5 +2900,22 @@
   "commerce.confirm.enableDesc": "سيتمكن العملاء من استخدام {code} مجدداً عند الدفع.",
   "commerce.confirm.enableButton": "تفعيل",
   "confirm.typeToConfirm": "اكتب \"{text}\" للتأكيد",
-  "confirm.typePlaceholder": "أدخل {text}"
+  "confirm.typePlaceholder": "أدخل {text}",
+  "schema.format.label": "التنسيق",
+  "schema.format.none": "عادي (بدون تنسيق)",
+  "schema.format.email": "البريد الإلكتروني",
+  "schema.format.phone": "الهاتف",
+  "schema.format.url": "رابط URL",
+  "schema.format.currency": "العملة",
+  "schema.format.percent": "النسبة المئوية",
+  "schema.format.rating": "التقييم (0–5)",
+  "schema.format.currencyCode": "رمز العملة ISO",
+  "schema.format.sendEmail": "إرسال بريد إلكتروني",
+  "schema.format.callPhone": "الاتصال بالهاتف",
+  "schema.format.openLink": "فتح الرابط",
+  "schema.format.starLabel": "{count} نجوم",
+  "schema.inline.editCell": "تعديل {field}",
+  "schema.inline.doubleClickHint": "انقر نقرًا مزدوجًا أو اضغط Enter للتعديل",
+  "schema.inline.resizeColumn": "تغيير حجم عمود {field}",
+  "schema.inline.saveFailed": "تعذر تحديث الخلية."
 }

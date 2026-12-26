@@ -2900,5 +2900,22 @@
   "commerce.confirm.enableDesc": "Покупатели снова смогут применять {code} при оформлении заказа.",
   "commerce.confirm.enableButton": "Активировать",
   "confirm.typeToConfirm": "Введите «{text}» для подтверждения",
-  "confirm.typePlaceholder": "Введите {text}"
+  "confirm.typePlaceholder": "Введите {text}",
+  "schema.format.label": "Формат",
+  "schema.format.none": "Обычный (без формата)",
+  "schema.format.email": "Эл. почта",
+  "schema.format.phone": "Телефон",
+  "schema.format.url": "URL",
+  "schema.format.currency": "Валюта",
+  "schema.format.percent": "Процент",
+  "schema.format.rating": "Оценка (0–5)",
+  "schema.format.currencyCode": "Код валюты ISO",
+  "schema.format.sendEmail": "Отправить письмо",
+  "schema.format.callPhone": "Позвонить",
+  "schema.format.openLink": "Открыть ссылку",
+  "schema.format.starLabel": "{count} звезд",
+  "schema.inline.editCell": "Изменить {field}",
+  "schema.inline.doubleClickHint": "Дважды нажмите или Enter для редактирования",
+  "schema.inline.resizeColumn": "Изменить ширину столбца {field}",
+  "schema.inline.saveFailed": "Не удалось обновить ячейку."
 }

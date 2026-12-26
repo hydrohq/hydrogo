@@ -25,7 +25,8 @@ func (d Definition) fieldByID(id string) (Field, bool) {
 // documentation).
 func (d Definition) validateLinesField(field Field) error {
 	if field.Unique || field.Localized || field.Sequence != nil || field.Computed != "" || field.Rollup != nil ||
-		field.Decimals != nil || field.To != "" || field.Many || field.Widget != "" || field.Searchable ||
+		field.Decimals != nil || field.Format != "" || field.Currency != "" || field.CurrencyField != "" ||
+		field.To != "" || field.Many || field.Widget != "" || field.Searchable ||
 		field.Filterable || field.Private || field.ReadOnlyWhen != "" || field.ConditionalField != "" ||
 		field.ConditionalValue != nil || len(field.Options) > 0 || field.ValueField != "" || field.OnDelete != "" ||
 		field.SearchWeight != 0 {
@@ -99,6 +100,9 @@ func (d Definition) validateLineCell(cell Field) error {
 	if cell.Decimals != nil && (cell.Kind != "number" || *cell.Decimals < 0 || *cell.Decimals > collections.MaxDecimals) {
 		return fmt.Errorf("nested field %q decimals needs a number field and 0 to %d places", cell.ID, collections.MaxDecimals)
 	}
+	if err := validateLineCellFormat(cell); err != nil {
+		return err
+	}
 	if cell.Kind == "select" {
 		if len(cell.Options) == 0 || len(cell.Options) > 100 {
 			return fmt.Errorf("nested select field %q needs 1 to 100 options", cell.ID)
@@ -163,6 +167,8 @@ func applyLinesAdminMetadata(field Field, admin *adminstudio.Field) {
 			Labels:          cell.Labels,
 			Required:        cell.Required,
 			Options:         append([]string(nil), cell.Options...),
+			Format:          cell.Format,
+			Currency:        cell.Currency,
 			ReadOnly:        cell.ReadOnly || cell.ID == field.TotalField,
 			ReadPermission:  readPerm,
 			WritePermission: writePerm,

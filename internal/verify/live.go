@@ -194,6 +194,30 @@ func RunLive(defs []contenttypes.Definition, opts LiveOptions) LiveReport {
 					code, _, err := doJSON(opts.Client, http.MethodPost, base+apiPath, opts.Admin, bad, nil)
 					record("validate.wrong_type."+f.ID, err == nil && (code == 400 || code == 422), "400/422", statusOrErr(code, err))
 				}
+				switch f.Format {
+				case "email":
+					bad := cloneMapAny(payload)
+					bad[f.ID] = "not-an-email"
+					code, _, err := doJSON(opts.Client, http.MethodPost, base+apiPath, opts.Admin, bad, nil)
+					record("validate.invalid_format."+f.ID, err == nil && (code == 400 || code == 422), "400/422", statusOrErr(code, err))
+				case "phone":
+					bad := cloneMapAny(payload)
+					bad[f.ID] = "not-a-phone"
+					code, _, err := doJSON(opts.Client, http.MethodPost, base+apiPath, opts.Admin, bad, nil)
+					record("validate.invalid_format."+f.ID, err == nil && (code == 400 || code == 422), "400/422", statusOrErr(code, err))
+				case "url":
+					bad := cloneMapAny(payload)
+					bad[f.ID] = "not a url"
+					code, _, err := doJSON(opts.Client, http.MethodPost, base+apiPath, opts.Admin, bad, nil)
+					record("validate.invalid_format."+f.ID, err == nil && (code == 400 || code == 422), "400/422", statusOrErr(code, err))
+				case "rating":
+					if f.Max == nil {
+						bad := cloneMapAny(payload)
+						bad[f.ID] = 99
+						code, _, err := doJSON(opts.Client, http.MethodPost, base+apiPath, opts.Admin, bad, nil)
+						record("validate.invalid_format."+f.ID, err == nil && (code == 400 || code == 422), "400/422", statusOrErr(code, err))
+					}
+				}
 			}
 
 			// Valid create (may fail if a custom rule asserts cross-field semantics we can't guess).
@@ -374,9 +398,27 @@ func synthesizePayload(def contenttypes.Definition, seeded map[string]string, su
 func sampleFieldValue(f contenttypes.Field, seeded map[string]string, suffix string) (any, bool) {
 	switch f.Kind {
 	case "text", "textarea", "richtext":
+		if f.Kind == "text" {
+			switch f.Format {
+			case "email":
+				return fmt.Sprintf("verify-%s-%s@example.com", f.ID, suffix), true
+			case "phone":
+				return "+15550109988", true
+			case "url":
+				return "https://example.com/" + f.ID, true
+			}
+		}
 		return "verify-" + f.ID + "-" + suffix, true
 	case "number":
 		v := 1.0
+		switch f.Format {
+		case "rating":
+			v = 4.0
+		case "currency":
+			v = 125.0
+		case "percent":
+			v = 25.0
+		}
 		if f.Min != nil && v < *f.Min {
 			v = *f.Min
 		}

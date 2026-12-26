@@ -294,24 +294,27 @@ func (p Permissions) For(write bool) string {
 // Field kinds: text, textarea, richtext, number, boolean, date, datetime,
 // select, media, relation (with to and optionally many).
 type Field struct {
-	ID           string                       `json:"id" yaml:"id"`
-	Label        string                       `json:"label" yaml:"label"`
-	Labels       map[string]string            `json:"labels,omitempty" yaml:"labels,omitempty"`
-	Help         string                       `json:"help,omitempty" yaml:"help,omitempty"`
-	Helps        map[string]string            `json:"helps,omitempty" yaml:"helps,omitempty"`
-	Placeholder  string                       `json:"placeholder,omitempty" yaml:"placeholder,omitempty"`
-	Placeholders map[string]string            `json:"placeholders,omitempty" yaml:"placeholders,omitempty"`
-	Default      any                          `json:"default,omitempty" yaml:"default,omitempty"`
-	Kind         string                       `json:"kind" yaml:"kind"`
-	Required     bool                         `json:"required" yaml:"required,omitempty"`
-	Unique       bool                         `json:"unique" yaml:"unique,omitempty"`
-	List         bool                         `json:"list" yaml:"list,omitempty"`
-	Options      []string                     `json:"options,omitempty" yaml:"options,omitempty"`
-	OptionLabels map[string]map[string]string `json:"option_labels,omitempty" yaml:"option_labels,omitempty"`
-	To           string                       `json:"to,omitempty" yaml:"to,omitempty"`
-	Many         bool                         `json:"many,omitempty" yaml:"many,omitempty"`
-	ValueField   string                       `json:"value_field,omitempty" yaml:"value_field,omitempty"`
-	OnDelete     string                       `json:"on_delete,omitempty" yaml:"on_delete,omitempty"`
+	ID            string                       `json:"id" yaml:"id"`
+	Label         string                       `json:"label" yaml:"label"`
+	Labels        map[string]string            `json:"labels,omitempty" yaml:"labels,omitempty"`
+	Help          string                       `json:"help,omitempty" yaml:"help,omitempty"`
+	Helps         map[string]string            `json:"helps,omitempty" yaml:"helps,omitempty"`
+	Placeholder   string                       `json:"placeholder,omitempty" yaml:"placeholder,omitempty"`
+	Placeholders  map[string]string            `json:"placeholders,omitempty" yaml:"placeholders,omitempty"`
+	Default       any                          `json:"default,omitempty" yaml:"default,omitempty"`
+	Kind          string                       `json:"kind" yaml:"kind"`
+	Format        string                       `json:"format,omitempty" yaml:"format,omitempty"`
+	Currency      string                       `json:"currency,omitempty" yaml:"currency,omitempty"`
+	CurrencyField string                       `json:"currency_field,omitempty" yaml:"currency_field,omitempty"`
+	Required      bool                         `json:"required" yaml:"required,omitempty"`
+	Unique        bool                         `json:"unique" yaml:"unique,omitempty"`
+	List          bool                         `json:"list" yaml:"list,omitempty"`
+	Options       []string                     `json:"options,omitempty" yaml:"options,omitempty"`
+	OptionLabels  map[string]map[string]string `json:"option_labels,omitempty" yaml:"option_labels,omitempty"`
+	To            string                       `json:"to,omitempty" yaml:"to,omitempty"`
+	Many          bool                         `json:"many,omitempty" yaml:"many,omitempty"`
+	ValueField    string                       `json:"value_field,omitempty" yaml:"value_field,omitempty"`
+	OnDelete      string                       `json:"on_delete,omitempty" yaml:"on_delete,omitempty"`
 	// Permission hides the field from everyone without it: it is left out of
 	// admin reads, ignored on writes (stored values stay), and cannot be
 	// filtered, sorted, grouped or summed. Not allowed on required, unique,
@@ -475,6 +478,9 @@ func (d Definition) Validate() error {
 		}
 		if field.Decimals != nil && (field.Kind != "number" || *field.Decimals < 0 || *field.Decimals > collections.MaxDecimals) {
 			return fmt.Errorf("%w: decimals needs a number field and 0 to %d places (field %q)", ErrInvalidDefinition, collections.MaxDecimals, field.ID)
+		}
+		if err := d.validateFieldFormat(field); err != nil {
+			return err
 		}
 		if field.Sequence != nil && (field.Kind != "text" || field.Required || field.Localized) {
 			return fmt.Errorf("%w: sequence field %q must be a plain text field (not required or localized)", ErrInvalidDefinition, field.ID)
@@ -710,6 +716,7 @@ func (d Definition) Schema() (collections.Schema, error) {
 			ID: field.ID, Label: field.Label, Kind: kind, Required: field.Required, Unique: field.Unique,
 			Min: field.Min, Max: field.Max, Options: append([]string(nil), field.Options...), Relation: relation,
 			Localized: field.Localized, Indexed: field.Filterable, Encrypted: field.Encrypted, BlindIndex: field.BlindIndex, Sequence: field.Sequence, Decimals: field.Decimals, Computed: field.Computed, Rollup: field.Rollup,
+			Format: field.Format, Currency: field.Currency, CurrencyField: field.CurrencyField,
 			OnDelete: strings.ToLower(field.OnDelete),
 		}
 		if kind == collections.Lines {
@@ -726,6 +733,7 @@ func (d Definition) Schema() (collections.Schema, error) {
 				storage.Fields = append(storage.Fields, collections.Field{
 					ID: cell.ID, Label: cell.Label, Kind: cellKind, Required: cell.Required,
 					Options: append([]string(nil), cell.Options...), Decimals: cell.Decimals,
+					Format: cell.Format, Currency: cell.Currency,
 					Min: cell.Min, Max: cell.Max,
 				})
 			}

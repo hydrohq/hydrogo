@@ -284,6 +284,7 @@ func (a AdminAPI) executeImportCommit(w http.ResponseWriter, r *http.Request, de
 		inTx := a
 		inTx.hooksDone = true
 		inTx.Service = tx
+		inTx.Audit = nil
 		for index, payload := range payloads {
 			record, err := inTx.save(r, schema, "", payload)
 			if err != nil {
@@ -297,6 +298,10 @@ func (a AdminAPI) executeImportCommit(w http.ResponseWriter, r *http.Request, de
 	var failed *batchError
 	switch {
 	case err == nil:
+		if a.Audit != nil {
+			afterJSON, _ := json.Marshal(map[string]any{"rows": len(payloads), "created": len(created)})
+			_ = a.Audit.RecordDetails(r.Context(), "content.import", definition.ID, nil, afterJSON)
+		}
 		resp := map[string]any{
 			"rows":              len(payloads),
 			"created":           len(created),

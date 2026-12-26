@@ -2900,5 +2900,22 @@
   "commerce.confirm.enableDesc": "Kunden können {code} an der Kasse wieder verwenden.",
   "commerce.confirm.enableButton": "Aktivieren",
   "confirm.typeToConfirm": "Gib \"{text}\" zur Bestätigung ein",
-  "confirm.typePlaceholder": "{text} eingeben"
+  "confirm.typePlaceholder": "{text} eingeben",
+  "schema.format.label": "Format",
+  "schema.format.none": "Einfach (kein Format)",
+  "schema.format.email": "E-Mail",
+  "schema.format.phone": "Telefon",
+  "schema.format.url": "URL",
+  "schema.format.currency": "Währung",
+  "schema.format.percent": "Prozent",
+  "schema.format.rating": "Bewertung (0–5)",
+  "schema.format.currencyCode": "ISO-Währungscode",
+  "schema.format.sendEmail": "E-Mail senden",
+  "schema.format.callPhone": "Telefon anrufen",
+  "schema.format.openLink": "Link öffnen",
+  "schema.format.starLabel": "{count} Sterne",
+  "schema.inline.editCell": "{field} bearbeiten",
+  "schema.inline.doubleClickHint": "Doppelklicken oder Enter drücken zum Bearbeiten",
+  "schema.inline.resizeColumn": "Spalte {field} anpassen",
+  "schema.inline.saveFailed": "Zelle konnte nicht aktualisiert werden."
 }

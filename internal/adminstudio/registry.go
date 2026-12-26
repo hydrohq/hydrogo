@@ -57,6 +57,9 @@ type Field struct {
 	Default          any                          `json:"default,omitempty"`
 	Kind             FieldKind                    `json:"kind"`
 	Widget           string                       `json:"widget,omitempty"`
+	Format           string                       `json:"format,omitempty"`
+	Currency         string                       `json:"currency,omitempty"`
+	CurrencyField    string                       `json:"currency_field,omitempty"`
 	Required         bool                         `json:"required"`
 	ReadOnly         bool                         `json:"read_only,omitempty"`
 	ReadOnlyWhen     string                       `json:"read_only_when,omitempty"`
