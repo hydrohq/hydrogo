@@ -46,7 +46,8 @@ func TestCustomCodeWriterEmptyAndOverflowStreaming(t *testing.T) {
 func TestHijackThroughErrorAndLoggingMiddlewareRecords101(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	handler := observability.LoggingMiddleware(logger)(
+	loggedDone := make(chan struct{})
+	inner := observability.LoggingMiddleware(logger)(
 		security.ErrorMiddleware(
 			observability.HTMLCommentMiddleware(
 				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -62,6 +63,10 @@ func TestHijackThroughErrorAndLoggingMiddlewareRecords101(t *testing.T) {
 			),
 		),
 	)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(loggedDone)
+		inner.ServeHTTP(w, r)
+	})
 
 	srv := httptest.NewServer(handler)
 	defer srv.Close()
@@ -79,7 +84,11 @@ func TestHijackThroughErrorAndLoggingMiddlewareRecords101(t *testing.T) {
 		t.Fatalf("unexpected upgrade response: %q", string(buf[:n]))
 	}
 	_ = conn.Close()
-	time.Sleep(50 * time.Millisecond)
+	select {
+	case <-loggedDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for LoggingMiddleware to finish")
+	}
 
 	logOut := logs.String()
 	if !strings.Contains(logOut, `"status":101`) {
