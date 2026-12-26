@@ -126,6 +126,13 @@ func (a *serveApp) startWorkers() {
 			}
 		}
 		a.spawn(func() { runSessionCleanupObserved(ctx, storeCleaner, stderr, metrics) })
+		if a.mobileAuthHTTP.Mobile != nil {
+			var mobileCleaner expiredSessionCleaner = a.mobileAuthHTTP.Mobile
+			if requireTenantScope {
+				mobileCleaner = &tenantScopedCleaner{cleaner: a.mobileAuthHTTP.Mobile, getScopes: a.getTenantScopes}
+			}
+			a.spawn(func() { runSessionCleanup(ctx, mobileCleaner, stderr) })
+		}
 		if modules["members"] && memberCleaner != nil {
 			a.spawn(func() { runSessionCleanup(ctx, memberCleaner, stderr) })
 		}

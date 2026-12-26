@@ -89,6 +89,13 @@ func ParseChannelsParam(raw string) ([]string, error) {
 
 // ServeAuthorizedSSE streams Server-Sent Events for pre-authorized topics and tenantID.
 func ServeAuthorizedSSE(w http.ResponseWriter, r *http.Request, hub *Hub, tenantID string, topics []string) {
+	ServeAuthorizedSSEFiltered(w, r, hub, tenantID, topics, nil)
+}
+
+// ServeAuthorizedSSEFiltered streams Server-Sent Events for pre-authorized topics
+// and tenantID, invoking allowEvent (when non-nil) before delivering each event
+// for both replay and live streams.
+func ServeAuthorizedSSEFiltered(w http.ResponseWriter, r *http.Request, hub *Hub, tenantID string, topics []string, allowEvent func(Event) bool) {
 	if hub == nil {
 		http.Error(w, "realtime unavailable", http.StatusServiceUnavailable)
 		return
@@ -129,6 +136,9 @@ func ServeAuthorizedSSE(w http.ResponseWriter, r *http.Request, hub *Hub, tenant
 	}
 	if lastEventID != "" {
 		for _, event := range hub.EventsSince(tenantID, topics, lastEventID) {
+			if allowEvent != nil && !allowEvent(event) {
+				continue
+			}
 			payload, err := json.Marshal(event)
 			if err != nil {
 				continue
@@ -150,6 +160,9 @@ func ServeAuthorizedSSE(w http.ResponseWriter, r *http.Request, hub *Hub, tenant
 		case event, ok := <-sub.C:
 			if !ok {
 				return
+			}
+			if allowEvent != nil && !allowEvent(event) {
+				continue
 			}
 			payload, err := json.Marshal(event)
 			if err != nil {

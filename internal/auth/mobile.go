@@ -427,11 +427,11 @@ func (s *MobileAuthService) RefreshTokenPair(ctx context.Context, rawRefreshToke
 				return updateErr
 			}
 			changed, updateErr := result.RowsAffected()
-			if updateErr != nil || changed != 1 {
-				if updateErr != nil {
-					return updateErr
-				}
-				return ErrTokenReused
+			if updateErr != nil {
+				return updateErr
+			}
+			if changed != 1 {
+				return rejectReuse()
 			}
 		}
 
@@ -613,6 +613,19 @@ func (s *MobileAuthService) RevokeDevice(ctx context.Context, userID, deviceID s
 
 // RevokeAllDevices logs out the user from all mobile devices.
 func (s *MobileAuthService) RevokeAllDevices(ctx context.Context, userID string) error {
+	return s.within(ctx, func(exec database.Executor) error {
+		return s.RevokeAllDevicesTx(ctx, exec, userID)
+	})
+}
+
+// RevokeAllDevicesTx revokes all mobile device sessions for userID using the
+// caller's open transaction/executor so callers already holding a write
+// transaction (such as PasswordRecovery.Reset) never deadlock on SQLite's
+// single-writer gate.
+func (s *MobileAuthService) RevokeAllDevicesTx(ctx context.Context, exec database.Executor, userID string) error {
+	if err := database.RequireExecutor(exec); err != nil {
+		return err
+	}
 	tenantID, err := s.tenant(ctx)
 	if err != nil {
 		return ErrInvalidToken
@@ -639,10 +652,8 @@ func (s *MobileAuthService) RevokeAllDevices(ctx context.Context, userID string)
 			args = []any{nowArg, userID, tenantID}
 		}
 	}
-	return s.within(ctx, func(exec database.Executor) error {
-		_, err := exec.ExecContext(ctx, query, args...)
-		return err
-	})
+	_, err = exec.ExecContext(ctx, query, args...)
+	return err
 }
 
 // ListDeviceSessions returns non-revoked device sessions for a user.
@@ -712,6 +723,54 @@ func (s *MobileAuthService) ListDeviceSessions(ctx context.Context, userID, curr
 	}
 
 	return summaries, nil
+}
+
+// DeleteExpired removes mobile device sessions whose refresh token has expired
+// or that were revoked before the retention cutoff (preserving recent rows for
+// reuse detection inside the refresh window).
+func (s *MobileAuthService) DeleteExpired(ctx context.Context, now time.Time) (int64, error) {
+	if s == nil || s.db == nil {
+		return 0, database.ErrDatabaseRequired
+	}
+	tenantID, err := s.tenant(ctx)
+	if err != nil {
+		return 0, err
+	}
+	cutoff := now.UTC()
+	revokedCutoff := cutoff.Add(-MobileRefreshRetryGrace)
+	var (
+		query string
+		args  []any
+	)
+	if s.dialect == database.Postgres {
+		query = `DELETE FROM mobile_device_sessions WHERE (refresh_expires_at <= $1 OR (revoked_at IS NOT NULL AND revoked_at <= $2))`
+		args = []any{cutoff, revokedCutoff}
+		if s.RequireTenantScope {
+			query += ` AND user_id IN (SELECT id FROM users WHERE tenant_id = $3)`
+			args = append(args, tenantID)
+		}
+	} else {
+		var cutoffArg, revokedArg any = cutoff.Format(time.RFC3339), revokedCutoff.Format(time.RFC3339)
+		if s.dialect == database.MySQL {
+			cutoffArg, revokedArg = cutoff, revokedCutoff
+		}
+		query = `DELETE FROM mobile_device_sessions WHERE (refresh_expires_at <= ? OR (revoked_at IS NOT NULL AND revoked_at <= ?))`
+		args = []any{cutoffArg, revokedArg}
+		if s.RequireTenantScope {
+			query += ` AND user_id IN (SELECT id FROM users WHERE tenant_id = ?)`
+			args = append(args, tenantID)
+		}
+	}
+	var res sql.Result
+	err = s.within(ctx, func(exec database.Executor) error {
+		var execErr error
+		res, execErr = exec.ExecContext(ctx, query, args...)
+		return execErr
+	})
+	if err != nil {
+		return 0, fmt.Errorf("failed to delete expired mobile sessions: %w", err)
+	}
+	return res.RowsAffected()
 }
 
 // ValidateMobileToken verifies a mobile Bearer access token (mat_...) and

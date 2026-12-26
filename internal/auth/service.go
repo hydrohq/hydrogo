@@ -430,6 +430,13 @@ func (s *AuthService) SetUserActive(ctx context.Context, userID string, active b
 	return nil
 }
 
+func (s *AuthService) RevokeAllMobileDevices(ctx context.Context, userID string) error {
+	if s == nil || s.mobileSessions == nil {
+		return nil
+	}
+	return s.mobileSessions.RevokeAllDevices(ctx, userID)
+}
+
 func (s *AuthService) UpdateUserRole(ctx context.Context, userID string, role Role) error {
 	if s == nil || guards.IsNil(s.userRepo) {
 		return ErrUserRepositoryRequired

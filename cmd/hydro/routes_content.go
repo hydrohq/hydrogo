@@ -138,22 +138,25 @@ func (a *serveApp) resolveContentPrincipal(r *http.Request) contenttypes.Princip
 		}
 	}
 	if a.modules["members"] && a.memberService.Sessions != nil {
-		if cookie, err := r.Cookie(members.SessionCookieName); err == nil && cookie.Value != "" {
-			if _, member, err := a.memberService.ValidateSession(r.Context(), cookie.Value); err == nil && member != nil && member.Active {
-				return contenttypes.Principal{
-					ID:        member.ID,
-					Email:     member.Email,
-					Role:      "member",
-					IsAdmin:   false,
-					IsMember:  true,
-					Anonymous: false,
+		if auth.HasExplicitAuthHeader(r) {
+			authHeader := r.Header.Get("Authorization")
+			if strings.HasPrefix(strings.ToLower(authHeader), "bearer ") {
+				token := strings.TrimSpace(authHeader[7:])
+				if _, member, err := a.memberService.ValidateSession(r.Context(), token); err == nil && member != nil && member.Active {
+					return contenttypes.Principal{
+						ID:        member.ID,
+						Email:     member.Email,
+						Role:      "member",
+						IsAdmin:   false,
+						IsMember:  true,
+						Anonymous: false,
+					}
 				}
 			}
+			return contenttypes.Principal{Anonymous: true}
 		}
-		authHeader := r.Header.Get("Authorization")
-		if strings.HasPrefix(strings.ToLower(authHeader), "bearer ") {
-			token := strings.TrimSpace(authHeader[7:])
-			if _, member, err := a.memberService.ValidateSession(r.Context(), token); err == nil && member != nil && member.Active {
+		if cookie, err := r.Cookie(members.SessionCookieName); err == nil && cookie.Value != "" {
+			if _, member, err := a.memberService.ValidateSession(r.Context(), cookie.Value); err == nil && member != nil && member.Active {
 				return contenttypes.Principal{
 					ID:        member.ID,
 					Email:     member.Email,

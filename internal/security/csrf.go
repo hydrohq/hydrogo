@@ -57,8 +57,8 @@ func isValidTokenShape(tok string, allowHex64 bool, allowMobile bool) bool {
 // Stateless API requests carrying explicit bearer tokens or API keys bypass cookie-based
 // double-submit CSRF checks.
 func carriesAPIToken(r *http.Request) bool {
-	if key := strings.TrimSpace(r.Header.Get("X-API-Key")); isValidTokenShape(key, false, false) {
-		return true
+	if key := strings.TrimSpace(r.Header.Get("X-API-Key")); key != "" {
+		return isValidTokenShape(key, false, false)
 	}
 	parts := strings.Fields(r.Header.Get("Authorization"))
 	return len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && isValidTokenShape(strings.TrimSpace(parts[1]), true, true)

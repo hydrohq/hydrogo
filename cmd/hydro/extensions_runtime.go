@@ -470,25 +470,28 @@ func (a *serveApp) authenticateExtensionMember(r *http.Request) (*members.Member
 	if !a.modules["members"] {
 		return nil, false
 	}
-	if cookie, err := r.Cookie(members.SessionCookieName); err == nil && cookie.Value != "" {
-		if _, member, err := a.memberService.ValidateSession(r.Context(), cookie.Value); err == nil && member != nil && member.Active {
-			return member, true
-		}
-	}
-	authHeader := r.Header.Get("Authorization")
-	if strings.HasPrefix(strings.ToLower(authHeader), "bearer ") {
-		token := strings.TrimSpace(authHeader[7:])
-		if token == "" {
-			return nil, false
-		}
-		if a.memberHTTP.Mobile != nil && a.memberStore.DB != nil {
-			if memberID, _, err := a.memberHTTP.Mobile.ValidateAccess(r.Context(), token); err == nil && memberID != "" {
-				if member, err := a.memberStore.GetByID(r.Context(), memberID); err == nil && member != nil && member.Active {
-					return member, true
+	if auth.HasExplicitAuthHeader(r) {
+		authHeader := r.Header.Get("Authorization")
+		if strings.HasPrefix(strings.ToLower(authHeader), "bearer ") {
+			token := strings.TrimSpace(authHeader[7:])
+			if token == "" {
+				return nil, false
+			}
+			if a.memberHTTP.Mobile != nil && a.memberStore.DB != nil {
+				if memberID, _, err := a.memberHTTP.Mobile.ValidateAccess(r.Context(), token); err == nil && memberID != "" {
+					if member, err := a.memberStore.GetByID(r.Context(), memberID); err == nil && member != nil && member.Active {
+						return member, true
+					}
 				}
 			}
+			if _, member, err := a.memberService.ValidateSession(r.Context(), token); err == nil && member != nil && member.Active {
+				return member, true
+			}
 		}
-		if _, member, err := a.memberService.ValidateSession(r.Context(), token); err == nil && member != nil && member.Active {
+		return nil, false
+	}
+	if cookie, err := r.Cookie(members.SessionCookieName); err == nil && cookie.Value != "" {
+		if _, member, err := a.memberService.ValidateSession(r.Context(), cookie.Value); err == nil && member != nil && member.Active {
 			return member, true
 		}
 	}

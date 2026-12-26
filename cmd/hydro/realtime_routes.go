@@ -30,11 +30,11 @@ func (a *serveApp) handleRealtimeSSE(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
 		return
 	}
-	tenantID, topics, ok := a.authorizeRealtimeRequest(w, r)
+	tenantID, topics, allowEvent, ok := a.authorizeRealtimeRequestFiltered(w, r)
 	if !ok {
 		return
 	}
-	realtime.ServeAuthorizedSSE(w, r, a.realtimeHub, tenantID, topics)
+	realtime.ServeAuthorizedSSEFiltered(w, r, a.realtimeHub, tenantID, topics, allowEvent)
 }
 
 func (a *serveApp) handleRealtimeWS(w http.ResponseWriter, r *http.Request) {
@@ -42,20 +42,25 @@ func (a *serveApp) handleRealtimeWS(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
 		return
 	}
-	tenantID, topics, ok := a.authorizeRealtimeRequest(w, r)
+	tenantID, topics, allowEvent, ok := a.authorizeRealtimeRequestFiltered(w, r)
 	if !ok {
 		return
 	}
-	realtime.ServeAuthorizedWebSocket(w, r, a.realtimeHub, tenantID, topics, a.realtimeAllowedOrigins())
+	realtime.ServeAuthorizedWebSocketFiltered(w, r, a.realtimeHub, tenantID, topics, a.realtimeAllowedOrigins(), allowEvent)
 }
 
 func (a *serveApp) authorizeRealtimeRequest(w http.ResponseWriter, r *http.Request) (string, []string, bool) {
+	tenantID, topics, _, ok := a.authorizeRealtimeRequestFiltered(w, r)
+	return tenantID, topics, ok
+}
+
+func (a *serveApp) authorizeRealtimeRequestFiltered(w http.ResponseWriter, r *http.Request) (string, []string, func(realtime.Event) bool, bool) {
 	tenantID := tenantIDFromContext(r.Context())
 	if a.requireTenantScope {
 		scope, err := tenant.Require(r.Context())
 		if err != nil {
 			api.WriteError(w, r, http.StatusForbidden, "tenant scope required", nil)
-			return "", nil, false
+			return "", nil, nil, false
 		}
 		tenantID = scope.TenantID
 	}
@@ -63,44 +68,109 @@ func (a *serveApp) authorizeRealtimeRequest(w http.ResponseWriter, r *http.Reque
 	topics, err := realtime.ParseChannelsParam(r.URL.Query().Get("channels"))
 	if err != nil {
 		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
-		return "", nil, false
+		return "", nil, nil, false
 	}
 
-	principal := a.resolveRealtimePrincipal(r)
+	principal, staffUser, memberEmail := a.resolveRealtimePrincipalWithUser(r)
 	contentPrincipal := a.toContentPrincipal(principal)
+	if contentPrincipal.Email == "" {
+		if staffUser != nil {
+			contentPrincipal.Email = staffUser.Email
+		} else if memberEmail != "" {
+			contentPrincipal.Email = memberEmail
+		}
+	}
 	defs := a.contentTypesForContext(r.Context())
+	defsByID := make(map[string]contenttypes.Definition, len(defs))
+	for _, def := range defs {
+		defsByID[def.ID] = def
+	}
 
 	allowContent := func(collectionID string) bool {
-		for _, def := range defs {
-			if def.ID != collectionID {
-				continue
-			}
-			if !def.Realtime || (!def.Public && def.AccessRules == nil) {
-				return false
-			}
-			rule := collectionSearchReadRule(def)
-			if rule == "" {
-				return def.Public
-			}
-			return ruleAllowsCollectionPrecheck(rule, contentPrincipal)
+		def, exists := defsByID[collectionID]
+		if !exists {
+			return false
 		}
-		return false
+		if !def.Realtime || (!def.Public && def.AccessRules == nil) {
+			return false
+		}
+		rule := collectionSearchReadRule(def)
+		if rule == "" {
+			return def.Public
+		}
+		return ruleAllowsCollectionPrecheck(rule, contentPrincipal)
 	}
 
 	for _, topic := range topics {
 		if !realtime.AuthorizeTopic(principal, topic, allowContent) {
 			if !principal.Authenticated {
 				api.WriteError(w, r, http.StatusUnauthorized, "authentication required for channel "+topic, nil)
-				return "", nil, false
+				return "", nil, nil, false
 			}
 			api.WriteError(w, r, http.StatusForbidden, "subscription forbidden for channel "+topic, nil)
-			return "", nil, false
+			return "", nil, nil, false
 		}
 	}
-	return tenantID, topics, true
+
+	allowEvent := func(event realtime.Event) bool {
+		if !strings.HasPrefix(event.Topic, "content:") {
+			return true
+		}
+		rest := strings.TrimPrefix(event.Topic, "content:")
+		collectionID := rest
+		if idx := strings.IndexByte(rest, ':'); idx >= 0 {
+			collectionID = rest[:idx]
+		}
+		def, exists := defsByID[collectionID]
+		if !exists {
+			return false
+		}
+		if principal.IsStaff {
+			if !principal.IsAdmin && def.Access != nil && (staffUser == nil || !auth.Can(staffUser, def.Access.All)) {
+				var payload contenttypes.RealtimePayload
+				if err := json.Unmarshal(event.Data, &payload); err != nil || payload.Record == nil {
+					return false
+				}
+				owner, _ := payload.Record[def.Access.Owner].(string)
+				return staffUser != nil && staffUser.Email != "" && owner == staffUser.Email
+			}
+			return true
+		}
+
+		readRule := collectionSearchReadRule(def)
+		var payload contenttypes.RealtimePayload
+		if err := json.Unmarshal(event.Data, &payload); err != nil {
+			return !def.Drafts && readRule == ""
+		}
+		if payload.Record == nil {
+			return !def.Drafts && readRule == ""
+		}
+		if def.Drafts {
+			status, _ := payload.Record[contenttypes.StatusField].(string)
+			if strings.TrimSpace(strings.ToLower(status)) != "published" {
+				if readRule == "" || !contentPrincipal.IsMember {
+					return false
+				}
+			}
+		}
+		if readRule != "" {
+			allowed, err := contenttypes.EvaluateRule(readRule, contentPrincipal, payload.Record, true)
+			if err != nil || !allowed {
+				return false
+			}
+		}
+		return true
+	}
+
+	return tenantID, topics, allowEvent, true
 }
 
 func (a *serveApp) resolveRealtimePrincipal(r *http.Request) realtime.ChannelPrincipal {
+	p, _, _ := a.resolveRealtimePrincipalWithUser(r)
+	return p
+}
+
+func (a *serveApp) resolveRealtimePrincipalWithUser(r *http.Request) (realtime.ChannelPrincipal, *auth.User, string) {
 	if user := auth.UserFromContext(r.Context()); user != nil && user.Active {
 		return realtime.ChannelPrincipal{
 			Authenticated: true,
@@ -108,7 +178,7 @@ func (a *serveApp) resolveRealtimePrincipal(r *http.Request) realtime.ChannelPri
 			IsStaff:       true,
 			UserID:        user.ID,
 			Role:          string(user.Role),
-		}
+		}, user, ""
 	}
 	if a.authSvc != nil {
 		if credential, isToken := auth.APITokenFromRequest(r); isToken {
@@ -120,16 +190,18 @@ func (a *serveApp) resolveRealtimePrincipal(r *http.Request) realtime.ChannelPri
 					IsStaff:       true,
 					UserID:        user.ID,
 					Role:          string(user.Role),
-				}
+				}, user, ""
 			}
-		} else if cookie, err := r.Cookie(auth.SessionCookieName); err == nil && cookie.Value != "" {
-			if _, user, err := a.authSvc.ValidateSession(r.Context(), cookie.Value); err == nil && user != nil && user.Active {
-				return realtime.ChannelPrincipal{
-					Authenticated: true,
-					IsAdmin:       user.Role == auth.RoleAdmin,
-					IsStaff:       true,
-					UserID:        user.ID,
-					Role:          string(user.Role),
+		} else if !auth.HasExplicitAuthHeader(r) {
+			if cookie, err := r.Cookie(auth.SessionCookieName); err == nil && cookie.Value != "" {
+				if _, user, err := a.authSvc.ValidateSession(r.Context(), cookie.Value); err == nil && user != nil && user.Active {
+					return realtime.ChannelPrincipal{
+						Authenticated: true,
+						IsAdmin:       user.Role == auth.RoleAdmin,
+						IsStaff:       true,
+						UserID:        user.ID,
+						Role:          string(user.Role),
+					}, user, ""
 				}
 			}
 		}
@@ -140,9 +212,9 @@ func (a *serveApp) resolveRealtimePrincipal(r *http.Request) realtime.ChannelPri
 			IsMember:      true,
 			MemberID:      member.ID,
 			Role:          "member",
-		}
+		}, nil, member.Email
 	}
-	return realtime.ChannelPrincipal{}
+	return realtime.ChannelPrincipal{}, nil, ""
 }
 
 func (a *serveApp) toContentPrincipal(p realtime.ChannelPrincipal) contenttypes.Principal {

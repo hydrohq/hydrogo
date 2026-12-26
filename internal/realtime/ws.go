@@ -33,6 +33,13 @@ const (
 // ServeAuthorizedWebSocket upgrades r to an RFC 6455 WebSocket connection and
 // streams live events for pre-authorized tenantID and topics.
 func ServeAuthorizedWebSocket(w http.ResponseWriter, r *http.Request, hub *Hub, tenantID string, topics, allowedOrigins []string) {
+	ServeAuthorizedWebSocketFiltered(w, r, hub, tenantID, topics, allowedOrigins, nil)
+}
+
+// ServeAuthorizedWebSocketFiltered upgrades r to an RFC 6455 WebSocket connection
+// and streams events allowed by allowEvent (when non-nil) for both replay and
+// live messages.
+func ServeAuthorizedWebSocketFiltered(w http.ResponseWriter, r *http.Request, hub *Hub, tenantID string, topics, allowedOrigins []string, allowEvent func(Event) bool) {
 	if hub == nil {
 		http.Error(w, "realtime unavailable", http.StatusServiceUnavailable)
 		return
@@ -83,6 +90,9 @@ func ServeAuthorizedWebSocket(w http.ResponseWriter, r *http.Request, hub *Hub, 
 
 	if lastEventID := strings.TrimSpace(r.URL.Query().Get("last_event_id")); lastEventID != "" {
 		for _, event := range hub.EventsSince(tenantID, topics, lastEventID) {
+			if allowEvent != nil && !allowEvent(event) {
+				continue
+			}
 			if !writeWebSocketEvent(conn, event) {
 				return
 			}
@@ -138,6 +148,9 @@ func ServeAuthorizedWebSocket(w http.ResponseWriter, r *http.Request, hub *Hub, 
 			if !ok {
 				_ = writeWebSocketFrame(conn, wsOpClose, nil)
 				return
+			}
+			if allowEvent != nil && !allowEvent(event) {
+				continue
 			}
 			if !writeWebSocketEvent(conn, event) {
 				return
