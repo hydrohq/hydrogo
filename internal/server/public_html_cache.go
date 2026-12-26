@@ -310,7 +310,8 @@ type publicHTMLResponseWriter struct {
 	committed bool
 }
 
-func (w *publicHTMLResponseWriter) Header() http.Header { return w.header }
+func (w *publicHTMLResponseWriter) Header() http.Header         { return w.header }
+func (w *publicHTMLResponseWriter) Unwrap() http.ResponseWriter { return w.dst }
 
 func (w *publicHTMLResponseWriter) WriteHeader(status int) {
 	if w.status == 0 {

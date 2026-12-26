@@ -57,6 +57,10 @@ func (a RedisTenantAdmission) Middleware(next http.Handler) http.Handler {
 		next = http.NotFoundHandler()
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isStreamingAdmissionRequest(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if _, err := tenant.FromContext(r.Context()); err != nil {
 			next.ServeHTTP(w, r)
 			return

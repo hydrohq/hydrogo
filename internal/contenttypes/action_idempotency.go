@@ -2,6 +2,8 @@ package contenttypes
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -65,17 +67,31 @@ func (m *MemoryIdempotency) Do(key, fingerprint string, fn func() (json.RawMessa
 	m.running[key] = call
 	m.mu.Unlock()
 
-	result, err := fn()
+	var result json.RawMessage
+	var err error
+	panicked := true
+	defer func() {
+		var panicVal any
+		if panicked {
+			panicVal = recover()
+			err = fmt.Errorf("%w: %v", errors.New("action panicked"), panicVal)
+		}
+		m.mu.Lock()
+		call.err = err
+		if err == nil {
+			call.record = IdempotencyRecord{Fingerprint: fingerprint, Result: result, ExpiresAt: m.now().Add(idempotencyTTL)}
+			m.storeLocked(key, call.record)
+		}
+		delete(m.running, key)
+		m.mu.Unlock()
+		close(call.done)
+		if panicked {
+			panic(panicVal)
+		}
+	}()
 
-	m.mu.Lock()
-	call.err = err
-	if err == nil {
-		call.record = IdempotencyRecord{Fingerprint: fingerprint, Result: result, ExpiresAt: m.now().Add(idempotencyTTL)}
-		m.storeLocked(key, call.record)
-	}
-	delete(m.running, key)
-	m.mu.Unlock()
-	close(call.done)
+	result, err = fn()
+	panicked = false
 	return result, false, err
 }
 
@@ -104,5 +120,20 @@ func (m *MemoryIdempotency) storeLocked(key string, record IdempotencyRecord) {
 		if _, exists := m.entries[oldest]; exists && oldest != key {
 			delete(m.entries, oldest)
 		}
+	}
+	if len(m.order) > 2*m.max {
+		compacted := make([]string, 0, len(m.entries))
+		seen := make(map[string]struct{}, len(m.entries))
+		for _, k := range m.order {
+			if _, ok := m.entries[k]; !ok {
+				continue
+			}
+			if _, dup := seen[k]; dup {
+				continue
+			}
+			seen[k] = struct{}{}
+			compacted = append(compacted, k)
+		}
+		m.order = compacted
 	}
 }

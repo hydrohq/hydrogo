@@ -112,6 +112,7 @@ func serveListener(ctx context.Context, config Config, listener net.Listener) er
 
 	server := &http.Server{
 		Handler:           NewHandler(config),
+		BaseContext:       func(net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -315,7 +316,7 @@ func NewHandler(config Config) http.Handler {
 		origHostMiddleware := hostMiddleware
 		hostMiddleware = func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if config.TenantResolver.Matches(r.Host) {
+				if config.TenantResolver.MatchesContext(r.Context(), r.Host) {
 					next.ServeHTTP(w, r)
 					return
 				}

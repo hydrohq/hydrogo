@@ -21,6 +21,7 @@ func runHookSchedules(ctx context.Context, cfg config.Config, call contenttypes.
 	if len(scheduler.entries) == 0 {
 		return
 	}
+	defer scheduler.done.Wait()
 	for {
 		wait := time.Until(now().UTC().Truncate(time.Minute).Add(time.Minute))
 		if wait <= 0 || wait > time.Minute {

@@ -286,6 +286,22 @@ func (s *MemoryStore) Incr(key string, delta int64, ttl time.Duration) (int64, e
 	now := time.Now()
 	item, ok := s.items[key]
 	if !ok || (!item.ExpiresAt.IsZero() && now.After(item.ExpiresAt)) {
+		if !ok && s.maxEntries > 0 && len(s.items) >= s.maxEntries {
+			evicted := false
+			for k, it := range s.items {
+				if !it.ExpiresAt.IsZero() && now.After(it.ExpiresAt) {
+					delete(s.items, k)
+					evicted = true
+					break
+				}
+			}
+			if !evicted {
+				for k := range s.items {
+					delete(s.items, k)
+					break
+				}
+			}
+		}
 		var expiresAt time.Time
 		if ttl > 0 {
 			expiresAt = now.Add(ttl)

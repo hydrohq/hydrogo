@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+const maxHostCacheEntries = 4096
+
 type cachedScope struct {
 	scope     Scope
 	found     bool
@@ -146,6 +148,19 @@ func (r HostResolver) Resolve(ctx context.Context, raw string) (Scope, bool) {
 
 	scope, ok := fallback(ctx, norm)
 	r.registry.mu.Lock()
+	if len(r.registry.cache) >= maxHostCacheEntries {
+		for k, entry := range r.registry.cache {
+			if !now.Before(entry.expiresAt) {
+				delete(r.registry.cache, k)
+			}
+		}
+		if len(r.registry.cache) >= maxHostCacheEntries {
+			for k := range r.registry.cache {
+				delete(r.registry.cache, k)
+				break
+			}
+		}
+	}
 	r.registry.cache[norm] = cachedScope{
 		scope:     scope,
 		found:     ok,
@@ -156,7 +171,11 @@ func (r HostResolver) Resolve(ctx context.Context, raw string) (Scope, bool) {
 }
 
 func (r HostResolver) Matches(raw string) bool {
-	_, ok := r.Resolve(context.Background(), raw)
+	return r.MatchesContext(context.Background(), raw)
+}
+
+func (r HostResolver) MatchesContext(ctx context.Context, raw string) bool {
+	_, ok := r.Resolve(ctx, raw)
 	return ok
 }
 

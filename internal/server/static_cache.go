@@ -106,6 +106,8 @@ type responseCapture struct {
 	initialCookies []string
 }
 
+func (r *responseCapture) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
 func (r *responseCapture) WriteHeader(status int) {
 	if !r.wroteHeader {
 		r.status = status

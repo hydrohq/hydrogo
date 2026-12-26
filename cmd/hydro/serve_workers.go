@@ -114,7 +114,7 @@ func newServeLogger(stderr io.Writer) *slog.Logger {
 // FastCGI process; CGI requests run their jobs through the lazy cron instead.
 func (a *serveApp) startWorkers() {
 	ctx, cfg, db, modules, stderr := a.ctx, a.cfg, a.db, a.modules, a.stderr
-	requireTenantScope, tenantScopes, logger := a.requireTenantScope, a.tenantScopes, a.logger
+	requireTenantScope, logger := a.requireTenantScope, a.logger
 	cgiMode, metrics := a.opts.cgi, a.metrics
 	if !cgiMode {
 		var storeCleaner expiredSessionCleaner = a.sessionStore
@@ -136,7 +136,7 @@ func (a *serveApp) startWorkers() {
 	if modules["forms"] && a.smtpSender != nil && !cgiMode && !cfg.SafeMode {
 		if modules["pages"] {
 			a.mailWorker.OnSchedule = func(jobCtx context.Context, now time.Time) error {
-				_, err := runAdminWeeklyDigestOnce(jobCtx, now, db, a.transactioner, adminstudiosql.Store{Dialect: cfg.Database.Dialect}, a.userStore, a.spoolStore, tenantScopes, requireTenantScope, modules["analytics"], modules["members"])
+				_, err := runAdminWeeklyDigestOnce(jobCtx, now, db, a.transactioner, adminstudiosql.Store{Dialect: cfg.Database.Dialect}, a.userStore, a.spoolStore, a.getTenantScopes(), requireTenantScope, modules["analytics"], modules["members"])
 				return err
 			}
 		}
@@ -163,7 +163,7 @@ func (a *serveApp) startWorkers() {
 	}
 	if !cfg.SafeMode && !cgiMode && (modules["pages"] || modules["news"] || modules["commerce"] || (modules["collections"] && subscribesToContent(cfg.Webhooks)) || (modules["site"] && subscribesToSite(cfg.Webhooks)) || (modules["members"] && subscribesToMember(cfg.Webhooks))) {
 		a.spawn(func() {
-			runOutboxWorker(ctx, webhooks.Worker{DB: db, Store: outboxstore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope}, TenantScopes: tenantScopes, Dispatcher: webhooks.Dispatcher{Endpoints: a.webhookEndpoints}, WorkerID: "outbox-worker-0", Lease: time.Minute, RetryAfter: time.Minute}, stderr)
+			runOutboxWorker(ctx, webhooks.Worker{DB: db, Store: outboxstore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope}, GetTenantScopes: a.getTenantScopes, Dispatcher: webhooks.Dispatcher{Endpoints: a.webhookEndpoints}, WorkerID: "outbox-worker-0", Lease: time.Minute, RetryAfter: time.Minute}, stderr)
 		})
 	}
 	if sender := a.operationalNotifier(); sender != nil && !cgiMode && !cfg.SafeMode {
@@ -184,24 +184,26 @@ func (a *serveApp) startWorkers() {
 				InitialBackoff:      time.Second,
 				MaxBackoff:          time.Hour,
 				Logger:              logger,
-				TenantScopes:        tenantScopes,
+				GetTenantScopes:     a.getTenantScopes,
 			}
 			_ = worker.Run(ctx, 500*time.Millisecond)
 		})
 	}
 	if !cfg.SafeMode && !cgiMode && modules["site"] && a.linkScanManager != nil && a.linkScanOrigin != "" {
-		tenantKeys := []string{"default"}
-		if requireTenantScope {
-			tenantKeys = make([]string, 0, len(tenantScopes))
-			for _, scope := range tenantScopes {
-				tenantKeys = append(tenantKeys, scope.TenantID)
+		getTenantKeys := func() []string {
+			if !requireTenantScope {
+				return []string{"default"}
 			}
+			scopes := a.getTenantScopes()
+			keys := make([]string, 0, len(scopes))
+			for _, scope := range scopes {
+				keys = append(keys, scope.TenantID)
+			}
+			return keys
 		}
-		if len(tenantKeys) > 0 {
-			a.spawn(func() {
-				linkcheck.RunMonthly(ctx, a.linkScanManager, tenantKeys, a.linkScanOrigin, func(err error) { logger.WarnContext(ctx, "scheduled link audit could not start", "error", err) })
-			})
-		}
+		a.spawn(func() {
+			linkcheck.RunMonthlyDynamic(ctx, a.linkScanManager, getTenantKeys, a.linkScanOrigin, func(err error) { logger.WarnContext(ctx, "scheduled link audit could not start", "error", err) })
+		})
 	}
 	if !cfg.SafeMode && !cgiMode {
 		a.spawn(func() { runHookSchedules(ctx, cfg, a.hookCaller(), time.Now, logger) })

@@ -1,10 +1,12 @@
 package observability
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -93,12 +95,13 @@ type statusRecorder struct {
 	http.ResponseWriter
 	status      int
 	wroteHeader bool
+	hijacked    bool
 	bytes       int
 	onStatus    func(int)
 }
 
 func (r *statusRecorder) WriteHeader(status int) {
-	if r.wroteHeader {
+	if r.hijacked || r.wroteHeader {
 		return
 	}
 	r.status = status
@@ -110,6 +113,9 @@ func (r *statusRecorder) WriteHeader(status int) {
 }
 
 func (r *statusRecorder) Write(body []byte) (int, error) {
+	if r.hijacked {
+		return 0, http.ErrHijacked
+	}
 	if !r.wroteHeader {
 		r.WriteHeader(http.StatusOK)
 	}
@@ -119,12 +125,28 @@ func (r *statusRecorder) Write(body []byte) (int, error) {
 }
 
 func (r *statusRecorder) Flush() {
+	if r.hijacked {
+		return
+	}
 	if !r.wroteHeader {
 		r.WriteHeader(http.StatusOK)
 	}
-	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
-		flusher.Flush()
+	_ = http.NewResponseController(r.ResponseWriter).Flush()
+}
+
+func (r *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(r.ResponseWriter).Hijack()
+	if err == nil {
+		r.hijacked = true
+		if !r.wroteHeader {
+			r.status = http.StatusSwitchingProtocols
+			r.wroteHeader = true
+			if r.onStatus != nil {
+				r.onStatus(r.status)
+			}
+		}
 	}
+	return conn, rw, err
 }
 
 func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }

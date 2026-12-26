@@ -1,11 +1,13 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -29,7 +31,9 @@ func isStreamingRequest(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "text/event-stream") ||
 		strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
 		strings.HasSuffix(r.URL.Path, "/subscribe") ||
-		strings.HasSuffix(r.URL.Path, "/events")
+		strings.HasSuffix(r.URL.Path, "/events") ||
+		strings.HasSuffix(r.URL.Path, "/subscriptions") ||
+		strings.HasPrefix(r.URL.Path, "/api/v1/realtime/")
 }
 
 // ETagMiddleware adds a weak entity tag to bounded, anonymous GET responses and
@@ -230,6 +234,7 @@ type boundedResponseWriter struct {
 	status   int
 	buffered bool
 	wrote    bool
+	hijacked bool
 }
 
 func newBoundedResponseWriter(writer http.ResponseWriter, limit int) *boundedResponseWriter {
@@ -242,7 +247,7 @@ func (w *boundedResponseWriter) Header() http.Header         { return w.writer.H
 func (w *boundedResponseWriter) Unwrap() http.ResponseWriter { return w.writer }
 
 func (w *boundedResponseWriter) WriteHeader(status int) {
-	if w.wrote {
+	if w.hijacked || w.wrote {
 		return
 	}
 	w.wrote, w.status = true, status
@@ -252,6 +257,9 @@ func (w *boundedResponseWriter) WriteHeader(status int) {
 }
 
 func (w *boundedResponseWriter) Write(body []byte) (int, error) {
+	if w.hijacked {
+		return 0, http.ErrHijacked
+	}
 	if !w.wrote {
 		w.WriteHeader(http.StatusOK)
 	}
@@ -272,6 +280,9 @@ func (w *boundedResponseWriter) Write(body []byte) (int, error) {
 }
 
 func (w *boundedResponseWriter) Flush() {
+	if w.hijacked {
+		return
+	}
 	if w.buffered {
 		w.buffered = false
 		if !w.wrote {
@@ -281,12 +292,25 @@ func (w *boundedResponseWriter) Flush() {
 		_, _ = w.writer.Write(w.buf.Bytes())
 		w.buf.Reset()
 	}
-	if flusher, ok := w.writer.(http.Flusher); ok {
-		flusher.Flush()
+	_ = http.NewResponseController(w.writer).Flush()
+}
+
+func (w *boundedResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(w.writer).Hijack()
+	if err == nil {
+		w.hijacked = true
+		w.buffered = false
+		w.wrote = true
+		w.status = http.StatusSwitchingProtocols
+		w.buf.Reset()
 	}
+	return conn, rw, err
 }
 
 func (w *boundedResponseWriter) commitPlain() {
+	if w.hijacked {
+		return
+	}
 	if w.buffered {
 		w.writer.WriteHeader(w.status)
 		if w.buf.Len() > 0 {

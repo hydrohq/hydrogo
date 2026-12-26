@@ -431,6 +431,7 @@ type Worker struct {
 	MaxBackoff          time.Duration
 	Logger              *slog.Logger
 	TenantScopes        []tenant.Scope
+	GetTenantScopes     func() []tenant.Scope
 }
 
 func (w Worker) maxAttempts() int {
@@ -502,9 +503,13 @@ func (w Worker) keepLease(ctx context.Context, rec NotificationRecord) func() {
 }
 
 func (w Worker) RunOnce(ctx context.Context, now time.Time) (int, error) {
-	if len(w.TenantScopes) > 0 {
+	scopes := w.TenantScopes
+	if w.GetTenantScopes != nil {
+		scopes = w.GetTenantScopes()
+	}
+	if len(scopes) > 0 {
 		total := 0
-		for _, scope := range w.TenantScopes {
+		for _, scope := range scopes {
 			scopedCtx := tenant.WithScope(ctx, scope)
 			n, err := w.runScopedOnce(scopedCtx, now)
 			if err != nil {

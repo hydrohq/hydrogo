@@ -18,6 +18,8 @@ var governorFS embed.FS
 
 var governorErrorTmpl = template.Must(template.ParseFS(governorFS, "governor_error.html"))
 
+const maxGovernorEntries = 4096
+
 type cachedGovernance struct {
 	gov       Governance
 	expiresAt time.Time
@@ -113,6 +115,19 @@ func (g *Governor) loadGovernance(ctx context.Context, tenantID string, now time
 	gov.EffectiveState = gov.ComputeEffectiveState(now)
 
 	g.mu.Lock()
+	if len(g.cache) >= maxGovernorEntries {
+		for k, cached := range g.cache {
+			if !now.Before(cached.expiresAt) {
+				delete(g.cache, k)
+			}
+		}
+		if len(g.cache) >= maxGovernorEntries {
+			for k := range g.cache {
+				delete(g.cache, k)
+				break
+			}
+		}
+	}
 	g.cache[tenantID] = cachedGovernance{
 		gov:       gov,
 		expiresAt: now.Add(g.cacheTTL),
@@ -132,6 +147,16 @@ func (g *Governor) bucketFor(tenantID string) *tenantBucket {
 	defer g.mu.Unlock()
 	if b, ok = g.buckets[tenantID]; ok {
 		return b
+	}
+	if len(g.buckets) >= maxGovernorEntries {
+		for k, existing := range g.buckets {
+			if existing.inFlight.Load() == 0 {
+				delete(g.buckets, k)
+				if len(g.buckets) < maxGovernorEntries {
+					break
+				}
+			}
+		}
 	}
 	b = &tenantBucket{}
 	g.buckets[tenantID] = b

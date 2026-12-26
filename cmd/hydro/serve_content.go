@@ -36,7 +36,7 @@ import (
 // initMedia wires uploads, the optimizer, object storage and the media HTTP
 // handler.
 func (a *serveApp) initMedia() error {
-	ctx, cfg, db, modules := a.ctx, a.cfg, a.db, a.modules
+	cfg, db, modules := a.cfg, a.db, a.modules
 	requireTenantScope, budget := a.requireTenantScope, a.budget
 	mediaStore := mediastore.Store{Dialect: cfg.Database.Dialect, RequireTenantScope: requireTenantScope}
 	var mediaService media.Service
@@ -86,7 +86,7 @@ func (a *serveApp) initMedia() error {
 			QuotaChecker:     mediaQuotaChecker{db: db, dialect: string(cfg.Database.Dialect)},
 		}
 		if mediaOptimizer != nil {
-			go func() { <-ctx.Done(); mediaOptimizer.Close() }()
+			a.onClose(func() error { mediaOptimizer.Close(); return nil })
 		}
 	}
 	mediaHTTP := media.HTTPHandler{Service: mediaService, DB: db, HotlinkProtection: cfg.Media.HotlinkProtection, CanonicalOrigin: cfg.HTTP.PublicOrigin, AllowedRefererHosts: cfg.Media.AllowedRefererHosts, SettingsRepository: mediaStore, SettingsCache: media.NewAdminSettingsCache(), SettingsDefaults: media.AdminSettings{HotlinkProtection: cfg.Media.HotlinkProtection, AllowedRefererHosts: cfg.Media.AllowedRefererHosts, WatermarkEnabled: configuredWatermark != nil, WatermarkText: cfg.Media.WatermarkText, WatermarkPosition: cfg.Media.WatermarkPosition, WatermarkOpacity: cfg.Media.WatermarkOpacity, WatermarkMargin: cfg.Media.WatermarkMargin}, RequireTenantScope: requireTenantScope}
