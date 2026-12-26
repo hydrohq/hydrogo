@@ -116,6 +116,11 @@ func RunLive(defs []contenttypes.Definition, opts LiveOptions) LiveReport {
 				record("rbac.read."+actor.sess.Name, code == 200, "200", strconv.Itoa(code))
 			}
 
+			// Avoid creating a singleton record during the authorized RBAC empty-POST probe;
+			// unauthorized actors (anonymous/viewer/restricted editor) are still verified below.
+			if def.Singleton && actor.sess.Name != opts.Anon.Name && (actor.isAdmin || (actor.isEdit && def.Permissions.Write == "")) {
+				continue
+			}
 			wCode, _, wErr := doJSON(opts.Client, http.MethodPost, base+apiPath, actor.sess, map[string]any{}, nil)
 			if wErr != nil {
 				record("rbac.create."+actor.sess.Name, false, "HTTP response", wErr.Error())
@@ -203,7 +208,11 @@ func RunLive(defs []contenttypes.Definition, opts LiveOptions) LiveReport {
 
 					// Read created record.
 					gCode, gBody, gErr := doJSON(opts.Client, http.MethodGet, recURL, opts.Admin, nil, nil)
-					record("crud.read", gErr == nil && gCode == 200, "200", statusOrErr(gCode, gErr))
+					actualRead := statusOrErr(gCode, gErr)
+					if gErr == nil && gCode != 200 && len(gBody) > 0 {
+						actualRead += " (" + strings.TrimSpace(string(gBody)) + ")"
+					}
+					record("crud.read", gErr == nil && gCode == 200, "200", actualRead)
 
 					// Verify state starts at initial.
 					if def.States != nil && gErr == nil && gCode == 200 {
@@ -350,7 +359,7 @@ func synthesizePayload(def contenttypes.Definition, seeded map[string]string, su
 			out[f.ID] = f.Default
 			continue
 		}
-		if !f.Required {
+		if !f.Required && !f.Unique {
 			continue
 		}
 		val, ok := sampleFieldValue(f, seeded, suffix)

@@ -296,9 +296,13 @@
       {:else if routeInfo.view === 'list'}
         <LazyView load={loadGenericListView} props={{ type: routeInfo.type }} />
       {:else if routeInfo.view === 'form'}
-        <LazyView load={loadGenericFormView} props={{ type: routeInfo.type, id: routeInfo.id }} />
+        {#key `${routeInfo.type ?? ''}:${routeInfo.id ?? ''}`}
+          <LazyView load={loadGenericFormView} props={{ type: routeInfo.type, id: routeInfo.id }} />
+        {/key}
       {:else if routeInfo.view === 'singleton-form'}
-        <LazyView load={loadGenericFormView} props={{ type: routeInfo.type, singleton: true }} />
+        {#key routeInfo.type ?? ''}
+          <LazyView load={loadGenericFormView} props={{ type: routeInfo.type, singleton: true }} />
+        {/key}
       {:else if routeInfo.view === 'news-list'}
         <LazyView load={loadNewsListView} />
       {:else if routeInfo.view === 'news-editor'}

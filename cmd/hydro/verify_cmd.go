@@ -63,7 +63,21 @@ func verifyCommand(args []string, stdout, stderr io.Writer) error {
 	if *live && staticRep.Errors == 0 && len(defs) > 0 {
 		resolvedCTDir := strings.TrimSpace(*ctDir)
 		if resolvedCTDir == "" {
-			resolvedCTDir = "content-types"
+			if cfgFile != "" {
+				cand := "content-types"
+				if loadedCfg, cfgErr := config.Load(cfgFile, os.LookupEnv, config.Overrides{}); cfgErr == nil && strings.TrimSpace(loadedCfg.ContentTypesDir) != "" {
+					cand = strings.TrimSpace(loadedCfg.ContentTypesDir)
+				}
+				if !filepath.IsAbs(cand) {
+					joined := filepath.Join(filepath.Dir(cfgFile), cand)
+					if info, statErr := os.Stat(joined); statErr == nil && info.IsDir() {
+						cand = joined
+					}
+				}
+				resolvedCTDir = cand
+			} else {
+				resolvedCTDir = "content-types"
+			}
 		}
 		liveRep, err := runEphemeralLiveVerify(resolvedCTDir, defs)
 		if err != nil {
