@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
+	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -31,14 +33,13 @@ func CustomCodeMiddleware(provider func(*http.Request) (string, string)) func(ht
 			}
 			// Start from the outer headers so handlers that merge into the security
 			// policy (MergeCSP) see the full CSP instead of an empty one.
-			capture := &customCodeWriter{header: w.Header().Clone(), limit: customCodeResponseLimit}
+			capture := &customCodeWriter{dst: w, header: w.Header().Clone(), limit: customCodeResponseLimit}
 			next.ServeHTTP(capture, r)
-			if capture.overflow {
-				copyHeaders(w.Header(), capture.header)
-				w.WriteHeader(capture.status)
-				_, _ = w.Write(capture.buf.Bytes())
-				_, _ = w.Write(capture.overflowBytes)
+			if capture.hijacked || capture.passthrough {
 				return
+			}
+			if capture.status == 0 {
+				capture.status = http.StatusOK
 			}
 			if capture.status != http.StatusOK || !strings.Contains(strings.ToLower(capture.header.Get("Content-Type")), "text/html") {
 				copyHeaders(w.Header(), capture.header)
@@ -124,34 +125,75 @@ func insertBeforeClosingTag(content []byte, tag, snippet string) []byte {
 }
 
 type customCodeWriter struct {
-	header        http.Header
-	buf           bytes.Buffer
-	status        int
-	limit         int
-	overflow      bool
-	overflowBytes []byte
+	dst         http.ResponseWriter
+	header      http.Header
+	buf         bytes.Buffer
+	status      int
+	limit       int
+	passthrough bool
+	hijacked    bool
 }
 
-func (w *customCodeWriter) Header() http.Header { return w.header }
+func (w *customCodeWriter) Header() http.Header         { return w.header }
+func (w *customCodeWriter) Unwrap() http.ResponseWriter { return w.dst }
+
 func (w *customCodeWriter) WriteHeader(status int) {
-	if w.status == 0 {
-		w.status = status
+	if w.hijacked || w.status != 0 {
+		return
 	}
+	w.status = status
 }
-func (w *customCodeWriter) Write(data []byte) (int, error) {
+
+func (w *customCodeWriter) commitPassthrough() {
+	if w.hijacked || w.passthrough {
+		return
+	}
+	w.passthrough = true
 	if w.status == 0 {
 		w.status = http.StatusOK
 	}
-	if w.overflow {
-		w.overflowBytes = append(w.overflowBytes, data...)
-		return len(data), nil
+	copyHeaders(w.dst.Header(), w.header)
+	w.dst.WriteHeader(w.status)
+	if w.buf.Len() > 0 {
+		_, _ = w.dst.Write(w.buf.Bytes())
+		w.buf.Reset()
+	}
+}
+
+func (w *customCodeWriter) Write(data []byte) (int, error) {
+	if w.hijacked {
+		return 0, http.ErrHijacked
+	}
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	if w.passthrough {
+		return w.dst.Write(data)
 	}
 	if w.buf.Len()+len(data) > w.limit {
-		w.overflow = true
-		w.overflowBytes = append(w.overflowBytes, data...)
-		return len(data), nil
+		w.commitPassthrough()
+		return w.dst.Write(data)
 	}
 	return w.buf.Write(data)
+}
+
+func (w *customCodeWriter) Flush() {
+	if w.hijacked {
+		return
+	}
+	w.commitPassthrough()
+	_ = http.NewResponseController(w.dst).Flush()
+}
+
+func (w *customCodeWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(w.dst).Hijack()
+	if err == nil {
+		w.hijacked = true
+		w.passthrough = true
+		w.status = http.StatusSwitchingProtocols
+		w.buf.Reset()
+	}
+	return conn, rw, err
 }
 
 // copyHeaders makes dst equal to src, so headers the handler deleted from its

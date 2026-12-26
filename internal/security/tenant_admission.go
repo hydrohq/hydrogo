@@ -4,10 +4,23 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/hydrohq/hydrogo/internal/tenant"
 )
+
+func isStreamingAdmissionRequest(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	return strings.Contains(r.Header.Get("Accept"), "text/event-stream") ||
+		strings.EqualFold(r.Header.Get("Upgrade"), "websocket") ||
+		strings.HasSuffix(r.URL.Path, "/subscribe") ||
+		strings.HasSuffix(r.URL.Path, "/events") ||
+		strings.HasSuffix(r.URL.Path, "/subscriptions") ||
+		strings.HasPrefix(r.URL.Path, "/api/v1/realtime/")
+}
 
 var ErrTenantAdmissionDenied = errors.New("tenant admission denied")
 
@@ -38,6 +51,16 @@ func (a *TenantAdmission) Acquire(ctx context.Context) error {
 	}
 	gate, ok := a.entries[scope.TenantID]
 	if !ok {
+		if len(a.entries) >= a.MaxTenants {
+			for id, existing := range a.entries {
+				if len(existing) == 0 {
+					delete(a.entries, id)
+					if len(a.entries) < a.MaxTenants {
+						break
+					}
+				}
+			}
+		}
 		if len(a.entries) >= a.MaxTenants {
 			a.mu.Unlock()
 			return ErrTenantAdmissionDenied
@@ -71,6 +94,16 @@ func (a *TenantAdmission) tryAcquire(ctx context.Context) error {
 	}
 	gate, ok := a.entries[scope.TenantID]
 	if !ok {
+		if len(a.entries) >= a.MaxTenants {
+			for id, existing := range a.entries {
+				if len(existing) == 0 {
+					delete(a.entries, id)
+					if len(a.entries) < a.MaxTenants {
+						break
+					}
+				}
+			}
+		}
 		if len(a.entries) >= a.MaxTenants {
 			a.mu.Unlock()
 			return ErrTenantAdmissionDenied
@@ -113,6 +146,10 @@ func (a *TenantAdmission) Middleware(next http.Handler) http.Handler {
 		next = http.NotFoundHandler()
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isStreamingAdmissionRequest(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if _, err := tenant.FromContext(r.Context()); err != nil {
 			next.ServeHTTP(w, r)
 			return

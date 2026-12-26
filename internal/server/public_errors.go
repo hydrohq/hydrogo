@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 )
@@ -44,13 +46,14 @@ type publicErrorWriter struct {
 	status      int
 	wroteHeader bool
 	capturing   bool
+	hijacked    bool
 	body        []byte
 }
 
 func (w *publicErrorWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w *publicErrorWriter) WriteHeader(status int) {
-	if w.wroteHeader {
+	if w.hijacked || w.wroteHeader {
 		return
 	}
 	w.wroteHeader, w.status = true, status
@@ -62,6 +65,9 @@ func (w *publicErrorWriter) WriteHeader(status int) {
 }
 
 func (w *publicErrorWriter) Write(body []byte) (int, error) {
+	if w.hijacked {
+		return 0, http.ErrHijacked
+	}
 	if !w.wroteHeader {
 		w.WriteHeader(http.StatusOK)
 	}
@@ -79,6 +85,9 @@ func (w *publicErrorWriter) Write(body []byte) (int, error) {
 }
 
 func (w *publicErrorWriter) Flush() {
+	if w.hijacked {
+		return
+	}
 	if !w.wroteHeader {
 		w.WriteHeader(http.StatusOK)
 	}
@@ -87,13 +96,23 @@ func (w *publicErrorWriter) Flush() {
 		_, _ = w.ResponseWriter.Write(w.body)
 		w.capturing = false
 	}
-	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
-		flusher.Flush()
+	_ = http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+func (w *publicErrorWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	if err == nil {
+		w.hijacked = true
+		w.capturing = false
+		w.wroteHeader = true
+		w.status = http.StatusSwitchingProtocols
+		w.body = nil
 	}
+	return conn, rw, err
 }
 
 func (w *publicErrorWriter) finish() {
-	if !w.capturing {
+	if w.hijacked || !w.capturing {
 		return
 	}
 	if body, ok := w.render(w.request.Context(), w.status); ok {

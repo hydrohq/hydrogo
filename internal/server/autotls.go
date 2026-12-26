@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -31,8 +32,15 @@ func serveAutoTLS(ctx context.Context, config Config) error {
 			return errors.New("hostname is not configured for automatic TLS")
 		},
 	}
+	addr := strings.TrimSpace(config.Address)
+	if addr == "" {
+		addr = ":443"
+	}
 	app := &http.Server{
+		Addr:              addr,
 		Handler:           NewHandler(config),
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+		TLSConfig:         manager.TLSConfig(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -56,7 +64,11 @@ func serveAutoTLS(ctx context.Context, config Config) error {
 		}
 		return err
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		timeout := config.ShutdownTimeout
+		if timeout <= 0 {
+			timeout = shutdownTimeout
+		}
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		_ = challenge.Shutdown(shutdownCtx)
 		_ = app.Shutdown(shutdownCtx)

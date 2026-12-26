@@ -1,10 +1,12 @@
 package security
 
 import (
+	"bufio"
 	"bytes"
 	_ "embed"
 	"encoding/json"
 	"html/template"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -49,6 +51,7 @@ type errorCapture struct {
 	body        bytes.Buffer
 	status      int
 	passthrough bool
+	hijacked    bool
 }
 
 // newErrorCapture starts from a copy of the outer headers: handlers must see
@@ -66,13 +69,16 @@ func (c *errorCapture) Header() http.Header { return c.header }
 func (c *errorCapture) Unwrap() http.ResponseWriter { return c.destination }
 
 func (c *errorCapture) WriteHeader(status int) {
-	if c.status != 0 {
+	if c.hijacked || c.status != 0 {
 		return
 	}
 	c.status = status
 }
 
 func (c *errorCapture) Write(p []byte) (int, error) {
+	if c.hijacked {
+		return 0, http.ErrHijacked
+	}
 	if c.status == 0 {
 		c.status = http.StatusOK
 	}
@@ -92,6 +98,9 @@ func (c *errorCapture) Write(p []byte) (int, error) {
 }
 
 func (c *errorCapture) Flush() {
+	if c.hijacked {
+		return
+	}
 	if c.status == 0 {
 		c.status = http.StatusOK
 	}
@@ -99,13 +108,21 @@ func (c *errorCapture) Flush() {
 		return
 	}
 	c.flushPassthrough()
-	if flusher, ok := c.destination.(http.Flusher); ok {
-		flusher.Flush()
+	_ = http.NewResponseController(c.destination).Flush()
+}
+
+func (c *errorCapture) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(c.destination).Hijack()
+	if err == nil {
+		c.hijacked = true
+		c.status = http.StatusSwitchingProtocols
+		c.body.Reset()
 	}
+	return conn, rw, err
 }
 
 func (c *errorCapture) flushPassthrough() {
-	if c.passthrough {
+	if c.hijacked || c.passthrough {
 		return
 	}
 	c.passthrough = true
@@ -132,7 +149,7 @@ func wantsBrowserHTML(r *http.Request) bool {
 }
 
 func (c *errorCapture) commit(r *http.Request) {
-	if c.passthrough {
+	if c.hijacked || c.passthrough {
 		return
 	}
 	if c.status == 0 {

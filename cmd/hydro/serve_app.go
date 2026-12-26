@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -246,10 +248,21 @@ func (a *serveApp) activeStudioCollections() []adminstudio.Collection {
 
 // spawn runs fn in a goroutine tracked by a.workers, so Serve can wait for
 // every background worker to actually exit after the HTTP server stops.
+// Panics are recovered and logged so a single faulty worker cannot tear down
+// the HTTP server without a graceful drain.
 func (a *serveApp) spawn(fn func()) {
 	a.workers.Add(1)
 	go func() {
 		defer a.workers.Done()
+		defer func() {
+			if rec := recover(); rec != nil {
+				if a.logger != nil {
+					a.logger.Error("background worker panicked", "panic", fmt.Sprint(rec), "stack", string(debug.Stack()))
+				} else if a.stderr != nil {
+					_, _ = fmt.Fprintf(a.stderr, "hydro background worker panicked: %v\n%s\n", rec, debug.Stack())
+				}
+			}
+		}()
 		fn()
 	}()
 }

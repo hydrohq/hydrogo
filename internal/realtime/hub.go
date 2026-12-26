@@ -77,14 +77,20 @@ func (h *Hub) SetBus(bus MessageBus) error {
 	return nil
 }
 
-// Close shuts down the hub and any attached message bus subscriptions.
+// Close shuts down the hub, closes active subscriber channels, and detaches
+// any attached message bus subscriptions.
 func (h *Hub) Close() error {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.busCloser != nil {
-		err := h.busCloser.Close()
-		h.busCloser = nil
-		return err
+	closer := h.busCloser
+	h.busCloser = nil
+	h.Bus = nil
+	for sub := range h.subscribers {
+		close(sub.events)
+		delete(h.subscribers, sub)
+	}
+	h.mu.Unlock()
+	if closer != nil {
+		return closer.Close()
 	}
 	return nil
 }
@@ -113,12 +119,16 @@ func (h *Hub) Publish(ctx context.Context, event Event) error {
 
 	tid := tenantID(ctx)
 
-	if h.Bus != nil {
+	h.mu.Lock()
+	bus := h.Bus
+	h.mu.Unlock()
+
+	if bus != nil {
 		raw, err := json.Marshal(event)
 		if err != nil {
 			return err
 		}
-		return h.Bus.Publish(ctx, tid, event.Topic, raw)
+		return bus.Publish(ctx, tid, event.Topic, raw)
 	}
 
 	h.broadcastLocal(tid, event)

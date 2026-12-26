@@ -37,9 +37,10 @@ type Worker struct {
 	// TenantScopes makes shared-tenancy workers explicit. Each polling pass is
 	// executed with one validated scope; an empty slice preserves single-tenant
 	// behavior for deployments where tenancy is disabled.
-	TenantScopes []tenant.Scope
-	OnError      func(error)
-	sleep        func(context.Context, time.Duration) error
+	TenantScopes    []tenant.Scope
+	GetTenantScopes func() []tenant.Scope
+	OnError         func(error)
+	sleep           func(context.Context, time.Duration) error
 }
 
 // Run owns the bounded outbox polling lifecycle. Empty queues and transient
@@ -74,12 +75,16 @@ func (w Worker) Run(ctx context.Context) error {
 }
 
 func (w Worker) runScopedOnce(ctx context.Context, now time.Time) (bool, error) {
-	if len(w.TenantScopes) == 0 {
+	scopes := w.TenantScopes
+	if w.GetTenantScopes != nil {
+		scopes = w.GetTenantScopes()
+	}
+	if len(scopes) == 0 {
 		return w.RunOnce(ctx, now)
 	}
 	var processed bool
 	var firstErr error
-	for _, scope := range w.TenantScopes {
+	for _, scope := range scopes {
 		scopedCtx := tenant.WithScope(ctx, scope)
 		claimed, err := w.RunOnce(scopedCtx, now)
 		processed = processed || claimed

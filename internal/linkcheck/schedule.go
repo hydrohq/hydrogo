@@ -18,7 +18,11 @@ func NextMonthlyScan(now time.Time) time.Time {
 // RunMonthly scans each configured tenant once per month. Coordination across
 // server instances is intentionally left to deployment policy.
 func RunMonthly(ctx context.Context, manager *Manager, tenantKeys []string, startURL string, reportError func(error)) {
-	if manager == nil || startURL == "" {
+	RunMonthlyDynamic(ctx, manager, func() []string { return tenantKeys }, startURL, reportError)
+}
+
+func RunMonthlyDynamic(ctx context.Context, manager *Manager, getTenantKeys func() []string, startURL string, reportError func(error)) {
+	if manager == nil || startURL == "" || getTenantKeys == nil {
 		return
 	}
 	for {
@@ -30,7 +34,7 @@ func RunMonthly(ctx context.Context, manager *Manager, tenantKeys []string, star
 			return
 		case <-timer.C:
 		}
-		for _, tenantKey := range tenantKeys {
+		for _, tenantKey := range getTenantKeys() {
 			if _, err := manager.Start(tenantKey, startURL); err != nil && reportError != nil {
 				reportError(err)
 			}

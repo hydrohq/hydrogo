@@ -1,11 +1,13 @@
 package audit
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"github.com/hydrohq/hydrogo/internal/requestmeta"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -106,18 +108,46 @@ type statusRecorder struct {
 	http.ResponseWriter
 	status      int
 	wroteHeader bool
+	hijacked    bool
 }
 
 func (s *statusRecorder) WriteHeader(status int) {
-	if !s.wroteHeader {
-		s.status, s.wroteHeader = status, true
+	if s.hijacked || s.wroteHeader {
+		return
 	}
+	s.status, s.wroteHeader = status, true
 	s.ResponseWriter.WriteHeader(status)
 }
 
 func (s *statusRecorder) Write(p []byte) (int, error) {
-	s.wroteHeader = true
+	if s.hijacked {
+		return 0, http.ErrHijacked
+	}
+	if !s.wroteHeader {
+		s.wroteHeader = true
+	}
 	return s.ResponseWriter.Write(p)
+}
+
+func (s *statusRecorder) Flush() {
+	if s.hijacked {
+		return
+	}
+	if !s.wroteHeader {
+		s.WriteHeader(http.StatusOK)
+	}
+	_ = http.NewResponseController(s.ResponseWriter).Flush()
+}
+
+func (s *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(s.ResponseWriter).Hijack()
+	if err == nil {
+		s.hijacked = true
+		if !s.wroteHeader {
+			s.status, s.wroteHeader = http.StatusSwitchingProtocols, true
+		}
+	}
+	return conn, rw, err
 }
 
 // Unwrap lets http.ResponseController reach the underlying writer.

@@ -20,6 +20,7 @@ const (
 	wsMaxClientFrameSize = 4096
 	wsWriteTimeout       = 10 * time.Second
 	wsPingInterval       = 25 * time.Second
+	wsReadTimeout        = 2*wsPingInterval + wsWriteTimeout
 
 	wsOpContinuation = 0x0
 	wsOpText         = 0x1
@@ -72,6 +73,7 @@ func ServeAuthorizedWebSocket(w http.ResponseWriter, r *http.Request, hub *Hub, 
 		"Sec-WebSocket-Accept: " + accept + "\r\n\r\n"
 
 	_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
+	_ = conn.SetReadDeadline(time.Now().Add(wsReadTimeout))
 	if _, err := rw.WriteString(handshake); err != nil {
 		return
 	}
@@ -92,11 +94,14 @@ func ServeAuthorizedWebSocket(w http.ResponseWriter, r *http.Request, hub *Hub, 
 		payload []byte
 	}
 	ctrlCh := make(chan incomingControl, 4)
+	done := make(chan struct{})
+	defer close(done)
 	readDone := make(chan struct{})
 
 	go func() {
 		defer close(readDone)
 		for {
+			_ = conn.SetReadDeadline(time.Now().Add(wsReadTimeout))
 			opcode, payload, err := readClientFrame(rw.Reader)
 			if err != nil {
 				return
@@ -107,7 +112,7 @@ func ServeAuthorizedWebSocket(w http.ResponseWriter, r *http.Request, hub *Hub, 
 			case wsOpPing:
 				select {
 				case ctrlCh <- incomingControl{opcode: wsOpPong, payload: payload}:
-				case <-readDone:
+				case <-done:
 					return
 				}
 			}
