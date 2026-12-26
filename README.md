@@ -17,9 +17,15 @@ Auth, REST API, an admin studio your editors can actually use, PostgreSQL row-le
 | ERP-lite operations | `hydro new app --preset erp-lite` | Exact-decimal line items, approvals, double-entry ledger primitive, print templates |
 | Store | `hydro new app --preset commerce` | Catalog, cart, checkout and payments, already running live stores |
 
-[Try Live Admin Demo](https://hydrogo.dev/demo/) &bull; [Try Live API Explorer](https://hydrogo.dev/#api-explorer) &bull; [Documentation](https://hydrogo.dev/docs) &bull; [Coming from PocketBase](https://hydrogo.dev/docs/getting-started/coming-from-pocketbase) &bull; [Architecture Vision](docs/VISION.md)
+[Try Live Admin Demo](https://hydrogo.dev/demo/) &bull; [Watch 90s Product Film](https://hydrogo.dev/video/hydrogo-launch-v023.mp4) &bull; [Try Live API Explorer](https://hydrogo.dev/#api-explorer) &bull; [Documentation](https://hydrogo.dev/docs) &bull; [Coming from PocketBase](https://hydrogo.dev/docs/getting-started/coming-from-pocketbase) &bull; [Architecture Vision](docs/VISION.md)
 
 ![HydroGo Admin Studio](https://hydrogo.dev/images/hydro-admin.webp)
+
+| Dashboard Studio (`v0.23.0`) | Spreadsheet CRM/ERP & Favorites |
+|---|---|
+| ![Dashboard Studio](https://hydrogo.dev/images/studio-dashboard.webp) | ![CRM/ERP Spreadsheet](https://hydrogo.dev/images/studio-crm-spreadsheet.webp) |
+| **Visual Workflows & Human Approvals** | **Native MCP Server & AI Access** |
+| ![Visual Workflows](https://hydrogo.dev/images/studio-workflows.webp) | ![AI Access & MCP](https://hydrogo.dev/images/studio-mcp-ai.webp) |
 
 ---
 
