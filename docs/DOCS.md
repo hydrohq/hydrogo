@@ -76,8 +76,9 @@ Admin Studio is an embedded Single Page Application located under `/admin`.
 - **Stack:** Svelte 5 (Runes), TypeScript, Tailwind CSS, shadcn-svelte.
 - **Features:**
   - 13-language interface (`en`, `tr`, `de`, `es`, `fr`, `pt`, `it`, `nl`, `ja`, `zh`, `ko`, `ru`, `ar` with automatic RTL)
-  - Editable Dashboard Studio, hybrid Workspace Switcher, and `My Week` personal task hub
-  - CRM 4-tab Activity Timeline (`All`/`Notes`/`History`/`Comms`), Calendar Swimlanes, and consistent confirmation dialogs (`tools/confirmguard`)
+  - Editable Dashboard Studio, hybrid Workspace Switcher, personal sidebar `Favorites`, and `My Week` personal task hub
+  - Spreadsheet-style inline table editing (double-click/`Enter`/`F2`, keyboard grid navigation, sticky first column, persistent drag-resizable columns) and 30-day Collection Trash
+  - CRM 4-tab Activity Timeline (`All`/`Notes`/`History`/`Comms` with inbound auto-matching), Calendar Swimlanes, and consistent confirmation dialogs (`tools/confirmguard`)
   - Content editing with rich blocks and markdown
   - Media library with automatic WebP conversion, thumbnail generation, and focal point cropping
   - Member management and authentication logs
@@ -107,7 +108,14 @@ HydroGo automatically creates:
 1. Admin Studio CRUD screens under `/admin/content/faq`
 2. Public REST API endpoint: `GET /api/v1/content/faq`
 
-Beyond basic fields, YAML schemas support declarative `confirm:` prompts (including typed `require_text` gates), semantic `style`, multi-language `labels`, field `help`/`placeholder`/`default`, `conversions:` document chains, `views` (`tabs`, `kanban`, `calendar`), and exact-decimal `lines` rollups. See the full guide in [content-types.md](content-types.md).
+Beyond basic fields, YAML schemas support declarative `confirm:` prompts (including typed `require_text` gates), semantic `style`, semantic field `format` (`email`, `phone`, `url` on `text`; `currency` with `currency`/`currency_field`, `percent`, `rating` 0–5 on `number`), multi-language `labels`, field `help`/`placeholder`/`default`, `conversions:` document chains, `views` (`tabs`, `kanban`, `calendar`), and exact-decimal `lines` rollups. See the full guide in [content-types.md](content-types.md).
+
+### CRM/ERP Operations & Admin APIs (`v0.23.0`)
+
+- **Inline Partial Updates:** `PATCH /api/v1/admin/content/{type}/{id}` with `{"fields": {...}, "version": N}` and optional `Idempotency-Key` (enforces optimistic `version` CAS, `read_only_when`, field-level `permission`/`write_permission`, and `Access.Owner` restrictions).
+- **Collection Trash (30-Day Soft Delete):** `GET /api/v1/admin/content-trash/{type}`, `POST /api/v1/admin/content-trash/{type}/{trash_id}/restore`, and `DELETE /api/v1/admin/content-trash/{type}/{trash_id}` (confirmed permanent purge). Snapshots preserve encrypted fields at rest and enforce `on_delete: restrict`, `Access.Owner`, `PeriodLock`, and GDPR retention cleanup.
+- **Personal Sidebar Favorites:** `GET /api/v1/admin/favorites`, `POST /api/v1/admin/favorites`, and `DELETE /api/v1/admin/favorites/{fav_id}` (pin collections, saved views, and records scoped per `(tenant_id, user_id)`).
+- **Inbound Communications Ingest:** `POST /api/v1/admin/comms/inbound` parses RFC 5322 `"Name <email>"` headers, auto-matches records via `format: email`/`phone` (or `id: email`/`phone`) fields, deduplicates by `message_id`, and merges chronologically into the record's unified `Comms` and `All` activity timeline.
 
 ---
 
