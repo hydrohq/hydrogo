@@ -375,6 +375,7 @@ func (a *serveApp) wireCommerceHooks(svc *commerce.Service) {
 			"member_id":      order.MemberID,
 			"total_cents":    order.TotalCents,
 		})
+		a.runMarketingOrderPaidHooks(ctx, *svc, order)
 		if a.realtimeHub != nil {
 			pub := extensionRealtimePublisher{app: a}
 			eventPayload := map[string]any{

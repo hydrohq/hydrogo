@@ -17,6 +17,7 @@
   import FormsTab from './tabs/FormsTab.svelte';
   import InboxTab from './tabs/InboxTab.svelte';
   import AuthTab from './tabs/AuthTab.svelte';
+  import MarketingTab from './tabs/MarketingTab.svelte';
   import {
     amountInputToCents,
     centsToAmountInput,
@@ -39,7 +40,7 @@
     last_seen: string;
   }
 
-  type TabKey = 'general' | 'themes' | 'navigation' | 'forms' | 'inbox' | 'translations' | 'auth' | 'maintenance' | 'notice' | 'business' | 'redirects' | 'notfound';
+  type TabKey = 'general' | 'themes' | 'navigation' | 'forms' | 'inbox' | 'translations' | 'auth' | 'marketing' | 'maintenance' | 'notice' | 'business' | 'redirects' | 'notfound';
   let activeTab = $state<TabKey>('general');
   let loading = $state(false);
   let saving = $state(false);
@@ -510,6 +511,9 @@
       {/if}
       <button type="button" onclick={() => (activeTab = 'translations')} class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'translations' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}">{t('site.tab.translations')}</button>
       <button type="button" onclick={() => (activeTab = 'auth')} class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'auth' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}">{t('site.tab.auth')}</button>
+      {#if schema.modules['commerce']}
+        <button type="button" onclick={() => (activeTab = 'marketing')} class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'marketing' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}">{t('site.tab.marketing')}</button>
+      {/if}
       <button type="button" onclick={() => (activeTab = 'maintenance')} class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'maintenance' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}">{t('site.tab.maintenance')} {maintenance.enabled ? '●' : ''}</button>
       <button type="button" onclick={() => (activeTab = 'notice')} class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'notice' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}">{t('site.tab.notice')} {staffNotice.active ? '●' : ''}</button>
       <button type="button" onclick={() => (activeTab = 'business')} class="px-3.5 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer {activeTab === 'business' ? 'border-primary text-foreground font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}">{t('site.tab.business')}</button>
@@ -670,6 +674,8 @@
       <TranslationsTab />
     {:else if activeTab === 'auth'}
       <AuthTab />
+    {:else if activeTab === 'marketing' && schema.modules['commerce']}
+      <MarketingTab />
     {/if}
   </div>
 </div>

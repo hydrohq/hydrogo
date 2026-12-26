@@ -235,6 +235,7 @@ func (a *serveApp) commerceRoutes() []router.Route {
 
 	transportRoutes := append(handler.Routes(), paymentRoutes...)
 	transportRoutes = append(transportRoutes, shippingAddonRoutes...)
+	transportRoutes = append(transportRoutes, a.buildCommerceMarketingRoutes(handler.Service)...)
 	routes := make([]router.Route, 0, len(transportRoutes))
 	for _, route := range transportRoutes {
 		access := router.Protected

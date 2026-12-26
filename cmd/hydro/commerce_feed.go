@@ -227,6 +227,7 @@ func (a *serveApp) commerceMerchantFeedProvider(svc commerce.Service) commerce.M
 					MPN:                  prodMPN,
 					ProductType:          catName,
 					Size:                 prodWeight,
+					Color:                asFeedString(p.Data["color"]),
 				})
 				continue
 			}
@@ -285,6 +286,7 @@ func (a *serveApp) commerceMerchantFeedProvider(svc commerce.Service) commerce.M
 					MPN:                  firstNonEmpty(asFeedString(v.Data["mpn"]), prodMPN),
 					ProductType:          catName,
 					Size:                 firstNonEmpty(size, prodWeight),
+					Color:                color,
 				})
 			}
 		}

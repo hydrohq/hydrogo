@@ -49,7 +49,7 @@ func main() {
 		{name: "admin confirm guard (destructive UI actions)", args: []string{"go", "run", "./tools/confirmguard"}},
 		{name: "migrations", args: []string{"go", "run", "./tools/migrationguard", "-root", "migrations"}},
 		{name: "code map is current", args: []string{"go", "run", "./tools/codegraph", "-check"}},
-		{name: "module boundaries", args: []string{"go", "run", "./tools/moduleguard", "-root", "modules", "-allow", "modules/api", "-dependencies", "modules/dependencies.json", "-optional", "modules/payments,modules/shipping,modules/invoicing",
+		{name: "module boundaries", args: []string{"go", "run", "./tools/moduleguard", "-root", "modules", "-allow", "modules/api", "-dependencies", "modules/dependencies.json", "-optional", "modules/payments,modules/shipping,modules/invoicing,modules/marketing,modules/messaging,modules/integrations",
 			"-deny-modules-root", "internal",
 		}},
 	}

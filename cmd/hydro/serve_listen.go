@@ -244,11 +244,11 @@ func (a *serveApp) serverConfig(routes []router.Route) (server.Config, error) {
 		IPBlocklist:          a.ipBlocklist,
 		AnomalyFilterEnabled: cfg.Security.EnableAnomalyFilter,
 		AnomalyBypassPaths:   cfg.Security.AnomalyBypassPaths,
-		CSRFExemptPaths:      append(append(append(append(append(append(append(commerceCSRFExemptPaths(modules, cfg.Commerce), paymentsCSRFExemptPaths(modules, cfg)...), addonPaymentsCSRFExemptPaths(modules, cfg)...), shippingCSRFExemptPaths(modules, cfg)...), addonShippingCSRFExemptPaths(modules, cfg)...), addonAuthCSRFExemptPaths(modules, cfg)...), a.customExtensionCSRFExemptPaths()...), "/api/v1/public/onboard", "/api/v1/public/waitlist", "/api/v1/webhooks/shopier", "/api/payments/shopier/callback", "/api/v1/payments/shopier/callback"),
+		CSRFExemptPaths:      append(append(append(append(append(append(append(append(commerceCSRFExemptPaths(modules, cfg.Commerce), paymentsCSRFExemptPaths(modules, cfg)...), addonPaymentsCSRFExemptPaths(modules, cfg)...), shippingCSRFExemptPaths(modules, cfg)...), addonShippingCSRFExemptPaths(modules, cfg)...), addonMarketingCSRFExemptPaths(modules, cfg)...), addonAuthCSRFExemptPaths(modules, cfg)...), a.customExtensionCSRFExemptPaths()...), "/api/v1/public/onboard", "/api/v1/public/waitlist", "/api/v1/webhooks/shopier", "/api/payments/shopier/callback", "/api/v1/payments/shopier/callback"),
 		CSRFSkipCookieFor: func(r *http.Request) bool {
 			// Skip CSRF cookie for public static/informational endpoints so caches can cache them.
 			p := r.URL.Path
-			return p == "/" || p == "/welcome" || p == "/robots.txt" || p == "/sitemap.xml" || p == "/google-shopping.xml" || p == "/api/v1/commerce/google-shopping.xml" || p == "/llms.txt" || p == "/healthz" || cloudCSRFSkipPath(p)
+			return p == "/" || p == "/welcome" || p == "/robots.txt" || p == "/sitemap.xml" || p == "/google-shopping.xml" || p == "/api/v1/commerce/google-shopping.xml" || p == "/feeds/meta-catalog.xml" || p == "/api/v1/commerce/feeds/meta-catalog.xml" || p == "/llms.txt" || p == "/healthz" || cloudCSRFSkipPath(p)
 		},
 		OnSecurityAnomaly: func(r *http.Request, rule string) {
 			if authHTTP.Audit != nil {

@@ -584,6 +584,28 @@ export async function handleDemoRequest<T>(
     } as T;
   }
 
+  if (path === '/api/v1/admin/commerce/marketing/meta') {
+    const base = {
+      available: true,
+      enabled: true,
+      pixel_id: '123456789012345',
+      has_access_token: true,
+      access_token_hint: '••••demo',
+      test_event_code: 'TEST12345',
+      catalog_feed_url: 'https://demo.hydrogo.dev/feeds/meta-catalog.xml',
+      google_feed_url: 'https://demo.hydrogo.dev/google-shopping.xml',
+      outbox_pending: 0,
+    };
+    if (method === 'PUT') {
+      return { data: { ...base, ...(payload as Record<string, unknown>) } } as T;
+    }
+    return { data: base } as T;
+  }
+
+  if (path === '/api/v1/admin/commerce/marketing/meta/test' && method === 'POST') {
+    return { data: { events_received: 1, fbtrace_id: 'DEMO-TRACE-01' } } as T;
+  }
+
   if (path === '/api/v1/admin/system/services') {
     return { data: { services: [] } } as T;
   }

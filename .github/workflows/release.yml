@@ -54,7 +54,7 @@ jobs:
       - name: Enforce guards and vet
         run: |
           go run ./tools/codeguard
-          go run ./tools/moduleguard -root modules -allow modules/api -dependencies modules/dependencies.json -optional modules/payments,modules/shipping,modules/invoicing
+          go run ./tools/moduleguard -root modules -allow modules/api -dependencies modules/dependencies.json -optional modules/payments,modules/shipping,modules/invoicing,modules/marketing,modules/messaging,modules/integrations
           go run ./tools/migrationguard -root migrations
           go vet ./...
       - name: Install PostgreSQL client tools

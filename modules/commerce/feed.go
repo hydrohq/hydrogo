@@ -44,6 +44,7 @@ type MerchantFeedItem struct {
 	Condition            string
 	ProductType          string
 	Size                 string
+	Color                string
 }
 
 type rssMerchantDocument struct {
@@ -78,12 +79,25 @@ type rssMerchantItem struct {
 	IdentifierExists     string   `xml:"g:identifier_exists,omitempty"`
 	ProductType          string   `xml:"g:product_type,omitempty"`
 	Size                 string   `xml:"g:size,omitempty"`
+	Color                string   `xml:"g:color,omitempty"`
+	Inventory            *int     `xml:"g:inventory,omitempty"`
 }
 
 // RenderMerchantFeed serializes feed as a Google Merchant Center RSS 2.0 XML
 // document. Incomplete or non-positive-priced items are skipped so a partial
 // catalog entry never invalidates the whole feed.
 func RenderMerchantFeed(feed MerchantFeed) ([]byte, error) {
+	return renderProductFeed(feed, false)
+}
+
+// RenderMetaCatalogFeed serializes feed as a Meta Commerce Manager RSS 2.0 XML
+// catalog document (/feeds/meta-catalog.xml), adding g:color and exact
+// g:inventory stock counts plus Meta's spaced availability labels.
+func RenderMetaCatalogFeed(feed MerchantFeed) ([]byte, error) {
+	return renderProductFeed(feed, true)
+}
+
+func renderProductFeed(feed MerchantFeed, meta bool) ([]byte, error) {
 	title := sanitizeXMLRunes(PlainFeedText(feed.Title), 150)
 	if title == "" {
 		title = "Store"
@@ -127,8 +141,23 @@ func RenderMerchantFeed(feed MerchantFeed) ([]byte, error) {
 		}
 
 		availability := "out_of_stock"
+		if meta {
+			availability = "out of stock"
+		}
 		if raw.Available > 0 {
 			availability = "in_stock"
+			if meta {
+				availability = "in stock"
+			}
+		}
+
+		var inventory *int
+		if meta {
+			qty := raw.Available
+			if qty < 0 {
+				qty = 0
+			}
+			inventory = &qty
 		}
 
 		condition := strings.ToLower(strings.TrimSpace(raw.Condition))
@@ -178,6 +207,8 @@ func RenderMerchantFeed(feed MerchantFeed) ([]byte, error) {
 			IdentifierExists:     identifierExists,
 			ProductType:          sanitizeXMLRunes(PlainFeedText(raw.ProductType), 750),
 			Size:                 sanitizeXMLRunes(PlainFeedText(raw.Size), 100),
+			Color:                sanitizeXMLRunes(PlainFeedText(raw.Color), 100),
+			Inventory:            inventory,
 		})
 	}
 
