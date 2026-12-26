@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/hydrohq/hydrogo/internal/audit"
@@ -18,9 +16,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
 	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/openapi"
-	"github.com/hydrohq/hydrogo/internal/tenant"
 	"github.com/hydrohq/hydrogo/internal/workflows"
-	"gopkg.in/yaml.v3"
 )
 
 // Config holds dependencies for the MCP server handler.
@@ -103,9 +99,15 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) handlePost(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 
-	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	const maxMCPRequestBytes = 4 << 20
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxMCPRequestBytes+1))
 	if err != nil {
 		writeRPCError(w, nil, -32700, "Parse error: "+err.Error())
+		return
+	}
+	if len(body) > maxMCPRequestBytes {
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		writeRPCError(w, nil, -32600, "Invalid Request: payload exceeds 4 MiB limit")
 		return
 	}
 
@@ -438,257 +440,6 @@ func (h *Handler) handleResourcesRead(ctx context.Context, w http.ResponseWriter
 	})
 }
 
-// Tool Implementations
-
-func (h *Handler) toolListContentTypes(ctx context.Context) (ToolCallResult, error) {
-	types := h.contentTypes(ctx)
-
-	data, err := json.MarshalIndent(types, "", "  ")
-	if err != nil {
-		return ToolCallResult{IsError: true}, err
-	}
-
-	return ToolCallResult{
-		Content: []ToolContent{
-			{
-				Type: "text",
-				Text: string(data),
-			},
-		},
-	}, nil
-}
-
-func (h *Handler) toolDefineContentType(ctx context.Context, args json.RawMessage) (ToolCallResult, error) {
-	var input struct {
-		ID             string               `json:"id"`
-		Name           string               `json:"name"`
-		Label          string               `json:"label"`
-		Description    string               `json:"description"`
-		Public         bool                 `json:"public"`
-		Drafts         bool                 `json:"drafts"`
-		Fields         []contenttypes.Field `json:"fields"`
-		DefinitionYAML string               `json:"definition_yaml"`
-	}
-
-	if err := json.Unmarshal(args, &input); err != nil {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: "invalid JSON arguments"}}}, nil
-	}
-
-	id := strings.TrimSpace(strings.ToLower(input.ID))
-	if id == "" {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: "collection id is required"}}}, nil
-	}
-
-	var def contenttypes.Definition
-	if strings.TrimSpace(input.DefinitionYAML) != "" {
-		if err := yaml.Unmarshal([]byte(input.DefinitionYAML), &def); err != nil {
-			return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("YAML parse error: %v", err)}}}, nil
-		}
-	} else {
-		lbl := input.Label
-		if lbl == "" {
-			lbl = input.Name
-		}
-		def = contenttypes.Definition{
-			ID:          id,
-			Label:       lbl,
-			Description: input.Description,
-			Public:      input.Public,
-			Drafts:      input.Drafts,
-			Fields:      input.Fields,
-		}
-	}
-
-	if def.ID == "" {
-		def.ID = id
-	}
-	if def.Label == "" {
-		def.Label = strings.ToUpper(def.ID[:1]) + def.ID[1:]
-	}
-
-	if err := def.Validate(); err != nil {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("schema validation failed: %v", err)}}}, nil
-	}
-
-	dir := h.cfg.ContentTypesDir
-	if dir == "" {
-		dir = "content-types"
-	}
-	if h.cfg.RequireTenantScope {
-		scope, err := tenant.FromContext(ctx)
-		if err != nil || scope.TenantID == "" {
-			return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: "tenant scope required to define content type"}}}, nil
-		}
-		dir = filepath.Join(dir, "tenants", scope.TenantID)
-	}
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("failed to create directory: %v", err)}}}, nil
-	}
-
-	yamlBytes, err := yaml.Marshal(def)
-	if err != nil {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("failed to serialize YAML: %v", err)}}}, nil
-	}
-
-	filePath := filepath.Join(dir, def.ID+".yaml")
-	if err := os.WriteFile(filePath, yamlBytes, 0o600); err != nil {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("failed to write definition file: %v", err)}}}, nil
-	}
-
-	if h.cfg.SyncSchema != nil {
-		if err := h.cfg.SyncSchema(ctx, def); err != nil {
-			return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("failed to sync runtime schema: %v", err)}}}, nil
-		}
-	}
-
-	h.recordAudit(ctx, "content_type.defined", def.ID, nil, yamlBytes)
-
-	return ToolCallResult{
-		Content: []ToolContent{
-			{
-				Type: "text",
-				Text: fmt.Sprintf("Successfully provisioned content type '%s' at %s", def.ID, filePath),
-			},
-		},
-	}, nil
-}
-
-func (h *Handler) toolQueryCollection(ctx context.Context, args json.RawMessage) (ToolCallResult, error) {
-	var input struct {
-		Type   string `json:"type"`
-		Limit  int    `json:"limit"`
-		Offset int    `json:"offset"`
-		Sort   string `json:"sort"`
-		Search string `json:"search"`
-		Status string `json:"status"`
-	}
-
-	if err := json.Unmarshal(args, &input); err != nil {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: "invalid JSON arguments"}}}, nil
-	}
-
-	if input.Type == "" {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: "type is required"}}}, nil
-	}
-	if err := h.requireTypeAccess(ctx, input.Type, false); err != nil {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: err.Error()}}}, nil
-	}
-	if input.Limit <= 0 || input.Limit > 100 {
-		input.Limit = 20
-	}
-
-	q := collections.Query{
-		Limit:  input.Limit,
-		Offset: input.Offset,
-		Sort:   collections.ParseSort(input.Sort),
-	}
-
-	records, err := h.cfg.CollectionService.QueryRecords(ctx, input.Type, q)
-	if err != nil {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("query error: %v", err)}}}, nil
-	}
-
-	resp := map[string]any{
-		"items": records,
-		"meta": map[string]any{
-			"count":  len(records),
-			"limit":  input.Limit,
-			"offset": input.Offset,
-		},
-	}
-
-	respJSON, _ := json.MarshalIndent(resp, "", "  ")
-	return ToolCallResult{
-		Content: []ToolContent{
-			{
-				Type: "text",
-				Text: string(respJSON),
-			},
-		},
-	}, nil
-}
-
-func (h *Handler) toolMutateRecord(ctx context.Context, args json.RawMessage) (ToolCallResult, error) {
-	var input struct {
-		Type      string         `json:"type"`
-		Operation string         `json:"operation"`
-		ID        string         `json:"id"`
-		Data      map[string]any `json:"data"`
-	}
-
-	if err := json.Unmarshal(args, &input); err != nil {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: "invalid JSON arguments"}}}, nil
-	}
-
-	if input.Type == "" || input.Operation == "" {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: "type and operation are required"}}}, nil
-	}
-	if err := h.requireTypeAccess(ctx, input.Type, true); err != nil {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: err.Error()}}}, nil
-	}
-
-	var resultRecord any
-	var resultErr error
-
-	switch input.Operation {
-	case "create":
-		created, err := h.cfg.CollectionService.CreateRecord(ctx, input.Type, input.Data)
-		if err != nil {
-			resultErr = err
-		} else {
-			resultRecord = created
-			beforeJSON, _ := json.Marshal(map[string]any{"actor_type": "ai_agent"})
-			afterJSON, _ := json.Marshal(map[string]any{"actor_type": "ai_agent", "data": created})
-			h.recordAudit(ctx, "content.create", fmt.Sprintf("%s:%s", input.Type, created.ID), beforeJSON, afterJSON)
-		}
-
-	case "update":
-		if input.ID == "" {
-			return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: "id is required for update"}}}, nil
-		}
-		updated, err := h.cfg.CollectionService.UpdateRecord(ctx, input.Type, input.ID, input.Data)
-		if err != nil {
-			resultErr = err
-		} else {
-			resultRecord = updated
-			beforeJSON, _ := json.Marshal(map[string]any{"actor_type": "ai_agent"})
-			afterJSON, _ := json.Marshal(map[string]any{"actor_type": "ai_agent", "data": updated})
-			h.recordAudit(ctx, "content.update", fmt.Sprintf("%s:%s", input.Type, input.ID), beforeJSON, afterJSON)
-		}
-
-	case "delete":
-		if input.ID == "" {
-			return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: "id is required for delete"}}}, nil
-		}
-		err := h.cfg.CollectionService.DeleteRecord(ctx, input.Type, input.ID)
-		if err != nil {
-			resultErr = err
-		} else {
-			resultRecord = map[string]any{"deleted": true, "id": input.ID}
-			beforeJSON, _ := json.Marshal(map[string]any{"actor_type": "ai_agent", "id": input.ID})
-			afterJSON, _ := json.Marshal(map[string]any{"actor_type": "ai_agent", "deleted": true})
-			h.recordAudit(ctx, "content.delete", fmt.Sprintf("%s:%s", input.Type, input.ID), beforeJSON, afterJSON)
-		}
-
-	default:
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("unsupported operation: %s", input.Operation)}}}, nil
-	}
-
-	if resultErr != nil {
-		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("mutation error: %v", resultErr)}}}, nil
-	}
-
-	respJSON, _ := json.MarshalIndent(resultRecord, "", "  ")
-	return ToolCallResult{
-		Content: []ToolContent{
-			{
-				Type: "text",
-				Text: string(respJSON),
-			},
-		},
-	}, nil
-}
-
 func (h *Handler) requireScope(ctx context.Context, scope string) error {
 	principal := auth.PrincipalFromContext(ctx)
 	if len(principal.Scopes) > 0 {
@@ -711,7 +462,10 @@ func (h *Handler) requireScope(ctx context.Context, scope string) error {
 		if scope == "agent:read" && auth.Can(user, auth.PermissionContentRead) {
 			return nil
 		}
-		if (scope == "agent:mutate" || scope == "agent:schema") && auth.Can(user, auth.PermissionContentWrite) {
+		if scope == "agent:mutate" && auth.Can(user, auth.PermissionContentWrite) {
+			return nil
+		}
+		if scope == "agent:schema" && auth.Can(user, auth.PermissionSiteManage) {
 			return nil
 		}
 		if scope == "agent:ops" && auth.Can(user, auth.PermissionOperations) {
@@ -724,37 +478,6 @@ func (h *Handler) requireScope(ctx context.Context, scope string) error {
 		return fmt.Errorf("authentication required for MCP endpoint")
 	}
 
-	return nil
-}
-
-func (h *Handler) requireTypeAccess(ctx context.Context, typeID string, write bool) error {
-	for _, def := range h.contentTypes(ctx) {
-		if def.ID != typeID {
-			continue
-		}
-		perm := def.Permissions.For(write)
-		if perm == "" {
-			return nil
-		}
-		if principal := auth.PrincipalFromContext(ctx); len(principal.Scopes) > 0 {
-			for _, s := range principal.Scopes {
-				if s == auth.ScopeAdmin || s == "agent:admin" || s == perm {
-					return nil
-				}
-			}
-			return fmt.Errorf("insufficient agent permissions for %s: requires %s", typeID, perm)
-		}
-		if user := auth.UserFromContext(ctx); user != nil {
-			if user.Role == auth.RoleAdmin || auth.Can(user, perm) {
-				return nil
-			}
-			return fmt.Errorf("insufficient user permissions for %s: requires %s", typeID, perm)
-		}
-		if h.cfg.RequireAuth {
-			return fmt.Errorf("authentication required for %s", typeID)
-		}
-		return nil
-	}
 	return nil
 }
 

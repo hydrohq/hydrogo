@@ -63,6 +63,11 @@ func Middleware(authSvc *AuthService, secure bool) func(http.Handler) http.Handl
 				return
 			}
 
+			if HasExplicitAuthHeader(r) {
+				next.ServeHTTP(w, r)
+				return
+			}
+
 			cookie, err := r.Cookie(SessionCookieName)
 			if err != nil || cookie.Value == "" {
 				next.ServeHTTP(w, r)

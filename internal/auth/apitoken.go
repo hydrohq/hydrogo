@@ -102,6 +102,16 @@ func IsAPIToken(credential string) bool {
 	return strings.HasPrefix(credential, APITokenPrefix) && len(credential) > len(APITokenPrefix)+apiTokenPrefixLength
 }
 
+// HasExplicitAuthHeader reports whether the request presents a non-empty
+// Authorization or X-API-Key header. Callers use this to suppress ambient
+// session cookies so explicit header auth can never fall back to a cookie.
+func HasExplicitAuthHeader(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	return strings.TrimSpace(r.Header.Get("X-API-Key")) != "" || strings.TrimSpace(r.Header.Get("Authorization")) != ""
+}
+
 // APITokenFromRequest extracts a HydroGo token from "Authorization: Bearer"
 // or "X-API-Key". The second result is true when either header carried a
 // HydroGo credential, valid or not, so callers can refuse to fall back to

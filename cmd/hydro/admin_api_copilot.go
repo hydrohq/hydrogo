@@ -237,9 +237,21 @@ func (a *serveApp) buildCopilotWorkspaceContext(ctx context.Context, defs []cont
 	}
 	schemas := make([]schemaDesc, 0, len(defs))
 
+	user := auth.UserFromContext(ctx)
+	policy := a.copilotContentPolicy(user)
 	for _, def := range defs {
+		perm := def.Permissions.For(false)
+		if perm == "" {
+			perm = auth.PermissionContentRead
+		}
+		if policy.Can != nil && !policy.Can(perm) {
+			continue
+		}
 		fields := make([]fieldDesc, 0, len(def.Fields))
 		for _, f := range def.Fields {
+			if !policy.FieldReadable(f) {
+				continue
+			}
 			fields = append(fields, fieldDesc{
 				ID:       f.ID,
 				Kind:     string(f.Kind),
@@ -484,10 +496,35 @@ func validateCopilotOperations(ops []aicore.CopilotOperation, defs []contenttype
 	return aicore.ValidateCopilotOperations(ops, defs)
 }
 
+func (a *serveApp) copilotContentPolicy(user *auth.User) contenttypes.Policy {
+	subject := ""
+	if user != nil {
+		subject = user.Email
+	}
+	return contenttypes.Policy{
+		Service: a.collectionService,
+		Subject: subject,
+		Can: func(permission string) bool {
+			return user != nil && user.Active && (activePlatformAdmin(user) || auth.Can(user, permission))
+		},
+	}
+}
+
+func (a *serveApp) copilotDefinition(ctx context.Context, colID string) (contenttypes.Definition, bool) {
+	for _, def := range a.contentTypesForContext(ctx) {
+		if def.ID == colID {
+			return def, true
+		}
+	}
+	return contenttypes.Definition{}, false
+}
+
 func (a *serveApp) executeCopilotOperations(ctx context.Context, ops []aicore.CopilotOperation) ([]aicore.CopilotOperation, error) {
 	if len(ops) == 0 || a.collectionService.Repository == nil {
 		return ops, nil
 	}
+	user := auth.UserFromContext(ctx)
+	policy := a.copilotContentPolicy(user)
 	executed := make([]aicore.CopilotOperation, 0, len(ops))
 	for _, op := range ops {
 		action := strings.ToLower(strings.TrimSpace(op.Op))
@@ -496,13 +533,37 @@ func (a *serveApp) executeCopilotOperations(ctx context.Context, ops []aicore.Co
 		if colID == "" {
 			return nil, errors.New("copilot operation is missing collection_id")
 		}
+		def, hasDef := a.copilotDefinition(ctx, colID)
+		if hasDef {
+			perm := def.Permissions.For(true)
+			if perm == "" {
+				perm = auth.PermissionContentWrite
+			}
+			if !policy.Can(perm) {
+				return nil, fmt.Errorf("forbidden: requires %s for %s", perm, colID)
+			}
+		} else if !policy.Can(auth.PermissionContentWrite) {
+			return nil, fmt.Errorf("forbidden: requires %s", auth.PermissionContentWrite)
+		}
 
 		switch action {
 		case "create":
-			if op.Data == nil {
-				op.Data = map[string]any{}
+			data := cloneMap(op.Data)
+			if data == nil {
+				data = map[string]any{}
 			}
-			created, err := a.collectionService.CreateRecord(ctx, colID, op.Data)
+			if hasDef {
+				if err := policy.ScopeWritePayload(ctx, def, "", data); err != nil {
+					return nil, fmt.Errorf("create in %s forbidden: %w", colID, err)
+				}
+				if err := policy.GuardPeriod(ctx, def, "", data); err != nil {
+					return nil, fmt.Errorf("create in %s blocked: %w", colID, err)
+				}
+				if _, err := policy.GuardWriteFields(ctx, def, "", data); err != nil {
+					return nil, fmt.Errorf("create in %s forbidden: %w", colID, err)
+				}
+			}
+			created, err := a.collectionService.CreateRecord(ctx, colID, data)
 			if err != nil {
 				return nil, fmt.Errorf("create in %s failed: %w", colID, err)
 			}
@@ -521,11 +582,31 @@ func (a *serveApp) executeCopilotOperations(ctx context.Context, ops []aicore.Co
 			}
 			op.BeforeData = cloneMap(existing.Data)
 			op.Existed = true
+			patch := cloneMap(op.Data)
+			expectedVersion := 0
+			if hasDef {
+				if err := policy.ScopeWritePayload(ctx, def, recID, patch); err != nil {
+					return nil, fmt.Errorf("update %s/%s forbidden: %w", colID, recID, err)
+				}
+				if err := policy.GuardPeriod(ctx, def, recID, patch); err != nil {
+					return nil, fmt.Errorf("update %s/%s blocked: %w", colID, recID, err)
+				}
+				v, err := policy.GuardWriteFields(ctx, def, recID, patch)
+				if err != nil {
+					return nil, fmt.Errorf("update %s/%s forbidden: %w", colID, recID, err)
+				}
+				expectedVersion = v
+			}
 			merged := cloneMap(existing.Data)
-			for k, v := range op.Data {
+			for k, v := range patch {
 				merged[k] = v
 			}
-			updated, err := a.collectionService.UpdateRecord(ctx, colID, recID, merged)
+			var updated collections.Record
+			if expectedVersion > 0 {
+				updated, err = a.collectionService.UpdateRecordVersion(ctx, colID, recID, merged, expectedVersion)
+			} else {
+				updated, err = a.collectionService.UpdateRecord(ctx, colID, recID, merged)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("update %s/%s failed: %w", colID, recID, err)
 			}
@@ -540,6 +621,14 @@ func (a *serveApp) executeCopilotOperations(ctx context.Context, ops []aicore.Co
 			existing, err := a.collectionService.GetRecord(ctx, colID, recID)
 			if err != nil {
 				return nil, fmt.Errorf("record %s/%s not found: %w", colID, recID, err)
+			}
+			if hasDef {
+				if err := policy.ScopeWritePayload(ctx, def, recID, map[string]any{}); err != nil {
+					return nil, fmt.Errorf("delete %s/%s forbidden: %w", colID, recID, err)
+				}
+				if err := policy.GuardPeriod(ctx, def, recID, nil); err != nil {
+					return nil, fmt.Errorf("delete %s/%s blocked: %w", colID, recID, err)
+				}
 			}
 			op.BeforeData = cloneMap(existing.Data)
 			op.Existed = true
@@ -560,24 +649,79 @@ func (a *serveApp) undoCopilotOperations(ctx context.Context, ops []aicore.Copil
 	if len(ops) == 0 || a.collectionService.Repository == nil {
 		return nil
 	}
+	user := auth.UserFromContext(ctx)
+	policy := a.copilotContentPolicy(user)
 	for i := len(ops) - 1; i >= 0; i-- {
 		op := ops[i]
+		def, hasDef := a.copilotDefinition(ctx, op.CollectionID)
+		if hasDef {
+			perm := def.Permissions.For(true)
+			if perm == "" {
+				perm = auth.PermissionContentWrite
+			}
+			if !policy.Can(perm) {
+				return fmt.Errorf("forbidden: requires %s for %s", perm, op.CollectionID)
+			}
+		} else if !policy.Can(auth.PermissionContentWrite) {
+			return fmt.Errorf("forbidden: requires %s", auth.PermissionContentWrite)
+		}
 		switch op.Op {
 		case "create":
 			if op.RecordID != "" {
+				if hasDef {
+					if err := policy.ScopeWritePayload(ctx, def, op.RecordID, map[string]any{}); err != nil {
+						return err
+					}
+					if err := policy.GuardPeriod(ctx, def, op.RecordID, nil); err != nil {
+						return err
+					}
+				}
 				if err := a.collectionService.DeleteRecord(ctx, op.CollectionID, op.RecordID); err != nil {
 					return err
 				}
 			}
 		case "update":
 			if op.RecordID != "" && op.BeforeData != nil {
-				if _, err := a.collectionService.UpdateRecord(ctx, op.CollectionID, op.RecordID, op.BeforeData); err != nil {
-					return err
+				data := cloneMap(op.BeforeData)
+				expectedVersion := 0
+				if hasDef {
+					if err := policy.ScopeWritePayload(ctx, def, op.RecordID, data); err != nil {
+						return err
+					}
+					if err := policy.GuardPeriod(ctx, def, op.RecordID, data); err != nil {
+						return err
+					}
+					v, err := policy.GuardWriteFields(ctx, def, op.RecordID, data)
+					if err != nil {
+						return err
+					}
+					expectedVersion = v
+				}
+				if expectedVersion > 0 {
+					if _, err := a.collectionService.UpdateRecordVersion(ctx, op.CollectionID, op.RecordID, data, expectedVersion); err != nil {
+						return err
+					}
+				} else {
+					if _, err := a.collectionService.UpdateRecord(ctx, op.CollectionID, op.RecordID, data); err != nil {
+						return err
+					}
 				}
 			}
 		case "delete":
 			if op.BeforeData != nil {
-				if _, err := a.collectionService.Repository.SaveRecord(ctx, op.CollectionID, op.RecordID, op.BeforeData, nil, 0); err != nil {
+				data := cloneMap(op.BeforeData)
+				if hasDef {
+					if err := policy.ScopeWritePayload(ctx, def, "", data); err != nil {
+						return err
+					}
+					if err := policy.GuardPeriod(ctx, def, "", data); err != nil {
+						return err
+					}
+					if _, err := policy.GuardWriteFields(ctx, def, "", data); err != nil {
+						return err
+					}
+				}
+				if _, err := a.collectionService.Repository.SaveRecord(ctx, op.CollectionID, op.RecordID, data, nil, 0); err != nil {
 					return err
 				}
 			}

@@ -112,7 +112,7 @@ func (h HTTPHandler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.LoginTarpit != nil {
-		h.LoginTarpit.Reset(loginAttemptKey(r))
+		h.LoginTarpit.Reset(loginAttemptKey(r, email))
 	}
 	token, session, err := h.Service.CreateSession(r.Context(), user.ID, r.UserAgent(), clientIP(r), DefaultSessionTTL)
 	if err != nil {
@@ -165,8 +165,8 @@ func (h HTTPHandler) requiresMFA(role Role) bool {
 	return false
 }
 
-func loginAttemptKey(r *http.Request) string {
-	return clientIP(r) + ":" + NormalizeEmail(r.FormValue("email"))
+func loginAttemptKey(r *http.Request, email string) string {
+	return clientIP(r) + ":" + NormalizeEmail(email)
 }
 
 func (h HTTPHandler) logout(w http.ResponseWriter, r *http.Request) {

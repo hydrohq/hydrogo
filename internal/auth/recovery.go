@@ -29,11 +29,16 @@ type TransactionalSessionRevoker interface {
 	DeleteByUserIDTx(context.Context, database.Executor, string) error
 }
 
+type TransactionalMobileSessionRevoker interface {
+	RevokeAllDevicesTx(context.Context, database.Executor, string) error
+}
+
 type PasswordRecovery struct {
-	Users       UserRepository
-	Tokens      RecoveryStore
-	Sessions    SessionRepository
-	ArgonParams Argon2Params
+	Users          UserRepository
+	Tokens         RecoveryStore
+	Sessions       SessionRepository
+	MobileSessions MobileSessionRevoker
+	ArgonParams    Argon2Params
 }
 
 func (r PasswordRecovery) Issue(ctx context.Context, tx database.Executor, email string, ttl time.Duration) (string, error) {
@@ -112,7 +117,17 @@ func (r PasswordRecovery) Reset(ctx context.Context, tx database.Executor, rawTo
 		return err
 	}
 	if revoker, ok := r.Sessions.(TransactionalSessionRevoker); ok {
-		return revoker.DeleteByUserIDTx(ctx, tx, userID)
+		if err := revoker.DeleteByUserIDTx(ctx, tx, userID); err != nil {
+			return err
+		}
+	} else if err := r.Sessions.DeleteByUserID(ctx, userID); err != nil {
+		return err
 	}
-	return r.Sessions.DeleteByUserID(ctx, userID)
+	if r.MobileSessions != nil {
+		if revoker, ok := r.MobileSessions.(TransactionalMobileSessionRevoker); ok {
+			return revoker.RevokeAllDevicesTx(ctx, tx, userID)
+		}
+		return r.MobileSessions.RevokeAllDevices(ctx, userID)
+	}
+	return nil
 }

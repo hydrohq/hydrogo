@@ -102,6 +102,12 @@ func (h HTTPHandler) changeCredentials(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if newPassword != "" {
+		if err := h.Service.RevokeAllMobileDevices(r.Context(), user.ID); err != nil {
+			writeAuthDependencyError(w, "account update failed", err, http.StatusInternalServerError)
+			return
+		}
+	}
 	if h.Audit != nil {
 		h.recordAuthEvent(r, "auth.credentials_changed", user.ID)
 	}

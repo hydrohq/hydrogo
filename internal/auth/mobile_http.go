@@ -19,13 +19,14 @@ const maxMobileJSONBytes = 16 << 10
 // public to the browser-session router; each handler authenticates the mobile
 // principal itself and never accepts a browser cookie as a mobile credential.
 type MobileHTTPHandler struct {
-	Auth         *AuthService
-	Mobile       *MobileAuthService
-	MFA          *MFAService
-	MFADB        database.Executor
-	LoginLimiter security.RateLimiter
-	MFALimiter   security.RateLimiter
-	Audit        AuditRecorder
+	Auth             *AuthService
+	Mobile           *MobileAuthService
+	MFA              *MFAService
+	MFADB            database.Executor
+	MFARequiredRoles []Role
+	LoginLimiter     security.RateLimiter
+	MFALimiter       security.RateLimiter
+	Audit            AuditRecorder
 }
 
 func (h MobileHTTPHandler) RouterRoutes() []router.Route {
@@ -109,7 +110,7 @@ func (h MobileHTTPHandler) login(w http.ResponseWriter, r *http.Request) {
 		writeMobileError(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "Authentication is unavailable.")
 		return
 	}
-	if !h.verifyMFA(w, r, user.ID, input.MFACode) {
+	if !h.verifyMFA(w, r, user, input.MFACode) {
 		return
 	}
 	pair, err := h.Mobile.IssueTokenPair(r.Context(), user.ID, input.DeviceID, input.DeviceName, input.Platform)
@@ -252,24 +253,45 @@ func (h MobileHTTPHandler) mobilePrincipal(w http.ResponseWriter, r *http.Reques
 	return userID, deviceID, true
 }
 
-func (h MobileHTTPHandler) verifyMFA(w http.ResponseWriter, r *http.Request, userID, code string) bool {
+func (h MobileHTTPHandler) requiresMFA(role Role) bool {
+	for _, required := range h.MFARequiredRoles {
+		if required == role {
+			return true
+		}
+	}
+	return false
+}
+
+func (h MobileHTTPHandler) verifyMFA(w http.ResponseWriter, r *http.Request, user *User, code string) bool {
+	if user == nil {
+		writeMobileError(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials.")
+		return false
+	}
 	if h.MFA == nil {
+		if h.requiresMFA(user.Role) {
+			writeMobileError(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "Authentication is unavailable.")
+			return false
+		}
 		return true
 	}
-	enabled, err := h.MFA.Enabled(r.Context(), h.MFADB, userID)
+	enabled, err := h.MFA.Enabled(r.Context(), h.MFADB, user.ID)
 	if err != nil {
 		writeMobileError(w, http.StatusServiceUnavailable, "AUTH_UNAVAILABLE", "Authentication is unavailable.")
 		return false
 	}
 	if !enabled {
+		if h.requiresMFA(user.Role) {
+			writeMobileError(w, http.StatusForbidden, "mfa_enrollment_required", "MFA enrollment is required for this account.")
+			return false
+		}
 		return true
 	}
-	if h.MFALimiter != nil && !security.AllowForRequest(h.MFALimiter, r.Context(), clientIP(r)+":"+userID) {
+	if h.MFALimiter != nil && !security.AllowForRequest(h.MFALimiter, r.Context(), clientIP(r)+":"+user.ID) {
 		writeMobileError(w, http.StatusTooManyRequests, "RATE_LIMITED", "Too many authentication attempts.")
 		return false
 	}
-	if err := h.MFA.Verify(r.Context(), h.MFADB, userID, code); err != nil {
-		h.record(r, "mobile_auth.mfa_failed", userID)
+	if err := h.MFA.Verify(r.Context(), h.MFADB, user.ID, code); err != nil {
+		h.record(r, "mobile_auth.mfa_failed", user.ID)
 		writeMobileError(w, http.StatusUnauthorized, "MFA_REQUIRED", "A valid MFA code is required.")
 		return false
 	}
