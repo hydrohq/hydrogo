@@ -6,9 +6,11 @@
   export interface CommunicationItem {
     id: string;
     channel: string;
-    status: 'queued' | 'sent' | 'failed' | string;
+    direction?: 'inbound' | 'outbound' | string;
+    status: 'queued' | 'sent' | 'failed' | 'received' | string;
     recipient_masked: string;
     subject?: string;
+    snippet?: string;
     template_key?: string;
     category?: string;
     attempts: number;
@@ -109,6 +111,11 @@
           <div class="rounded-lg border border-border bg-background/50 p-2.5 space-y-1 text-xs">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
+                {#if item.direction === 'inbound'}
+                  <Badge variant="outline" size="sm">← {t('schema.comms.inbound')}</Badge>
+                {:else if item.direction === 'outbound'}
+                  <Badge variant="outline" size="sm">→ {t('schema.comms.outbound')}</Badge>
+                {/if}
                 <Badge variant="outline" size="sm">{item.channel}</Badge>
                 <Badge variant={statusVariant(item.status)} size="sm">{item.status}</Badge>
               </div>
@@ -120,6 +127,9 @@
                 <span> · {item.subject || item.template_key}</span>
               {/if}
             </div>
+            {#if item.snippet}
+              <p class="text-[11px] text-foreground/90 whitespace-pre-wrap break-words">{item.snippet}</p>
+            {/if}
             {#if item.last_error}
               <p class="text-[11px] text-destructive break-words">{item.last_error}</p>
             {/if}

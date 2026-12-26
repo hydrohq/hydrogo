@@ -267,3 +267,105 @@ views:
 		_ = fmt.Sprintf
 	})
 }
+
+func TestEndToEndSpreadsheetTrashFavoritesInboundComms(t *testing.T) {
+	prospectsYAML := `id: prospects
+label: Prospects
+group: CRM
+title_field: full_name
+fields:
+  - {id: full_name, label: Full Name, kind: text, required: true, list: true, searchable: true}
+  - {id: email, label: Email, kind: text, format: email, unique: true, list: true}
+  - {id: amount, label: Amount, kind: number, format: currency, currency: USD, decimals: 2, list: true}
+  - {id: rating, label: Rating, kind: number, format: rating, list: true}
+`
+	env := newE2EEnv(t,
+		[]string{"collections"},
+		func(ctDir, _ string) {
+			e2eWriteFile(t, ctDir, "prospects.yaml", prospectsYAML)
+		},
+	)
+
+	// Invalid semantic email rejected.
+	code, body, _ := env.req(http.MethodPost, "/api/v1/admin/content/prospects", &env.editor, map[string]any{
+		"full_name": "Bad Email", "email": "not-an-email", "amount": 500, "rating": 4,
+	}, nil)
+	if code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 invalid email, got %d %s", code, body)
+	}
+
+	// Create valid prospect.
+	code, body, _ = env.req(http.MethodPost, "/api/v1/admin/content/prospects", &env.editor, map[string]any{
+		"full_name": "Ada Lovelace", "email": "ada@acme.example", "amount": 1200.5, "rating": 3,
+	}, nil)
+	if code != http.StatusCreated {
+		t.Fatalf("create prospect: %d %s", code, body)
+	}
+	created := e2eDataMap(t, body)
+	id := created["id"].(string)
+	ver := int(created["version"].(float64))
+
+	// PATCH inline cell update.
+	code, body, _ = env.req(http.MethodPatch, "/api/v1/admin/content/prospects/"+id, &env.editor, map[string]any{
+		"fields":  map[string]any{"amount": 2500.75, "rating": 5},
+		"version": ver,
+	}, nil)
+	if code != http.StatusOK {
+		t.Fatalf("PATCH prospect: %d %s", code, body)
+	}
+	patched := e2eDataMap(t, body)
+	if patched["amount"] != float64(2500.75) || patched["rating"] != float64(5) {
+		t.Fatalf("unexpected PATCH response: %+v", patched)
+	}
+
+	// Inbound comms with RFC 5322 display name auto-matches prospect and appears in /communications.
+	code, body, _ = env.req(http.MethodPost, "/api/v1/admin/comms/inbound", &env.editor, map[string]any{
+		"channel":    "email",
+		"from":       "Ada Lovelace <ada@acme.example>",
+		"subject":    "Follow up",
+		"body":       "Let us move forward this week.",
+		"message_id": "e2e-msg-1",
+	}, nil)
+	if code != http.StatusOK || !strings.Contains(string(body), id) {
+		t.Fatalf("inbound comms ingest: %d %s", code, body)
+	}
+	code, body, _ = env.req(http.MethodGet, "/api/v1/admin/content/prospects/"+id+"/communications", &env.editor, nil, nil)
+	if code != http.StatusOK || !strings.Contains(string(body), `"direction":"inbound"`) || !strings.Contains(string(body), "Follow up") {
+		t.Fatalf("expected inbound entry in communications: %d %s", code, body)
+	}
+
+	// Favorites CRUD.
+	code, body, _ = env.req(http.MethodPost, "/api/v1/admin/favorites", &env.editor, map[string]any{
+		"kind": "record", "collection_id": "prospects", "target_id": id, "label": "Ada Lovelace", "path": "/content/prospects/" + id,
+	}, nil)
+	if code != http.StatusCreated {
+		t.Fatalf("pin favorite: %d %s", code, body)
+	}
+	favID := e2eDataMap(t, body)["id"].(string)
+	code, body, _ = env.req(http.MethodGet, "/api/v1/admin/favorites", &env.editor, nil, nil)
+	if code != http.StatusOK || !strings.Contains(string(body), favID) {
+		t.Fatalf("list favorites: %d %s", code, body)
+	}
+	code, body, _ = env.req(http.MethodDelete, "/api/v1/admin/favorites/"+favID, &env.editor, nil, nil)
+	if code != http.StatusNoContent {
+		t.Fatalf("unpin favorite: %d %s", code, body)
+	}
+
+	// Delete -> soft-delete in trash -> restore preserves record & fields.
+	code, body, _ = env.req(http.MethodDelete, "/api/v1/admin/content/prospects/"+id, &env.editor, nil, nil)
+	if code != http.StatusNoContent {
+		t.Fatalf("delete prospect: %d %s", code, body)
+	}
+	code, body, _ = env.req(http.MethodGet, "/api/v1/admin/content-trash/prospects", &env.editor, nil, nil)
+	if code != http.StatusOK || !strings.Contains(string(body), "Ada Lovelace") {
+		t.Fatalf("list trash: %d %s", code, body)
+	}
+	code, body, _ = env.req(http.MethodPost, "/api/v1/admin/content-trash/prospects/"+id+"/restore", &env.editor, map[string]any{}, nil)
+	if code != http.StatusOK {
+		t.Fatalf("restore trash: %d %s", code, body)
+	}
+	code, body, _ = env.req(http.MethodGet, "/api/v1/admin/content/prospects/"+id, &env.editor, nil, nil)
+	if code != http.StatusOK || !strings.Contains(string(body), "2500.75") {
+		t.Fatalf("read restored prospect: %d %s", code, body)
+	}
+}

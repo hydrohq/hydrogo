@@ -3,6 +3,8 @@
   import { t } from '$lib/i18n/index.svelte';
   import { api } from '$lib/api/client';
   import ContentImportModal from './ContentImportModal.svelte';
+  import CollectionTrashModal from './CollectionTrashModal.svelte';
+  import FavoritePinButton from './FavoritePinButton.svelte';
   import { schema } from '$lib/stores/schema.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { router } from '$lib/router.svelte';
@@ -169,6 +171,7 @@
 
   const csvBase = $derived(collection?.api_path || `/api/v1/admin/content/${type}`);
   let importModalOpen = $state(false);
+  let trashModalOpen = $state(false);
   let importMessage = $state('');
   let importFailed = $state(false);
 
@@ -518,6 +521,7 @@
         {#if bulkEnabled && viewMode === 'list'}
           <SavedViewsBar
             endpoint={csvBase}
+            collectionId={type}
             activeViewId={activeSavedViewId}
             currentConfig={currentSavedViewConfig}
             canShare={canShareViews}
@@ -594,16 +598,15 @@
             />
           {/if}
 
+          <FavoritePinButton kind="collection" collectionId={collection.id} label={collectionLabel(collection.id, collection.plural || collection.label || type, collection.labels)} path={`/content/${type}`} compact />
           <ListOverflowMenu
-            manageLabel={manageSelectField
-              ? fieldKeyOf(manageSelectField) === 'category'
-                ? t('schema.manageCategories')
-                : t('schema.manageOptions')
-              : null}
+            manageLabel={manageSelectField ? (fieldKeyOf(manageSelectField) === 'category' ? t('schema.manageCategories') : t('schema.manageOptions')) : null}
             exportHref={bulkEnabled ? `${csvBase}/_export` : null}
             canImport={Boolean(bulkEnabled && auth.hasPermission('admin.content.write'))}
+            trashLabel={bulkEnabled && auth.hasPermission('admin.content.write') ? t('schema.trash.button') : null}
             onManage={() => { optionsModalOpen = true; }}
             onImport={() => { importModalOpen = true; }}
+            onOpenTrash={() => { trashModalOpen = true; }}
           />
 
           {#if collection.views?.kanban || collection.views?.calendar}
@@ -753,13 +756,8 @@
   </div>
 
   {#if bulkEnabled}
-    <ContentImportModal
-      bind:open={importModalOpen}
-      base={csvBase}
-      label={collection?.plural || collection?.label || type}
-      onclose={() => { importModalOpen = false; }}
-      onimported={handleImported}
-    />
+    <ContentImportModal bind:open={importModalOpen} base={csvBase} label={collection?.plural || collection?.label || type} onclose={() => { importModalOpen = false; }} onimported={handleImported} />
+    <CollectionTrashModal open={trashModalOpen} collectionId={type} label={collection?.plural || collection?.label || type} onclose={() => { trashModalOpen = false; }} onrestored={() => { tabCountsRefresh++; void loadItems(); }} />
   {/if}
 
   <RecordPreviewDrawer

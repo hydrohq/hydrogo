@@ -28,6 +28,9 @@ type Store struct {
 	Pool               *sql.DB
 	Dialect            database.Dialect
 	RequireTenantScope bool
+	// TrashEnabled soft-deletes records into hydro_collection_trash before
+	// deleting them from hydro_collection_records.
+	TrashEnabled bool
 	// MaxRecords caps the records of one type per tenant. Zero means
 	// collections.DefaultMaxRecords; a negative value removes the cap and
 	// with it the per-insert COUNT(*).
@@ -410,6 +413,11 @@ func (s Store) DeleteRecord(ctx context.Context, collectionID, id string) error 
 		}
 		if err := tx.resolveIncomingRelations(ctx, tenantID, collectionID, id); err != nil {
 			return err
+		}
+		if tx.TrashEnabled {
+			if err := tx.snapshotToTrash(ctx, tenantID, collectionID, id); err != nil {
+				return err
+			}
 		}
 		result, err := tx.exec(ctx, `DELETE FROM hydro_collection_records WHERE tenant_id=`+tx.p(1)+` AND collection_id=`+tx.p(2)+` AND id=`+tx.p(3), tenantID, collectionID, id)
 		if err != nil {

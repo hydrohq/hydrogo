@@ -29,6 +29,8 @@ type contentActionOptions struct {
 	Notes          *contenttypes.NoteStore
 	NoteEvents     contenttypes.NoteEventEmitter
 	Communications contenttypes.CommunicationStore
+	Favorites      *contenttypes.FavoriteStore
+	InboundComms   *contenttypes.InboundCommStore
 }
 
 // contentActionRunner executes a content type's declarative actions: a

@@ -16,9 +16,11 @@ import (
 type CommunicationEntry struct {
 	ID              string `json:"id"`
 	Channel         string `json:"channel"`
+	Direction       string `json:"direction,omitempty"`
 	Status          string `json:"status"`
 	RecipientMasked string `json:"recipient_masked"`
 	Subject         string `json:"subject,omitempty"`
+	Snippet         string `json:"snippet,omitempty"`
 	TemplateKey     string `json:"template_key,omitempty"`
 	Category        string `json:"category,omitempty"`
 	Attempts        int    `json:"attempts"`

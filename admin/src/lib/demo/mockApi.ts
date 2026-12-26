@@ -316,11 +316,86 @@ export async function handleDemoRequest<T>(
     return erpHandled.response as T;
   }
 
+  if (path === '/api/v1/admin/favorites' || path.startsWith('/api/v1/admin/favorites/')) {
+    const store = state as unknown as Record<string, any>;
+    if (!Array.isArray(store.favorites)) store.favorites = [];
+    const favId = path.split('/')[5];
+    if (method === 'GET') {
+      return { data: store.favorites, metadata: { total: store.favorites.length } } as T;
+    }
+    if (method === 'POST') {
+      const existing = store.favorites.find((f: any) => f.path === payload?.path);
+      if (existing) {
+        existing.label = payload?.label || existing.label;
+        saveState(state);
+        return { data: existing } as T;
+      }
+      const created = { id: newId('fav'), ...payload, position: store.favorites.length, created_at: new Date().toISOString() };
+      store.favorites.push(created);
+      saveState(state);
+      return { data: created } as T;
+    }
+    if (method === 'DELETE' && favId) {
+      store.favorites = store.favorites.filter((f: any) => f.id !== favId);
+      saveState(state);
+      return { ok: true } as T;
+    }
+  }
+
+  if (path.startsWith('/api/v1/admin/content-trash/')) {
+    const store = state as unknown as Record<string, any>;
+    if (!store.trash || typeof store.trash !== 'object') store.trash = {};
+    const parts = path.split('/');
+    const typeId = parts[5];
+    const recId = parts[6];
+    const action = parts[7];
+    if (!Array.isArray(store.trash[typeId])) store.trash[typeId] = [];
+    if (method === 'GET' && !recId) {
+      return { data: store.trash[typeId], metadata: { total: store.trash[typeId].length } } as T;
+    }
+    if (method === 'POST' && recId && action === 'restore') {
+      const idx = store.trash[typeId].findIndex((r: any) => String(r.id) === recId);
+      if (idx === -1) { const err: any = new Error('not found'); err.status = 404; throw err; }
+      const entry = store.trash[typeId].splice(idx, 1)[0];
+      if (!state.content[typeId]) state.content[typeId] = [];
+      state.content[typeId].unshift(entry.snapshot);
+      saveState(state);
+      return { data: entry.snapshot } as T;
+    }
+    if (method === 'DELETE' && recId) {
+      store.trash[typeId] = store.trash[typeId].filter((r: any) => String(r.id) !== recId);
+      saveState(state);
+      return { ok: true } as T;
+    }
+  }
+
+  if (path === '/api/v1/admin/comms/inbound' && method === 'POST') {
+    return { data: { matched: [], count: 0 } } as T;
+  }
+
   if (path.startsWith('/api/v1/admin/content/')) {
     const parts = path.split('/');
     const typeId = parts[5];
     const subId = parts[6];
     if (!state.content[typeId]) state.content[typeId] = [];
+    if (method === 'DELETE' && subId) {
+      const store = state as unknown as Record<string, any>;
+      if (!store.trash || typeof store.trash !== 'object') store.trash = {};
+      if (!Array.isArray(store.trash[typeId])) store.trash[typeId] = [];
+      const row = state.content[typeId].find((item) => String(item.id) === subId);
+      if (row) {
+        store.trash[typeId].unshift({
+          id: String(row.id),
+          collection_id: typeId,
+          label: String(row.name || row.title || row.invoice_no || row.full_name || row.id),
+          version: Number(row.version || 1),
+          created_at: String(row.created_at || new Date().toISOString()),
+          deleted_at: new Date().toISOString(),
+          deleted_by: state.user?.email || 'admin',
+          snapshot: row,
+        });
+      }
+    }
     if (method === 'PATCH' && subId && payload && typeof payload.fields === 'object' && payload.fields !== null) {
       const rows = state.content[typeId];
       const idx = rows.findIndex((item) => String(item.id) === subId);

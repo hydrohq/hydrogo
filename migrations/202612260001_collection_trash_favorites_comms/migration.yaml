@@ -1,0 +1,30 @@
+id: "202612260001_collection_trash_favorites_comms"
+module: "core"
+class:
+  sqlite: "expand"
+  postgres: "expand"
+  mysql: "expand"
+transactional:
+  sqlite: true
+  postgres: true
+  mysql: false
+checksum_sha256:
+  sqlite: "1488d66a3f3143a7edab358efe0cc010d8eeabfcf1fa84e4d09e380c4da4e1d2"
+  postgres: "0921958842369ff726d7358803917f01e9537d70c5c6701339718bbba7fa904d"
+  mysql: "450246a1803c4a8c8029dec18af375471d01d8164f2949be276ae2dadaf68645"
+dependencies:
+  - "202612160002_notify_outbox_record_ref"
+schema:
+  readable_epoch: 1
+  writable_epoch: 1
+preconditions:
+  - "core content collections enabled"
+lock_timeout: "Migration runner deadline"
+disk_estimate: "Creates empty hydro_collection_trash, admin_favorites, and inbound_communications tables with indexes and fail-closed PostgreSQL RLS policies"
+compatibility: "Additive expand-only migration; safe upgrade from v0.22.x and earlier releases"
+smoke:
+  - "Collection records soft-delete to hydro_collection_trash and restore atomically."
+  - "Per-user sidebar favorites persist per tenant and actor."
+  - "Inbound communications correlate with records alongside outbound outbox entries."
+restart: "Safe to rerun; committed checksum is verified before no-op"
+rollback: "No destructive down migration; drop or ignore unused tables only on restore."
