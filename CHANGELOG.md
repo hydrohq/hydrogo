@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-26
+
+### Native Verification Suite, `confirmguard`, Fuzzing & Nightly QA (`#235`–`#237`)
+- **Exhaustive Live Route Matrix & `confirmguard` (`#235`):** Added `tools/confirmguard` static CI gate enforcing confirmation dialogs on destructive admin mutations under `admin/src`, and `TestExhaustiveRouteSecurityAndResilienceMatrix` executing **3,267 real HTTP security and resilience cases** across **386 live routes × 6 actors** (`anonymous`, `member`, `viewer`, `editor`, `scoped_sa`, `admin`). Fixed two real `500` errors uncovered by the matrix: `POST /auth/me/mfa/enroll` & `/enable` (`ErrMFAUnavailable` → `503 Service Unavailable`) and `POST /api/v1/admin/media/{id}/ready` (`sql.ErrNoRows` → `404 Not Found`).
+- **`hydro verify` Static+Live Audit & `hydro generate tests --ui/--check` (`#236`):** Added `internal/verify` and `hydro verify [--config] [--dir] [--workflows-dir] [--dashboards-dir] [--live] [--strict] [--json]` covering static checks (`security.public_pii`, `ux.danger_without_confirm`, `states.unreachable`, missing i18n labels, schema/workflow/dashboard links) and live API execution (`erp-lite` **76/76**, `crm-core` **58/58**). Extended `hydro generate tests` with `--ui` (Playwright smoke/overflow/help/placeholder/`require_text` specs in `ui/<type>.ui.spec.ts`), `--check` drift exit, and state-guard tests.
+- **Concurrency Invariants, Go Native Fuzzing, 120-Render UI Matrix & Nightly QA (`#237`):** Added `tests/contract/exhaustive_invariants_test.go` (20-way double-entry ledger + 5 reversals, 10-way `Idempotency-Key` storm, 20-way gap-free sequence uniqueness, 25-way chained audit verification), Go native fuzz targets (`FuzzParseExpr`, `FuzzConfirmPromptYAML`, `FuzzDefinitionYAML` — 228k+ smoke execs, 0 panics), `e2e/journeys/exhaustive-ui-audit.spec.ts` (**120 renders** across `1440×900`/`390×844` × `light`/`dark` × `en`/`tr`/`ar` RTL with 0 errors/overflow/leaked i18n keys), and `.github/workflows/nightly-qa.yml` (`03:00 UTC` daily + `workflow_dispatch`).
+
 ## [0.21.0] - 2026-12-25
 
 ### Declarative YAML Confirmations, Semantic Styles & Field UX (`#233`)

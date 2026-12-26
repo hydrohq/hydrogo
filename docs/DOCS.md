@@ -75,6 +75,9 @@ On an empty SQLite database, `hydro serve` applies migrations automatically and 
 Admin Studio is an embedded Single Page Application located under `/admin`.
 - **Stack:** Svelte 5 (Runes), TypeScript, Tailwind CSS, shadcn-svelte.
 - **Features:**
+  - 13-language interface (`en`, `tr`, `de`, `es`, `fr`, `pt`, `it`, `nl`, `ja`, `zh`, `ko`, `ru`, `ar` with automatic RTL)
+  - Editable Dashboard Studio, hybrid Workspace Switcher, and `My Week` personal task hub
+  - CRM 4-tab Activity Timeline (`All`/`Notes`/`History`/`Comms`), Calendar Swimlanes, and consistent confirmation dialogs (`tools/confirmguard`)
   - Content editing with rich blocks and markdown
   - Media library with automatic WebP conversion, thumbnail generation, and focal point cropping
   - Member management and authentication logs
@@ -103,6 +106,31 @@ fields:
 HydroGo automatically creates:
 1. Admin Studio CRUD screens under `/admin/content/faq`
 2. Public REST API endpoint: `GET /api/v1/content/faq`
+
+Beyond basic fields, YAML schemas support declarative `confirm:` prompts (including typed `require_text` gates), semantic `style`, multi-language `labels`, field `help`/`placeholder`/`default`, `conversions:` document chains, `views` (`tabs`, `kanban`, `calendar`), and exact-decimal `lines` rollups. See the full guide in [content-types.md](content-types.md).
+
+---
+
+## Verification, Testing & Quality Gates
+
+HydroGo ships native verification tooling so you can audit schemas, APIs, translations, and UI behavior without external test SaaS:
+
+```bash
+# Static + live schema, RBAC, validation, CAS, and state-transition audit
+hydro verify --config config.yaml --live --strict
+
+# Generate Playwright API + UI smoke/confirm-gate specs and fail on drift
+hydro generate tests --dir content-types --out e2e/generated --ui
+hydro generate tests --dir content-types --out e2e/generated --ui --check
+
+# Audit YAML multi-language coverage across configured locales
+hydro i18n check --config config.yaml --strict
+
+# Repository CI guards (confirm dialogs on destructive admin mutations, etc.)
+go run ./tools/confirmguard
+```
+
+The repository also runs a 3,267-case live route security matrix (`TestExhaustiveRouteSecurityAndResilienceMatrix`), concurrency/ledger/sequence/audit-chain invariants (`tests/contract/exhaustive_invariants_test.go`), Go native fuzz targets (`FuzzParseExpr`, `FuzzConfirmPromptYAML`, `FuzzDefinitionYAML`), and a 120-render Playwright UI/RTL audit via `.github/workflows/nightly-qa.yml`.
 
 ---
 
