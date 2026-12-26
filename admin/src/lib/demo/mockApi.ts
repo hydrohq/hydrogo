@@ -484,7 +484,7 @@ export async function handleDemoRequest<T>(
       window_end_hour: 5,
       env_locked: false,
       last_outcome: 'applied',
-      last_applied_version: '0.22.0',
+      last_applied_version: '0.23.0',
     };
     if (method === 'POST' || method === 'PUT') {
       const next = {
@@ -504,15 +504,15 @@ export async function handleDemoRequest<T>(
   if (path.startsWith('/api/v1/admin/system/updates')) {
     return {
       data: {
-        current_version: '0.22.0',
-        latest_version: '0.22.0',
+        current_version: '0.23.0',
+        latest_version: '0.23.0',
         update_available: false,
         edition: 'core',
         runtime_mode: 'standalone',
         can_self_update: true,
         auto_update_allowed: false,
         change_type: 'none',
-        notes: '### HydroGo v0.22.0\n- Built-in `hydro verify --live --strict` static+live schema, RBAC, validation, CAS, and state-transition audit\n- `hydro generate tests --ui --check` Playwright API/UI generation with drift detection\n- `tools/confirmguard` CI gate + 3,267-case live route security matrix (2 real `500` bugs fixed)\n- Concurrency invariants, Go native fuzzing, 120-render UI/RTL matrix & nightly QA workflow',
+        notes: '### HydroGo v0.23.0\n- Semantic CRM/ERP field formats (`email`, `phone`, `url`, `currency`, `percent`, `rating`) with validation, OpenAPI formats, import examples, and smart cell/form rendering\n- Spreadsheet inline table editing (`PATCH /api/v1/admin/content/{type}/{id}`) with double-click/`Enter`/`F2` edit, keyboard navigation, sticky first column, and drag-resizable columns\n- Collection soft-delete Trash (`/api/v1/admin/content-trash/{type}`), restore with original IDs/sequences, and confirmed permanent purge\n- Personal sidebar `Favorites` (`/api/v1/admin/favorites`) for pinning collections, saved views, and records\n- Lightweight inbound comms ingest (`POST /api/v1/admin/comms/inbound`) merged with outbound outbox entries in the record timeline',
         checked_at: new Date().toISOString(),
       },
     } as T;
@@ -522,7 +522,7 @@ export async function handleDemoRequest<T>(
     const cur = state.telemetryState ?? { state: 'enabled', enabled: true, env_locked: false };
     const preview_payload = {
       install_id: 'demo-00000000-0000-4000-8000-000000000001',
-      version: '0.22.0',
+      version: '0.23.0',
       edition: 'core',
       os: 'linux',
       arch: 'arm64',
@@ -591,7 +591,7 @@ export async function handleDemoRequest<T>(
   if (path.startsWith('/api/v1/admin/system')) {
     return {
       data: {
-        version: '0.22.0',
+        version: '0.23.0',
         go_version: 'go1.27.5',
         dialect: 'sqlite',
         capacity_profile: 'standard',

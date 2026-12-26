@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-26
+
+### Semantic Field Formats, Spreadsheet Inline Table Editing, Collection Trash, Favorites & Inbound Comms (`#240`–`#241`)
+- **Semantic CRM/ERP Field Formats (`#240`):** Added `format` (`email`, `phone`, `url` on text; `currency`, `percent`, `rating` with default 0–5 bounds on number), `currency`, and `currency_field` across `internal/collections`, `internal/contenttypes`, `internal/adminstudio`, `internal/openapi`, CSV/XLSX import templates, and `hydro verify --live` negative format probes. Added smart rendering in `ListCellValue` (`mailto:`, `tel:`, safe `http(s)` links, copy buttons, currency/percent decimals, star ratings), `SemanticFieldInput`, and `ContentTypeSchemaModal`.
+- **Partial Updates & Spreadsheet Inline Table Editing (`#240`–`#241`):** Added `PATCH /api/v1/admin/content/{type}/{id}` with optimistic `version` CAS, `Idempotency-Key`, conditional `read_only_when`, field-level `permission`/`write_permission`, and `Access.Owner` preservation (also hardened on `_bulk-update`). Added `InlineEditableCell.svelte` and upgraded `ListTableView.svelte` with double-click/`Enter`/`F2` editing, `Tab`/`Shift+Tab`/arrow navigation, debounced row preview (220ms), sticky first data column, and persistent drag-resizable columns.
+- **SQLite Import/Batch Audit Deadlock Fix (`#240`):** Prevented nested transactions when recording `content.*` audit entries during atomic CSV/XLSX imports and `_batch` transactions (`cmd/hydro/serve_auth.go`, `internal/contenttypes/csv.go`, `internal/contenttypes/batch.go`).
+- **3-Dialect Migration (`202612260001_collection_trash_favorites_comms`, `#241`):** Added `hydro_collection_trash`, `admin_favorites`, and `inbound_communications` across SQLite, PostgreSQL (with `ENABLE`/`FORCE ROW LEVEL SECURITY` + `hydrogo_tenant_isolation` policies), and MySQL.
+- **Collection Soft-Delete (`Trash`, `#241`):** Enabled `Store.TrashEnabled = true` so deleted collection records snapshot into 30-day `hydro_collection_trash` after `on_delete: restrict` checks (preserving encryption at rest). Added `/api/v1/admin/content-trash/{type}` (`GET`, `POST /{trash_id}/restore`, `DELETE /{trash_id}`) with `Access.Owner` and `PeriodLock` enforcement, retention delete cleanup, and `CollectionTrashModal.svelte` (guarded by `ConfirmDialog`).
+- **Personal Sidebar `Favorites` (`#241`):** Added `/api/v1/admin/favorites` scoped per `(tenant_id, user.ID)`, `favoritesStore`, `SidebarFavoritesNav.svelte`, and `FavoritePinButton.svelte` for pinning collections, saved views, and records.
+- **Inbound Comms Ingest & Unified Timeline (`#241`):** Added `POST /api/v1/admin/comms/inbound` with RFC 5322 `"Name <email>"` parsing, auto-matching against `format: email`/`phone` fields, `message_id` deduplication, masked sender display, and unified inbound/outbound chronological merging in `contentCommsAdapter`, `RecordCommsPanel`, and `RecordActivityPanel`.
+- **13-Locale i18n & Verification (`#240`–`#241`):** Synced all 35 new i18n keys across all 13 locales, added `TestEndToEndSpreadsheetTrashFavoritesInboundComms`, and added Playwright Chromium journey `e2e/journeys/crm-erp-spreadsheet-ux.spec.ts` to `.github/workflows/nightly-qa.yml`.
+
 ## [0.22.0] - 2026-12-26
 
 ### Native Verification Suite, `confirmguard`, Fuzzing & Nightly QA (`#235`–`#237`)
