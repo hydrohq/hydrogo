@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -45,13 +46,25 @@ func TestMySQLFlavorAndTLSArgs(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	fakeMySQL := filepath.Join(dir, "fake-mysql.sh")
-	fakeMaria := filepath.Join(dir, "fake-maria.sh")
-	if err := os.WriteFile(fakeMySQL, []byte("#!/bin/sh\necho 'mysqldump  Ver 8.0.39'\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(fakeMaria, []byte("#!/bin/sh\necho 'mysqldump from 11.4.2-MariaDB'\n"), 0o700); err != nil {
-		t.Fatal(err)
+	var fakeMySQL, fakeMaria string
+	if runtime.GOOS == "windows" {
+		fakeMySQL = filepath.Join(dir, "fake-mysql.bat")
+		fakeMaria = filepath.Join(dir, "fake-maria.bat")
+		if err := os.WriteFile(fakeMySQL, []byte("@echo mysqldump  Ver 8.0.39\r\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fakeMaria, []byte("@echo mysqldump from 11.4.2-MariaDB\r\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		fakeMySQL = filepath.Join(dir, "fake-mysql.sh")
+		fakeMaria = filepath.Join(dir, "fake-maria.sh")
+		if err := os.WriteFile(fakeMySQL, []byte("#!/bin/sh\necho 'mysqldump  Ver 8.0.39'\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fakeMaria, []byte("#!/bin/sh\necho 'mysqldump from 11.4.2-MariaDB'\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	ctx := context.Background()
