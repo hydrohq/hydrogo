@@ -36,6 +36,15 @@ updates:
     labels:
       - dependencies
       - javascript
+    groups:
+      tiptap:
+        patterns:
+          - "@tiptap/*"
+      svelte:
+        patterns:
+          - "svelte"
+          - "@sveltejs/*"
+          - "svelte-check"
     ignore:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]

@@ -480,7 +480,7 @@ jobs:
         env:
           CGO_ENABLED: '1'
         run: |
-          env -u HYDRO_TEST_POSTGRES_URL go test -race -count=1 -timeout=5m . ./hydrotest/... ./internal/... ./modules/... ./cmd/hydro
+          env -u HYDRO_TEST_POSTGRES_URL go test -race -short -count=1 -timeout=5m . ./hydrotest/... ./internal/... ./modules/... ./cmd/hydro
           go test -C examples/custom-backend -race -count=1 ./...
       - name: Run PostgreSQL RLS race contracts (PR gate)
         if: github.event_name == 'pull_request' && needs.changes.outputs.docs_only != 'true'

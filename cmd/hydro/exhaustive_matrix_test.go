@@ -291,6 +291,9 @@ func checkNoLeak(t *testing.T, label, body string) {
 }
 
 func TestExhaustiveRouteSecurityAndResilienceMatrix(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping heavy live matrix/journey test in -short mode; runs in nightly-qa")
+	}
 	app, ts, routes := newExhaustiveMatrixServer(t)
 	ctx := context.Background()
 	client := &http.Client{
