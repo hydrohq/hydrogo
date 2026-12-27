@@ -5,6 +5,7 @@
   "homepage": "https://hydrogo.dev",
   "keywords": ["hydrogo", "cms", "headless", "baas", "sdk", "typescript", "realtime"],
   "license": "PolyForm-Shield-1.0.0",
+  "author": "Arda Özyıldırım (https://github.com/ardaozyildirim)",
   "publishConfig": { "access": "public" },
   "repository": {"type": "git", "url": "git+https://github.com/hydrohq/hydrogo.git", "directory": "packages/client"},
   "type": "module",
