@@ -7,7 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/http/pprof"
+	"net/http/pprof" // #nosec G108 -- handlers are mounted on a private mux bound to loopback only and gated by HYDRO_DEBUG_PPROF_ADDR
 	"os"
 	"path/filepath"
 	"sort"

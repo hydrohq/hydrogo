@@ -262,7 +262,7 @@ func WriteManifest(path string, manifest Manifest) error {
 	}
 	temporaryPath := temporary.Name()
 	defer os.Remove(temporaryPath)
-	if err := temporary.Chmod(0o640); err != nil {
+	if err := temporary.Chmod(0o640); err != nil { // #nosec G302 -- backup temp file is group-readable for the backup operator; the directory is already restricted
 		_ = temporary.Close()
 		return err
 	}

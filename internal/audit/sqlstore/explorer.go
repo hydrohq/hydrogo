@@ -48,7 +48,7 @@ func (s Store) Explore(ctx context.Context, filter ExplorerFilter) (ExplorerResu
 	}
 	where, args, next := s.explorerWhere(ctx, filter)
 	var result ExplorerResult
-	countSQL := "SELECT COUNT(*) FROM audit_events a" + where
+	countSQL := "SELECT COUNT(*) FROM audit_events a" + where // #nosec G202 -- the WHERE clause is built from constant fragments with placeholders; filter values are bound arguments
 	if err := s.DB.QueryRowContext(ctx, countSQL, args...).Scan(&result.Total); err != nil {
 		return ExplorerResult{}, err
 	}

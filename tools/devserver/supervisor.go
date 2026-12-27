@@ -280,5 +280,5 @@ func copyFile(source, destination string) error {
 	if _, err := io.Copy(out, in); err != nil {
 		return err
 	}
-	return out.Chmod(0o750)
+	return out.Chmod(0o750) // #nosec G302 -- the copied dev binary must keep its execute bit
 }

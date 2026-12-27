@@ -172,7 +172,7 @@ func writeCachedFileForHostLimit(baseDir, host, urlPath string, content []byte, 
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
-	if err := tmp.Chmod(0o644); err != nil {
+	if err := tmp.Chmod(0o644); err != nil { // #nosec G302 -- cached static assets are public and served to all clients
 		_ = tmp.Close()
 		return err
 	}
@@ -213,7 +213,7 @@ func writeCachedFileBrotliSibling(targetFile string, content []byte) {
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
-	if err := tmp.Chmod(0o644); err != nil {
+	if err := tmp.Chmod(0o644); err != nil { // #nosec G302 -- cached static assets are public and served to all clients
 		_ = tmp.Close()
 		return
 	}

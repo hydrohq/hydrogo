@@ -111,7 +111,7 @@ func prepare(ctx context.Context, conn *sql.Conn, migrationID string, spec Shado
 			return err
 		}
 		var existingSource, existingShadow, existingChecksum, phase string
-		err := conn.QueryRowContext(ctx, `SELECT source_table, shadow_table, descriptor_checksum, phase FROM `+quote(shadowStateTable)+` WHERE migration_id=?`, migrationID).Scan(&existingSource, &existingShadow, &existingChecksum, &phase)
+		err := conn.QueryRowContext(ctx, `SELECT source_table, shadow_table, descriptor_checksum, phase FROM `+quote(shadowStateTable)+` WHERE migration_id=?`, migrationID).Scan(&existingSource, &existingShadow, &existingChecksum, &phase) // #nosec G202 -- identifier is a code constant passed through quote(); values are bound as arguments
 		if err == nil {
 			if existingSource != spec.Table || existingShadow != shadowTable || existingChecksum != descriptorChecksum || (phase != "copy" && phase != "cutover") {
 				return ErrShadowInvalid
@@ -160,7 +160,7 @@ func copyBatches(ctx context.Context, conn *sql.Conn, migrationID string, spec S
 			var cursor sql.NullInt64
 			var hasCursor int
 			var phase string
-			if err := conn.QueryRowContext(ctx, `SELECT cursor_value, has_cursor, phase FROM `+quote(shadowStateTable)+` WHERE migration_id=?`, migrationID).Scan(&cursor, &hasCursor, &phase); err != nil {
+			if err := conn.QueryRowContext(ctx, `SELECT cursor_value, has_cursor, phase FROM `+quote(shadowStateTable)+` WHERE migration_id=?`, migrationID).Scan(&cursor, &hasCursor, &phase); err != nil { // #nosec G202 -- identifier is a code constant passed through quote(); values are bound as arguments
 				return err
 			}
 			if phase == "cutover" {
@@ -242,7 +242,7 @@ func copyBatch(ctx context.Context, conn *sql.Conn, spec ShadowMigration, shadow
 func cutover(ctx context.Context, conn *sql.Conn, migrationID string, spec ShadowMigration, shadowTable string, record func(context.Context, *sql.Conn) error) error {
 	return immediate(ctx, conn, func() error {
 		var phase string
-		if err := conn.QueryRowContext(ctx, `SELECT phase FROM `+quote(shadowStateTable)+` WHERE migration_id=?`, migrationID).Scan(&phase); err != nil {
+		if err := conn.QueryRowContext(ctx, `SELECT phase FROM `+quote(shadowStateTable)+` WHERE migration_id=?`, migrationID).Scan(&phase); err != nil { // #nosec G202 -- identifier is a code constant passed through quote(); values are bound as arguments
 			return err
 		}
 		if phase != "cutover" {
