@@ -1,8 +1,13 @@
 $ErrorActionPreference = "Stop"
 
 $targets = @(
-    @{ Package = "internal/auth/sqlstore"; Floor = 4.0 },
-    @{ Package = "modules/members/transport"; Floor = 45.0 }
+    @{ Package = "internal/auth"; Floor = 58.0 },
+    @{ Package = "internal/auth/sqlstore"; Floor = 65.0 },
+    @{ Package = "internal/backup"; Floor = 58.0 },
+    @{ Package = "internal/database"; Floor = 55.0 },
+    @{ Package = "internal/mcp"; Floor = 64.0 },
+    @{ Package = "modules/commerce"; Floor = 65.0 },
+    @{ Package = "modules/members/transport"; Floor = 65.0 }
 )
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path

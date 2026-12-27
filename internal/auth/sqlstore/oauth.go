@@ -97,10 +97,15 @@ type rowScanner interface{ Scan(...any) error }
 
 func scanOAuthUser(row rowScanner) (*auth.User, error) {
 	var user auth.User
-	var verified any
-	if err := row.Scan(&user.ID, &user.Email, &user.PasswordHash, &user.Role, &user.Active, &user.CreatedAt, &user.UpdatedAt, &verified); err != nil {
+	var role string
+	var active, created, updated, verified any
+	if err := row.Scan(&user.ID, &user.Email, &user.PasswordHash, &role, &active, &created, &updated, &verified); err != nil {
 		return nil, err
 	}
+	user.Role = auth.Role(role)
+	user.Active = parseActive(active)
+	user.CreatedAt = parseTime(created)
+	user.UpdatedAt = parseTime(updated)
 	user.EmailVerifiedAt = parseOptionalTime(verified)
 	return &user, nil
 }
