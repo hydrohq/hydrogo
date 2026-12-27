@@ -65,8 +65,8 @@ jobs:
         run: |
           npm --prefix e2e ci
           npx --prefix e2e playwright install --with-deps chromium
-      - name: Run exhaustive admin UI matrix and interactive CMS/CRM/ERP journeys
-        run: npm --prefix e2e run journeys -- exhaustive-ui-audit.spec.ts cms-crm-erp-interactive.spec.ts crm-erp-spreadsheet-ux.spec.ts
+      - name: Run exhaustive admin UI matrix, a11y audit and interactive CMS/CRM/ERP journeys
+        run: npm --prefix e2e run journeys -- exhaustive-ui-audit.spec.ts a11y-audit.spec.ts cms-crm-erp-interactive.spec.ts crm-erp-spreadsheet-ux.spec.ts
       - name: Upload Playwright failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -75,4 +75,50 @@ jobs:
           path: |
             e2e/test-results-journeys
             e2e/playwright-report
+          if-no-files-found: ignore
+
+  k6-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+      - name: Install k6
+        run: |
+          set -euo pipefail
+          K6_VER="v0.54.0"
+          curl -fsSL "https://github.com/grafana/k6/releases/download/${K6_VER}/k6-${K6_VER}-linux-amd64.tar.gz" | tar -xz -C /tmp
+          sudo mv "/tmp/k6-${K6_VER}-linux-amd64/k6" /usr/local/bin/k6
+          k6 version
+      - name: Run k6 cached-reads benchmark against SQLite server
+        run: |
+          set -euo pipefail
+          go build -o .tmp/hydro ./cmd/hydro
+          rm -rf .tmp/k6-site
+          cp -r examples/starters/content-search .tmp/k6-site
+          sed -i 's/127.0.0.1:8080/127.0.0.1:8090/' .tmp/k6-site/config.yaml
+          mkdir -p .tmp/k6-site/data/media
+          (cd .tmp/k6-site && "${GITHUB_WORKSPACE}/.tmp/hydro" migrate --config config.yaml)
+          (cd .tmp/k6-site && "${GITHUB_WORKSPACE}/.tmp/hydro" serve --config config.yaml) > .tmp/k6-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "${SERVER_PID}" 2>/dev/null || true; wait "${SERVER_PID}" 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do
+            if curl -fsS "http://127.0.0.1:8090/api/v1/content/articles" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 0.5
+          done
+          curl -fsS "http://127.0.0.1:8090/api/v1/content/articles" >/dev/null
+          k6 run -e TARGET_URL=http://127.0.0.1:8090 --summary-export .tmp/k6-summary.json tests/benchmarks/k6/cached_reads.js
+      - name: Upload k6 benchmark summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hydrogo-nightly-k6-summary
+          path: |
+            .tmp/k6-summary.json
+            .tmp/k6-server.log
           if-no-files-found: ignore
