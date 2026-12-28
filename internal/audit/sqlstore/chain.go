@@ -188,7 +188,7 @@ FROM audit_chain c LEFT JOIN audit_events e ON e.id = c.event_id WHERE c.tenant_
 	_ = rows.Close()
 	var headSeq int64
 	var headHash string
-	err = db.QueryRowContext(ctx, "SELECT seq, last_hash FROM audit_chain_heads WHERE tenant_id = "+s.placeholder(1), tenantID).Scan(&headSeq, &headHash)
+	err = db.QueryRowContext(ctx, "SELECT seq, last_hash FROM audit_chain_heads WHERE tenant_id = "+s.placeholder(1), tenantID).Scan(&headSeq, &headHash) // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if report.Links > 0 {
@@ -207,13 +207,13 @@ FROM audit_chain c LEFT JOIN audit_events e ON e.id = c.event_id WHERE c.tenant_
 	}
 	if firstCreated != "" {
 		var unchained int64
-		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_events e WHERE e.tenant_id = "+s.placeholder(1)+" AND e.created_at >= "+s.placeholder(2)+" AND NOT EXISTS (SELECT 1 FROM audit_chain c WHERE c.event_id = e.id)", tenantID, firstCreated).Scan(&unchained); err != nil {
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_events e WHERE e.tenant_id = "+s.placeholder(1)+" AND e.created_at >= "+s.placeholder(2)+" AND NOT EXISTS (SELECT 1 FROM audit_chain c WHERE c.event_id = e.id)", tenantID, firstCreated).Scan(&unchained); err != nil { // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
 			return report, err
 		}
 		if unchained > 0 {
 			problem("%d audit events written after the chain began are not in it", unchained)
 		}
-		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_events e WHERE e.tenant_id = "+s.placeholder(1)+" AND e.created_at < "+s.placeholder(2), tenantID, firstCreated).Scan(&report.Legacy); err != nil {
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_events e WHERE e.tenant_id = "+s.placeholder(1)+" AND e.created_at < "+s.placeholder(2), tenantID, firstCreated).Scan(&report.Legacy); err != nil { // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
 			return report, err
 		}
 	}
@@ -232,7 +232,7 @@ func (s Store) Relink(ctx context.Context, db *sql.DB, tenantID string) (int, er
 	}
 	defer func() { _ = tx.Rollback() }()
 	var first sql.NullString
-	if err := tx.QueryRowContext(ctx, "SELECT MIN(e.created_at) FROM audit_chain c JOIN audit_events e ON e.id = c.event_id WHERE c.tenant_id = "+s.placeholder(1), tenantID).Scan(&first); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT MIN(e.created_at) FROM audit_chain c JOIN audit_events e ON e.id = c.event_id WHERE c.tenant_id = "+s.placeholder(1), tenantID).Scan(&first); err != nil { // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
 		return 0, err
 	}
 	if !first.Valid {

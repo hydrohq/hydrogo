@@ -406,7 +406,7 @@ func countMissingDefaults(ctx context.Context, db *sql.DB, dialect string, tenan
 	var missing int64
 	for _, item := range bootstrapDefaults {
 		var exists int
-		query := `SELECT COUNT(*) FROM site_settings WHERE tenant_id = ` + placeholder(dialect, 1) + ` AND key = ` + placeholder(dialect, 2)
+		query := `SELECT COUNT(*) FROM site_settings WHERE tenant_id = ` + placeholder(dialect, 1) + ` AND key = ` + placeholder(dialect, 2) // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
 		if err := db.QueryRowContext(ctx, query, tenantID, item.Key).Scan(&exists); err != nil {
 			return 0, err
 		}

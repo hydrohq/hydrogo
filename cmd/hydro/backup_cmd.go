@@ -81,7 +81,7 @@ func portableCommand(args []string, stdout, stderr io.Writer) error {
 		}
 		temporaryPath := temporary.Name()
 		defer os.Remove(temporaryPath)
-		if err := temporary.Chmod(0o640); err != nil {
+		if err := temporary.Chmod(0o640); err != nil { // #nosec G302 -- export temp file is group-readable for the backup operator; the directory is already restricted
 			_ = temporary.Close()
 			return fmt.Errorf("protect portable export temp file: %w", err)
 		}

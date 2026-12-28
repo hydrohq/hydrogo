@@ -319,7 +319,7 @@ func retainSingleAsset(source, destination string, artifact Artifact) error {
 		_ = temporary.Close()
 		return fmt.Errorf("asset %s: %w", artifact.Path, err)
 	}
-	if err := temporary.Chmod(0o640); err != nil {
+	if err := temporary.Chmod(0o640); err != nil { // #nosec G302 -- release assets are group-readable by design; the temp file is renamed into place
 		_ = temporary.Close()
 		return err
 	}
