@@ -10,6 +10,9 @@ import (
 )
 
 func TestEndToEndERPJourneys(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping heavy live matrix/journey test in -short mode; runs in nightly-qa")
+	}
 	approvalWF := `id: erp_expense_approval
 name: Expense Approval
 trigger:

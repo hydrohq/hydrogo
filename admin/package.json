@@ -11,10 +11,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@tiptap/core": "^3.35.2",
-    "@tiptap/extension-link": "^3.35.2",
-    "@tiptap/extension-placeholder": "^3.35.2",
-    "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-link": "^3.35.3",
+    "@tiptap/extension-placeholder": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
     "clsx": "^2.1.1",
     "tailwind-merge": "^3.7.3"
   },

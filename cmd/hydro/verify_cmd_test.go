@@ -10,6 +10,9 @@ import (
 )
 
 func TestVerifyLiveStarterPacks(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping heavy live matrix/journey test in -short mode; runs in nightly-qa")
+	}
 	for _, pack := range []string{"erp-lite", "crm-core"} {
 		t.Run(pack, func(t *testing.T) {
 			ctDir := filepath.Join("..", "..", "examples", "packs", pack, "content-types")
@@ -31,6 +34,9 @@ func TestVerifyLiveStarterPacks(t *testing.T) {
 }
 
 func TestVerifyLiveAllScaffoldPresets(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping heavy live matrix/journey test in -short mode; runs in nightly-qa")
+	}
 	presets := scaffold.Presets()
 	if len(presets) < 12 {
 		t.Fatalf("expected at least 12 scaffold presets, got %d", len(presets))

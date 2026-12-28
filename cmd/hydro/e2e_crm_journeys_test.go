@@ -9,6 +9,9 @@ import (
 )
 
 func TestEndToEndCRMJourneys(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping heavy live matrix/journey test in -short mode; runs in nightly-qa")
+	}
 	appointmentsYAML := `id: appointments
 label: Appointments
 group: CRM
@@ -269,6 +272,9 @@ views:
 }
 
 func TestEndToEndSpreadsheetTrashFavoritesInboundComms(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping heavy live matrix/journey test in -short mode; runs in nightly-qa")
+	}
 	prospectsYAML := `id: prospects
 label: Prospects
 group: CRM

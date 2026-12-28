@@ -10,6 +10,9 @@ import (
 )
 
 func TestEndToEndCMSJourneys(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping heavy live matrix/journey test in -short mode; runs in nightly-qa")
+	}
 	teamYAML := `id: team
 label: Team
 title_field: name
