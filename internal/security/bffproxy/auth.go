@@ -150,7 +150,7 @@ func (h AuthHandler) callCore(ctx context.Context, method, route string, body io
 	}
 	client := h.Client
 	if client == nil {
-		client = http.DefaultClient
+		client = defaultProxyHTTPClient
 	}
 	return client.Do(request)
 }

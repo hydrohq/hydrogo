@@ -13,8 +13,11 @@ targets=(
   "internal/auth:58.0"
   "internal/auth/sqlstore:65.0"
   "internal/backup:58.0"
+  "internal/collections:64.0"
   "internal/database:55.0"
   "internal/mcp:64.0"
+  "internal/media:60.0"
+  "internal/webhooks:65.0"
   "modules/commerce:65.0"
   "modules/members/transport:65.0"
 )

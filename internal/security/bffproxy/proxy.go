@@ -15,9 +15,19 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hydrohq/hydrogo/internal/security/bffpolicy"
 )
+
+// defaultProxyHTTPClient bounds upstream calls and never follows redirects so
+// server-side Core cookies cannot be forwarded to an unexpected redirect target.
+var defaultProxyHTTPClient = &http.Client{
+	Timeout: 30 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
 
 var (
 	ErrMissingSession = errors.New("bff session is not authenticated")
@@ -107,7 +117,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	client := h.Client
 	if client == nil {
-		client = http.DefaultClient
+		client = defaultProxyHTTPClient
 	}
 	response, err := client.Do(coreRequest) // #nosec G704 -- the upstream is the operator-configured core address; only the request path is forwarded
 	if err != nil {

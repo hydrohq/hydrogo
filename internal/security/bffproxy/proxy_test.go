@@ -136,3 +136,36 @@ func TestHandlerAndSessionStoreMutationFlow(t *testing.T) {
 		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+func TestDefaultProxyHTTPClientBoundsTimeoutAndStopsRedirects(t *testing.T) {
+	if defaultProxyHTTPClient.Timeout <= 0 {
+		t.Fatalf("expected positive default proxy timeout, got %v", defaultProxyHTTPClient.Timeout)
+	}
+	leaked := false
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer target.Close()
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
+	defer origin.Close()
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, origin.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Cookie", "hydro_session=secret")
+	resp, err := defaultProxyHTTPClient.Do(req)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("status = %d, want 302 without following redirect", resp.StatusCode)
+	}
+	if leaked {
+		t.Fatal("defaultProxyHTTPClient followed redirect and risked leaking Core cookie")
+	}
+}

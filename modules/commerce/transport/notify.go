@@ -18,7 +18,12 @@ type OrderReader interface {
 	OrderWithItems(ctx context.Context, orderID string) (commerce.Order, []commerce.OrderItem, error)
 }
 
-var notificationWG sync.WaitGroup
+const maxConcurrentNotifications = 32
+
+var (
+	notificationWG  sync.WaitGroup
+	notificationSem = make(chan struct{}, maxConcurrentNotifications)
+)
 
 // WaitNotifications blocks until all in-flight asynchronous notifications complete.
 // Intended for tests and graceful shutdown.
@@ -26,12 +31,43 @@ func WaitNotifications() {
 	notificationWG.Wait()
 }
 
-// goNotification runs fn in a tracked background goroutine. net/http only
-// recovers panics in the handler goroutine, so a panicking notifier adapter
-// would otherwise take the whole process down after the response was sent.
+// WaitNotificationsTimeout blocks until all in-flight notifications finish or
+// timeout elapses, returning true when drained cleanly.
+func WaitNotificationsTimeout(timeout time.Duration) bool {
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	done := make(chan struct{})
+	go func() {
+		notificationWG.Wait()
+		close(done)
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
+// goNotification runs fn in a tracked, concurrency-bounded background goroutine.
+// net/http only recovers panics in the handler goroutine, so a panicking notifier
+// adapter would otherwise take the whole process down after the response was sent.
 func goNotification(logger *slog.Logger, fn func()) {
+	select {
+	case notificationSem <- struct{}{}:
+	default:
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.Warn("commerce notification dropped: concurrency limit reached", "limit", maxConcurrentNotifications)
+		return
+	}
 	notificationWG.Add(1)
 	go func() {
+		defer func() { <-notificationSem }()
 		defer notificationWG.Done()
 		defer func() {
 			if value := recover(); value != nil {

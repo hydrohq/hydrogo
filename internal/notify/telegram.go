@@ -42,6 +42,8 @@ func (t Telegram) httpClient() *http.Client {
 // defaultHTTPClient bounds every call; http.DefaultClient has no timeout.
 var defaultHTTPClient = &http.Client{Timeout: 10 * time.Second}
 
+const maxTelegramResponseBytes = 64 << 10
+
 // Enabled reports whether enough configuration is present to send -- cheap
 // to check from wiring code before bothering to construct a Telegram at
 // all.
@@ -71,7 +73,7 @@ func (t Telegram) Send(ctx context.Context, msg Message) error {
 		return fmt.Errorf("notify: telegram request failed: %w", err)
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxTelegramResponseBytes))
 	if err != nil {
 		return fmt.Errorf("notify: read telegram response: %w", err)
 	}

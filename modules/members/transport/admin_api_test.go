@@ -425,7 +425,18 @@ func TestMemberLogoutChangeEmailOrdersAndMobilePush(t *testing.T) {
 		t.Fatal("expected session revoked after logout")
 	}
 
-	// Self-delete soft-deactivates the member and revokes sessions
+	// Self-delete soft-deactivates the member and revokes both browser and mobile sessions
+	loginReq2 := httptest.NewRequest(http.MethodPost, "/api/v1/mobile/member/auth/login", strings.NewReader(`{"email":"next@example.test","password":"New-Strong-Password!2027","device_id":"d2","device_name":"Phone 2","platform":"ios"}`))
+	loginReq2.Header.Set("Content-Type", "application/json")
+	loginRec2 := httptest.NewRecorder()
+	mux.ServeHTTP(loginRec2, loginReq2)
+	if loginRec2.Code != http.StatusOK {
+		t.Fatalf("second mobile login status=%d body=%s", loginRec2.Code, loginRec2.Body.String())
+	}
+	var pair2 auth.TokenPair
+	if err := json.NewDecoder(loginRec2.Body).Decode(&pair2); err != nil {
+		t.Fatal(err)
+	}
 	tok3, _, err := svc.CreateSession(ctx, mem.ID, "browser-3", "127.0.0.1", time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -440,7 +451,39 @@ func TestMemberLogoutChangeEmailOrdersAndMobilePush(t *testing.T) {
 	if _, _, err := svc.ValidateSession(ctx, tok3); err == nil {
 		t.Fatal("expected session revoked after self-delete")
 	}
+	meReq := httptest.NewRequest(http.MethodGet, "/api/v1/mobile/member/me", nil)
+	meReq.Header.Set("Authorization", "Bearer "+pair2.AccessToken)
+	meRec := httptest.NewRecorder()
+	mux.ServeHTTP(meRec, meReq)
+	if meRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected mobile bearer token revoked after self-delete, got status=%d body=%s", meRec.Code, meRec.Body.String())
+	}
+
+	// Rate-limiting on /member/delete returns 429
+	memRL := &members.Member{ID: "member-rl", Email: "rl@example.test", PasswordHash: hash, Active: true}
+	memberStore.members[memRL.ID] = memRL
+	memberStore.byEmail[memRL.Email] = memRL
+	tokRL, _, err := svc.CreateSession(ctx, memRL.ID, "browser-rl", "127.0.0.1", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rlHandler := transport.Handler{Service: svc, Limiter: denyAllLimiter{}}
+	rlMux := http.NewServeMux()
+	for _, route := range rlHandler.Routes() {
+		rlMux.Handle(route.Pattern, route.Handler)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/member/delete", nil)
+	req.AddCookie(&http.Cookie{Name: members.SessionCookieName, Value: tokRL})
+	rec = httptest.NewRecorder()
+	rlMux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("rate-limited /member/delete status=%d, want 429", rec.Code)
+	}
 }
+
+type denyAllLimiter struct{}
+
+func (denyAllLimiter) Allow(string) bool { return false }
 
 type memoryPushRepo struct {
 	subs map[string]push.Subscription

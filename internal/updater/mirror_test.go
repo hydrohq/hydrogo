@@ -218,3 +218,14 @@ func TestUpdateClientRejectsRedirectToMetadataOrUnauthorizedHost(t *testing.T) {
 		t.Fatalf("cross-origin redirect error = %v, want ErrEgressBlocked", err)
 	}
 }
+
+func TestUpdateHTTPClientSetsDefaultTimeout(t *testing.T) {
+	c := updateHTTPClient(nil, "", false)
+	if c.Timeout <= 0 {
+		t.Fatalf("expected positive default timeout, got %v", c.Timeout)
+	}
+	custom := updateHTTPClient(&http.Client{Timeout: 5 * time.Second}, "", false)
+	if custom.Timeout != 5*time.Second {
+		t.Fatalf("expected explicit timeout preserved, got %v", custom.Timeout)
+	}
+}
