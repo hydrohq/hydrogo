@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -52,5 +53,18 @@ func TestTelegramSendRejectsAnUnconfiguredSender(t *testing.T) {
 	var telegram Telegram
 	if err := telegram.Send(context.Background(), Message{Title: "x"}); err == nil {
 		t.Fatal("expected an error with no bot token/chat id configured")
+	}
+}
+
+func TestTelegramSendBoundsOversizedResponseBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"description":"` + strings.Repeat("x", maxTelegramResponseBytes*2) + `"}`))
+	}))
+	defer server.Close()
+
+	telegram := Telegram{BotToken: "test-token", ChatID: "12345", BaseURL: server.URL}
+	if err := telegram.Send(context.Background(), Message{Title: "big"}); err == nil {
+		t.Fatal("expected decode error when response exceeds maxTelegramResponseBytes")
 	}
 }

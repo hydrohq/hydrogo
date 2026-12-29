@@ -298,12 +298,19 @@ func (h Handler) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	// KVKK Soft Delete: deactivate member account and revoke all sessions
+	if h.Limiter != nil && !security.AllowForRequest(h.Limiter, r.Context(), "member-delete:"+requestmeta.ClientIP(r)+":"+member.ID) {
+		http.Error(w, "Too many attempts. Please try again shortly.", http.StatusTooManyRequests)
+		return
+	}
+	// KVKK Soft Delete: deactivate member account and revoke all browser and mobile sessions
 	if err := h.Service.Members.SetActive(r.Context(), member.ID, false); err != nil {
 		http.Error(w, "failed to delete account", http.StatusInternalServerError)
 		return
 	}
 	_ = h.Service.RevokeAllSessions(r.Context(), member.ID)
+	if h.Mobile != nil {
+		_ = h.Mobile.RevokeAll(r.Context(), member.ID)
+	}
 	http.SetCookie(w, &http.Cookie{Name: members.SessionCookieName, Value: "", Path: "/", MaxAge: -1, Expires: time.Unix(0, 0), HttpOnly: true, Secure: h.Secure, SameSite: http.SameSiteLaxMode}) // #nosec G124
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(map[string]any{"deleted": true, "message": "Your account was deleted."})

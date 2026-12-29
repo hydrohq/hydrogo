@@ -111,7 +111,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		resp, err := http.DefaultClient.Do(req) // #nosec G704 -- the healthcheck URL is the operator's own (HYDRO_HEALTHCHECK_URL)
+		hcClient := &http.Client{
+			Timeout: 3 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
+		resp, err := hcClient.Do(req) // #nosec G704 -- the healthcheck URL is the operator's own (HYDRO_HEALTHCHECK_URL)
 		if err != nil {
 			return err
 		}

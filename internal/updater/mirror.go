@@ -96,6 +96,9 @@ func updateHTTPClient(client *http.Client, manifestURL string, allowInternalMirr
 	if client != nil {
 		*base = *client
 	}
+	if base.Timeout <= 0 {
+		base.Timeout = 60 * time.Second
+	}
 	previous := base.CheckRedirect
 	base.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {

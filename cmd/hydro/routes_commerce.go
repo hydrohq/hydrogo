@@ -187,6 +187,10 @@ func (a *serveApp) commerceRoutes() []router.Route {
 	if !a.modules["commerce"] {
 		return nil
 	}
+	a.onClose(func() error {
+		commercetransport.WaitNotificationsTimeout(5 * time.Second)
+		return nil
+	})
 	svc := a.commerceService()
 	handler := commercetransport.Handler{
 		Service: svc,
