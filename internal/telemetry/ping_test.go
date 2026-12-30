@@ -204,3 +204,109 @@ func TestStartSkipsDevAndCIBuilds(t *testing.T) {
 		t.Fatalf("dev and CI builds must not ping, got %d", postCount.Load())
 	}
 }
+
+func TestDetectEnvironment(t *testing.T) {
+	cases := []struct {
+		name        string
+		devMode     bool
+		origin      string
+		listenAddr  string
+		runtimeMode string
+		want        string
+	}{
+		{name: "dev flag forces local", devMode: true, origin: "https://example.com", listenAddr: ":8080", runtimeMode: "docker", want: EnvLocal},
+		{name: "public domain is production", origin: "https://shop.example.com", listenAddr: "127.0.0.1:8080", runtimeMode: "standalone", want: EnvProduction},
+		{name: "localhost origin is local", origin: "http://localhost:8080", listenAddr: ":8080", runtimeMode: "docker", want: EnvLocal},
+		{name: "loopback origin is local", origin: "http://127.0.0.1:3000", listenAddr: ":8080", runtimeMode: "standalone", want: EnvLocal},
+		{name: "dot local origin is local", origin: "http://site.local", listenAddr: ":8080", runtimeMode: "standalone", want: EnvLocal},
+		{name: "empty origin loopback bind is local", origin: "", listenAddr: "127.0.0.1:8080", runtimeMode: "docker", want: EnvLocal},
+		{name: "empty origin docker non-loopback is prod", origin: "", listenAddr: ":8080", runtimeMode: "docker", want: EnvProduction},
+	}
+	for _, tc := range cases {
+		if got := DetectEnvironment(tc.devMode, tc.origin, tc.listenAddr, tc.runtimeMode); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestBucketUptimeAndSanitizeModules(t *testing.T) {
+	if got := BucketUptime(10 * time.Minute); got != "<1h" {
+		t.Fatalf("10m=%q", got)
+	}
+	if got := BucketUptime(3 * time.Hour); got != "1h-24h" {
+		t.Fatalf("3h=%q", got)
+	}
+	if got := BucketUptime(48 * time.Hour); got != "1d-7d" {
+		t.Fatalf("48h=%q", got)
+	}
+	if got := BucketUptime(10 * 24 * time.Hour); got != "7d-30d" {
+		t.Fatalf("10d=%q", got)
+	}
+	if got := BucketUptime(45 * 24 * time.Hour); got != ">30d" {
+		t.Fatalf("45d=%q", got)
+	}
+
+	gotMods := SanitizeModules([]string{"workflows", "Commerce", "custom_secret_addon", "core", "commerce", "  auth  "})
+	if gotMods != "auth,commerce,core,workflows" {
+		t.Fatalf("SanitizeModules=%q, want auth,commerce,core,workflows", gotMods)
+	}
+}
+
+func TestIsCIAndIsTempDataDir(t *testing.T) {
+	for _, key := range ciEnvVars {
+		t.Setenv(key, "")
+	}
+	if IsCI() {
+		t.Fatal("expected IsCI()=false when CI env vars cleared")
+	}
+	t.Setenv("GITHUB_ACTIONS", "true")
+	if !IsCI() {
+		t.Fatal("expected IsCI()=true when GITHUB_ACTIONS=true")
+	}
+	t.Setenv("GITHUB_ACTIONS", "")
+
+	if !IsTempDataDir("") || !IsTempDataDir(".") || !IsTempDataDir(t.TempDir()) || !IsTempDataDir("/tmp/hydro-smoke") {
+		t.Fatal("expected temp dirs to be detected")
+	}
+	if IsTempDataDir("/opt/beyond/data") {
+		t.Fatal("expected /opt/beyond/data not to be temp")
+	}
+}
+
+func TestStartSkipsTempDirOnDefaultEndpoint(t *testing.T) {
+	for _, key := range ciEnvVars {
+		t.Setenv(key, "")
+	}
+	t.Setenv("HYDRO_TELEMETRY", "")
+	t.Setenv("HYDRO_TELEMETRY_URL", "")
+	t.Setenv("DO_NOT_TRACK", "")
+
+	var spawned atomic.Bool
+	Start(context.Background(), func(func()) { spawned.Store(true) }, PingConfig{
+		DataDir: t.TempDir(),
+		Version: "0.24.0",
+		Edition: "core",
+		Runtime: "standalone",
+		Dialect: "sqlite",
+	})
+	if spawned.Load() {
+		t.Fatal("expected Start to skip temp dataDir on DefaultEndpoint without HYDRO_TELEMETRY=1")
+	}
+}
+
+func TestBuildPayloadIncludesV2Fields(t *testing.T) {
+	p := BuildPayload(PingConfig{
+		DataDir:   t.TempDir(),
+		Version:   "0.24.0",
+		Edition:   "core",
+		Runtime:   "docker",
+		Dialect:   "postgres",
+		Env:       EnvProduction,
+		Tenancy:   "multi",
+		Modules:   []string{"pages", "commerce", "private_plugin"},
+		StartedAt: time.Now().Add(-3 * 24 * time.Hour),
+	})
+	if p.Env != EnvProduction || p.Tenancy != "multi" || p.Modules != "commerce,pages" || p.UptimeBucket != "1d-7d" {
+		t.Fatalf("unexpected v2 payload: %+v", p)
+	}
+}

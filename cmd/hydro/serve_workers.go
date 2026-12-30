@@ -232,8 +232,10 @@ func (a *serveApp) startWorkers() {
 	if a.externalStorefront != nil && a.cfg.Storefront.External.Command != "" && !cgiMode {
 		a.spawn(func() { a.externalStorefront.RunSupervisor(ctx) })
 	}
-	if !a.devMode && !cgiMode {
+	if !cgiMode {
 		telemetry.Start(ctx, a.spawn, a.telemetryPingConfig())
+	}
+	if !a.devMode && !cgiMode {
 		a.startUpdateWatchdog(ctx)
 		if _, _, _, enabled := resolveUpdateConfigWith(a.cfg.Update); enabled {
 			a.spawn(func() { a.runAutoUpdateLoop(ctx) })

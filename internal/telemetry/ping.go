@@ -6,10 +6,13 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 )
@@ -19,12 +22,47 @@ const (
 	DefaultEndpoint     = "https://updates.hydrogo.dev/telemetry/ping"
 	installIDFilename   = ".hydro-install-id"
 	prefFilename        = ".hydro-telemetry-pref"
-	defaultStartDelay   = 15 * time.Second
+	defaultStartDelay   = 45 * time.Second
 	defaultPingInterval = 24 * time.Hour
 
 	StateEnabled  = "enabled"
 	StateDisabled = "disabled"
+
+	EnvProduction = "production"
+	EnvLocal      = "local"
 )
+
+// allowedBuiltInModules strictly limits reported module names to built-in open-core modules.
+// Custom or private plugin names are never transmitted.
+var allowedBuiltInModules = map[string]struct{}{
+	"ai":          {},
+	"analytics":   {},
+	"auth":        {},
+	"collections": {},
+	"commerce":    {},
+	"core":        {},
+	"forms":       {},
+	"ledger":      {},
+	"media":       {},
+	"members":     {},
+	"news":        {},
+	"pages":       {},
+	"push":        {},
+	"realtime":    {},
+	"search":      {},
+	"site":        {},
+	"workflows":   {},
+}
+
+var ciEnvVars = []string{
+	"CI",
+	"GITHUB_ACTIONS",
+	"GITLAB_CI",
+	"BUILDKITE",
+	"CIRCLECI",
+	"JENKINS_URL",
+	"TF_BUILD",
+}
 
 // MetricsProvider returns coarse process resource, traffic, and 5xx error counts.
 type MetricsProvider func() (memBytes uint64, reqCount, err5xxCount int64)
@@ -36,6 +74,10 @@ type PingConfig struct {
 	Edition         string
 	Runtime         string
 	Dialect         string
+	Env             string
+	Tenancy         string
+	Modules         []string
+	StartedAt       time.Time
 	Endpoint        string
 	InitialDelay    time.Duration
 	Interval        time.Duration
@@ -52,6 +94,10 @@ type PingPayload struct {
 	Arch         string `json:"arch"`
 	Runtime      string `json:"runtime"`
 	Dialect      string `json:"dialect"`
+	Env          string `json:"env,omitempty"`
+	Tenancy      string `json:"tenancy,omitempty"`
+	Modules      string `json:"modules,omitempty"`
+	UptimeBucket string `json:"uptime_bucket,omitempty"`
 	MemBucket    string `json:"mem_bucket"`
 	ReqBucket    string `json:"req_bucket"`
 	Err5xxBucket string `json:"err5xx_bucket"`
@@ -65,6 +111,136 @@ func Disabled() bool {
 	}
 	dnt := strings.ToLower(strings.TrimSpace(os.Getenv("DO_NOT_TRACK")))
 	return dnt == "1" || dnt == "true" || dnt == "yes"
+}
+
+func forceEnabledEnv() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("HYDRO_TELEMETRY")))
+	return v == "1" || v == "true" || v == "on" || v == "yes"
+}
+
+// IsCI reports whether the process is running inside a known CI environment.
+func IsCI() bool {
+	for _, key := range ciEnvVars {
+		v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+		if v != "" && v != "0" && v != "false" {
+			return true
+		}
+	}
+	return false
+}
+
+// IsTempDataDir reports whether dataDir is empty, current directory, or inside a temporary directory.
+func IsTempDataDir(dataDir string) bool {
+	dir := strings.TrimSpace(dataDir)
+	if dir == "" || dir == "." {
+		return true
+	}
+	cleanDir := filepath.Clean(dir)
+	if abs, err := filepath.Abs(cleanDir); err == nil {
+		cleanDir = abs
+	}
+	prefixes := []string{os.TempDir(), "/tmp", "/private/tmp", "/var/folders"}
+	for _, p := range prefixes {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		cleanPrefix := filepath.Clean(p)
+		if abs, err := filepath.Abs(cleanPrefix); err == nil {
+			cleanPrefix = abs
+		}
+		d, pre := cleanDir, cleanPrefix
+		if runtime.GOOS == "windows" {
+			d = strings.ToLower(d)
+			pre = strings.ToLower(pre)
+		}
+		if d == pre || strings.HasPrefix(d, pre+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+// DetectEnvironment classifies an instance as "local" or "production" using only
+// non-PII binding/runtime signals (never transmits domains or IP addresses).
+func DetectEnvironment(devMode bool, publicOrigin, listenAddr, runtimeMode string) string {
+	if devMode {
+		return EnvLocal
+	}
+	if origin := strings.TrimSpace(publicOrigin); origin != "" {
+		host := extractOriginHost(origin)
+		if host != "" {
+			if isLoopbackOrLocalHost(host) {
+				return EnvLocal
+			}
+			return EnvProduction
+		}
+	}
+	host := extractListenHost(listenAddr)
+	if isLoopbackOrLocalHost(host) {
+		return EnvLocal
+	}
+	if strings.EqualFold(strings.TrimSpace(runtimeMode), "docker") {
+		return EnvProduction
+	}
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		return EnvLocal
+	}
+	return EnvProduction
+}
+
+func extractOriginHost(raw string) string {
+	v := strings.TrimSpace(raw)
+	if !strings.Contains(v, "://") {
+		v = "https://" + v
+	}
+	if u, err := url.Parse(v); err == nil && u.Hostname() != "" {
+		return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	}
+	return ""
+}
+
+func extractListenHost(addr string) string {
+	v := strings.TrimSpace(addr)
+	if v == "" {
+		return ""
+	}
+	if h, _, err := net.SplitHostPort(v); err == nil {
+		return strings.TrimSuffix(strings.ToLower(strings.Trim(h, "[]")), ".")
+	}
+	return strings.TrimSuffix(strings.ToLower(strings.Trim(v, "[]")), ".")
+}
+
+func isLoopbackOrLocalHost(host string) bool {
+	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	return h == "localhost" ||
+		h == "127.0.0.1" ||
+		h == "::1" ||
+		strings.HasSuffix(h, ".local") ||
+		strings.HasSuffix(h, ".localhost")
+}
+
+// SanitizeModules returns a sorted, deduplicated comma-separated list of allowlisted
+// built-in module names. Unknown/custom module names are dropped.
+func SanitizeModules(modules []string) string {
+	if len(modules) == 0 {
+		return ""
+	}
+	seen := make(map[string]struct{}, len(modules))
+	out := make([]string, 0, len(modules))
+	for _, m := range modules {
+		name := strings.ToLower(strings.TrimSpace(m))
+		if _, ok := allowedBuiltInModules[name]; !ok {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return strings.Join(out, ",")
 }
 
 // Endpoint returns the configured telemetry endpoint URL.
@@ -85,8 +261,7 @@ func PreferenceState(dataDir string) (state string, envLocked bool) {
 	if Disabled() {
 		return StateDisabled, true
 	}
-	v := strings.ToLower(strings.TrimSpace(os.Getenv("HYDRO_TELEMETRY")))
-	if v == "1" || v == "true" || v == "on" || v == "yes" {
+	if forceEnabledEnv() {
 		return StateEnabled, true
 	}
 	if dir := strings.TrimSpace(dataDir); dir != "" && dir != "." {
@@ -170,6 +345,22 @@ func BucketErr5xx(n int64) string {
 	}
 }
 
+// BucketUptime maps process uptime into a coarse privacy-preserving bucket.
+func BucketUptime(d time.Duration) string {
+	switch {
+	case d < time.Hour:
+		return "<1h"
+	case d < 24*time.Hour:
+		return "1h-24h"
+	case d < 7*24*time.Hour:
+		return "1d-7d"
+	case d < 30*24*time.Hour:
+		return "7d-30d"
+	default:
+		return ">30d"
+	}
+}
+
 // ResolveInstallID loads an existing anonymous UUID from dataDir or generates a new one.
 func ResolveInstallID(dataDir string) string {
 	if dir := strings.TrimSpace(dataDir); dir != "" && dir != "." {
@@ -200,6 +391,25 @@ func BuildPayload(cfg PingConfig) PingPayload {
 		runtime.ReadMemStats(&ms)
 		memBytes = ms.HeapInuse
 	}
+
+	env := ""
+	switch strings.ToLower(strings.TrimSpace(cfg.Env)) {
+	case EnvProduction:
+		env = EnvProduction
+	case EnvLocal:
+		env = EnvLocal
+	}
+
+	tenancy := "single"
+	if strings.EqualFold(strings.TrimSpace(cfg.Tenancy), "multi") {
+		tenancy = "multi"
+	}
+
+	uptime := "<1h"
+	if !cfg.StartedAt.IsZero() {
+		uptime = BucketUptime(time.Since(cfg.StartedAt))
+	}
+
 	return PingPayload{
 		InstallID:    ResolveInstallID(cfg.DataDir),
 		Version:      nonEmpty(cfg.Version, "dev"),
@@ -208,6 +418,10 @@ func BuildPayload(cfg PingConfig) PingPayload {
 		Arch:         runtime.GOARCH,
 		Runtime:      nonEmpty(cfg.Runtime, "standalone"),
 		Dialect:      nonEmpty(cfg.Dialect, "sqlite"),
+		Env:          env,
+		Tenancy:      tenancy,
+		Modules:      SanitizeModules(cfg.Modules),
+		UptimeBucket: uptime,
 		MemBucket:    BucketMemMB(memBytes),
 		ReqBucket:    BucketCount(reqCount),
 		Err5xxBucket: BucketErr5xx(err5xxCount),
@@ -220,6 +434,9 @@ func Start(ctx context.Context, spawn func(func()), cfg PingConfig) {
 		return
 	}
 	endpoint := Endpoint(cfg.Endpoint)
+	if endpoint == DefaultEndpoint && IsTempDataDir(cfg.DataDir) && !forceEnabledEnv() {
+		return
+	}
 	if cfg.InitialDelay <= 0 {
 		cfg.InitialDelay = defaultStartDelay
 	}
@@ -264,7 +481,7 @@ func countableBuild(version string) bool {
 	if v == "" || v == "dev" {
 		return false
 	}
-	return strings.TrimSpace(os.Getenv("CI")) == ""
+	return !IsCI()
 }
 
 // SendPing transmits a single anonymous ping payload to endpoint.

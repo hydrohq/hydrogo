@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	auditstore "github.com/hydrohq/hydrogo/internal/audit/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/observability"
@@ -58,6 +59,7 @@ func serve(args []string, stderr io.Writer) (serveErr error) {
 	app := &serveApp{
 		ctx:                ctx,
 		stop:               stop,
+		startedAt:          time.Now(),
 		stderr:             stderr,
 		opts:               opts,
 		cfg:                cfg,
