@@ -241,7 +241,7 @@ func (a *serveApp) startWorkers() {
 			a.spawn(func() { a.runAutoUpdateLoop(ctx) })
 		}
 		if notifier := a.operationalNotifier(); notifier != nil {
-			a.spawn(func() { a.runOperationalAlarmWatcher(ctx, notifier, defaultAlarmWatchInterval, nil) })
+			a.spawn(func() { a.runOperationalAlarmWatcher(ctx, notifier, defaultAlarmWatchInterval, a.readiness) })
 		}
 	}
 }
@@ -357,18 +357,19 @@ func (a *serveApp) runAutoUpdateTick(ctx context.Context) {
 	siteHost := resolveUpdateSiteHost(a.cfg.HTTP.PublicOrigin, a.cfg.HTTP.SiteURL, a.cfg.HTTP.Domain)
 	checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	status, err := updater.Check(checkCtx, nil, updater.CheckOptions{
-		CurrentVersion:   version,
-		Edition:          edition,
-		SDKVersion:       sdkVersion,
-		Track:            policy.ReleaseTrack,
-		CustomBuild:      isCustomBuild(),
-		BuiltPlugins:     parseBuiltPluginsList(builtPlugins),
-		BuiltGoVersion:   builtGoVersion,
-		Runtime:          updater.DetectCurrentRuntime(a.opts.cgi),
-		ManifestURL:      manifestURL,
-		TrustedPublicKey: pub,
-		AuthToken:        authToken,
-		SiteHost:         siteHost,
+		CurrentVersion:      version,
+		Edition:             edition,
+		SDKVersion:          sdkVersion,
+		Track:               policy.ReleaseTrack,
+		CustomBuild:         isCustomBuild(),
+		BuiltPlugins:        parseBuiltPluginsList(builtPlugins),
+		BuiltGoVersion:      builtGoVersion,
+		Runtime:             updater.DetectCurrentRuntime(a.opts.cgi),
+		ManifestURL:         manifestURL,
+		TrustedPublicKey:    pub,
+		AuthToken:           authToken,
+		SiteHost:            siteHost,
+		AllowInternalMirror: a.cfg.Update.AllowPrivateHost,
 	})
 	cancel()
 	if err != nil {
@@ -417,7 +418,7 @@ func (a *serveApp) runAutoUpdateTick(ctx context.Context) {
 // runDatabaseMaintenance runs one weekly maintenance pass on its own
 // connection and audits the result when the pages module is enabled.
 func (a *serveApp) runDatabaseMaintenance(maintenanceCtx context.Context) {
-	cfg, modules, logger := a.cfg, a.modules, a.logger
+	cfg, logger := a.cfg, a.logger
 	maintenanceCtx, cancel := context.WithTimeout(maintenanceCtx, 30*time.Minute)
 	defer cancel()
 	maintenanceDB, openErr := database.OpenWithOptions(maintenanceCtx, cfg.Database.Dialect, cfg.Database.DSN, profileDatabaseOptions(a.budget, cfg.Profile))
@@ -440,7 +441,7 @@ func (a *serveApp) runDatabaseMaintenance(maintenanceCtx context.Context) {
 		return
 	}
 	logger.InfoContext(maintenanceCtx, "database maintenance completed", "dialect", report.Dialect, "reclaimed_bytes", report.ReclaimedBytes, "duration", report.Duration, "wal_checkpoint_deferred", report.WALCheckpointDeferred)
-	if modules["pages"] {
+	if a.auditRecorder != nil {
 		target := fmt.Sprintf("dialect=%s reclaimed_bytes=%d duration=%s wal_checkpoint_deferred=%t", report.Dialect, report.ReclaimedBytes, report.Duration, report.WALCheckpointDeferred)
 		if a.requireTenantScope {
 			for _, scope := range a.tenantScopes {

@@ -20,13 +20,7 @@ func validateSecrets(cfg config.Config, lookup config.LookupEnv, isProd bool, lo
 	}
 	var issues []string
 
-	// 1. HYDRO_JWT_SECRET
-	jwtSecret, _ := lookup("HYDRO_JWT_SECRET")
-	if isInsecureSecret(jwtSecret) {
-		issues = append(issues, "HYDRO_JWT_SECRET is empty or set to CHANGE_ME")
-	}
-
-	// 2. Webhook secrets
+	// 1. Webhook secrets
 	for i, wh := range cfg.Webhooks {
 		if isInsecureSecret(wh.Secret) {
 			issues = append(issues, fmt.Sprintf("webhooks[%d] (%s) secret is empty or set to CHANGE_ME", i, wh.URL))
@@ -36,13 +30,17 @@ func validateSecrets(cfg config.Config, lookup config.LookupEnv, isProd bool, lo
 		issues = append(issues, "HYDRO_WEBHOOK_SECRET is empty or set to CHANGE_ME")
 	}
 
-	// 3. RECOVER_SECRET
-	recoverSecret, ok := lookup("RECOVER_SECRET")
-	if !ok {
-		recoverSecret, ok = lookup("HYDRO_RECOVER_SECRET")
+	// 2. OAuth state key (optional; validated when explicitly set)
+	if oauthKey, ok := lookup("HYDRO_OAUTH_STATE_KEY"); ok {
+		trimmed := strings.TrimSpace(oauthKey)
+		if isInsecureSecret(trimmed) || len(trimmed) < 32 {
+			issues = append(issues, "HYDRO_OAUTH_STATE_KEY is insecure or shorter than 32 characters")
+		}
 	}
-	if !ok || isInsecureSecret(recoverSecret) {
-		issues = append(issues, "RECOVER_SECRET is empty or set to CHANGE_ME")
+
+	// 3. Preview signing key (optional; validated when explicitly set)
+	if pk := strings.TrimSpace(cfg.Security.PreviewSigningKey); pk != "" && (isInsecureSecret(pk) || len(pk) < 32) {
+		issues = append(issues, "security.preview_signing_key is insecure or shorter than 32 characters")
 	}
 
 	// 4. Secrets and settings of optional add-on modules (registered config extensions)

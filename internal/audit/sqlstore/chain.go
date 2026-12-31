@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"github.com/hydrohq/hydrogo/internal/database"
+	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
 // The audit chain makes tampering with the log detectable. Each event gets a
@@ -102,20 +103,35 @@ type ChainHead struct {
 
 // ChainHeads lists the head of every chain, for anchoring outside the database.
 func (s Store) ChainHeads(ctx context.Context, db *sql.DB) ([]ChainHead, error) {
-	rows, err := db.QueryContext(ctx, "SELECT tenant_id, seq, last_hash FROM audit_chain_heads ORDER BY tenant_id")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	var heads []ChainHead
-	for rows.Next() {
-		var head ChainHead
-		if err := rows.Scan(&head.TenantID, &head.Seq, &head.Hash); err != nil {
-			return nil, err
-		}
-		heads = append(heads, head)
+	queryCtx := ctx
+	filterTenant := ""
+	if scope, err := tenant.FromContext(ctx); err == nil && scope.TenantID != "" {
+		filterTenant = scope.TenantID
 	}
-	return heads, rows.Err()
+	tx := database.NewTenantTransactor(db, s.Dialect, filterTenant != "")
+	err := tx.WithinQuery(queryCtx, func(q database.QueryExecutor) error {
+		query := "SELECT tenant_id, seq, last_hash FROM audit_chain_heads ORDER BY tenant_id"
+		var args []any
+		if filterTenant != "" {
+			query = "SELECT tenant_id, seq, last_hash FROM audit_chain_heads WHERE tenant_id = " + s.placeholder(1) + " ORDER BY tenant_id"
+			args = append(args, filterTenant)
+		}
+		rows, err := q.QueryContext(queryCtx, query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var head ChainHead
+			if err := rows.Scan(&head.TenantID, &head.Seq, &head.Hash); err != nil {
+				return err
+			}
+			heads = append(heads, head)
+		}
+		return rows.Err()
+	})
+	return heads, err
 }
 
 // ChainReport is the result of verifying one tenant's chain.
@@ -135,89 +151,98 @@ type ChainReport struct {
 // that was rebuilt consistently.
 func (s Store) VerifyChain(ctx context.Context, db *sql.DB, tenantID string, anchor *ChainHead) (ChainReport, error) {
 	report := ChainReport{TenantID: tenantID}
-	// #nosec G202 -- only placeholders are concatenated; every value is bound
-	rows, err := db.QueryContext(ctx, `SELECT c.seq, c.prev_hash, c.chain_hash, c.event_id, e.id, e.action, e.target_id, e.request_id, e.actor_id, e.resource_type, e.created_at, e.before_json, e.after_json
-FROM audit_chain c LEFT JOIN audit_events e ON e.id = c.event_id WHERE c.tenant_id = `+s.placeholder(1)+` ORDER BY c.seq`, tenantID)
-	if err != nil {
-		return report, err
+	qCtx := ctx
+	requireScope := false
+	if s.Dialect == database.Postgres && tenantID != "" {
+		qCtx = tenant.WithScope(ctx, tenant.Scope{TenantID: tenantID})
+		requireScope = true
 	}
-	defer rows.Close()
-	problem := func(format string, args ...any) {
-		if len(report.Problems) < 20 {
-			report.Problems = append(report.Problems, fmt.Sprintf(format, args...))
+	err := database.NewTenantTransactor(db, s.Dialect, requireScope).WithinQuery(qCtx, func(q database.QueryExecutor) error {
+		// #nosec G202 -- only placeholders are concatenated; every value is bound
+		rows, err := q.QueryContext(qCtx, `SELECT c.seq, c.prev_hash, c.chain_hash, c.event_id, e.id, e.action, e.target_id, e.request_id, e.actor_id, e.resource_type, e.created_at, e.before_json, e.after_json
+FROM audit_chain c LEFT JOIN audit_events e ON e.id = c.event_id AND e.tenant_id = c.tenant_id WHERE c.tenant_id = `+s.placeholder(1)+` ORDER BY c.seq`, tenantID)
+		if err != nil {
+			return err
 		}
-	}
-	prev, want := "", int64(1)
-	var firstCreated string
-	for rows.Next() {
-		var seq int64
-		var prevHash, hash, linkedID string
-		var id, action, target, request, actor, resource, created, before, after sql.NullString
-		if err := rows.Scan(&seq, &prevHash, &hash, &linkedID, &id, &action, &target, &request, &actor, &resource, &created, &before, &after); err != nil {
-			return report, err
+		defer rows.Close()
+		problem := func(format string, args ...any) {
+			if len(report.Problems) < 20 {
+				report.Problems = append(report.Problems, fmt.Sprintf(format, args...))
+			}
 		}
-		report.Links++
-		if seq != want {
-			problem("link %d: expected position %d (a link is missing)", seq, want)
-			want = seq
-		}
-		want++
-		if prevHash != prev {
-			problem("link %d: does not continue the previous link", seq)
-		}
-		if !id.Valid {
-			problem("link %d: audit event %s is gone", seq, linkedID)
+		prev, want := "", int64(1)
+		var firstCreated string
+		for rows.Next() {
+			var seq int64
+			var prevHash, hash, linkedID string
+			var id, action, target, request, actor, resource, created, before, after sql.NullString
+			if err := rows.Scan(&seq, &prevHash, &hash, &linkedID, &id, &action, &target, &request, &actor, &resource, &created, &before, &after); err != nil {
+				return err
+			}
+			report.Links++
+			if seq != want {
+				problem("link %d: expected position %d (a link is missing)", seq, want)
+				want = seq
+			}
+			want++
+			if prevHash != prev {
+				problem("link %d: does not continue the previous link", seq)
+			}
+			if !id.Valid {
+				problem("link %d: audit event %s is gone", seq, linkedID)
+				prev = hash
+				continue
+			}
+			if firstCreated == "" {
+				firstCreated = created.String
+			}
+			event := chainedEvent{ID: id.String, Action: action.String, TargetID: target.String, RequestID: request.String, ActorID: actor.String, ResourceType: resource.String, CreatedAt: created.String, Before: before.String, After: after.String}
+			if chainHash(prevHash, seq, tenantID, event) != hash {
+				problem("link %d: audit event %s was changed", seq, linkedID)
+			}
+			if anchor != nil && anchor.Seq == seq && anchor.Hash != hash {
+				problem("link %d: does not match the anchored hash (the chain was rewritten)", seq)
+			}
 			prev = hash
-			continue
 		}
-		if firstCreated == "" {
-			firstCreated = created.String
+		if err := rows.Err(); err != nil {
+			return err
 		}
-		event := chainedEvent{ID: id.String, Action: action.String, TargetID: target.String, RequestID: request.String, ActorID: actor.String, ResourceType: resource.String, CreatedAt: created.String, Before: before.String, After: after.String}
-		if chainHash(prevHash, seq, tenantID, event) != hash {
-			problem("link %d: audit event %s was changed", seq, linkedID)
+		_ = rows.Close()
+		var headSeq int64
+		var headHash string
+		err = q.QueryRowContext(qCtx, "SELECT seq, last_hash FROM audit_chain_heads WHERE tenant_id = "+s.placeholder(1), tenantID).Scan(&headSeq, &headHash) // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			if report.Links > 0 {
+				problem("the chain head is missing")
+			}
+		case err != nil:
+			return err
+		default:
+			report.Head = ChainHead{TenantID: tenantID, Seq: headSeq, Hash: headHash}
+			if headSeq != report.Links || headHash != prev {
+				problem("the chain head (%d) does not match the last link (%d): links were removed or added", headSeq, report.Links)
+			}
 		}
-		if anchor != nil && anchor.Seq == seq && anchor.Hash != hash {
-			problem("link %d: does not match the anchored hash (the chain was rewritten)", seq)
+		if anchor != nil && anchor.Seq > report.Links {
+			problem("the anchored position %d is beyond the chain (%d links): links were removed", anchor.Seq, report.Links)
 		}
-		prev = hash
-	}
-	if err := rows.Err(); err != nil {
-		return report, err
-	}
-	_ = rows.Close()
-	var headSeq int64
-	var headHash string
-	err = db.QueryRowContext(ctx, "SELECT seq, last_hash FROM audit_chain_heads WHERE tenant_id = "+s.placeholder(1), tenantID).Scan(&headSeq, &headHash) // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		if report.Links > 0 {
-			problem("the chain head is missing")
+		if firstCreated != "" {
+			var unchained int64
+			if err := q.QueryRowContext(qCtx, "SELECT COUNT(*) FROM audit_events e WHERE e.tenant_id = "+s.placeholder(1)+" AND e.created_at >= "+s.placeholder(2)+" AND NOT EXISTS (SELECT 1 FROM audit_chain c WHERE c.tenant_id = e.tenant_id AND c.event_id = e.id)", tenantID, firstCreated).Scan(&unchained); err != nil { // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
+				return err
+			}
+			if unchained > 0 {
+				problem("%d audit events written after the chain began are not in it", unchained)
+			}
+			if err := q.QueryRowContext(qCtx, "SELECT COUNT(*) FROM audit_events e WHERE e.tenant_id = "+s.placeholder(1)+" AND e.created_at < "+s.placeholder(2), tenantID, firstCreated).Scan(&report.Legacy); err != nil { // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
+				return err
+			}
 		}
-	case err != nil:
-		return report, err
-	default:
-		report.Head = ChainHead{TenantID: tenantID, Seq: headSeq, Hash: headHash}
-		if headSeq != report.Links || headHash != prev {
-			problem("the chain head (%d) does not match the last link (%d): links were removed or added", headSeq, report.Links)
-		}
-	}
-	if anchor != nil && anchor.Seq > report.Links {
-		problem("the anchored position %d is beyond the chain (%d links): links were removed", anchor.Seq, report.Links)
-	}
-	if firstCreated != "" {
-		var unchained int64
-		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_events e WHERE e.tenant_id = "+s.placeholder(1)+" AND e.created_at >= "+s.placeholder(2)+" AND NOT EXISTS (SELECT 1 FROM audit_chain c WHERE c.event_id = e.id)", tenantID, firstCreated).Scan(&unchained); err != nil { // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
-			return report, err
-		}
-		if unchained > 0 {
-			problem("%d audit events written after the chain began are not in it", unchained)
-		}
-		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_events e WHERE e.tenant_id = "+s.placeholder(1)+" AND e.created_at < "+s.placeholder(2), tenantID, firstCreated).Scan(&report.Legacy); err != nil { // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
-			return report, err
-		}
-	}
-	return report, nil
+		return nil
+	})
+	return report, err
 }
 
 // Relink appends audit events written after the chain began that never got a
@@ -226,43 +251,49 @@ FROM audit_chain c LEFT JOIN audit_events e ON e.id = c.event_id WHERE c.tenant_
 // chain began stay outside it, and relinking vouches only for what the
 // database holds now: those events were unprotected while they were unlinked.
 func (s Store) Relink(ctx context.Context, db *sql.DB, tenantID string) (int, error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
+	txCtx := ctx
+	requireScope := false
+	if s.Dialect == database.Postgres && tenantID != "" {
+		txCtx = tenant.WithScope(ctx, tenant.Scope{TenantID: tenantID})
+		requireScope = true
 	}
-	defer func() { _ = tx.Rollback() }()
-	var first sql.NullString
-	if err := tx.QueryRowContext(ctx, "SELECT MIN(e.created_at) FROM audit_chain c JOIN audit_events e ON e.id = c.event_id WHERE c.tenant_id = "+s.placeholder(1), tenantID).Scan(&first); err != nil { // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
-		return 0, err
-	}
-	if !first.Valid {
-		return 0, nil
-	}
-	rows, err := tx.QueryContext(ctx, "SELECT e.id, e.action, e.target_id, e.request_id, e.actor_id, e.resource_type, e.created_at, e.before_json, e.after_json FROM audit_events e WHERE e.tenant_id = "+s.placeholder(1)+" AND e.created_at >= "+s.placeholder(2)+" AND NOT EXISTS (SELECT 1 FROM audit_chain c WHERE c.event_id = e.id) ORDER BY e.created_at, e.id", tenantID, first.String) // #nosec G202 -- only placeholders and fixed identifiers are concatenated; every value is bound
-	if err != nil {
-		return 0, err
-	}
-	var events []chainedEvent
-	for rows.Next() {
-		var e chainedEvent
-		var target, request, actor, resource, before, after sql.NullString
-		if err := rows.Scan(&e.ID, &e.Action, &target, &request, &actor, &resource, &e.CreatedAt, &before, &after); err != nil {
-			_ = rows.Close()
-			return 0, err
+	count := 0
+	err := database.NewTenantTransactor(db, s.Dialect, requireScope).WithinQuery(txCtx, func(tx database.QueryExecutor) error {
+		var first sql.NullString
+		if err := tx.QueryRowContext(txCtx, "SELECT MIN(e.created_at) FROM audit_chain c JOIN audit_events e ON e.id = c.event_id AND e.tenant_id = c.tenant_id WHERE c.tenant_id = "+s.placeholder(1), tenantID).Scan(&first); err != nil { // #nosec G202 -- SQL fragments are code constants and dialect placeholders; every value is bound as an argument
+			return err
 		}
-		e.TargetID, e.RequestID, e.ActorID, e.ResourceType, e.Before, e.After = target.String, request.String, actor.String, resource.String, before.String, after.String
-		events = append(events, e)
-	}
-	if err := rows.Err(); err != nil {
-		return 0, err
-	}
-	_ = rows.Close()
-	previous := chainEnabled.Swap(true)
-	defer chainEnabled.Store(previous)
-	for _, e := range events {
-		if err := s.appendChain(ctx, tx, tenantID, e); err != nil {
-			return 0, err
+		if !first.Valid {
+			return nil
 		}
-	}
-	return len(events), tx.Commit()
+		rows, err := tx.QueryContext(txCtx, "SELECT e.id, e.action, e.target_id, e.request_id, e.actor_id, e.resource_type, e.created_at, e.before_json, e.after_json FROM audit_events e WHERE e.tenant_id = "+s.placeholder(1)+" AND e.created_at >= "+s.placeholder(2)+" AND NOT EXISTS (SELECT 1 FROM audit_chain c WHERE c.tenant_id = e.tenant_id AND c.event_id = e.id) ORDER BY e.created_at, e.id", tenantID, first.String) // #nosec G202 -- only placeholders and fixed identifiers are concatenated; every value is bound
+		if err != nil {
+			return err
+		}
+		var events []chainedEvent
+		for rows.Next() {
+			var e chainedEvent
+			var target, request, actor, resource, before, after sql.NullString
+			if err := rows.Scan(&e.ID, &e.Action, &target, &request, &actor, &resource, &e.CreatedAt, &before, &after); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			e.TargetID, e.RequestID, e.ActorID, e.ResourceType, e.Before, e.After = target.String, request.String, actor.String, resource.String, before.String, after.String
+			events = append(events, e)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		_ = rows.Close()
+		previous := chainEnabled.Swap(true)
+		defer chainEnabled.Store(previous)
+		for _, e := range events {
+			if err := s.appendChain(txCtx, tx, tenantID, e); err != nil {
+				return err
+			}
+		}
+		count = len(events)
+		return nil
+	})
+	return count, err
 }

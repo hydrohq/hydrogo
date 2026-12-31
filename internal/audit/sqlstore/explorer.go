@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hydrohq/hydrogo/internal/database"
 	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
@@ -48,27 +49,30 @@ func (s Store) Explore(ctx context.Context, filter ExplorerFilter) (ExplorerResu
 	}
 	where, args, next := s.explorerWhere(ctx, filter)
 	var result ExplorerResult
-	countSQL := "SELECT COUNT(*) FROM audit_events a" + where // #nosec G202 -- the WHERE clause is built from constant fragments with placeholders; filter values are bound arguments
-	if err := s.DB.QueryRowContext(ctx, countSQL, args...).Scan(&result.Total); err != nil {
-		return ExplorerResult{}, err
-	}
-	limitArg := next
-	offsetArg := next + 1
-	query := "SELECT a.id, a.actor_id, COALESCE(u.email, ''), a.action, a.target_id, a.resource_type, a.created_at, COALESCE(a.request_id, ''), a.before_json, a.after_json FROM audit_events a LEFT JOIN users u ON u.id = a.actor_id" + where + " ORDER BY a.created_at DESC, a.id DESC LIMIT " + s.placeholder(limitArg) + " OFFSET " + s.placeholder(offsetArg) // #nosec G202 -- only placeholders and fixed identifiers are concatenated; every value is bound
-	queryArgs := append(append([]any(nil), args...), filter.Limit, filter.Offset)
-	rows, err := s.DB.QueryContext(ctx, query, queryArgs...)
-	if err != nil {
-		return ExplorerResult{}, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var event ExplorerEvent
-		if err := rows.Scan(&event.ID, &event.ActorID, &event.ActorEmail, &event.Action, &event.TargetID, &event.ResourceType, &event.CreatedAt, &event.RequestID, &event.BeforeJSON, &event.AfterJSON); err != nil {
-			return ExplorerResult{}, err
+	err := database.NewTenantTransactor(s.DB, s.Dialect, s.RequireTenantScope).WithinQuery(ctx, func(q database.QueryExecutor) error {
+		countSQL := "SELECT COUNT(*) FROM audit_events a" + where // #nosec G202 -- the WHERE clause is built from constant fragments with placeholders; filter values are bound arguments
+		if err := q.QueryRowContext(ctx, countSQL, args...).Scan(&result.Total); err != nil {
+			return err
 		}
-		result.Events = append(result.Events, event)
-	}
-	return result, rows.Err()
+		limitArg := next
+		offsetArg := next + 1
+		query := "SELECT a.id, a.actor_id, COALESCE(u.email, ''), a.action, a.target_id, a.resource_type, a.created_at, COALESCE(a.request_id, ''), a.before_json, a.after_json FROM audit_events a LEFT JOIN users u ON u.id = a.actor_id AND u.tenant_id = a.tenant_id" + where + " ORDER BY a.created_at DESC, a.id DESC LIMIT " + s.placeholder(limitArg) + " OFFSET " + s.placeholder(offsetArg) // #nosec G202 -- only placeholders and fixed identifiers are concatenated; every value is bound
+		queryArgs := append(append([]any(nil), args...), filter.Limit, filter.Offset)
+		rows, err := q.QueryContext(ctx, query, queryArgs...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var event ExplorerEvent
+			if err := rows.Scan(&event.ID, &event.ActorID, &event.ActorEmail, &event.Action, &event.TargetID, &event.ResourceType, &event.CreatedAt, &event.RequestID, &event.BeforeJSON, &event.AfterJSON); err != nil {
+				return err
+			}
+			result.Events = append(result.Events, event)
+		}
+		return rows.Err()
+	})
+	return result, err
 }
 
 func (s Store) explorerWhere(ctx context.Context, filter ExplorerFilter) (string, []any, int) {
@@ -84,7 +88,7 @@ func (s Store) explorerWhere(ctx context.Context, filter ExplorerFilter) (string
 	}
 	if filter.Actor != "" {
 		args = append(args, filter.Actor, filter.Actor)
-		conditions = append(conditions, fmt.Sprintf("(a.actor_id = %s OR a.actor_id IN (SELECT id FROM users WHERE lower(email) = lower(%s)))", s.placeholder(len(args)-1), s.placeholder(len(args))))
+		conditions = append(conditions, fmt.Sprintf("(a.actor_id = %s OR a.actor_id IN (SELECT u2.id FROM users u2 WHERE u2.tenant_id = a.tenant_id AND lower(u2.email) = lower(%s)))", s.placeholder(len(args)-1), s.placeholder(len(args))))
 	}
 	if filter.Action != "" {
 		appendArg("a.action LIKE %s", "%"+filter.Action+"%")

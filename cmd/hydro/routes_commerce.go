@@ -133,20 +133,30 @@ func (a *serveApp) resolveCommercePricing(base commerce.PricingConfig) func(cont
 	pins := a.cfg.SiteSettingPins()
 	return func(ctx context.Context) commerce.PricingConfig {
 		out := base
-		if a.db == nil {
-			return out
+		db := a.db
+		if a.modules != nil && !a.modules["site"] {
+			db = nil
 		}
-		if setting, found, err := resolveSiteSetting(ctx, pins, a.siteStore, a.db, "commerce.shipping_flat_rate_cents"); err == nil && found {
-			if v := strings.TrimSpace(setting.Value); v != "" {
-				if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
-					out.ShippingFlatRateCents = n
+		for _, spec := range []struct {
+			key    string
+			assign func(int64)
+		}{
+			{"commerce.shipping_flat_rate_cents", func(n int64) { out.ShippingFlatRateCents = n }},
+			{"commerce.shipping_free_above_cents", func(n int64) { out.ShippingFreeAboveCents = n }},
+		} {
+			setting, found := pinnedSiteSetting(pins, spec.key)
+			if !found && db != nil {
+				var err error
+				setting, found, err = resolveSiteSetting(ctx, pins, a.siteStore, db, spec.key)
+				if err != nil {
+					found = false
 				}
 			}
-		}
-		if setting, found, err := resolveSiteSetting(ctx, pins, a.siteStore, a.db, "commerce.shipping_free_above_cents"); err == nil && found {
-			if v := strings.TrimSpace(setting.Value); v != "" {
-				if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
-					out.ShippingFreeAboveCents = n
+			if found {
+				if v := strings.TrimSpace(setting.Value); v != "" {
+					if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+						spec.assign(n)
+					}
 				}
 			}
 		}

@@ -47,7 +47,6 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 	}
 	collectionService := collections.Service{Repository: collectionDB, Hooks: a.collectionRecordHooks(), KeyProvider: keyProvider}
 	a.collectionService = collectionService
-	a.initCollectionSearch()
 	a.contentLocales = contenttypes.NewLocales(cfg.I18N.Enabled, cfg.I18N.DefaultLocale, cfg.I18N.Locales)
 	printEngine, err := printdoc.NewEngine(printdoc.WithTemplatesDir(cfg.Print.TemplatesDir))
 	if err != nil {
@@ -111,6 +110,7 @@ func (a *serveApp) collectionRoutes() ([]router.Route, error) {
 	a.stateMu.Lock()
 	a.contentTypes = definitions
 	a.stateMu.Unlock()
+	a.initCollectionSearch()
 	if err := checkHookServices(cfg.Hooks, definitions); err != nil {
 		return nil, err
 	}

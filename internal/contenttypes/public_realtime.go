@@ -62,6 +62,10 @@ func (p PublicAPI) Subscribe(w http.ResponseWriter, r *http.Request) {
 			readRule = definition.AccessRules.List
 		}
 	}
+	if !definition.Public && strings.TrimSpace(readRule) == "" {
+		api.WriteError(w, r, http.StatusNotFound, "not found", nil)
+		return
+	}
 
 	// Fast pre-flight check if rule strictly requires auth
 	if readRule == "admin" && !principal.IsAdmin {

@@ -279,7 +279,7 @@ const e2ePackageJSON = `{
     "test": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1"
+    "@playwright/test": "^1.66.1"
   }
 }
 `

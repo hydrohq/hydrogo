@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/adminstudio"
@@ -241,10 +242,17 @@ func NewHandler(config Config) http.Handler {
 	}
 	handler = publicCORS(handler)
 
-	// General requests use the selected capacity profile budget. Media uploads
-	// enforce their larger, uploader-specific limit in the media handler.
+	// General requests use the selected capacity profile budget. Upload, import,
+	// schema, workflow, and MCP routes enforce their own explicit body limits.
 	handler = security.RequestBodyLimitMiddleware(config.HTTPBodyLimit, func(r *http.Request) bool {
-		return r.URL.Path == "/api/v1/admin/media"
+		p := r.URL.Path
+		return p == "/api/v1/admin/media" ||
+			p == "/api/v1/mcp" ||
+			strings.HasPrefix(p, "/api/v1/forms/") ||
+			strings.HasPrefix(p, "/api/v1/admin/content-types") ||
+			strings.HasPrefix(p, "/api/v1/admin/workflows") ||
+			((strings.HasPrefix(p, "/api/v1/content/") || strings.HasPrefix(p, "/api/v1/admin/content/")) &&
+				(strings.HasSuffix(p, "/attachments") || strings.HasSuffix(p, "/_import")))
 	})(handler)
 	handler = skipWhen(isCatchAll, security.AnomalyMiddleware(security.AnomalyConfig{
 		Enabled: config.AnomalyFilterEnabled, MaxBodyBytes: config.HTTPBodyLimit,

@@ -70,7 +70,7 @@ Any other Docker host (Koyeb, Northflank, a VPS with Docker) works with the same
 |---|---|
 | `HYDRO_PUBLIC_ORIGIN` | the site's canonical https origin. Falls back to the platform URL on Fly, Render and Railway |
 | `HYDRO_ADMIN_EMAIL`, `HYDRO_ADMIN_PASSWORD` | first admin, created only on a fresh SQLite database (or with `HYDRO_BOOTSTRAP_ADMIN=true`, which resets that user's password). Keep the password in the platform's secret store |
-| `HYDRO_JWT_SECRET`, `RECOVER_SECRET` | generated into the data directory when unset. Set them as secrets when the disk is ephemeral, otherwise every restart signs everyone out |
+| `HYDRO_OAUTH_STATE_KEY` | optional 32+ byte random key for OAuth login state cookies (generated per-process when unset in dev; set in production when OAuth is enabled across restarts) |
 | `LITESTREAM_REPLICA_URL` | `s3://bucket/path`. Replicates SQLite every second and restores it on boot. Also `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY`, `LITESTREAM_ENDPOINT` (R2 or other S3-compatible), `LITESTREAM_REGION` |
 | `HYDRO_MEDIA_STORAGE_DRIVER=s3` | Litestream replicates the database only. On an ephemeral disk keep uploads in S3/R2 (`HYDRO_MEDIA_S3_BUCKET`, `_ENDPOINT`, `_REGION`, `_ACCESS_KEY`, `_SECRET_KEY`) |
 | `HYDRO_AUTO_MIGRATE` | `true` by default; set `false` to run `hydro migrate` yourself before each rollout |
@@ -105,7 +105,7 @@ npx wrangler r2 bucket create my-site                   # database replica (and 
 npx wrangler secret put HYDRO_ADMIN_PASSWORD
 npx wrangler secret put LITESTREAM_ACCESS_KEY_ID        # R2 API token, S3-compatible
 npx wrangler secret put LITESTREAM_SECRET_ACCESS_KEY
-npx wrangler secret put HYDRO_JWT_SECRET                # and RECOVER_SECRET, so sessions survive sleep
+npx wrangler secret put HYDRO_OAUTH_STATE_KEY           # optional, when OAuth is enabled
 npx wrangler deploy                                     # edit vars and routes in wrangler.jsonc first
 ```
 
@@ -141,10 +141,13 @@ leaving a payment that cannot safely fulfill the order.
 
 When running in production (`HYDRO_ENV=production`, `APP_ENV=production`, or `GO_ENV=production`), HydroGo enforces strict security validation on startup. The process will refuse to start with an explicit error if any critical secret is empty or set to placeholder values (`CHANGE_ME`):
 
-- `HYDRO_JWT_SECRET`: signing key for JWT tokens (must be at least 32 characters).
-- `RECOVER_SECRET` (or `HYDRO_RECOVER_SECRET`): salt/secret for password recovery tokens.
+- `HYDRO_OAUTH_STATE_KEY` (when set): HMAC signing key for OAuth state cookies (at least 32 characters).
+- `security.preview_signing_key` (when set): signing key for draft preview tokens (at least 32 characters).
+- `analytics.hash_key` (when analytics is enabled): must not use a development/placeholder key.
 - Webhook secrets: `secret` fields declared under `webhooks` or `HYDRO_WEBHOOK_SECRET`.
 - Secrets of any enabled payment gateway (see the add-on module's documentation).
+
+Sessions and password recovery tokens are opaque random tokens hashed in the database and do not require `HYDRO_JWT_SECRET` or `RECOVER_SECRET`.
 
 In non-production environments (development/testing), HydroGo starts normally while logging actionable warnings.
 

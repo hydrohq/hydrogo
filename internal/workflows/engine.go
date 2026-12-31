@@ -229,7 +229,9 @@ func (e Engine) RunOnce(ctx context.Context) (bool, error) {
 	for idx := run.CurrentStepIndex; idx >= 0 && idx < len(def.Steps); {
 		if err := ctx.Err(); err != nil {
 			nextAt := e.now()
-			_ = e.Store.CheckpointRun(ctx, run.ID, e.workerID(), token, StatusWaiting, idx, def.Steps[idx].ID, marshalJSONMap(stepsState), nextAt, run.Attempts, "", nil)
+			ckptCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			_ = e.Store.CheckpointRun(ckptCtx, run.ID, e.workerID(), token, StatusWaiting, idx, def.Steps[idx].ID, marshalJSONMap(stepsState), nextAt, run.Attempts, "", nil)
+			cancel()
 			return false, err
 		}
 		visited++

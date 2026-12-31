@@ -4,6 +4,7 @@ package backup
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"time"
 )
@@ -18,6 +19,9 @@ func NewS3Dispatcher(S3Config) (*S3Dispatcher, error) {
 	return nil, errors.New("S3 support is disabled in this build")
 }
 func (*S3Dispatcher) UploadSnapshot(context.Context, string, string) error {
+	return errors.New("S3 support is disabled in this build")
+}
+func (*S3Dispatcher) UploadSignedSnapshot(context.Context, string, string, ed25519.PrivateKey) error {
 	return errors.New("S3 support is disabled in this build")
 }
 func (*S3Dispatcher) Prune(context.Context, time.Duration, time.Time) (int, error) {

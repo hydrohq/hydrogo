@@ -5,6 +5,8 @@ group: Reservations
 icon: calendar
 title_field: guest_name
 public: false
+access_rules:
+  create: "public"
 revisions: true
 fields:
   - {id: guest_name, label: Guest Full Name, kind: text, required: true, list: true, searchable: true}

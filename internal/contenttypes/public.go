@@ -221,11 +221,25 @@ func (p PublicAPI) definition(id string) (Definition, bool) {
 	return Definition{}, false
 }
 
-// expansion loads related records for ?expand=; only public types qualify.
+func (p PublicAPI) expandableDefinition(id string) (Definition, bool) {
+	definition, ok := p.definition(id)
+	if !ok || !definition.Public {
+		return Definition{}, false
+	}
+	if definition.AccessRules != nil {
+		readRule := strings.TrimSpace(definition.AccessRules.Read)
+		if readRule != "" && !strings.EqualFold(readRule, "public") && !strings.EqualFold(readRule, "true") {
+			return Definition{}, false
+		}
+	}
+	return definition, true
+}
+
+// expansion loads related records for ?expand=; only unrestricted public types qualify.
 func (p PublicAPI) expansion() expansion {
 	return expansion{
 		service:       p.Service,
-		target:        p.definition,
+		target:        p.expandableDefinition,
 		publishedOnly: true,
 		present: func(definition Definition, record collections.Record) map[string]any {
 			return p.present(definition.ID, "", record)
@@ -242,6 +256,10 @@ func (p PublicAPI) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	principal := p.principal(r)
+	if !definition.Public && (definition.AccessRules == nil || strings.TrimSpace(definition.AccessRules.List) == "") {
+		api.WriteError(w, r, http.StatusNotFound, "not found", nil)
+		return
+	}
 	if definition.AccessRules != nil && definition.AccessRules.List != "" {
 		listRule := definition.AccessRules.List
 		allowed, err := EvaluateRule(listRule, principal, nil, true)
@@ -396,6 +414,10 @@ func (p PublicAPI) Get(w http.ResponseWriter, r *http.Request) {
 	typeID := r.PathValue("type")
 	definition, ok := p.definition(typeID)
 	if !ok {
+		api.WriteError(w, r, http.StatusNotFound, "not found", nil)
+		return
+	}
+	if !definition.Public && (definition.AccessRules == nil || strings.TrimSpace(definition.AccessRules.Read) == "") {
 		api.WriteError(w, r, http.StatusNotFound, "not found", nil)
 		return
 	}

@@ -21,6 +21,9 @@ import (
 
 // contentTypeAdminRoutes registers the content types schema management API.
 func (a *serveApp) contentTypeAdminRoutes() []router.Route {
+	if a.modules != nil && !a.modules["collections"] {
+		return nil
+	}
 	protected := func(pattern string, handler http.HandlerFunc) router.Route {
 		return router.Route{Pattern: pattern, Access: router.Protected, Handler: handler}
 	}

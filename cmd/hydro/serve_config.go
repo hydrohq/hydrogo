@@ -264,7 +264,7 @@ func addRuntimeFlags(flags *flag.FlagSet) runtimeFlags {
 		capacityProfile: flags.String("capacity-profile", "", "compact, standard or distributed"),
 		configPath:      flags.String("config", "", "YAML config file"),
 		address:         flags.String("address", "", "HTTP listen address"),
-		databaseDialect: flags.String("database-dialect", "", "sqlite or postgres"),
+		databaseDialect: flags.String("database-dialect", "", "sqlite, postgres, or mysql"),
 		databaseDSN:     flags.String("database-dsn", "", "database connection string"),
 		safeMode:        flags.Bool("safe-mode", false, "suppress external integrations and non-essential workers"),
 	}

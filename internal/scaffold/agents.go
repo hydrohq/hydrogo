@@ -151,9 +151,9 @@ description: Author, validate, and live-sync HydroGo collection schemas (content
 # HydroGo Schemas & Access Rules
 
 1. Keep collections declarative in ` + "`content-types/<id>.yaml`" + `. Do not invent ad-hoc SQL migrations for collection fields when HydroGo schema sync handles them.
-2. Supported field kinds: ` + "`text`" + `, ` + "`textarea`" + `, ` + "`richtext`" + `, ` + "`number`" + `, ` + "`boolean`" + `, ` + "`select`" + `, ` + "`date`" + `, ` + "`datetime`" + `, ` + "`media`" + `, ` + "`relation`" + `, ` + "`json`" + `.
+2. Supported field kinds: ` + "`text`" + `, ` + "`textarea`" + `, ` + "`richtext`" + `, ` + "`number`" + `, ` + "`boolean`" + `, ` + "`select`" + `, ` + "`date`" + `, ` + "`datetime`" + `, ` + "`media`" + `, ` + "`relation`" + `, ` + "`lines`" + `, ` + "`attachment`" + `.
 3. Set ` + "`singleton: true`" + ` for single-record objects (such as site settings), ` + "`localized: true`" + ` for multi-locale fields, and ` + "`revisions: true`" + ` when editorial revision history is needed.
-4. Configure per-operation ` + "`access_rules`" + ` (` + "`list`" + `, ` + "`view`" + `, ` + "`create`" + `, ` + "`update`" + `, ` + "`delete`" + `) using ` + "`public`" + `, ` + "`authenticated`" + `, ` + "`owner_only`" + `, ` + "`admin`" + `, or row expressions such as ` + "`@auth.id == author_id`" + `.
+4. Configure per-operation ` + "`access_rules`" + ` (` + "`list`" + `, ` + "`read`" + `, ` + "`create`" + `, ` + "`update`" + `, ` + "`delete`" + `) using ` + "`public`" + `, ` + "`authenticated`" + `, ` + "`admin`" + `, or row expressions such as ` + "`@auth.id == author_id`" + `.
 5. Always validate disk edits with ` + "`hydro content-type validate`" + ` before restarting ` + "`hydro serve`" + `, or use the MCP ` + "`define_content_type`" + ` / ` + "`schema_apply`" + ` tool to provision schemas live without restarting.
 `
 
@@ -183,7 +183,7 @@ description: Configure HydroGo authentication, OAuth2 providers, RBAC permission
 # HydroGo Auth & Security Rules
 
 1. Never store secrets, API keys, service-account tokens, or database passwords in ` + "`config.yaml`" + `, git commits, or frontend bundles. Use ` + "`HYDRO_*`" + ` environment variables.
-2. OAuth2 (Google, GitHub, Apple PKCE/JWT) works in dev via env vars (` + "`HYDRO_OAUTH_GOOGLE_CLIENT_ID`" + `, ` + "`HYDRO_OAUTH_GOOGLE_CLIENT_SECRET`" + `, ` + "`HYDRO_OAUTH_GITHUB_CLIENT_ID`" + `, ` + "`HYDRO_OAUTH_GITHUB_CLIENT_SECRET`" + `) and can be toggled live in Admin Studio under **Site -> Auth & OAuth2** (` + "`/api/v1/admin/site/oauth`" + `).
+2. OAuth2 (Google, GitHub, Apple PKCE/JWT) works in dev via env vars (` + "`HYDRO_OAUTH_GOOGLE_CLIENT_ID`" + `, ` + "`HYDRO_OAUTH_GOOGLE_CLIENT_SECRET`" + `, ` + "`HYDRO_OAUTH_GITHUB_CLIENT_ID`" + `, ` + "`HYDRO_OAUTH_GITHUB_CLIENT_SECRET`" + `) and can be toggled live in Admin Studio under **Site -> Auth & OAuth2** (` + "`/api/v1/admin/auth/oauth`" + `).
 3. On PostgreSQL multi-tenant deployments, ensure the application DB role is ` + "`NOSUPERUSER NOBYPASSRLS`" + ` so row-level security (` + "`app.tenant_id`" + `) fails closed.
 4. Keep ` + "`HYDRO_API_ORIGIN`" + ` and bearer tokens on the SSR/API server, never inside client-side browser JavaScript.
 5. Verify hash-chained audit logs anytime with ` + "`hydro audit verify --config config.yaml`" + `.
@@ -202,7 +202,7 @@ description: Run HydroGo across SQLite WAL, PostgreSQL, and MySQL/MariaDB, enabl
    - ` + "`postgres`" + `: high concurrency, forced multi-tenant RLS (` + "`NOSUPERUSER NOBYPASSRLS`" + `)
    - ` + "`mysql`" + `: MySQL 8+ and MariaDB with full migration parity
 3. Standalone production HTTPS requires no external reverse proxy: ` + "`hydro serve --ssl=auto --domain cms.example.com --config config.yaml`" + `.
-4. Before upgrades or schema cutovers, take a consistent snapshot (` + "`hydro backup sqlite`" + ` or ` + "`hydro backup postgres`" + ` / ` + "`mysqldump`" + `), run ` + "`hydro migrate`" + `, and verify with ` + "`hydro doctor`" + `. Signed ` + "`hydro upgrade`" + ` keeps ` + "`.prev`" + ` and rolls back automatically on health failure within 60 seconds.
+4. Before upgrades or schema cutovers, take a consistent snapshot (` + "`hydro backup auto`" + ` or ` + "`hydro backup sqlite --destination PATH`" + ` / ` + "`postgres --destination PATH`" + `), run ` + "`hydro migrate`" + `, and verify with ` + "`hydro doctor`" + `. Signed Admin UI updates keep ` + "`.prev`" + ` and roll back automatically on health failure within 60 seconds.
 `
 
 const skillMCPAndTesting = `---

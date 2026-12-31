@@ -717,11 +717,13 @@ func (a *serveApp) adminSystemTelemetrySetHandler(w http.ResponseWriter, r *http
 		return
 	}
 	cfg := a.telemetryPingConfig()
-	if _, locked := telemetry.PreferenceState(cfg.DataDir); !locked {
-		if err := telemetry.SetPreference(cfg.DataDir, payload.Enabled); err != nil {
-			api.WriteInternalError(w, r, "save telemetry preference failed", err)
-			return
-		}
+	if _, locked := telemetry.PreferenceState(cfg.DataDir); locked {
+		api.WriteError(w, r, http.StatusConflict, "telemetry preference is locked by environment variable", nil)
+		return
+	}
+	if err := telemetry.SetPreference(cfg.DataDir, payload.Enabled); err != nil {
+		api.WriteInternalError(w, r, "save telemetry preference failed", err)
+		return
 	}
 	if payload.Enabled {
 		baseCtx := context.WithoutCancel(r.Context())

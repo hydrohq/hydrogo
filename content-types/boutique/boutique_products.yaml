@@ -12,8 +12,8 @@ fields:
   - {id: slug, label: URL Slug, kind: text, required: true, unique: true, list: true, filterable: true}
   - {id: sku, label: SKU, kind: text, unique: true, list: true, searchable: true}
   - {id: category, label: Category, kind: relation, to: boutique_categories, required: true, list: true, filterable: true}
-  - {id: price, label: Sale Price (TRY), kind: number, decimals: 2, min: 0, required: true, list: true, filterable: true}
-  - {id: compare_at_price, label: Compare-at Price (Struck-through TRY), kind: number, decimals: 2, min: 0, list: true}
+  - {id: price, label: Sale Price, kind: number, decimals: 2, min: 0, required: true, list: true, filterable: true}
+  - {id: compare_at_price, label: Compare-at Price, kind: number, decimals: 2, min: 0, list: true}
   - {id: cover_image, label: Main Product Image, kind: media, list: true}
   - {id: sizes, label: "Mevcut Bedenler (S, M, L, XL)", kind: text, list: true, filterable: true}
   - {id: colors, label: Available Colors, kind: text, list: true, filterable: true}

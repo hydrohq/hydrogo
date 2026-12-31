@@ -541,22 +541,34 @@ func (a *serveApp) startScheduledBackup() error {
 					}
 					defer os.RemoveAll(root)
 					snapshot := filepath.Join(root, "snapshot")
-					if cfg.Database.Dialect == database.SQLite {
+					switch cfg.Database.Dialect {
+					case database.SQLite:
 						_, err = backupstore.SnapshotSQLite(backupCtx, db, cfg.Media.Dir, snapshot)
-					} else if cfg.Database.Dialect == database.Postgres {
+					case database.Postgres:
 						var tools backupstore.PostgresTools
 						tools, err = backupstore.LocatePostgresTools()
 						if err == nil {
 							_, err = backupstore.SnapshotPostgres(backupCtx, tools, cfg.Database.DSN, cfg.Media.Dir, snapshot)
 						}
-					} else {
-						err = errors.New("scheduled cloud backups support SQLite and PostgreSQL")
+					case database.MySQL:
+						var tools backupstore.MySQLTools
+						tools, err = backupstore.LocateMySQLTools()
+						if err == nil {
+							_, err = backupstore.SnapshotMySQL(backupCtx, tools, cfg.Database.DSN, cfg.Media.Dir, snapshot)
+						}
+					default:
+						err = errors.New("scheduled cloud backups support SQLite, PostgreSQL, and MySQL")
 					}
 					if err != nil {
 						return err
 					}
 					name := fmt.Sprintf("hydrogo-%s.tar.gz", timestamp)
-					if err = dispatcher.UploadSnapshot(backupCtx, snapshot, name); err != nil {
+					if signingKey, keyErr := backupstore.ParseSigningSeed(cfg.Backup.SigningSeed); keyErr == nil {
+						err = dispatcher.UploadSignedSnapshot(backupCtx, snapshot, name, signingKey)
+					} else {
+						err = dispatcher.UploadSnapshot(backupCtx, snapshot, name)
+					}
+					if err != nil {
 						return err
 					}
 					_, err = dispatcher.Prune(backupCtx, time.Duration(cfg.Backup.RetentionDays)*24*time.Hour, time.Now().UTC())
@@ -569,16 +581,23 @@ func (a *serveApp) startScheduledBackup() error {
 						return err
 					}
 					var err error
-					if cfg.Database.Dialect == database.SQLite {
+					switch cfg.Database.Dialect {
+					case database.SQLite:
 						_, err = backupstore.SnapshotSQLite(backupCtx, db, cfg.Media.Dir, targetDir)
-					} else if cfg.Database.Dialect == database.Postgres {
+					case database.Postgres:
 						var tools backupstore.PostgresTools
 						tools, err = backupstore.LocatePostgresTools()
 						if err == nil {
 							_, err = backupstore.SnapshotPostgres(backupCtx, tools, cfg.Database.DSN, cfg.Media.Dir, targetDir)
 						}
-					} else {
-						err = errors.New("scheduled backups support SQLite and PostgreSQL")
+					case database.MySQL:
+						var tools backupstore.MySQLTools
+						tools, err = backupstore.LocateMySQLTools()
+						if err == nil {
+							_, err = backupstore.SnapshotMySQL(backupCtx, tools, cfg.Database.DSN, cfg.Media.Dir, targetDir)
+						}
+					default:
+						err = errors.New("scheduled backups support SQLite, PostgreSQL, and MySQL")
 					}
 					if err != nil {
 						return err

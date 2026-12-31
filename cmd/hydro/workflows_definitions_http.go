@@ -161,9 +161,12 @@ func validationFieldsFromIssues(issues []workflows.ValidationIssue) map[string]s
 }
 
 func decodeDefinitionJSON(r *http.Request) (workflows.Definition, int, error) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, api.DefaultMaxBodyBytes))
+	body, err := io.ReadAll(io.LimitReader(r.Body, api.DefaultMaxBodyBytes+1))
 	if err != nil {
 		return workflows.Definition{}, 0, errors.New("could not read request body")
+	}
+	if int64(len(body)) > api.DefaultMaxBodyBytes {
+		return workflows.Definition{}, 0, errWorkflowBodyTooLarge
 	}
 	var envelope struct {
 		workflows.Definition
@@ -224,7 +227,11 @@ func (a *serveApp) adminWorkflowCreateHandler(w http.ResponseWriter, r *http.Req
 	}
 	def, _, err := decodeDefinitionJSON(r)
 	if err != nil {
-		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
+		status := http.StatusBadRequest
+		if errors.Is(err, errWorkflowBodyTooLarge) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		api.WriteError(w, r, status, err.Error(), nil)
 		return
 	}
 	def.ID = strings.TrimSpace(def.ID)
@@ -299,7 +306,11 @@ func (a *serveApp) adminWorkflowUpdateDraftHandler(w http.ResponseWriter, r *htt
 	}
 	def, expectedVersion, err := decodeDefinitionJSON(r)
 	if err != nil {
-		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
+		status := http.StatusBadRequest
+		if errors.Is(err, errWorkflowBodyTooLarge) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		api.WriteError(w, r, status, err.Error(), nil)
 		return
 	}
 	stored, err := a.workflowStore.UpdateDraft(r.Context(), id, def, expectedVersion, workflowActorID(r), time.Now().UTC())

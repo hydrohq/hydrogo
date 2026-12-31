@@ -22,13 +22,18 @@ for why the split sits there.
 |---|---|
 | `GET /api/v1/commerce/cart` | The caller's cart (member session or anonymous cart cookie). |
 | `POST /api/v1/commerce/cart/items` | Add a line item; price is always looked up server-side from the catalog, a client-sent price is ignored. |
+| `PATCH /api/v1/commerce/cart/items/{id}` | Update a cart line item quantity. |
 | `DELETE /api/v1/commerce/cart/items/{id}` | Remove a line item. |
+| `POST /api/v1/commerce/cart/discount` | Apply a discount code to the caller's cart. |
+| `DELETE /api/v1/commerce/cart/discount` | Remove the applied discount code from the cart. |
 | `GET /api/v1/commerce/stock/{variantID}` | Current available/reserved stock for one variant. |
 | `GET /api/v1/commerce/currencies` | Configured default/display currencies and rates (presentation only). |
 | `GET /api/v1/commerce/checkout-config` | What checkout needs from the client: tax rate/inclusivity, shipping fee/threshold, enabled payment providers. |
 | `POST /api/v1/commerce/checkout` | Places the order from the current cart. Idempotent per `(member or anonymous cart, idempotency_key)` -- a retried request with the same key returns the same order instead of creating a second one. |
+| `GET /api/v1/commerce/orders` | List orders belonging to the signed-in member. |
 | `GET /api/v1/commerce/orders/{id}` | One order (its own cart/member only). |
 | `POST /api/v1/commerce/orders/{id}/payment` | Starts a payment with the configured provider (if any) and returns its redirect/token. |
+| `GET /api/v1/commerce/feed.xml` | Merchant product catalog feed (XML). |
 
 All public routes are rate-limited; writes go through the same CSRF/session
 rules as the rest of the API.
@@ -42,9 +47,16 @@ the shared permission middleware, like every other admin route):
 |---|---|
 | `GET /api/v1/admin/commerce/orders` | read |
 | `GET /api/v1/admin/commerce/orders/{id}` | read |
+| `POST /api/v1/admin/commerce/orders/{id}/refund` | write |
+| `POST /api/v1/admin/commerce/orders/{id}/resolve-refund` | write |
+| `POST /api/v1/admin/commerce/orders/{id}/invoice` | write |
 | `GET /api/v1/admin/commerce/stock` | read |
+| `GET /api/v1/admin/commerce/stock/low` | read |
+| `GET /api/v1/admin/commerce/stock/movements` | read |
 | `POST /api/v1/admin/commerce/stock` | write |
+| `GET /api/v1/admin/commerce/discount-codes` | read |
 | `POST /api/v1/admin/commerce/discount-codes` | write |
+| `DELETE /api/v1/admin/commerce/discount-codes/{code}` | write |
 | `POST /api/v1/admin/commerce/orders/{id}/shipment` | write |
 
 The admin Orders screen (`/admin/commerce`, shown only when the `commerce`

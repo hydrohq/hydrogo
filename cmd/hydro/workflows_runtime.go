@@ -17,6 +17,7 @@ import (
 	"github.com/hydrohq/hydrogo"
 	"github.com/hydrohq/hydrogo/internal/api"
 	"github.com/hydrohq/hydrogo/internal/auth"
+	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/cron"
 	"github.com/hydrohq/hydrogo/internal/database"
 	jobsstore "github.com/hydrohq/hydrogo/internal/jobs/sqlstore"
@@ -169,8 +170,25 @@ func (r workflowRecordAdapter) Update(ctx context.Context, collection, id string
 	if r.app == nil {
 		return errors.New("collections service unavailable")
 	}
-	_, err := r.app.collectionService.UpdateRecord(ctx, collection, id, data)
-	return err
+	return r.app.collectionService.InTransaction(ctx, func(tx collections.Service) error {
+		stored, err := tx.GetRecord(ctx, collection, id)
+		if err != nil {
+			return err
+		}
+		merged := make(map[string]any, len(stored.Data)+len(data))
+		for k, v := range stored.Data {
+			merged[k] = v
+		}
+		for k, v := range data {
+			if v == nil {
+				delete(merged, k)
+			} else {
+				merged[k] = v
+			}
+		}
+		_, err = tx.UpdateRecordVersion(ctx, collection, id, merged, stored.Version)
+		return err
+	})
 }
 
 type workflowGoActionAdapter struct {
@@ -212,6 +230,13 @@ func (a *serveApp) workflowRoutes() []router.Route {
 			Handler:    handler,
 		}
 	}
+	approvalRoute := func(pattern string, handler http.HandlerFunc) router.Route {
+		return router.Route{
+			Pattern: pattern,
+			Access:  router.Protected,
+			Handler: handler,
+		}
+	}
 	return []router.Route{
 		protected("GET /api/v1/admin/workflows", a.adminWorkflowsListHandler),
 		protected("POST /api/v1/admin/workflows", a.adminWorkflowCreateHandler),
@@ -225,10 +250,10 @@ func (a *serveApp) workflowRoutes() []router.Route {
 		protected("POST /api/v1/admin/workflows/{id}/versions/{version}/restore", a.adminWorkflowRestoreVersionHandler),
 		protected("POST /api/v1/admin/workflows/{id}/trigger", a.adminWorkflowTriggerHandler),
 		protected("POST /api/v1/admin/workflows/runs/{id}/replay", a.adminWorkflowReplayHandler),
-		protected("GET /api/v1/admin/approvals", a.adminApprovalsListHandler),
-		protected("GET /api/v1/admin/approvals/{id}", a.adminApprovalGetHandler),
-		protected("POST /api/v1/admin/approvals/{id}/approve", a.adminApprovalDecideHandler(workflows.ApprovalDecisionApprove)),
-		protected("POST /api/v1/admin/approvals/{id}/reject", a.adminApprovalDecideHandler(workflows.ApprovalDecisionReject)),
+		approvalRoute("GET /api/v1/admin/approvals", a.adminApprovalsListHandler),
+		approvalRoute("GET /api/v1/admin/approvals/{id}", a.adminApprovalGetHandler),
+		approvalRoute("POST /api/v1/admin/approvals/{id}/approve", a.adminApprovalDecideHandler(workflows.ApprovalDecisionApprove)),
+		approvalRoute("POST /api/v1/admin/approvals/{id}/reject", a.adminApprovalDecideHandler(workflows.ApprovalDecisionReject)),
 	}
 }
 
@@ -312,7 +337,11 @@ func (a *serveApp) adminWorkflowTriggerHandler(w http.ResponseWriter, r *http.Re
 	}
 	payload, useDraft, err := decodeWorkflowTriggerRequest(r)
 	if err != nil {
-		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
+		status := http.StatusBadRequest
+		if errors.Is(err, errWorkflowBodyTooLarge) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		api.WriteError(w, r, status, err.Error(), nil)
 		return
 	}
 	if useDraft {
@@ -387,10 +416,15 @@ func (a *serveApp) adminWorkflowReplayHandler(w http.ResponseWriter, r *http.Req
 	api.WriteData(w, http.StatusOK, map[string]any{"run": run}, nil)
 }
 
+var errWorkflowBodyTooLarge = errors.New("request body exceeds size limit")
+
 func decodeWorkflowTriggerRequest(r *http.Request) (map[string]any, bool, error) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxWorkflowTriggerBodyBytes))
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxWorkflowTriggerBodyBytes+1))
 	if err != nil {
 		return nil, false, errors.New("could not read request body")
+	}
+	if int64(len(body)) > maxWorkflowTriggerBodyBytes {
+		return nil, false, errWorkflowBodyTooLarge
 	}
 	trimmed := strings.TrimSpace(string(body))
 	if trimmed == "" || trimmed == "{}" {
