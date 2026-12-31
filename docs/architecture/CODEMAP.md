@@ -16,7 +16,7 @@ Read this first when you are new to the code or an AI assistant asked to change 
 | `other` | 5 | Embedded assets, migrations, benchmarks, and public test harness. |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
 | `tests` | 3 | Contract and end-to-end tests. |
-| `tools` | 15 | Repository guards and developer tooling. |
+| `tools` | 16 | Repository guards and developer tooling. |
 
 ## How layers import each other
 
@@ -248,6 +248,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `tools/openapidiff`: Command openapidiff detects breaking changes between OpenAPI baselines and generated specs. (in 0, out 0)
 - `tools/release-manifest`: Command release-manifest builds and Ed25519-signs a HydroGo hydro-update.json manifest. (in 0, out 1)
 - `tools/sbom`: Command sbom writes a deterministic SPDX 2.3 document for the Go module graph. (in 0, out 0)
+- `tools/testguard`: Command testguard enforces HydroGo's permanent test-with-feature and coverage-ratchet rules across Go, Admin SPA, Client SDK, and E2E suites. (in 0, out 0)
 
 ## Third-party dependencies
 

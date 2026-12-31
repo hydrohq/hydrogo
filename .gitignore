@@ -46,6 +46,7 @@ examples/boutique-starter/.vite/
 /tmp/
 /.tmp/
 /coverage/
+admin/coverage/
 *.test
 *.exe
 *.exe~

@@ -17,6 +17,7 @@ test.describe("HydroGo Admin SPA", () => {
     const email = process.env.HYDRO_ADMIN_EMAIL || process.env.HYDRO_E2E_ADMIN_EMAIL;
     const password = process.env.HYDRO_ADMIN_PASSWORD || process.env.HYDRO_E2E_ADMIN_PASSWORD;
 
+    // testguard:allow-skip optional live-credential spec
     test.skip(!email || !password, "Admin credentials required for authenticated journey");
 
     await page.goto("/admin/#/login");

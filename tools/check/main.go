@@ -28,13 +28,7 @@ type step struct {
 	check func(output string) error
 }
 
-func main() {
-	short := flag.Bool("short", false, "skip the test suite")
-	e2e := flag.Bool("e2e", false, "also run the browser journeys (needs Playwright's Chromium: npx playwright install chromium)")
-	audit := flag.Bool("audit", false, "also scan Go and npm dependencies for known vulnerabilities (needs network access)")
-	bench := flag.Bool("bench", false, "also run performance and load benchmark suite")
-	flag.Parse()
-
+func buildSteps(short, e2e, coverage, audit, bench bool, diffBase string) []step {
 	steps := []step{
 		{name: "build", args: []string{"go", "build", "./..."}},
 		{name: "vet", args: []string{"go", "vet", "./..."}},
@@ -45,6 +39,7 @@ func main() {
 			return nil
 		}},
 		{name: "code shape (HTML in Go strings, file size)", args: []string{"go", "run", "./tools/codeguard"}},
+		{name: "test guard (no unguarded skips or .only)", args: []string{"go", "run", "./tools/testguard", "-antiskip"}},
 		{name: "admin markup sinks (raw HTML, injected markup)", args: []string{"go", "run", "./tools/htmlguard"}},
 		{name: "admin confirm guard (destructive UI actions)", args: []string{"go", "run", "./tools/confirmguard"}},
 		{name: "migrations", args: []string{"go", "run", "./tools/migrationguard", "-root", "migrations"}},
@@ -53,7 +48,10 @@ func main() {
 			"-deny-modules-root", "internal",
 		}},
 	}
-	if !*short {
+	if strings.TrimSpace(diffBase) != "" {
+		steps = append(steps, step{name: "test guard diff (" + strings.TrimSpace(diffBase) + ")", args: []string{"go", "run", "./tools/testguard", "-diff-base", strings.TrimSpace(diffBase)}})
+	}
+	if !short {
 		steps = append(steps, step{name: "tests", args: []string{"go", "test", "./...", "-count=1", "-timeout=10m"}},
 			// The real binary against a throw-away project: the security promises and
 			// the API's speed on 10,000 records. About 20 seconds, no credentials.
@@ -67,23 +65,48 @@ func main() {
 			npm = "npm.cmd"
 		}
 		if _, err := exec.LookPath(npm); err == nil {
+			adminTestArgs := []string{npm, "test"}
+			clientTestArgs := []string{npm, "test"}
+			if coverage {
+				adminTestArgs = []string{npm, "run", "test:coverage"}
+				clientTestArgs = []string{npm, "run", "test:coverage"}
+			}
 			steps = append(steps,
 				step{name: "admin svelte-check", dir: "admin", args: []string{npm, "run", "check"}},
-				step{name: "admin unit tests", dir: "admin", args: []string{npm, "test"}},
+				step{name: "admin unit tests", dir: "admin", args: adminTestArgs},
 				step{name: "admin build", dir: "admin", args: []string{npm, "run", "build"}},
+				step{name: "client SDK contract tests", dir: "packages/client", args: clientTestArgs},
 			)
-			if *e2e {
+			if e2e {
 				steps = append(steps, e2eSteps(npm)...)
 			}
 		}
+		if coverage {
+			steps = append(steps, step{name: "Go coverage baseline ratchet", args: []string{"go", "run", "./tools/testguard", "-coverage"}})
+		}
+	} else if coverage {
+		steps = append(steps, step{name: "Go coverage baseline ratchet", args: []string{"go", "run", "./tools/testguard", "-coverage"}})
 	}
 
-	if *audit {
+	if audit {
 		steps = append(steps, auditSteps()...)
 	}
-	if *bench {
+	if bench {
 		steps = append(steps, step{name: "benchmarks (load & concurrency suite)", args: []string{"go", "run", "./tools/bench"}})
 	}
+	return steps
+}
+
+func main() {
+	short := flag.Bool("short", false, "skip the test suite")
+	e2e := flag.Bool("e2e", false, "also run the browser journeys (needs Playwright's Chromium: npx playwright install chromium)")
+	coverage := flag.Bool("coverage", false, "also enforce full-repo Go, Admin SPA, and Client SDK coverage baselines")
+	diffBase := flag.String("diff-base", "", "enforce test-with-change and diff-line coverage rules against this git ref (e.g. origin/main)")
+	audit := flag.Bool("audit", false, "also scan Go and npm dependencies for known vulnerabilities (needs network access)")
+	bench := flag.Bool("bench", false, "also run performance and load benchmark suite")
+	flag.Parse()
+
+	steps := buildSteps(*short, *e2e, *coverage, *audit, *bench, *diffBase)
 
 	started := time.Now()
 	childEnv := resolvedTempEnv()

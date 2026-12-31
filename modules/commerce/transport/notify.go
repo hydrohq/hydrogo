@@ -21,14 +21,25 @@ type OrderReader interface {
 const maxConcurrentNotifications = 32
 
 var (
-	notificationWG  sync.WaitGroup
-	notificationSem = make(chan struct{}, maxConcurrentNotifications)
+	notificationMu     sync.Mutex
+	notificationActive int
+	notificationDone   chan struct{}
+	notificationSem    = make(chan struct{}, maxConcurrentNotifications)
 )
 
 // WaitNotifications blocks until all in-flight asynchronous notifications complete.
 // Intended for tests and graceful shutdown.
 func WaitNotifications() {
-	notificationWG.Wait()
+	for {
+		notificationMu.Lock()
+		if notificationActive == 0 {
+			notificationMu.Unlock()
+			return
+		}
+		done := notificationDone
+		notificationMu.Unlock()
+		<-done
+	}
 }
 
 // WaitNotificationsTimeout blocks until all in-flight notifications finish or
@@ -37,18 +48,21 @@ func WaitNotificationsTimeout(timeout time.Duration) bool {
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-	done := make(chan struct{})
-	go func() {
-		notificationWG.Wait()
-		close(done)
-	}()
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
-	select {
-	case <-done:
-		return true
-	case <-timer.C:
-		return false
+	for {
+		notificationMu.Lock()
+		if notificationActive == 0 {
+			notificationMu.Unlock()
+			return true
+		}
+		done := notificationDone
+		notificationMu.Unlock()
+		select {
+		case <-done:
+		case <-timer.C:
+			return false
+		}
 	}
 }
 
@@ -65,10 +79,23 @@ func goNotification(logger *slog.Logger, fn func()) {
 		logger.Warn("commerce notification dropped: concurrency limit reached", "limit", maxConcurrentNotifications)
 		return
 	}
-	notificationWG.Add(1)
+	notificationMu.Lock()
+	if notificationActive == 0 {
+		notificationDone = make(chan struct{})
+	}
+	notificationActive++
+	notificationMu.Unlock()
 	go func() {
-		defer func() { <-notificationSem }()
-		defer notificationWG.Done()
+		defer func() {
+			<-notificationSem
+			notificationMu.Lock()
+			notificationActive--
+			if notificationActive == 0 && notificationDone != nil {
+				close(notificationDone)
+				notificationDone = nil
+			}
+			notificationMu.Unlock()
+		}()
 		defer func() {
 			if value := recover(); value != nil {
 				if logger == nil {
