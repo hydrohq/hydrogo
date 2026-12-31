@@ -35,14 +35,17 @@ func (h *Handler) toolListContentTypes(ctx context.Context) (ToolCallResult, err
 
 func (h *Handler) toolDefineContentType(ctx context.Context, args json.RawMessage) (ToolCallResult, error) {
 	var input struct {
-		ID             string               `json:"id"`
-		Name           string               `json:"name"`
-		Label          string               `json:"label"`
-		Description    string               `json:"description"`
-		Public         bool                 `json:"public"`
-		Drafts         bool                 `json:"drafts"`
-		Fields         []contenttypes.Field `json:"fields"`
-		DefinitionYAML string               `json:"definition_yaml"`
+		ID          string `json:"id"`
+		Name        string `json:"name"`
+		Label       string `json:"label"`
+		Description string `json:"description"`
+		Public      bool   `json:"public"`
+		Drafts      bool   `json:"drafts"`
+		Fields      []struct {
+			contenttypes.Field
+			Name string `json:"name"`
+		} `json:"fields"`
+		DefinitionYAML string `json:"definition_yaml"`
 	}
 
 	if err := json.Unmarshal(args, &input); err != nil {
@@ -64,13 +67,21 @@ func (h *Handler) toolDefineContentType(ctx context.Context, args json.RawMessag
 		if lbl == "" {
 			lbl = input.Name
 		}
+		fields := make([]contenttypes.Field, 0, len(input.Fields))
+		for _, rf := range input.Fields {
+			f := rf.Field
+			if f.Label == "" && rf.Name != "" {
+				f.Label = rf.Name
+			}
+			fields = append(fields, f)
+		}
 		def = contenttypes.Definition{
 			ID:          id,
 			Label:       lbl,
 			Description: input.Description,
 			Public:      input.Public,
 			Drafts:      input.Drafts,
-			Fields:      input.Fields,
+			Fields:      fields,
 		}
 	}
 
@@ -171,17 +182,41 @@ func (h *Handler) toolQueryCollection(ctx context.Context, args json.RawMessage)
 		}
 	}
 
+	statusFilter := strings.TrimSpace(input.Status)
+	if statusFilter != "" && !strings.EqualFold(statusFilter, "all") {
+		stateField := "status"
+		if hasDef && def.States != nil && def.States.Field != "" {
+			stateField = def.States.Field
+		}
+		q.Where = append(q.Where, collections.Condition{Field: stateField, Op: collections.Equals, Value: statusFilter})
+	}
 	records, err := h.cfg.CollectionService.QueryRecords(ctx, input.Type, q)
 	if err != nil {
 		return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: fmt.Sprintf("query error: %v", err)}}}, nil
 	}
-	if hasDef {
+	searchLower := strings.ToLower(strings.TrimSpace(input.Search))
+	if hasDef || searchLower != "" {
 		filtered := make([]collections.Record, 0, len(records))
 		for _, rec := range records {
-			if policy.IsOwnerRestricted(def) && !policy.OwnsRecord(def, rec) {
+			if hasDef && policy.IsOwnerRestricted(def) && !policy.OwnsRecord(def, rec) {
 				continue
 			}
-			filtered = append(filtered, policy.RedactRecord(def, rec))
+			if hasDef {
+				rec = policy.RedactRecord(def, rec)
+			}
+			if searchLower != "" {
+				matched := false
+				for _, v := range rec.Data {
+					if str, ok := v.(string); ok && strings.Contains(strings.ToLower(str), searchLower) {
+						matched = true
+						break
+					}
+				}
+				if !matched {
+					continue
+				}
+			}
+			filtered = append(filtered, rec)
 		}
 		records = filtered
 	}
@@ -264,11 +299,22 @@ func (h *Handler) toolMutateRecord(ctx context.Context, args json.RawMessage) (T
 		if input.ID == "" {
 			return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: "id is required for update"}}}, nil
 		}
-		data := make(map[string]any, len(input.Data))
-		for k, v := range input.Data {
+		existing, gErr := h.cfg.CollectionService.GetRecord(ctx, input.Type, input.ID)
+		if gErr != nil {
+			return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: gErr.Error()}}}, nil
+		}
+		data := make(map[string]any, len(existing.Data)+len(input.Data))
+		for k, v := range existing.Data {
 			data[k] = v
 		}
-		expectedVersion := 0
+		for k, v := range input.Data {
+			if v == nil {
+				delete(data, k)
+			} else {
+				data[k] = v
+			}
+		}
+		expectedVersion := existing.Version
 		if hasDef {
 			if err := policy.ScopeWritePayload(ctx, def, input.ID, data); err != nil {
 				return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: err.Error()}}}, nil
@@ -280,7 +326,9 @@ func (h *Handler) toolMutateRecord(ctx context.Context, args json.RawMessage) (T
 			if err != nil {
 				return ToolCallResult{IsError: true, Content: []ToolContent{{Type: "text", Text: err.Error()}}}, nil
 			}
-			expectedVersion = v
+			if v > 0 {
+				expectedVersion = v
+			}
 		}
 		var (
 			updated collections.Record

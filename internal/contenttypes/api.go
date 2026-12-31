@@ -514,6 +514,13 @@ func serviceFailure(err error, schema collections.Schema) (int, string, map[stri
 		return http.StatusUnprocessableEntity, "transition not allowed: " + text, map[string]string{"_state": text}
 	case errors.Is(err, collections.ErrNoStates), errors.Is(err, collections.ErrNoAmend):
 		return http.StatusNotFound, "not found", nil
+	case errors.Is(err, collections.ErrFXLocked):
+		fields := map[string]string{}
+		if schema.FXLock != nil {
+			fields[schema.FXLock.CurrencyField] = "locked"
+			fields[schema.FXLock.FXRateField] = "locked"
+		}
+		return http.StatusConflict, err.Error(), fields
 	case errors.Is(err, collections.ErrAlreadyAmended):
 		return http.StatusConflict, "record has already been amended", nil
 	case errors.Is(err, collections.ErrAmendNotAllowed):

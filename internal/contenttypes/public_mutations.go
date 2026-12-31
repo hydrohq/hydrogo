@@ -165,13 +165,29 @@ func (p PublicAPI) Update(w http.ResponseWriter, r *http.Request) {
 	for k, v := range payload {
 		merged[k] = v
 	}
+	// Preserve moderation status and owner on public updates so callers cannot
+	// self-publish drafts or reassign ownership.
+	if definition.Drafts {
+		if prev, ok := stored.Data[StatusField]; ok {
+			merged[StatusField] = prev
+		} else {
+			merged[StatusField] = StatusDraft
+		}
+	}
+	if definition.OwnerField != "" {
+		if prev, ok := stored.Data[definition.OwnerField]; ok {
+			merged[definition.OwnerField] = prev
+		} else {
+			delete(merged, definition.OwnerField)
+		}
+	}
 	allowed, err = EvaluateRule(rule, principal, merged, false)
 	if err != nil || !allowed {
 		api.WriteError(w, r, http.StatusForbidden, "updated record violates access rules", nil)
 		return
 	}
 
-	key, err := calendarWriteKey(r, definition, payload)
+	key, err := calendarWriteKey(r, definition, merged)
 	if err != nil {
 		writeCalendarKeyError(w, r, err)
 		return
@@ -192,9 +208,14 @@ func (p PublicAPI) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	record, err := p.Service.UpdateRecord(r.Context(), typeID, id, payload)
+	schema, _ := definition.Schema()
+	merged = toStorage(schema, merged)
+	expectedVersion := stored.Version
+	if v, ok := payload["version"].(float64); ok && int(v) > 0 {
+		expectedVersion = int(v)
+	}
+	record, err := p.Service.UpdateRecordVersion(r.Context(), typeID, id, merged, expectedVersion)
 	if err != nil {
-		schema, _ := definition.Schema()
 		writeServiceError(w, r, err, schema)
 		return
 	}

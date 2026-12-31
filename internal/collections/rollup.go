@@ -198,6 +198,9 @@ func (s Service) adjustParent(ctx context.Context, target rollupParent, deltas m
 		if err := schema.applyComputed(data); err != nil {
 			return err
 		}
+		if err := schema.applyFXConversion(data); err != nil {
+			return err
+		}
 		if err := schema.checkAsserts(data); err != nil {
 			return err
 		}

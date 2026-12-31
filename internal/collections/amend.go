@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // AmendResult holds both records produced by Service.Amend: the cancelled
@@ -165,6 +166,22 @@ func (s Service) Amend(ctx context.Context, collectionID, id string, expectedVer
 				clean[numField] = NextRevisionNumber(numStr)
 			}
 		}
+		now := time.Now()
+		for _, seq := range schema.sequenceFields() {
+			if seq.ID == numField {
+				continue
+			}
+			numbers, ok := tx.Repository.(SequenceRepository)
+			if !ok {
+				return ErrNoTransactions
+			}
+			scope := seq.Sequence.Scope(now)
+			n, err := numbers.NextSequence(ctx, collectionID, seq.ID, scope)
+			if err != nil {
+				return err
+			}
+			clean[seq.ID] = seq.Sequence.Format(scope, n)
+		}
 		clean[machine.Field] = machine.Initial
 		clean[afName] = id
 		if err := schema.carryRollups(clean, nil); err != nil {
@@ -186,7 +203,22 @@ func (s Service) Amend(ctx context.Context, collectionID, id string, expectedVer
 		if !hasField(unique, afName) {
 			unique = append(unique, Field{ID: afName, Unique: true})
 		}
-		amended, err := tx.Repository.SaveRecord(ctx, collectionID, "", clean, unique, 0)
+		toStore := maps.Clone(clean)
+		if tx.KeyProvider != nil {
+			toStore, err = EncryptRecordData(schema, tx.KeyProvider, contextTenantID(ctx), toStore)
+			if err != nil {
+				return err
+			}
+		}
+		saveDraft := func(inner Service) (Record, error) {
+			return inner.Repository.SaveRecord(ctx, collectionID, "", toStore, unique, 0)
+		}
+		var amended Record
+		if len(schema.RollupParents) > 0 {
+			amended, err = tx.withRollups(ctx, schema, "", saveDraft)
+		} else {
+			amended, err = saveDraft(tx)
+		}
 		if err != nil {
 			if errors.Is(err, ErrUniqueValue) {
 				if dup, qErr := tx.Repository.QueryRecords(ctx, collectionID, Query{
@@ -197,6 +229,12 @@ func (s Service) Amend(ctx context.Context, collectionID, id string, expectedVer
 				}
 			}
 			return err
+		}
+		amended.Data = clean
+		if tx.Hooks != nil && tx.Hooks.AfterSaveTx != nil {
+			if err := tx.Hooks.AfterSaveTx(ctx, amended); err != nil {
+				return err
+			}
 		}
 		result = AmendResult{Cancelled: cancelled, Amended: amended}
 		return nil

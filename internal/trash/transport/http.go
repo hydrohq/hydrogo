@@ -61,6 +61,9 @@ func (h Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]trashEntry, 0, len(entries))
 	for _, entry := range entries {
+		if !entry.Trashed {
+			continue
+		}
 		if kind != "" && entry.Kind != kind {
 			continue
 		}

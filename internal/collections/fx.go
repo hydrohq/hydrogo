@@ -45,7 +45,7 @@ func (s Schema) validateFXLock() error {
 			return ErrInvalidSchema
 		}
 		base, ok := s.fieldByID(fx.BaseAmountField)
-		if !ok || base.Kind != Number || base.Decimals == nil || base.Required || base.Computed != "" || base.Rollup != nil || base.Sequence != nil {
+		if !ok || base.Kind != Number || base.Decimals == nil || base.Required || base.Computed != "" || base.Rollup != nil || base.Sequence != nil || s.lineRollupFields()[fx.BaseAmountField] {
 			return ErrInvalidSchema
 		}
 	} else if fx.AmountField != "" {
@@ -55,8 +55,16 @@ func (s Schema) validateFXLock() error {
 		if s.States == nil {
 			return ErrInvalidSchema
 		}
+		stateField, ok := s.fieldByID(s.States.Field)
+		if !ok {
+			return ErrInvalidSchema
+		}
+		allowed := make(map[string]bool, len(stateField.Options))
+		for _, opt := range stateField.Options {
+			allowed[opt] = true
+		}
 		for _, st := range fx.LockStates {
-			if st == "" {
+			if st == "" || !allowed[st] {
 				return ErrInvalidSchema
 			}
 		}

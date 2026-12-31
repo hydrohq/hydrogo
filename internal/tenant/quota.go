@@ -156,23 +156,29 @@ func GetTenantUsage(ctx context.Context, db SQLExecutor, dialect string, tenantI
 	// 1. Media Assets Storage
 	var assetBytes int64
 	var totalAssets int64
-	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0), COUNT(*) FROM media_assets WHERE tenant_id = `+p1+` AND deleted_at IS NULL`, tenantID).Scan(&assetBytes, &totalAssets); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0), COUNT(*) FROM media_assets WHERE tenant_id = `+p1+` AND deleted_at IS NULL`, tenantID).Scan(&assetBytes, &totalAssets); err != nil && !isMissingTableError(err) {
 		return usage, fmt.Errorf("tenant usage: media assets: %w", err)
 	}
 
 	// 2. Media Variants Storage
 	var variantBytes int64
-	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM media_variants WHERE tenant_id = `+p1, tenantID).Scan(&variantBytes); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM media_variants WHERE tenant_id = `+p1, tenantID).Scan(&variantBytes); err != nil && !isMissingTableError(err) {
 		return usage, fmt.Errorf("tenant usage: media variants: %w", err)
 	}
 
-	// 3. Collection Records Count
+	// 3. Collection Attachments Storage
+	var attachmentBytes int64
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM content_attachments WHERE tenant_id = `+p1, tenantID).Scan(&attachmentBytes); err != nil && !isMissingTableError(err) {
+		return usage, fmt.Errorf("tenant usage: content attachments: %w", err)
+	}
+
+	// 4. Collection Records Count
 	var totalRecords int64
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM hydro_collection_records WHERE tenant_id = `+p1, tenantID).Scan(&totalRecords); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM hydro_collection_records WHERE tenant_id = `+p1, tenantID).Scan(&totalRecords); err != nil && !isMissingTableError(err) {
 		return usage, fmt.Errorf("tenant usage: collection records: %w", err)
 	}
 
-	usage.StorageBytes = assetBytes + variantBytes
+	usage.StorageBytes = assetBytes + variantBytes + attachmentBytes
 	usage.TotalMediaAssets = totalAssets
 	usage.TotalRecords = totalRecords
 

@@ -2,6 +2,7 @@ package sqlstore
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"sort"
 	"strings"
@@ -41,51 +42,61 @@ func (s Store) List(ctx context.Context, limit int) ([]trash.Entry, error) {
 		{trash.Media, "media_assets", "original_filename"},
 	}
 	items := make([]trash.Entry, 0)
-	for _, source := range queries {
-		if !s.Enabled[source.kind] {
-			continue
-		}
-		for _, trashed := range []bool{false, true} {
-			query := "SELECT id," + source.label + ",deleted_at FROM " + source.table + " WHERE deleted_at IS "
-			if trashed {
-				query += "NOT NULL"
-			} else {
-				query += "NULL"
+	run := func(qe database.QueryExecutor) error {
+		for _, source := range queries {
+			if !s.Enabled[source.kind] {
+				continue
 			}
-			args := []any{}
-			if scoped {
-				query += " AND tenant_id=" + s.p(1)
-				args = append(args, tenantID)
-			}
-			if trashed {
-				query += " AND deleted_at >= " + s.p(len(args)+1)
-				cutoff := time.Now().UTC().Add(-trash.Retention)
-				args = append(args, s.dbTimeValue(cutoff))
-			}
-			query += " ORDER BY created_at DESC, id ASC LIMIT " + s.p(len(args)+1)
-			args = append(args, limit)
-			rows, err := s.DB.QueryContext(ctx, query, args...)
-			if err != nil {
-				return nil, err
-			}
-			for rows.Next() {
-				var item trash.Entry
-				var deleted any
-				item.Kind, item.Trashed = source.kind, trashed
-				if err := rows.Scan(&item.ID, &item.Label, &deleted); err != nil {
-					_ = rows.Close()
-					return nil, err
+			for _, trashed := range []bool{false, true} {
+				query := "SELECT id," + source.label + ",deleted_at FROM " + source.table + " WHERE deleted_at IS "
+				if trashed {
+					query += "NOT NULL"
+				} else {
+					query += "NULL"
 				}
-				item.Label = safeLabel(source.kind, item.Label)
-				item.DeletedAt = parseTime(deleted)
-				items = append(items, item)
-			}
-			if err := rows.Err(); err != nil {
+				args := []any{}
+				if scoped {
+					query += " AND tenant_id=" + s.p(1)
+					args = append(args, tenantID)
+				}
+				if trashed {
+					query += " AND deleted_at >= " + s.p(len(args)+1)
+					cutoff := time.Now().UTC().Add(-trash.Retention)
+					args = append(args, s.dbTimeValue(cutoff))
+				}
+				query += " ORDER BY created_at DESC, id ASC LIMIT " + s.p(len(args)+1)
+				args = append(args, limit)
+				rows, err := qe.QueryContext(ctx, query, args...)
+				if err != nil {
+					return err
+				}
+				for rows.Next() {
+					var item trash.Entry
+					var deleted any
+					item.Kind, item.Trashed = source.kind, trashed
+					if err := rows.Scan(&item.ID, &item.Label, &deleted); err != nil {
+						_ = rows.Close()
+						return err
+					}
+					item.Label = safeLabel(source.kind, item.Label)
+					item.DeletedAt = parseTime(deleted)
+					items = append(items, item)
+				}
+				if err := rows.Err(); err != nil {
+					_ = rows.Close()
+					return err
+				}
 				_ = rows.Close()
-				return nil, err
 			}
-			_ = rows.Close()
 		}
+		return nil
+	}
+	if dbHandle, ok := s.DB.(*sql.DB); ok && s.Dialect == database.Postgres {
+		if err := database.NewTenantTransactor(dbHandle, s.Dialect, s.RequireTenantScope).WithinQuery(ctx, run); err != nil {
+			return nil, err
+		}
+	} else if err := run(s.DB); err != nil {
+		return nil, err
 	}
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Trashed != items[j].Trashed {
@@ -100,10 +111,20 @@ func (s Store) List(ctx context.Context, limit int) ([]trash.Entry, error) {
 }
 
 func (s Store) Move(ctx context.Context, kind trash.Kind, id string, now time.Time) error {
+	if dbHandle, ok := s.DB.(*sql.DB); ok && s.Dialect == database.Postgres {
+		return database.NewTenantTransactor(dbHandle, s.Dialect, s.RequireTenantScope).Within(ctx, func(tx database.Executor) error {
+			return s.update(ctx, tx, kind, id, `deleted_at=`+s.p(1), now)
+		})
+	}
 	return s.update(ctx, s.DB, kind, id, `deleted_at=`+s.p(1), now)
 }
 
 func (s Store) Restore(ctx context.Context, kind trash.Kind, id string, cutoff time.Time) error {
+	if dbHandle, ok := s.DB.(*sql.DB); ok && s.Dialect == database.Postgres {
+		return database.NewTenantTransactor(dbHandle, s.Dialect, s.RequireTenantScope).Within(ctx, func(tx database.Executor) error {
+			return s.update(ctx, tx, kind, id, `deleted_at=NULL`, cutoff)
+		})
+	}
 	return s.update(ctx, s.DB, kind, id, `deleted_at=NULL`, cutoff)
 }
 
@@ -178,7 +199,7 @@ func (s Store) p(n int) string {
 func (s Store) dbTimeValue(t time.Time) any {
 	t = t.UTC()
 	if s.Dialect == database.SQLite {
-		return t.Format(time.RFC3339Nano)
+		return t.Format("2006-01-02T15:04:05.000000000Z")
 	}
 	return t
 }

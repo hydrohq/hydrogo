@@ -185,9 +185,13 @@ func (h AdminSearchHandler) readSource(ctx context.Context, source adminSearchSo
 	}
 	matchExpression := "COALESCE(" + source.title + ",'')"
 	if source.body != "" {
-		matchExpression += " || ' ' || COALESCE(" + source.body + ",'')"
+		if h.Dialect == database.MySQL {
+			matchExpression = "CONCAT(COALESCE(" + source.title + ",''), ' ', COALESCE(" + source.body + ",''))"
+		} else {
+			matchExpression += " || ' ' || COALESCE(" + source.body + ",'')"
+		}
 	}
-	conditions, terms := h.likeTerms(matchExpression, searchQuery.Text)
+	conditions, terms := h.likeTerms(matchExpression, searchQuery.Text, len(args)+1)
 	if len(conditions) > 0 {
 		query += " AND (" + strings.Join(conditions, " OR ") + ")"
 		args = append(args, terms...)
@@ -215,7 +219,7 @@ func (h AdminSearchHandler) readSettings(ctx context.Context, tenantID, searchTe
 		query += " AND tenant_id=" + h.placeholder(1)
 		args = append(args, tenantID)
 	}
-	conditions, terms := h.likeTerms("COALESCE(key,'')", searchText)
+	conditions, terms := h.likeTerms("COALESCE(key,'')", searchText, len(args)+1)
 	if len(conditions) > 0 {
 		query += " AND (" + strings.Join(conditions, " OR ") + ")"
 		args = append(args, terms...)
@@ -227,17 +231,17 @@ func (h AdminSearchHandler) readSettings(ctx context.Context, tenantID, searchTe
 	}
 	items := make([]adminSearchItem, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, adminSearchItem{ID: "setting:" + row.title, Title: row.title, Badge: "Ayar", Href: "/admin/site"})
+		items = append(items, adminSearchItem{ID: "setting:" + row.title, Title: row.title, Badge: "Setting", Href: "/admin/site"})
 	}
 	return items, nil
 }
 
-func (h AdminSearchHandler) likeTerms(expression, searchText string) ([]string, []any) {
+func (h AdminSearchHandler) likeTerms(expression, searchText string, startIndex int) ([]string, []any) {
 	terms := tokenize(strings.ToLower(searchText))
 	conditions := make([]string, 0, len(terms))
 	args := make([]any, 0, len(terms))
 	for _, term := range terms {
-		conditions = append(conditions, "LOWER("+expression+") LIKE "+h.placeholder(len(args)+1)+" ESCAPE '!'")
+		conditions = append(conditions, "LOWER("+expression+") LIKE "+h.placeholder(startIndex+len(args))+" ESCAPE '!'")
 		args = append(args, "%"+strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(term)+"%")
 	}
 	return conditions, args
@@ -246,6 +250,26 @@ func (h AdminSearchHandler) likeTerms(expression, searchText string) ([]string, 
 type adminSearchRow struct{ id, locale, title, body string }
 
 func (h AdminSearchHandler) query(ctx context.Context, statement string, args ...any) ([]adminSearchRow, error) {
+	if dbHandle, ok := h.DB.(*sql.DB); ok && h.Dialect == database.Postgres {
+		var result []adminSearchRow
+		err := database.NewTenantTransactor(dbHandle, h.Dialect, h.RequireTenantScope).WithinQuery(ctx, func(qe database.QueryExecutor) error {
+			rows, qErr := qe.QueryContext(ctx, statement, args...)
+			if qErr != nil {
+				return qErr
+			}
+			defer rows.Close()
+			result = make([]adminSearchRow, 0, 64)
+			for rows.Next() {
+				var item adminSearchRow
+				if scanErr := rows.Scan(&item.id, &item.locale, &item.title, &item.body); scanErr != nil {
+					return scanErr
+				}
+				result = append(result, item)
+			}
+			return rows.Err()
+		})
+		return result, err
+	}
 	queryer, ok := h.DB.(interface {
 		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	})

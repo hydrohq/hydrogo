@@ -178,8 +178,8 @@ func TestPatchRecordInlineEditAndSemanticValidation(t *testing.T) {
 		t.Fatalf("expected 200 state transition, got %d: %s", wState.Code, wState.Body.String())
 	}
 	wLocked := call(http.MethodPatch, path, `{"fields":{"locked_note":"blocked"},"version":4}`, nil, nil)
-	if wLocked.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 read_only_when lock, got %d: %s", wLocked.Code, wLocked.Body.String())
+	if wLocked.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 read_only_when lock, got %d: %s", wLocked.Code, wLocked.Body.String())
 	}
 
 	// Field-level permission rejects PATCH when caller lacks f.Permission.

@@ -135,9 +135,25 @@ func (p PublicAPI) Batch(w http.ResponseWriter, r *http.Request) {
 					fmt.Errorf("operations[%d]: create not allowed by access rules", index)
 			}
 			if def.Drafts {
-				if _, ok := op.Fields[StatusField]; !ok {
-					op.Fields[StatusField] = StatusDraft
+				op.Fields[StatusField] = StatusDraft
+			}
+			for _, field := range def.Fields {
+				if field.WritePermission != "" {
+					if _, present := op.Fields[field.ID]; present {
+						return PublicBatchItemResult{Index: index, Action: "create", Type: op.Type, Status: http.StatusForbidden, Error: "forbidden"},
+							fmt.Errorf("operations[%d]: field %s is not writable", index, field.ID)
+					}
 				}
+			}
+			if def.OwnerField != "" {
+				if principal.IsMember && principal.Email != "" {
+					op.Fields[def.OwnerField] = principal.Email
+				} else {
+					delete(op.Fields, def.OwnerField)
+				}
+			}
+			if s, sErr := svc.GetSchema(r.Context(), op.Type); sErr == nil {
+				op.Fields = toStorage(s, op.Fields)
 			}
 			record, err := svc.CreateRecord(r.Context(), op.Type, op.Fields)
 			if err != nil {
@@ -164,6 +180,14 @@ func (p PublicAPI) Batch(w http.ResponseWriter, r *http.Request) {
 				return PublicBatchItemResult{Index: index, Action: "update", Type: op.Type, ID: op.ID, Status: http.StatusForbidden, Error: "update not allowed by access rules"},
 					fmt.Errorf("operations[%d]: update not allowed by access rules", index)
 			}
+			for _, field := range def.Fields {
+				if field.WritePermission != "" {
+					if _, present := op.Fields[field.ID]; present {
+						return PublicBatchItemResult{Index: index, Action: "update", Type: op.Type, ID: op.ID, Status: http.StatusForbidden, Error: "forbidden"},
+							fmt.Errorf("operations[%d]: field %s is not writable", index, field.ID)
+					}
+				}
+			}
 			merged := make(map[string]any, len(stored.Data)+len(op.Fields))
 			for k, v := range stored.Data {
 				merged[k] = v
@@ -171,12 +195,33 @@ func (p PublicAPI) Batch(w http.ResponseWriter, r *http.Request) {
 			for k, v := range op.Fields {
 				merged[k] = v
 			}
+			if def.Drafts {
+				if prev, ok := stored.Data[StatusField]; ok {
+					merged[StatusField] = prev
+				} else {
+					merged[StatusField] = StatusDraft
+				}
+			}
+			if def.OwnerField != "" {
+				if prev, ok := stored.Data[def.OwnerField]; ok {
+					merged[def.OwnerField] = prev
+				} else {
+					delete(merged, def.OwnerField)
+				}
+			}
 			allowed, err = EvaluateRule(rule, principal, merged, false)
 			if err != nil || !allowed {
 				return PublicBatchItemResult{Index: index, Action: "update", Type: op.Type, ID: op.ID, Status: http.StatusForbidden, Error: "updated record violates access rules"},
 					fmt.Errorf("operations[%d]: updated record violates access rules", index)
 			}
-			record, err := svc.UpdateRecord(r.Context(), op.Type, op.ID, op.Fields)
+			if s, sErr := svc.GetSchema(r.Context(), op.Type); sErr == nil {
+				merged = toStorage(s, merged)
+			}
+			expectedVersion := op.Version
+			if expectedVersion < 1 {
+				expectedVersion = stored.Version
+			}
+			record, err := svc.UpdateRecordVersion(r.Context(), op.Type, op.ID, merged, expectedVersion)
 			if err != nil {
 				return failed(PublicBatchItemResult{Index: index, Action: "update", Type: op.Type, ID: op.ID}, err),
 					fmt.Errorf("operations[%d]: %w", index, err)

@@ -12,9 +12,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
+
+var snapshotIdentPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
+func validSnapshotIdent(name string) bool {
+	return snapshotIdentPattern.MatchString(name)
+}
 
 var (
 	ErrInvalidSnapshot = errors.New("invalid tenant snapshot archive")
@@ -113,6 +121,10 @@ func ExportSnapshot(ctx context.Context, db SQLExecutor, dialect string, tenantI
 				rowMap[col] = val
 			}
 			tableRows = append(tableRows, rowMap)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
 		}
 		_ = rows.Close()
 
@@ -240,37 +252,55 @@ func ImportSnapshot(ctx context.Context, db *sql.DB, dialect string, r io.Reader
 		}
 	}
 
+	allowedTables := make(map[string]bool, len(BackfillTables)+1)
+	allowedTables["tenants"] = true
+	for _, t := range BackfillTables {
+		allowedTables[t] = true
+	}
 	for tableName, table := range tables {
 		if len(table.Rows) == 0 {
 			continue
+		}
+		if !allowedTables[tableName] {
+			return nil, fmt.Errorf("%w: disallowed table %q in snapshot", ErrInvalidSnapshot, tableName)
 		}
 
 		for _, row := range table.Rows {
 			row["tenant_id"] = effectiveTenantID
 
 			cols := make([]string, 0, len(row))
-			placeholders := make([]string, 0, len(row))
-			args := make([]any, 0, len(row))
-
-			idx := 1
-			for col, val := range row {
+			for col := range row {
+				if !validSnapshotIdent(col) {
+					return nil, fmt.Errorf("%w: invalid column %q in table %q", ErrInvalidSnapshot, col, tableName)
+				}
 				cols = append(cols, col)
+			}
+			sort.Strings(cols)
+
+			quotedCols := make([]string, 0, len(cols))
+			placeholders := make([]string, 0, len(cols))
+			args := make([]any, 0, len(cols))
+			for i, col := range cols {
+				if dialect == "mysql" {
+					quotedCols = append(quotedCols, "`"+col+"`")
+				} else {
+					quotedCols = append(quotedCols, `"`+col+`"`)
+				}
 				if dialect == "postgres" {
-					placeholders = append(placeholders, fmt.Sprintf("$%d", idx))
+					placeholders = append(placeholders, fmt.Sprintf("$%d", i+1))
 				} else {
 					placeholders = append(placeholders, "?")
 				}
-				args = append(args, val)
-				idx++
+				args = append(args, row[col])
 			}
 
 			var insertStmt string
 			if dialect == "postgres" {
-				insertStmt = fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s) ON CONFLICT DO NOTHING", tableName, strings.Join(cols, ", "), strings.Join(placeholders, ", "))
+				insertStmt = fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s) ON CONFLICT DO NOTHING", tableName, strings.Join(quotedCols, ", "), strings.Join(placeholders, ", "))
 			} else if dialect == "mysql" {
-				insertStmt = fmt.Sprintf("INSERT IGNORE INTO %s (%s) VALUES (%s)", tableName, strings.Join(cols, ", "), strings.Join(placeholders, ", "))
+				insertStmt = fmt.Sprintf("INSERT IGNORE INTO %s (%s) VALUES (%s)", tableName, strings.Join(quotedCols, ", "), strings.Join(placeholders, ", "))
 			} else {
-				insertStmt = fmt.Sprintf("INSERT OR IGNORE INTO %s (%s) VALUES (%s)", tableName, strings.Join(cols, ", "), strings.Join(placeholders, ", "))
+				insertStmt = fmt.Sprintf("INSERT OR IGNORE INTO %s (%s) VALUES (%s)", tableName, strings.Join(quotedCols, ", "), strings.Join(placeholders, ", "))
 			}
 
 			if _, err := tx.ExecContext(ctx, insertStmt, args...); err != nil {

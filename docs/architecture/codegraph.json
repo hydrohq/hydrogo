@@ -1089,7 +1089,7 @@
       "id": "internal/openapi",
       "layer": "internal",
       "doc": "Package openapi builds and serves dynamic OpenAPI specifications from declared content types.",
-      "files": 4,
+      "files": 5,
       "fan_in": 2,
       "fan_out": 1,
       "imports": [

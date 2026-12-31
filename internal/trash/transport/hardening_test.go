@@ -51,8 +51,8 @@ func TestTrashListFilteringPermissionsAndErrors(t *testing.T) {
 	now := time.Now().UTC()
 	repo := &stubTrashRepo{
 		entries: []trash.Entry{
-			{Kind: trash.Pages, ID: "p1", Label: "About", DeletedAt: now},
-			{Kind: trash.Submissions, ID: "s1", Label: "Contact", DeletedAt: now},
+			{Kind: trash.Pages, ID: "p1", Label: "About", Trashed: true, DeletedAt: now},
+			{Kind: trash.Submissions, ID: "s1", Label: "Contact", Trashed: true, DeletedAt: now},
 		},
 	}
 	h := newTrashMux(t, repo, nil)

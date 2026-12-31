@@ -78,53 +78,63 @@ func (h AutocompleteHandler) suggest(ctx context.Context, term, locale, tenantID
 	if err := database.RequireExecutor(h.DB); err != nil {
 		return nil, err
 	}
-	if h.Dialect != database.SQLite && h.Dialect != database.Postgres {
+	if h.Dialect != database.SQLite && h.Dialect != database.Postgres && h.Dialect != database.MySQL {
 		return nil, errors.New("unsupported search database")
 	}
 	pattern := "%" + strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(term) + "%"
 	out := make([]publicSuggestion, 0, 5)
-	for _, source := range []struct {
-		enabled     bool
-		kind, table string
-	}{{h.Modules["pages"], "pages", "pages"}, {h.Modules["news"], "news", "news_items"}} {
-		if !source.enabled {
-			continue
-		}
-		if len(out) >= 5 {
-			break
-		}
-		args := []any{locale, pattern}
-		stmt := "SELECT id,locale,title,slug FROM " + source.table + " WHERE status='published' AND deleted_at IS NULL AND locale=" + h.ph(1) + " AND title LIKE " + h.ph(2) + " ESCAPE '\\'"
-		if source.table == "news_items" {
-			stmt += " AND status='published'"
-		}
-		if tenantID != "" || h.RequireTenantScope {
-			stmt += " AND tenant_id=" + h.ph(3)
-			args = append(args, tenantID)
-		}
-		stmt += " ORDER BY title,id LIMIT " + h.ph(len(args)+1)
-		args = append(args, 5-len(out))
-		rows, err := h.DB.QueryContext(ctx, stmt, args...)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
+	queryer := h.DB
+	run := func(qe database.QueryExecutor) error {
+		for _, source := range []struct {
+			enabled     bool
+			kind, table string
+		}{{h.Modules["pages"], "pages", "pages"}, {h.Modules["news"], "news", "news_items"}} {
+			if !source.enabled {
 				continue
 			}
-			return nil, err
-		}
-		for rows.Next() {
-			var row publicSuggestion
-			row.kind = source.kind
-			if err := rows.Scan(&row.id, &row.locale, &row.title, &row.slug); err != nil {
-				_ = rows.Close()
-				return nil, err
+			if len(out) >= 5 {
+				break
 			}
-			out = append(out, row)
+			args := []any{locale, pattern}
+			stmt := "SELECT id,locale,title,slug FROM " + source.table + " WHERE status='published' AND deleted_at IS NULL AND locale=" + h.ph(1) + " AND title LIKE " + h.ph(2) + " ESCAPE '\\'"
+			if tenantID != "" || h.RequireTenantScope {
+				stmt += " AND tenant_id=" + h.ph(3)
+				args = append(args, tenantID)
+			}
+			stmt += " ORDER BY title,id LIMIT " + h.ph(len(args)+1)
+			args = append(args, 5-len(out))
+			rows, err := qe.QueryContext(ctx, stmt, args...)
+			if err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					continue
+				}
+				return err
+			}
+			for rows.Next() {
+				var row publicSuggestion
+				row.kind = source.kind
+				if err := rows.Scan(&row.id, &row.locale, &row.title, &row.slug); err != nil {
+					_ = rows.Close()
+					return err
+				}
+				out = append(out, row)
+			}
+			err = rows.Err()
+			_ = rows.Close()
+			if err != nil {
+				return err
+			}
 		}
-		err = rows.Err()
-		_ = rows.Close()
-		if err != nil {
+		return nil
+	}
+	if dbHandle, ok := queryer.(*sql.DB); ok && h.Dialect == database.Postgres {
+		if err := database.NewTenantTransactor(dbHandle, h.Dialect, h.RequireTenantScope).WithinQuery(ctx, run); err != nil {
 			return nil, err
 		}
+		return out, nil
+	}
+	if err := run(queryer); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

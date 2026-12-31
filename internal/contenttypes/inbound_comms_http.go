@@ -38,7 +38,29 @@ func (a AdminAPI) ingestInboundComm(w http.ResponseWriter, r *http.Request) {
 	if !api.DecodeJSON(w, r, &req, maxBodyBytes) {
 		return
 	}
-	matches, err := a.InboundComms.Ingest(r.Context(), a.Service, a.types(), req)
+	allDefs := a.types()
+	allowedDefs := make([]Definition, 0, len(allDefs))
+	allowedByID := make(map[string]Definition, len(allDefs))
+	for _, def := range allDefs {
+		if a.allowed(r, def, true, true) {
+			allowedDefs = append(allowedDefs, def)
+			allowedByID[def.ID] = def
+		}
+	}
+	if req.CollectionID != "" {
+		def, ok := allowedByID[req.CollectionID]
+		if !ok {
+			api.WriteError(w, r, http.StatusForbidden, "forbidden", nil)
+			return
+		}
+		if req.RecordID != "" {
+			if subject, restricted := a.restriction(r, def); restricted && !a.owns(r.Context(), def, subject, req.RecordID) {
+				api.WriteError(w, r, http.StatusNotFound, "target record not found", nil)
+				return
+			}
+		}
+	}
+	matches, err := a.InboundComms.Ingest(r.Context(), a.Service, allowedDefs, req)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrInvalidInboundComm):

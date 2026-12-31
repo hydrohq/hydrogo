@@ -145,26 +145,39 @@ func (s Service) RestoreTrashedRecord(ctx context.Context, collectionID, id stri
 				clean[schema.States.Field] = schema.States.Initial
 			}
 		}
+		if err := schema.carryRollups(clean, nil); err != nil {
+			return err
+		}
 		if err := schema.checkAsserts(clean); err != nil {
 			return err
 		}
+		unique, err := tx.prepareUniqueAndCheckRelations(ctx, schema, clean)
+		if err != nil {
+			return err
+		}
+		if schema.Calendar != nil {
+			if _, _, resource, sErr := schema.Calendar.slot(clean); sErr == nil {
+				if locker, ok := tx.Repository.(AdvisoryLocker); ok {
+					release, lErr := locker.AdvisoryLock(ctx, schema.Calendar.lockKey(ctx, schema.ID, resource))
+					if lErr != nil {
+						return lErr
+					}
+					defer release()
+				}
+			}
+			if err := tx.checkCalendarSlot(ctx, schema, id, clean); err != nil {
+				return err
+			}
+		}
+		toStore := clean
 		if HasEncryptedFields(schema) {
-			clean, err = EncryptRecordData(schema, tx.KeyProvider, contextTenantID(ctx), clean)
+			toStore, err = EncryptRecordData(schema, tx.KeyProvider, contextTenantID(ctx), clean)
 			if err != nil {
 				return err
 			}
 		}
 		saveFn := func(inner Service) (Record, error) {
-			if schema.Calendar != nil {
-				txCtx := ctx
-				if binder, ok := inner.Repository.(TxContextBinder); ok {
-					txCtx = binder.BindTxContext(ctx)
-				}
-				return inner.saveCalendar(txCtx, schema, id, clean, 0, func(cInner Service) (Record, error) {
-					return cInner.Repository.SaveRecord(txCtx, collectionID, id, clean, schema.uniqueFields(clean), 0)
-				})
-			}
-			return inner.Repository.SaveRecord(ctx, collectionID, id, clean, schema.uniqueFields(clean), 0)
+			return inner.Repository.SaveRecord(ctx, collectionID, id, toStore, unique, 0)
 		}
 		var saveErr error
 		if len(schema.RollupParents) > 0 {
@@ -184,7 +197,15 @@ func (s Service) RestoreTrashedRecord(ctx context.Context, collectionID, id stri
 				return err
 			}
 		}
+		if tx.Hooks != nil && tx.Hooks.AfterSaveTx != nil {
+			if err := tx.Hooks.AfterSaveTx(ctx, restored); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
+	if err == nil && s.Hooks != nil && s.Hooks.AfterCreate != nil {
+		s.Hooks.AfterCreate(ctx, restored)
+	}
 	return restored, err
 }

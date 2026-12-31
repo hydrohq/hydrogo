@@ -109,6 +109,14 @@ func (p Policy) GuardWriteFields(ctx context.Context, definition Definition, id 
 	if lineVersion > 0 && (expectedVersion == 0 || lineVersion < expectedVersion) {
 		expectedVersion = lineVersion
 	}
+
+	roPreserve, err := a.guardConditionalReadOnly(r, definition, id, payload)
+	if err != nil {
+		return 0, err
+	}
+	for k, v := range roPreserve {
+		payload[k] = v
+	}
 	return expectedVersion, nil
 }
 

@@ -545,7 +545,7 @@ func (s Store) resolveIncomingRelations(ctx context.Context, tenantID, targetCol
 			schema := schemaCache[ref.sourceCollectionID]
 			var uniqueFields []collections.Field
 			for _, f := range schema.Fields {
-				if f.Unique {
+				if f.Unique || f.Sequence != nil {
 					uniqueFields = append(uniqueFields, f)
 				}
 			}

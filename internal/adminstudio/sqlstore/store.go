@@ -189,7 +189,7 @@ func (s Store) markAllRead(ctx context.Context, db database.Executor, userID str
 		return ErrInvalid
 	}
 	query := "UPDATE admin_notifications SET read_at=" + s.p(1) + " WHERE user_id=" + s.p(2) + " AND read_at IS NULL AND dismissed_at IS NULL"
-	args := []any{time.Now().UTC(), userID}
+	args := []any{s.dbTimeValue(time.Now().UTC()), userID}
 	if scope, err := tenant.FromContext(ctx); err == nil {
 		query += " AND tenant_id=" + s.p(3)
 		args = append(args, scope.TenantID)
@@ -208,7 +208,7 @@ func (s Store) dismiss(ctx context.Context, db database.Executor, userID, id str
 		return ErrInvalid
 	}
 	query := "UPDATE admin_notifications SET dismissed_at=" + s.p(1) + " WHERE id=" + s.p(2) + " AND user_id=" + s.p(3)
-	args := []any{time.Now().UTC(), id, userID}
+	args := []any{s.dbTimeValue(time.Now().UTC()), id, userID}
 	if scope, err := tenant.FromContext(ctx); err == nil {
 		query += " AND tenant_id=" + s.p(4)
 		args = append(args, scope.TenantID)
@@ -257,11 +257,13 @@ func (s Store) setDigestPreferenceWithFrequency(ctx context.Context, db database
 	if scope, err := tenant.FromContext(ctx); err == nil {
 		tenantID = scope.TenantID
 	}
-	query := "INSERT INTO admin_digest_preferences (tenant_id,user_id,enabled,timezone,frequency) VALUES (" + s.p(1) + "," + s.p(2) + "," + s.p(3) + "," + s.p(4) + "," + s.p(5) + ") ON CONFLICT (tenant_id,user_id) DO UPDATE SET enabled=excluded.enabled,timezone=excluded.timezone,frequency=excluded.frequency,updated_at=" + s.p(6)
 	if s.Dialect == database.MySQL {
-		query = "INSERT INTO admin_digest_preferences (tenant_id,user_id,enabled,timezone,frequency) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),timezone=VALUES(timezone),frequency=VALUES(frequency),updated_at=CURRENT_TIMESTAMP(6)"
+		query := "INSERT INTO admin_digest_preferences (tenant_id,user_id,enabled,timezone,frequency) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),timezone=VALUES(timezone),frequency=VALUES(frequency),updated_at=CURRENT_TIMESTAMP(6)"
+		_, err := db.ExecContext(ctx, query, tenantID, userID, enabled, timezone, frequency)
+		return err
 	}
-	_, err := db.ExecContext(ctx, query, tenantID, userID, enabled, timezone, frequency, time.Now().UTC())
+	query := "INSERT INTO admin_digest_preferences (tenant_id,user_id,enabled,timezone,frequency) VALUES (" + s.p(1) + "," + s.p(2) + "," + s.p(3) + "," + s.p(4) + "," + s.p(5) + ") ON CONFLICT (tenant_id,user_id) DO UPDATE SET enabled=excluded.enabled,timezone=excluded.timezone,frequency=excluded.frequency,updated_at=" + s.p(6)
+	_, err := db.ExecContext(ctx, query, tenantID, userID, enabled, timezone, frequency, s.dbTimeValue(time.Now().UTC()))
 	return err
 }
 
