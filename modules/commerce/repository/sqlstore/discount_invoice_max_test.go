@@ -35,13 +35,13 @@ func TestDiscountAndInvoiceStoreMax(t *testing.T) {
 	store := Store{Dialect: database.SQLite}
 	now := time.Now().UTC()
 	dc := commerce.DiscountCode{
-		ID:            "dc-max-1",
-		Code:          "MAX10",
-		Kind:          commerce.DiscountPercent,
-		Value:         10,
-		Active:        true,
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:        "dc-max-1",
+		Code:      "MAX10",
+		Kind:      commerce.DiscountPercent,
+		Value:     10,
+		Active:    true,
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 	if err := store.CreateDiscountCode(ctx, db, dc); err != nil {
 		t.Fatalf("CreateDiscountCode: %v", err)
