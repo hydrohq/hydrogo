@@ -55,7 +55,10 @@ func (d Definition) validateLinesField(field Field) error {
 		cells[cell.ID] = cell
 	}
 	if field.TotalField == "" {
-		if field.QuantityField != "" || field.UnitPriceField != "" {
+		if field.QuantityField != "" || field.UnitPriceField != "" ||
+			field.DiscountPctField != "" || field.TaxRateField != "" || field.WithholdingRateField != "" ||
+			field.NetTotalField != "" || field.TaxTotalField != "" ||
+			field.NetRollupField != "" || field.TaxRollupField != "" || field.WithholdingRollupField != "" {
 			return fmt.Errorf("%w: lines field %q needs total_field together with quantity_field and unit_price_field", ErrInvalidDefinition, field.ID)
 		}
 	} else {
@@ -71,12 +74,46 @@ func (d Definition) validateLinesField(field Field) error {
 		if field.TotalField == field.QuantityField || field.TotalField == field.UnitPriceField || field.QuantityField == field.UnitPriceField {
 			return fmt.Errorf("%w: lines field %q total, quantity and unit price must be different fields", ErrInvalidDefinition, field.ID)
 		}
-	}
-	if field.RollupField != "" {
-		target, ok := d.fieldByID(field.RollupField)
-		if !ok || target.Kind != "number" || target.Decimals == nil || target.Computed != "" || target.Rollup != nil || target.Sequence != nil || target.ID == field.ID {
-			return fmt.Errorf("%w: lines field %q rollup_field must name a plain number field of this type with decimals", ErrInvalidDefinition, field.ID)
+		outputIDs := map[string]struct{}{field.TotalField: {}}
+		for _, outID := range []string{field.NetTotalField, field.TaxTotalField} {
+			if outID == "" {
+				continue
+			}
+			cell, cok := cells[outID]
+			if !cok || cell.Kind != "number" || cell.Decimals == nil || cell.Required {
+				return fmt.Errorf("%w: lines field %q %q must name an optional nested number field with decimals", ErrInvalidDefinition, field.ID, outID)
+			}
+			if _, dup := outputIDs[outID]; dup || outID == field.QuantityField || outID == field.UnitPriceField {
+				return fmt.Errorf("%w: lines field %q computed line fields must be distinct", ErrInvalidDefinition, field.ID)
+			}
+			outputIDs[outID] = struct{}{}
 		}
+		for _, rateID := range []string{field.DiscountPctField, field.TaxRateField, field.WithholdingRateField} {
+			if rateID == "" {
+				continue
+			}
+			cell, cok := cells[rateID]
+			if !cok || cell.Kind != "number" {
+				return fmt.Errorf("%w: lines field %q %q must name a nested number field", ErrInvalidDefinition, field.ID, rateID)
+			}
+			if _, isOut := outputIDs[rateID]; isOut {
+				return fmt.Errorf("%w: lines field %q rate field %q cannot be a computed total field", ErrInvalidDefinition, field.ID, rateID)
+			}
+		}
+	}
+	seenRollups := map[string]struct{}{}
+	for _, rID := range []string{field.RollupField, field.NetRollupField, field.TaxRollupField, field.WithholdingRollupField} {
+		if rID == "" {
+			continue
+		}
+		if _, dup := seenRollups[rID]; dup {
+			return fmt.Errorf("%w: lines field %q rollup fields must be distinct", ErrInvalidDefinition, field.ID)
+		}
+		target, ok := d.fieldByID(rID)
+		if !ok || target.Kind != "number" || target.Decimals == nil || target.Computed != "" || target.Rollup != nil || target.Sequence != nil || target.ID == field.ID {
+			return fmt.Errorf("%w: lines field %q rollup field %q must name a plain number field of this type with decimals", ErrInvalidDefinition, field.ID, rID)
+		}
+		seenRollups[rID] = struct{}{}
 	}
 	return nil
 }
@@ -141,6 +178,29 @@ func (d Definition) validateLineCell(cell Field) error {
 	return nil
 }
 
+// applyLinesStorage maps a lines field's nested rows, exact line math keys,
+// and rollup targets onto its collections.Field representation.
+func applyLinesStorage(field Field, storage *collections.Field) error {
+	storage.MinRows, storage.MaxRows = field.MinRows, field.MaxRows
+	storage.TotalField, storage.QuantityField, storage.UnitPriceField = field.TotalField, field.QuantityField, field.UnitPriceField
+	storage.DiscountPctField, storage.TaxRateField, storage.WithholdingRateField = field.DiscountPctField, field.TaxRateField, field.WithholdingRateField
+	storage.NetTotalField, storage.TaxTotalField = field.NetTotalField, field.TaxTotalField
+	storage.RollupField, storage.NetRollupField, storage.TaxRollupField, storage.WithholdingRollupField = field.RollupField, field.NetRollupField, field.TaxRollupField, field.WithholdingRollupField
+	for _, cell := range field.Fields {
+		cellKind, err := storageKind(cell)
+		if err != nil {
+			return err
+		}
+		storage.Fields = append(storage.Fields, collections.Field{
+			ID: cell.ID, Label: cell.Label, Kind: cellKind, Required: cell.Required,
+			Options: append([]string(nil), cell.Options...), Decimals: cell.Decimals,
+			Format: cell.Format, Currency: cell.Currency,
+			Min: cell.Min, Max: cell.Max,
+		})
+	}
+	return nil
+}
+
 // applyLinesAdminMetadata copies a lines field's nested columns and bounds into
 // its admin studio metadata so the form renders inline master-detail rows.
 func applyLinesAdminMetadata(field Field, admin *adminstudio.Field) {
@@ -150,6 +210,11 @@ func applyLinesAdminMetadata(field Field, admin *adminstudio.Field) {
 	admin.TotalField = field.TotalField
 	admin.QuantityField = field.QuantityField
 	admin.UnitPriceField = field.UnitPriceField
+	admin.DiscountPctField = field.DiscountPctField
+	admin.TaxRateField = field.TaxRateField
+	admin.WithholdingRateField = field.WithholdingRateField
+	admin.NetTotalField = field.NetTotalField
+	admin.TaxTotalField = field.TaxTotalField
 	admin.RollupField = field.RollupField
 	cells := make([]adminstudio.Field, 0, len(field.Fields))
 	for _, cell := range field.Fields {
@@ -169,7 +234,7 @@ func applyLinesAdminMetadata(field Field, admin *adminstudio.Field) {
 			Options:         append([]string(nil), cell.Options...),
 			Format:          cell.Format,
 			Currency:        cell.Currency,
-			ReadOnly:        cell.ReadOnly || cell.ID == field.TotalField,
+			ReadOnly:        cell.ReadOnly || cell.ID == field.TotalField || cell.ID == field.NetTotalField || cell.ID == field.TaxTotalField,
 			ReadPermission:  readPerm,
 			WritePermission: writePerm,
 		}

@@ -149,6 +149,11 @@ export interface Field {
   total_field?: string;
   quantity_field?: string;
   unit_price_field?: string;
+  discount_pct_field?: string;
+  tax_rate_field?: string;
+  withholding_rate_field?: string;
+  net_total_field?: string;
+  tax_total_field?: string;
   rollup_field?: string;
   options?: (SelectOption | string)[];
   option_labels?: Record<string, Record<string, string>>;

@@ -260,6 +260,9 @@ type Definition struct {
 	Permissions  Permissions               `json:"permissions,omitempty" yaml:"permissions,omitempty"`
 	Rules        []collections.Rule        `json:"rules,omitempty" yaml:"rules,omitempty"`
 	States       *collections.StateMachine `json:"states,omitempty" yaml:"states,omitempty"`
+	// FXLock declares exact *big.Rat multi-currency conversion and state-based
+	// locking for currency and FX rate snapshot fields.
+	FXLock *collections.FXLockConfig `json:"fx_lock,omitempty" yaml:"fx_lock,omitempty"`
 	// Views declares saved list filter tabs, Kanban board and calendar view
 	// (see views.go and calendar.go).
 	Views *Views `json:"views,omitempty" yaml:"views,omitempty"`
@@ -383,12 +386,18 @@ type Field struct {
 	// TotalField, QuantityField and UnitPriceField make the server keep an
 	// exact line total per row: quantity * unit price, rounded half away from
 	// zero to the total field's decimals. Set all three or none.
-	TotalField     string `json:"total_field,omitempty" yaml:"total_field,omitempty"`
-	QuantityField  string `json:"quantity_field,omitempty" yaml:"quantity_field,omitempty"`
-	UnitPriceField string `json:"unit_price_field,omitempty" yaml:"unit_price_field,omitempty"`
-	// RollupField names a number field on the same record that receives the
-	// exact sum of the row totals (or the row count), read-only for clients.
-	RollupField string `json:"rollup_field,omitempty" yaml:"rollup_field,omitempty"`
+	TotalField             string `json:"total_field,omitempty" yaml:"total_field,omitempty"`
+	QuantityField          string `json:"quantity_field,omitempty" yaml:"quantity_field,omitempty"`
+	UnitPriceField         string `json:"unit_price_field,omitempty" yaml:"unit_price_field,omitempty"`
+	DiscountPctField       string `json:"discount_pct_field,omitempty" yaml:"discount_pct_field,omitempty"`
+	TaxRateField           string `json:"tax_rate_field,omitempty" yaml:"tax_rate_field,omitempty"`
+	WithholdingRateField   string `json:"withholding_rate_field,omitempty" yaml:"withholding_rate_field,omitempty"`
+	NetTotalField          string `json:"net_total_field,omitempty" yaml:"net_total_field,omitempty"`
+	TaxTotalField          string `json:"tax_total_field,omitempty" yaml:"tax_total_field,omitempty"`
+	RollupField            string `json:"rollup_field,omitempty" yaml:"rollup_field,omitempty"`
+	NetRollupField         string `json:"net_rollup_field,omitempty" yaml:"net_rollup_field,omitempty"`
+	TaxRollupField         string `json:"tax_rollup_field,omitempty" yaml:"tax_rollup_field,omitempty"`
+	WithholdingRollupField string `json:"withholding_rollup_field,omitempty" yaml:"withholding_rollup_field,omitempty"`
 	// PII marks personally identifiable fields subject to retention redaction, DSAR bundles, and non-prod masking.
 	PII bool `json:"pii,omitempty" yaml:"pii,omitempty"`
 	// Encrypted seals the field with AES-256-GCM before storage persistence.
@@ -720,25 +729,18 @@ func (d Definition) Schema() (collections.Schema, error) {
 			OnDelete: strings.ToLower(field.OnDelete),
 		}
 		if kind == collections.Lines {
-			// The nested row shape drives validation, the exact line total and
-			// the rollup in the collections layer.
-			storage.MinRows, storage.MaxRows = field.MinRows, field.MaxRows
-			storage.TotalField, storage.QuantityField, storage.UnitPriceField = field.TotalField, field.QuantityField, field.UnitPriceField
-			storage.RollupField = field.RollupField
-			for _, cell := range field.Fields {
-				cellKind, err := storageKind(cell)
-				if err != nil {
-					return collections.Schema{}, err
-				}
-				storage.Fields = append(storage.Fields, collections.Field{
-					ID: cell.ID, Label: cell.Label, Kind: cellKind, Required: cell.Required,
-					Options: append([]string(nil), cell.Options...), Decimals: cell.Decimals,
-					Format: cell.Format, Currency: cell.Currency,
-					Min: cell.Min, Max: cell.Max,
-				})
+			if err := applyLinesStorage(field, &storage); err != nil {
+				return collections.Schema{}, err
 			}
 		}
 		schema.Fields = append(schema.Fields, storage)
+	}
+	if d.FXLock != nil {
+		fxCopy := *d.FXLock
+		if len(d.FXLock.LockStates) > 0 {
+			fxCopy.LockStates = append([]string(nil), d.FXLock.LockStates...)
+		}
+		schema.FXLock = &fxCopy
 	}
 	if d.Drafts {
 		// Not required: records written before drafts were enabled have no

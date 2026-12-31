@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Field } from '$lib/api/types';
   import { t } from '$lib/i18n/index.svelte';
-  import { canAddLineRow, canRemoveLineRow, emptyLineRow, type LineRow } from './lines';
+  import { canAddLineRow, canRemoveLineRow, emptyLineRow, isComputedLineCell, type LineRow } from './lines';
 
   interface Props {
     field: Field;
@@ -102,7 +102,8 @@
               <td class="px-2.5 py-2 text-muted-foreground font-mono">{rowIndex + 1}</td>
               {#each columns as col (col.id || col.name)}
                 {@const colId = col.id || col.name || ''}
-                {@const cellReadOnly = readOnly || Boolean(col.read_only) || colId === field.total_field}
+                {@const computedCell = isComputedLineCell(field, colId)}
+                {@const cellReadOnly = readOnly || Boolean(col.read_only) || computedCell}
                 <td class="px-2 py-1.5 align-middle min-w-[110px]">
                   {#if cellReadOnly}
                     <span
@@ -110,7 +111,7 @@
                       data-lines-readonly-cell={colId}
                     >
                       {row[colId] === undefined || row[colId] === null || row[colId] === ''
-                        ? colId === field.total_field
+                        ? computedCell
                           ? t('schema.lines.computed')
                           : '—'
                         : String(row[colId])}

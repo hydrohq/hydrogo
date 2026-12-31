@@ -476,3 +476,32 @@ actions:
 - `confirm` accepts either `true`/`false` or a mapping with `title`/`titles`, `message`/`messages`, `button`/`buttons`, `style` (`primary` | `danger`), and optional `require_text` (typed confirmation gate). Unknown keys are rejected loudly.
 - `default` is rejected on server-managed or unique fields (`sequence`, `computed`, `rollup`, `lines`, `attachment`, `unique`, `read_only`, and the `states.field`).
 - `hydro i18n check` audits `help`/`helps`, `placeholder`/`placeholders`, action/transition `label`/`labels`, and `confirm` `title`/`message`/`button` locale maps alongside field and view labels.
+
+## Line-item discounts, VAT/withholding, and FX locking
+
+Master-detail `lines` fields support optional exact `*big.Rat` tax, discount, and withholding calculations (zero `float64` arithmetic) when `total_field`, `quantity_field`, and `unit_price_field` are configured:
+
+- Row input rate fields (`0`–`100`): `discount_pct_field`, `tax_rate_field`, `withholding_rate_field`
+- Row server-computed output fields (read-only): `net_total_field`, `tax_total_field`, `total_field`
+- Parent server-computed rollup fields: `net_rollup_field`, `tax_rollup_field`, `withholding_rollup_field`, `rollup_field`
+
+Formulas (rounded half away from zero to each field's `decimals`):
+
+```text
+grossBase   = quantity * unit_price
+net         = grossBase * (100 - discount_pct) / 100
+tax         = net * tax_rate / 100
+withholding = tax * withholding_rate / 100
+lineTotal   = net + tax - withholding
+```
+
+Top-level `fx_lock` converts a document amount into base currency with `*big.Rat` and locks `currency_field` + `fx_rate_field` once the record enters any listed state (amendments create a fresh unlocked draft):
+
+```yaml
+fx_lock:
+  currency_field: currency
+  fx_rate_field: fx_rate
+  amount_field: grand_total
+  base_amount_field: base_total
+  lock_states: [issued]
+```
