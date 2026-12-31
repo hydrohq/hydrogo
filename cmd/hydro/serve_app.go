@@ -72,13 +72,14 @@ type serveApp struct {
 	paymentCheckerMu sync.RWMutex
 	paymentChecker   commerce.PendingPaymentChecker
 
-	ctx     context.Context
-	stop    context.CancelFunc
-	stderr  io.Writer
-	opts    serveOptions
-	cfg     config.Config
-	devMode bool
-	closers []func() error
+	ctx       context.Context
+	stop      context.CancelFunc
+	startedAt time.Time
+	stderr    io.Writer
+	opts      serveOptions
+	cfg       config.Config
+	devMode   bool
+	closers   []func() error
 	// workers tracks every background goroutine startWorkers launches, so
 	// Serve can wait for them to actually exit after the HTTP server stops
 	// instead of only cancelling their context and returning immediately --

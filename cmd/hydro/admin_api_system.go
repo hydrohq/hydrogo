@@ -651,12 +651,21 @@ func (a *serveApp) adminSystemUpdatesPolicySetHandler(w http.ResponseWriter, r *
 
 func (a *serveApp) telemetryPingConfig() telemetry.PingConfig {
 	dataDir := a.resolveDataDir()
+	rt := string(updater.DetectCurrentRuntime(a.opts.cgi))
+	tenancy := "single"
+	if a.requireTenantScope || a.cfg.Tenancy.Enabled {
+		tenancy = "multi"
+	}
 	return telemetry.PingConfig{
-		DataDir: dataDir,
-		Version: version,
-		Edition: edition,
-		Runtime: string(updater.DetectCurrentRuntime(a.opts.cgi)),
-		Dialect: string(a.cfg.Database.Dialect),
+		DataDir:   dataDir,
+		Version:   version,
+		Edition:   edition,
+		Runtime:   rt,
+		Dialect:   string(a.cfg.Database.Dialect),
+		Env:       telemetry.DetectEnvironment(a.devMode, a.cfg.HTTP.PublicOrigin, a.cfg.HTTP.Address, rt),
+		Tenancy:   tenancy,
+		Modules:   sortedModuleNames(a.modules),
+		StartedAt: a.startedAt,
 		MetricsProvider: func() (uint64, int64, int64) {
 			if a.metrics == nil {
 				var ms runtime.MemStats
