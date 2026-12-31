@@ -11,9 +11,9 @@ Read this first when you are new to the code or an AI assistant asked to change 
 |---|---:|---|
 | `cmd` | 1 | Binary entry points: CLI commands, server composition, HTTP routes and admin APIs. |
 | `extension` | 2 | Public extension SDK. |
-| `internal` | 93 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
+| `internal` | 89 | Cross-cutting capabilities: auth, database, outbox, jobs, mailer, audit, config and more. |
 | `modules` | 20 | Feature modules: pages, news, members, site, seo, commerce. |
-| `other` | 5 |  |
+| `other` | 5 | Embedded assets, migrations, benchmarks, and public test harness. |
 | `root` | 1 | Public Go extensibility SDK (hooks, custom routes, cron, workflow actions). |
 | `tests` | 3 | Contract and end-to-end tests. |
 | `tools` | 15 | Repository guards and developer tooling. |
@@ -24,12 +24,12 @@ The number is how many package-to-package imports cross that line.
 
 ```mermaid
 flowchart LR
-  cmd -->|72| internal
+  cmd -->|73| internal
   cmd -->|20| modules
   cmd -->|3| other
   cmd -->|1| root
   extension -->|1| internal
-  internal -->|3| extension
+  internal -->|2| extension
   internal -->|3| other
   modules -->|3| extension
   modules -->|103| internal
@@ -46,18 +46,18 @@ Changing one of these touches the most code.
 
 | Package | Imported by | Imports |
 |---|---:|---:|
-| `internal/database` | 56 | 3 |
+| `internal/database` | 55 | 3 |
 | `internal/tenant` | 43 | 0 |
 | `internal/auth` | 21 | 10 |
 | `internal/security` | 19 | 3 |
 | `internal/api` | 15 | 1 |
-| `internal/canonical` | 14 | 0 |
-| `internal/guards` | 14 | 0 |
+| `internal/canonical` | 13 | 0 |
+| `internal/guards` | 13 | 0 |
 | `internal/requestmeta` | 13 | 0 |
 | `internal/contenttypes` | 9 | 14 |
-| `internal/router` | 9 | 2 |
 | `internal/pathguard` | 8 | 0 |
 | `internal/realtime` | 8 | 2 |
+| `internal/router` | 8 | 2 |
 | `internal/audit` | 7 | 5 |
 | `internal/collections` | 7 | 3 |
 | `internal/observability` | 6 | 2 |
@@ -68,7 +68,7 @@ Usually composition code: the place to look when wiring changes.
 
 | Package | Imports | Imported by |
 |---|---:|---:|
-| `cmd/hydro` | 96 | 0 |
+| `cmd/hydro` | 97 | 0 |
 | `modules/pages/transport` | 18 | 1 |
 | `modules/site/transport` | 18 | 1 |
 | `internal/contenttypes` | 14 | 9 |
@@ -91,92 +91,88 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 ### cmd
 
-- `cmd/hydro`: (no package comment) (in 0, out 96)
+- `cmd/hydro`: Command hydro is the HydroGo single-binary CMS server, CLI toolkit, and admin runtime. (in 0, out 97)
 
 ### extension
 
-- `extension`: Package extension contains the experimental v0 surface available to Client Editions. (in 2, out 0)
+- `extension`: Package extension contains the experimental v0 surface available to Client Editions. (in 1, out 0)
 - `extension/v1`: Package v1 contains provider-neutral contracts that generated Client Editions may import without reaching into HydroGo internals. (in 5, out 2)
 
 ### internal
 
 - `internal/adminstudio`: Package adminstudio provides the metadata boundary used by generated admin surfaces. (in 5, out 0)
-- `internal/adminstudio/sqlstore`: (no package comment) (in 2, out 3)
-- `internal/adminui`: (no package comment) (in 1, out 1)
+- `internal/adminstudio/sqlstore`: Package sqlstore persists Admin Studio dashboard views, tabs, and UI preferences. (in 2, out 3)
+- `internal/adminui`: Package adminui embeds the compiled Svelte 5 Admin Studio SPA assets into the binary. (in 1, out 1)
 - `internal/ai`: Package ai contains the provider-neutral, opt-in content assistance boundary. (in 2, out 3)
-- `internal/ai/prompts`: (no package comment) (in 2, out 0)
-- `internal/analytics`: (no package comment) (in 3, out 6)
+- `internal/ai/prompts`: Package prompts stores structured prompt templates for opt-in AI content assistance. (in 2, out 0)
+- `internal/analytics`: Package analytics provides privacy-safe, cookieless page view aggregation and reporting. (in 3, out 6)
 - `internal/analytics/sqlstore`: Package sqlstore provides the optional, aggregate-only analytics store. (in 1, out 4)
-- `internal/api`: (no package comment) (in 15, out 1)
+- `internal/api`: Package api provides JSON response envelopes, error writers, pagination, and request decoding helpers. (in 15, out 1)
 - `internal/assetintegrity`: Package assetintegrity verifies the SHA-256 digest of an Admin extension asset against a configured Subresource Integrity value. (in 2, out 0)
-- `internal/audit`: (no package comment) (in 7, out 5)
-- `internal/audit/sqlstore`: (no package comment) (in 3, out 5)
-- `internal/auth`: (no package comment) (in 21, out 10)
-- `internal/auth/sqlstore`: (no package comment) (in 3, out 3)
+- `internal/audit`: Package audit defines tamper-evident audit events and hash-chain verification. (in 7, out 5)
+- `internal/audit/sqlstore`: Package sqlstore persists and verifies hash-chained audit logs in SQL databases. (in 3, out 5)
+- `internal/auth`: Package auth handles staff sessions, RBAC, MFA/TOTP, OAuth sign-in, API keys, and mobile tokens. (in 21, out 10)
+- `internal/auth/sqlstore`: Package sqlstore persists staff users, roles, sessions, invitations, OAuth links, and mobile tokens. (in 3, out 3)
 - `internal/backup`: Package backup contains bounded, staging-first recovery primitives. (in 1, out 3)
-- `internal/blueprints`: (no package comment) (in 1, out 3)
-- `internal/cache`: (no package comment) (in 3, out 3)
-- `internal/canonical`: (no package comment) (in 14, out 0)
+- `internal/blueprints`: Package blueprints defines reusable site and schema starter blueprints for onboarding. (in 1, out 3)
+- `internal/cache`: Package cache implements bounded in-memory and optional Redis response caching. (in 3, out 3)
+- `internal/canonical`: Package canonical provides canonical slug, URL, and text normalization helpers. (in 13, out 0)
 - `internal/capacity`: Package capacity defines topology profiles and their bounded local budgets. (in 2, out 0)
 - `internal/collections`: Package collections stores user-defined collection schemas and records in bounded, pre-migrated tables. (in 7, out 3)
 - `internal/collections/sqlstore`: Package sqlstore persists dynamic collection metadata and JSON records in static, versioned tables. (in 1, out 3)
-- `internal/config`: (no package comment) (in 3, out 7)
-- `internal/content`: (no package comment) (in 1, out 0)
+- `internal/config`: Package config loads, merges, and validates YAML and environment-based HydroGo configuration. (in 3, out 7)
+- `internal/content`: Package content defines shared content status and publication primitives. (in 1, out 0)
 - `internal/contenttypes`: Package contenttypes turns YAML content-type definitions into the two runtime shapes HydroGo needs: a collections.Schema for storage and validation, and an a... (in 9, out 14)
 - `internal/contracts/customerorders`: Package customerorders defines the narrow order projection exposed to the member account surface. (in 2, out 1)
 - `internal/cron`: Package cron parses five-field cron expressions ("minute hour day month weekday") and answers whether a minute matches. (in 4, out 0)
 - `internal/customcode`: Package customcode validates and prepares operator-managed site integrations. (in 1, out 0)
-- `internal/database`: (no package comment) (in 56, out 3)
+- `internal/database`: Package database manages SQLite, PostgreSQL (with RLS scoping), and MySQL connections and migrations. (in 55, out 3)
 - `internal/database/baselinegen`: Package baselinegen builds and verifies the schema baseline (ADR 0009). (in 2, out 1)
 - `internal/erasure`: Package erasure stores durable, replayable deletion intents outside the application DB. (in 2, out 3)
 - `internal/eventcatalog`: Package eventcatalog defines the stable event names that may cross the HydroGo Core boundary through the durable outbox and signed webhook layer. (in 4, out 0)
 - `internal/forms`: Package forms defines a bounded, provider-neutral form contract. (in 4, out 0)
-- `internal/forms/sqlstore`: (no package comment) (in 2, out 3)
+- `internal/forms/sqlstore`: Package sqlstore persists form definitions and submissions in SQL databases. (in 2, out 3)
 - `internal/geolocation`: Package geolocation resolves coarse request locations from an operator-managed offline database and explicitly trusted proxy metadata. (in 2, out 1)
-- `internal/guards`: Package guards contains small boundary checks shared by infrastructure and domain adapters. (in 14, out 0)
-- `internal/hooks`: Package hooks defines the small, dialect-free event hook contract shared by Core modules and Editions. (in 0, out 0)
-- `internal/i18n`: (no package comment) (in 5, out 1)
+- `internal/guards`: Package guards contains small boundary checks shared by infrastructure and domain adapters. (in 13, out 0)
+- `internal/i18n`: Package i18n manages locale resolution, admin cookie preferences, and translation catalogs. (in 5, out 1)
 - `internal/jobs`: Package jobs contains bounded, idempotent in-process job lease primitives. (in 4, out 0)
 - `internal/jobs/sqlstore`: Package sqlstore provides a durable job lease store for SQLite and PostgreSQL. (in 1, out 2)
 - `internal/linkcheck`: Package linkcheck crawls one public HTTP origin and reports broken links and assets. (in 1, out 0)
 - `internal/mailer`: Package mailer provides bounded outbound notification adapters. (in 5, out 2)
-- `internal/mailer/sqlstore`: (no package comment) (in 1, out 3)
-- `internal/mcp`: (no package comment) (in 1, out 9)
-- `internal/media`: (no package comment) (in 5, out 7)
-- `internal/media/sqlstore`: (no package comment) (in 1, out 4)
-- `internal/modules`: (no package comment) (in 0, out 3)
+- `internal/mailer/sqlstore`: Package sqlstore implements the durable SQL-backed outbound email queue. (in 1, out 3)
+- `internal/mcp`: Package mcp exposes scoped Model Context Protocol tools for AI coding and operations agents. (in 1, out 9)
+- `internal/media`: Package media validates, transforms, and stores uploaded images and assets locally or on S3. (in 5, out 7)
+- `internal/media/sqlstore`: Package sqlstore persists media asset metadata and folder structures in SQL databases. (in 1, out 4)
 - `internal/notify`: Package notify sends short operational alerts (a new order, a reconciliation drift finding) to wherever an operator actually watches -- a chat app, not email... (in 4, out 2)
 - `internal/observability`: Package observability contains bounded, process-local operational signals. (in 6, out 2)
-- `internal/openapi`: (no package comment) (in 2, out 1)
-- `internal/ops`: Package ops contains deterministic operational alarm evaluation. (in 0, out 0)
-- `internal/outbox`: (no package comment) (in 2, out 0)
-- `internal/outbox/sqlstore`: (no package comment) (in 1, out 4)
+- `internal/openapi`: Package openapi builds and serves dynamic OpenAPI specifications from declared content types. (in 2, out 1)
+- `internal/ops`: Package ops contains deterministic operational alarm evaluation. (in 1, out 0)
+- `internal/outbox`: Package outbox defines transactional event records delivered asynchronously to workers. (in 2, out 0)
+- `internal/outbox/sqlstore`: Package sqlstore persists, claims, and retries transactional outbox events in SQL. (in 1, out 4)
 - `internal/pack`: Package pack validates, fetches, and applies external HydroGo App Packs (hydro-pack.yaml + content-types/templates/workflows/theme overlays) into a project d... (in 1, out 1)
 - `internal/pathguard`: Package pathguard contains filesystem path checks shared by destructive and release-sensitive workflows. (in 8, out 0)
 - `internal/portable`: Package portable defines the allowlisted, secret-free content export format. (in 1, out 1)
-- `internal/preview`: (no package comment) (in 3, out 0)
+- `internal/preview`: Package preview issues and verifies signed draft-preview tokens. (in 3, out 0)
 - `internal/printdoc`: Package printdoc provides XSS-safe html/template document rendering with @media print CSS profiles (A4, A5, 80mm) and an optional external PDF sidecar contract. (in 2, out 1)
 - `internal/push`: Package push delivers bounded, opt-in notifications to registered Web Push and FCM devices. (in 3, out 5)
-- `internal/push/sqlstore`: (no package comment) (in 1, out 3)
-- `internal/query`: Package query defines the bounded, provider-neutral query contract used by generated transports. (in 0, out 1)
-- `internal/realtime`: (no package comment) (in 8, out 2)
+- `internal/push/sqlstore`: Package sqlstore persists Web Push and FCM device subscriptions. (in 1, out 3)
+- `internal/realtime`: Package realtime broadcasts auth- and tenant-scoped events over SSE and WebSockets. (in 8, out 2)
 - `internal/release`: Package release builds deterministic release manifests and signatures. (in 1, out 1)
 - `internal/requestmeta`: Package requestmeta derives request metadata at the HTTP trust boundary. (in 13, out 0)
 - `internal/richtext`: Package richtext holds the server-side helpers for stored rich text: the HTML sanitizer applied on save and a plain-text projection of the Quill Delta format... (in 5, out 0)
-- `internal/router`: (no package comment) (in 9, out 2)
+- `internal/router`: Package router registers typed HTTP routes with middleware composition. (in 8, out 2)
 - `internal/scaffold`: Package scaffold creates the files of a new HydroGo project: a config, the content types of a chosen preset, a .gitignore and a short README. (in 1, out 1)
-- `internal/sdkdist`: (no package comment) (in 1, out 0)
+- `internal/sdkdist`: Package sdkdist serves embedded TypeScript client SDK metadata and distribution artifacts. (in 1, out 0)
 - `internal/search`: Package search defines the provider-neutral search boundary. (in 1, out 7)
-- `internal/security`: (no package comment) (in 19, out 3)
+- `internal/security`: Package security provides rate limiting, CSRF/origin checks, SSRF guards, and encryption primitives. (in 19, out 3)
 - `internal/security/bffpolicy`: Package bffpolicy contains the narrow request boundary a separate web BFF must apply before calling HydroGo. (in 1, out 0)
 - `internal/security/bffproxy`: Package bffproxy provides a deliberately small server-side BFF adapter. (in 0, out 3)
 - `internal/security/bffsession`: Package bffsession contains a bounded reference session adapter for a web BFF. (in 1, out 0)
-- `internal/security/sqlstore`: (no package comment) (in 1, out 2)
-- `internal/server`: (no package comment) (in 1, out 10)
+- `internal/security/sqlstore`: Package sqlstore persists security rate-limit, blocklist, and anomaly records. (in 1, out 2)
+- `internal/server`: Package server configures the production HTTP listener, middleware stack, compression, and graceful shutdown. (in 1, out 10)
 - `internal/storage`: Package storage contains bounded filesystem protection primitives. (in 2, out 0)
-- `internal/storage/sqlite`: (no package comment) (in 2, out 0)
-- `internal/storefront`: (no package comment) (in 1, out 1)
-- `internal/taxonomy`: Package taxonomy contains the provider-neutral taxonomy contract. (in 0, out 1)
+- `internal/storage/sqlite`: Package sqlite provides low-level SQLite file and WAL durability helpers. (in 2, out 0)
+- `internal/storefront`: Package storefront supervises and proxies optional external storefront processes. (in 1, out 1)
 - `internal/telemetry`: Package telemetry contains dependency-light tracing primitives usable by low-level packages without importing HTTP/auth observability middleware. (in 2, out 0)
 - `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 43, out 0)
 - `internal/testdb`: Package testdb gives tests a SQLite database with the project's schema already in place. (in 0, out 2)
@@ -184,14 +180,14 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/testhttp`: Package testhttp contains in-memory HTTP transports for tests that do not need to exercise socket behavior. (in 0, out 0)
 - `internal/testmysql`: Package testmysql creates isolated databases for opt-in MySQL integration contracts. (in 0, out 2)
 - `internal/testpostgres`: Package testpostgres gives opt-in PostgreSQL contracts their own schema, so a contract can run again, and next to other contracts, on one shared database. (in 0, out 1)
-- `internal/trash`: (no package comment) (in 3, out 2)
-- `internal/trash/sqlstore`: (no package comment) (in 1, out 3)
-- `internal/trash/transport`: (no package comment) (in 1, out 4)
+- `internal/trash`: Package trash implements soft-delete retention, restore, and permanent purge contracts. (in 3, out 2)
+- `internal/trash/sqlstore`: Package sqlstore persists soft-deleted trash entries across dialects. (in 1, out 3)
+- `internal/trash/transport`: Package transport exposes HTTP endpoints for listing, restoring, and purging trashed items. (in 1, out 4)
 - `internal/updater`: Package updater implements signed, runtime-aware self-update checks, atomic binary replacement, and rollback for HydroGo. (in 2, out 2)
 - `internal/verify`: Package verify provides static auditing and zero-Node live contract testing for any HydroGo project (content-types, workflows, dashboards, and i18n). (in 1, out 3)
 - `internal/webhooks`: Package webhooks delivers signed application events to configured external systems. (in 1, out 5)
 - `internal/workflows`: Package workflows provides declarative, crash-recoverable durable workflows backed by SQL persistence, retry policies, delays, and tenant isolation. (in 4, out 3)
-- `internal/workflows/sqlstore`: (no package comment) (in 1, out 3)
+- `internal/workflows/sqlstore`: Package sqlstore persists durable workflow runs, steps, delays, and retry state. (in 1, out 3)
 - `internal/xlsx`: Package xlsx writes bounded UTF-8 spreadsheets without external runtimes. (in 3, out 0)
 
 ### modules
@@ -200,22 +196,22 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `modules/commerce/repository/sqlstore`: Package sqlstore is modules/commerce's persistence layer: stock reservation, carts and orders. (in 1, out 3)
 - `modules/commerce/transport`: Package transport exposes modules/commerce over HTTP: a public cart and checkout API (an anonymous visitor needs no account, see identity) and protected admi... (in 1, out 6)
 - `modules/ledger`: Package ledger implements an opt-in double-entry general ledger and customer/cash-register account balance primitive using exact integer minor units. (in 3, out 0)
-- `modules/ledger/repository/sqlstore`: (no package comment) (in 1, out 3)
-- `modules/ledger/transport`: (no package comment) (in 1, out 2)
-- `modules/members`: (no package comment) (in 3, out 4)
-- `modules/members/sqlstore`: (no package comment) (in 1, out 4)
-- `modules/members/transport`: (no package comment) (in 1, out 10)
-- `modules/news`: (no package comment) (in 3, out 13)
-- `modules/news/repository/sqlstore`: (no package comment) (in 1, out 4)
-- `modules/news/transport`: (no package comment) (in 1, out 12)
-- `modules/pages`: (no package comment) (in 4, out 0)
-- `modules/pages/repository/sqlstore`: (no package comment) (in 1, out 4)
-- `modules/pages/service`: (no package comment) (in 2, out 8)
-- `modules/pages/transport`: (no package comment) (in 1, out 18)
+- `modules/ledger/repository/sqlstore`: Package sqlstore persists double-entry ledger accounts and journal entries. (in 1, out 3)
+- `modules/ledger/transport`: Package transport exposes HTTP APIs for double-entry ledger accounts and postings. (in 1, out 2)
+- `modules/members`: Package members implements storefront member accounts, profiles, and lifecycle rules. (in 3, out 4)
+- `modules/members/sqlstore`: Package sqlstore persists storefront members, sessions, and verification tokens. (in 1, out 4)
+- `modules/members/transport`: Package transport exposes public, mobile, and admin HTTP routes for storefront members. (in 1, out 10)
+- `modules/news`: Package news implements editorial articles, taxonomy, scheduling, and RSS/discovery rules. (in 3, out 13)
+- `modules/news/repository/sqlstore`: Package sqlstore persists news articles, revisions, and tenant-scoped taxonomy terms. (in 1, out 4)
+- `modules/news/transport`: Package transport exposes public and admin HTTP routes for editorial news. (in 1, out 12)
+- `modules/pages`: Package pages defines static/CMS page models, blocks, and publication states. (in 4, out 0)
+- `modules/pages/repository/sqlstore`: Package sqlstore persists CMS pages, slugs, redirects, and locale variants. (in 1, out 4)
+- `modules/pages/service`: Package service coordinates page validation, publishing, redirects, and cache invalidation. (in 2, out 8)
+- `modules/pages/transport`: Package transport exposes public and admin HTTP routes for CMS pages. (in 1, out 18)
 - `modules/seo`: Package seo contains provider-neutral public discovery and social metadata. (in 2, out 0)
-- `modules/site`: (no package comment) (in 4, out 6)
-- `modules/site/repository/sqlstore`: (no package comment) (in 1, out 4)
-- `modules/site/transport`: (no package comment) (in 1, out 18)
+- `modules/site`: Package site manages site settings, navigation menus, redirects, and branding configuration. (in 4, out 6)
+- `modules/site/repository/sqlstore`: Package sqlstore persists site settings, navigation, and redirects. (in 1, out 4)
+- `modules/site/transport`: Package transport exposes public and admin HTTP routes for site configuration. (in 1, out 18)
 
 ### other
 
@@ -223,7 +219,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `content-types`: Package contenttypedata embeds the stock content type definitions so the hydro binary can scaffold new projects without the source tree. (in 2, out 0)
 - `docs/api`: Package apidocs embeds the hand-written API specifications so the binary can serve and extend them without the repository checkout. (in 1, out 0)
 - `hydrotest`: Package hydrotest provides an isolated, in-memory test harness and subsystem fakes (RecordStore, WorkflowTriggerer, HTTP route & hook test helpers) for testi... (in 0, out 1)
-- `migrations`: (no package comment) (in 4, out 0)
+- `migrations`: Package migrations embeds versioned SQLite, PostgreSQL, and MySQL schema migrations. (in 4, out 0)
 
 ### root
 
@@ -233,7 +229,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 - `tests/e2e/support/seedinvite`: Command seedinvite issues a real, SQL-backed invitation for browser tests. (in 0, out 3)
 - `tests/e2e/support/seedroles`: Command seedroles creates deterministic editor/viewer accounts for the isolated Admin Studio browser test database only. (in 0, out 3)
-- `tests/e2e/support/totp-code`: (no package comment) (in 0, out 0)
+- `tests/e2e/support/totp-code`: Command totp-code generates deterministic TOTP codes for browser E2E authentication tests. (in 0, out 0)
 
 ### tools
 
@@ -247,9 +243,9 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `tools/devserver`: Command devserver provides a local-only live development proxy for HydroGo. (in 0, out 1)
 - `tools/e2egen`: Command e2egen generates deterministic Playwright tests from explicit Admin Studio and frontend manifests. (in 0, out 0)
 - `tools/htmlguard`: Command htmlguard keeps raw HTML injection points out of the admin app. (in 0, out 0)
-- `tools/migrationguard`: (no package comment) (in 0, out 2)
+- `tools/migrationguard`: Command migrationguard validates migration ordering, checksums, and cross-dialect parity. (in 0, out 2)
 - `tools/moduleguard`: Command moduleguard enforces the declared direct dependency graph between HydroGo modules. (in 0, out 0)
-- `tools/openapidiff`: (no package comment) (in 0, out 0)
+- `tools/openapidiff`: Command openapidiff detects breaking changes between OpenAPI baselines and generated specs. (in 0, out 0)
 - `tools/release-manifest`: Command release-manifest builds and Ed25519-signs a HydroGo hydro-update.json manifest. (in 0, out 1)
 - `tools/sbom`: Command sbom writes a deterministic SPDX 2.3 document for the Go module graph. (in 0, out 0)
 

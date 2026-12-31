@@ -29,8 +29,10 @@ import (
 	"github.com/hydrohq/hydrogo/internal/database"
 	jobstore "github.com/hydrohq/hydrogo/internal/jobs/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/media"
+	"github.com/hydrohq/hydrogo/internal/ops"
 	"github.com/hydrohq/hydrogo/internal/release"
 	securitystore "github.com/hydrohq/hydrogo/internal/security/sqlstore"
+	"github.com/hydrohq/hydrogo/internal/storage"
 	"github.com/hydrohq/hydrogo/migrations"
 )
 
@@ -190,11 +192,22 @@ func doctor(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("media directory is not writable: %w", err)
 	}
 	backupTools := "sqlite"
+	postgresBypassRLS := false
 	if cfg.Database.Dialect == database.Postgres {
 		if _, err := backupstore.LocatePostgresTools(); err != nil {
 			return fmt.Errorf("PostgreSQL backup tools: %w", err)
 		}
 		backupTools = "pg_dump,pg_restore"
+		var rolSuper, rolBypassRLS bool
+		if err := db.QueryRowContext(ctx, "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user").Scan(&rolSuper, &rolBypassRLS); err == nil {
+			if rolSuper || rolBypassRLS {
+				postgresBypassRLS = true
+				warnings = append(warnings, "PostgreSQL role has SUPERUSER or BYPASSRLS (use NOSUPERUSER NOBYPASSRLS for RLS)")
+			}
+		}
+	}
+	if isProductionEnvironment() && strings.TrimSpace(cfg.HTTP.PublicOrigin) != "" && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.HTTP.PublicOrigin)), "https://") {
+		warnings = append(warnings, "http.public_origin should use https:// in production")
 	}
 	deadLetteredLiteral := "0"
 	if cfg.Database.Dialect == database.Postgres {
@@ -204,42 +217,55 @@ func doctor(args []string, stdout, stderr io.Writer) error {
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM jobs WHERE dead_lettered = "+deadLetteredLiteral).Scan(&deadLetteredJobs); err != nil {
 		return fmt.Errorf("job diagnostics: %w", err)
 	}
+	alarmSnap := ops.Snapshot{
+		Now:               time.Now().UTC(),
+		DeadLettered:      deadLetteredJobs,
+		PostgresBypassRLS: postgresBypassRLS,
+	}
+	if cfg.Media.MinFreeBytes > 0 {
+		if freeBytes, err := storage.AvailableBytes(cfg.Media.Dir); err == nil {
+			alarmSnap.DiskFreeBytes = freeBytes
+			alarmSnap.DiskMinBytes = uint64(cfg.Media.MinFreeBytes)
+		}
+	}
+	alarms := ops.Evaluate(alarmSnap)
 	if *jsonOutput {
 		version, err := currentVersionInfo()
 		if err != nil {
 			return err
 		}
 		data, err := json.Marshal(struct {
-			Version                    string   `json:"version"`
-			Commit                     string   `json:"commit"`
-			BuildTime                  string   `json:"build_time"`
-			SchemaMigration            string   `json:"schema_migration"`
-			Profile                    string   `json:"profile"`
-			Database                   string   `json:"database"`
-			BackupTools                string   `json:"backup_tools"`
-			CacheEntries               int      `json:"cache_entries"`
-			QueueEntries               int      `json:"queue_entries"`
-			WorkerConcurrency          int      `json:"worker_concurrency"`
-			DeadLetteredJobs           int64    `json:"dead_lettered_jobs"`
-			MediaMaxBytes              int64    `json:"media_max_bytes"`
-			MediaWritable              bool     `json:"media_writable"`
-			SecureCookies              bool     `json:"secure_cookies"`
-			HSTS                       bool     `json:"hsts"`
-			Fixes                      []string `json:"fixes,omitempty"`
-			Warnings                   []string `json:"warnings,omitempty"`
-			SQLiteJournalMode          string   `json:"sqlite_journal_mode,omitempty"`
-			SQLiteForeignKeyViolations int      `json:"sqlite_foreign_key_violations,omitempty"`
-			MediaMode                  string   `json:"media_mode"`
-			ContentTypesCount          int      `json:"content_types_count"`
-			PortAvailable              bool     `json:"port_available"`
-		}{Version: version.Version, Commit: version.Commit, BuildTime: version.BuildTime, SchemaMigration: version.SchemaMigration, Profile: string(cfg.Profile), Database: string(cfg.Database.Dialect), BackupTools: backupTools, CacheEntries: budget.CacheEntries, QueueEntries: budget.QueueEntries, WorkerConcurrency: budget.WorkerConcurrency, DeadLetteredJobs: deadLetteredJobs, MediaMaxBytes: budget.MediaMaxBytes, MediaWritable: true, SecureCookies: cfg.Security.SecureCookies, HSTS: cfg.Security.EnableHSTS, Fixes: fixes, Warnings: warnings, SQLiteJournalMode: sqliteJournalMode, SQLiteForeignKeyViolations: sqliteForeignKeyViolations, MediaMode: mediaMode, ContentTypesCount: contentTypesCount, PortAvailable: portAvailable})
+			Version                    string      `json:"version"`
+			Commit                     string      `json:"commit"`
+			BuildTime                  string      `json:"build_time"`
+			SchemaMigration            string      `json:"schema_migration"`
+			Profile                    string      `json:"profile"`
+			Database                   string      `json:"database"`
+			BackupTools                string      `json:"backup_tools"`
+			CacheEntries               int         `json:"cache_entries"`
+			QueueEntries               int         `json:"queue_entries"`
+			WorkerConcurrency          int         `json:"worker_concurrency"`
+			DeadLetteredJobs           int64       `json:"dead_lettered_jobs"`
+			MediaMaxBytes              int64       `json:"media_max_bytes"`
+			MediaWritable              bool        `json:"media_writable"`
+			SecureCookies              bool        `json:"secure_cookies"`
+			HSTS                       bool        `json:"hsts"`
+			Alarms                     []ops.Alarm `json:"alarms,omitempty"`
+			Fixes                      []string    `json:"fixes,omitempty"`
+			Warnings                   []string    `json:"warnings,omitempty"`
+			SQLiteJournalMode          string      `json:"sqlite_journal_mode,omitempty"`
+			SQLiteForeignKeyViolations int         `json:"sqlite_foreign_key_violations,omitempty"`
+			MediaMode                  string      `json:"media_mode"`
+			ContentTypesCount          int         `json:"content_types_count"`
+			PortAvailable              bool        `json:"port_available"`
+		}{Version: version.Version, Commit: version.Commit, BuildTime: version.BuildTime, SchemaMigration: version.SchemaMigration, Profile: string(cfg.Profile), Database: string(cfg.Database.Dialect), BackupTools: backupTools, CacheEntries: budget.CacheEntries, QueueEntries: budget.QueueEntries, WorkerConcurrency: budget.WorkerConcurrency, DeadLetteredJobs: deadLetteredJobs, MediaMaxBytes: budget.MediaMaxBytes, MediaWritable: true, SecureCookies: cfg.Security.SecureCookies, HSTS: cfg.Security.EnableHSTS, Alarms: alarms, Fixes: fixes, Warnings: warnings, SQLiteJournalMode: sqliteJournalMode, SQLiteForeignKeyViolations: sqliteForeignKeyViolations, MediaMode: mediaMode, ContentTypesCount: contentTypesCount, PortAvailable: portAvailable})
 		if err != nil {
 			return err
 		}
 		_, err = fmt.Fprintln(stdout, string(data))
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "profile=%s database=%s sqlite_journal_mode=%s sqlite_foreign_key_violations=%d media_mode=%s backup_tools=%s cache_entries=%d queue_entries=%d worker_concurrency=%d dead_lettered_jobs=%d media_max_bytes=%d content_types=%d port_available=%t fixes=%s warnings=%s\n", cfg.Profile, cfg.Database.Dialect, sqliteJournalMode, sqliteForeignKeyViolations, mediaMode, backupTools, budget.CacheEntries, budget.QueueEntries, budget.WorkerConcurrency, deadLetteredJobs, budget.MediaMaxBytes, contentTypesCount, portAvailable, strings.Join(fixes, ","), strings.Join(warnings, ";"))
+	_, err = fmt.Fprintf(stdout, "profile=%s database=%s sqlite_journal_mode=%s sqlite_foreign_key_violations=%d media_mode=%s backup_tools=%s cache_entries=%d queue_entries=%d worker_concurrency=%d dead_lettered_jobs=%d media_max_bytes=%d content_types=%d port_available=%t alarms=%d fixes=%s warnings=%s\n", cfg.Profile, cfg.Database.Dialect, sqliteJournalMode, sqliteForeignKeyViolations, mediaMode, backupTools, budget.CacheEntries, budget.QueueEntries, budget.WorkerConcurrency, deadLetteredJobs, budget.MediaMaxBytes, contentTypesCount, portAvailable, len(alarms), strings.Join(fixes, ","), strings.Join(warnings, ";"))
 	return err
 }
 
