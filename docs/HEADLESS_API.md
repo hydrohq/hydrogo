@@ -48,7 +48,7 @@ HydroGo supports these authentication methods:
 
 3. **API Keys (Headless Frontend / SSR / SSG):**
    - Header: `X-API-Key: <api-key>`
-   - Scoped for read/preview operations from external static site generators (Next.js, Nuxt, Astro, SvelteKit).
+   - Default to read/preview scopes for external static site generators (Next.js, Nuxt, Astro, SvelteKit), and can also carry explicit collection or resource permission scopes when granted.
 
 ## 3. Public Read Endpoints
 

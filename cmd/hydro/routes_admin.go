@@ -41,10 +41,7 @@ func (a *serveApp) adminRoutes() []router.Route {
 	}
 	routes := []router.Route{
 		protected("GET /api/v1/admin/tenant/usage", a.adminTenantUsageHandler),
-		protected("POST /api/v1/admin/ai/copilot", a.rateLimitedAI("copilot", 20, time.Minute, a.adminAICopilotHandler)),
 		protected("POST /api/v1/admin/ai/generate", a.rateLimitedAI("sitegen", 10, time.Minute, a.adminAIGenerateSiteHandler)),
-		protected("GET /api/v1/admin/ai/actions", a.adminAIActionsListHandler),
-		protected("POST /api/v1/admin/ai/actions/{id}/undo", a.adminAIActionUndoHandler),
 		protected("GET /api/v1/admin/dashboard", a.adminDashboardHandler),
 		protected("GET /api/v1/admin/dashboards", a.adminDashboardsListHandler),
 		protected("GET /api/v1/admin/dashboards/{id}", a.adminDashboardGetHandler),
@@ -86,6 +83,13 @@ func (a *serveApp) adminRoutes() []router.Route {
 		protected("DELETE /api/v1/admin/jobs/dead-letters/{id}", a.adminJobDeadLetterDeleteHandler),
 		protected("GET /api/v1/admin/ai-access", a.adminAIAccessHandler),
 		protected("POST /api/v1/admin/ai-access/tokens/{id}/revoke", a.adminAIAccessRevokeTokenHandler),
+	}
+	if a.modules["ai"] {
+		routes = append(routes,
+			protected("POST /api/v1/admin/ai/copilot", a.rateLimitedAI("copilot", 20, time.Minute, a.adminAICopilotHandler)),
+			protected("GET /api/v1/admin/ai/actions", a.adminAIActionsListHandler),
+			protected("POST /api/v1/admin/ai/actions/{id}/undo", a.adminAIActionUndoHandler),
+		)
 	}
 	if a.isPlatformMode() {
 		routes = append(routes,

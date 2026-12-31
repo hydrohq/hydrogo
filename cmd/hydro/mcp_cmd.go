@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/hydrohq/hydrogo/internal/audit"
+	auditstore "github.com/hydrohq/hydrogo/internal/audit/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/collections"
 	"github.com/hydrohq/hydrogo/internal/collections/sqlstore"
 	"github.com/hydrohq/hydrogo/internal/contenttypes"
@@ -54,11 +55,6 @@ func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 			return fmt.Errorf("load config: %w", err)
 		}
 	}
-	if configDir != "" && cfg.Database.Dialect == database.SQLite && cfg.Database.DSN != "" &&
-		cfg.Database.DSN != ":memory:" && !strings.HasPrefix(cfg.Database.DSN, "file:") &&
-		!strings.Contains(cfg.Database.DSN, "mode=memory") && !filepath.IsAbs(cfg.Database.DSN) {
-		cfg.Database.DSN = filepath.Join(configDir, cfg.Database.DSN)
-	}
 	if cfg.Database.DSN == "" {
 		cfg.Database.Dialect = database.SQLite
 		hydroDataDB := filepath.Join("hydro_data", "hydro.db")
@@ -73,10 +69,9 @@ func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 		cfg.ContentTypesDir = *contentTypesDir
 	} else if cfg.ContentTypesDir == "" {
 		cfg.ContentTypesDir = "content-types"
-	} else if configDir != "" && !filepath.IsAbs(cfg.ContentTypesDir) {
-		cfg.ContentTypesDir = filepath.Join(configDir, cfg.ContentTypesDir)
 	}
 	_ = os.MkdirAll(cfg.ContentTypesDir, 0o750)
+	_ = configDir
 
 	ctx := context.Background()
 	db, err := database.Open(ctx, cfg.Database.Dialect, cfg.Database.DSN)
@@ -87,8 +82,9 @@ func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 
 	colService := collections.Service{
 		Repository: sqlstore.Store{
-			DB:      db,
-			Dialect: cfg.Database.Dialect,
+			DB:                 db,
+			Dialect:            cfg.Database.Dialect,
+			RequireTenantScope: cfg.Tenancy.Enabled,
 		},
 	}
 
@@ -104,18 +100,26 @@ func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 		if err != nil {
 			return err
 		}
-		return colService.SyncSchemas(ctx, schemas)
+		if err := colService.SyncSchemas(ctx, schemas); err != nil {
+			return err
+		}
+		if defs, loadErr := contenttypes.LoadDir(cfg.ContentTypesDir); loadErr == nil {
+			loadedTypes = defs
+		}
+		return nil
 	}
 
 	var detailRecorder audit.DetailRecorder
-	rec := newAuditRecorder(db, cfg.Database.Dialect, false)
+	auditstore.SetChain(cfg.Audit.Chain)
+	rec := newAuditRecorder(db, cfg.Database.Dialect, cfg.Tenancy.Enabled)
 	if dr, ok := any(rec).(audit.DetailRecorder); ok {
 		detailRecorder = dr
 	}
 
 	handler := mcp.NewHandler(mcp.Config{
-		CollectionService: colService,
-		ContentTypesDir:   cfg.ContentTypesDir,
+		CollectionService:  colService,
+		ContentTypesDir:    cfg.ContentTypesDir,
+		RequireTenantScope: cfg.Tenancy.Enabled,
 		ContentTypes: func() []contenttypes.Definition {
 			return loadedTypes
 		},

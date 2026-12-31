@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/hydrohq/hydrogo/internal/router"
 	"github.com/hydrohq/hydrogo/internal/storefront"
@@ -32,5 +33,17 @@ func (a *serveApp) rootWelcomeHandler(w http.ResponseWriter, r *http.Request) {
 func (a *serveApp) robotsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
-	fmt.Fprintf(w, "User-agent: *\nAllow: /\nDisallow: /admin\n\nSitemap: /sitemap.xml\n")
+	if !a.modules["site"] {
+		fmt.Fprintf(w, "User-agent: *\nAllow: /\nDisallow: /admin\n")
+		return
+	}
+	origin := strings.TrimRight(strings.TrimSpace(a.cfg.HTTP.PublicOrigin), "/")
+	if origin == "" {
+		origin = strings.TrimRight(strings.TrimSpace(a.cfg.HTTP.SiteURL), "/")
+	}
+	if origin != "" {
+		fmt.Fprintf(w, "User-agent: *\nAllow: /\nDisallow: /admin\n\nSitemap: %s/sitemap.xml\n", origin)
+		return
+	}
+	fmt.Fprintf(w, "User-agent: *\nAllow: /\nDisallow: /admin\n")
 }

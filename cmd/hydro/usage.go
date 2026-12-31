@@ -10,7 +10,7 @@ func printUsage(w io.Writer) {
 
 Usage:
   Start a project
-  hydro new DIR [--preset minimal|blog|corporate|news|tr-news|crm|erp-lite|docs|commerce|boutique|restaurant|saas] [--starter NAME] [--list-presets] [--admin-email EMAIL [--admin-password-stdin]]
+  hydro new DIR [--preset minimal|blog|corporate|news|tr-news|crm|erp-lite|docs|commerce|boutique|restaurant|saas] [--list-presets] [--admin-email EMAIL [--admin-password-stdin]]
   hydro init [same options]  (scaffold in the current directory)
 
   Run and develop
@@ -42,7 +42,7 @@ Usage:
   hydro content-type list [--dir content-types] [--json]
   hydro content-type validate [--dir content-types] [--json]
   hydro content-type apply --file PATH [--dir content-types] [--dry-run] [--json]
-  hydro content-type diff [--dir content-types] [--json]
+  hydro content-type diff [--dir content-types] [--against DIR] [--json] [runtime flags]
   hydro i18n check [--config config.yaml] [--json] [--strict]
   hydro audit head|verify|relink [--anchor TENANT:SEQ:HASH] [runtime flags]
   hydro service-account create|revoke --name NAME [--permissions a,b] [--expires-days N] [runtime flags]

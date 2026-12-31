@@ -163,6 +163,7 @@ func seedDemo(args []string, stdout, stderr io.Writer) (retErr error) {
 	if err != nil {
 		return err
 	}
+	mods := enabledModuleSet(cfg.Modules)
 	demoLocale := strings.TrimSpace(cfg.I18N.DefaultLocale)
 	if demoLocale == "" {
 		demoLocale = "en"
@@ -187,7 +188,7 @@ func seedDemo(args []string, stdout, stderr io.Writer) (retErr error) {
 	}
 	defer db.Close()
 	if *clean {
-		if err := cleanDemoData(ctx, db, cfg.Database.Dialect, cfg.Media.Dir); err != nil {
+		if err := cleanDemoData(ctx, db, cfg.Database.Dialect, cfg.Media.Dir, mods); err != nil {
 			return fmt.Errorf("clean demo data: %w", err)
 		}
 	}
@@ -196,21 +197,23 @@ func seedDemo(args []string, stdout, stderr io.Writer) (retErr error) {
 	// Demo member data is deliberately isolated from admin users. It gives the
 	// public member portal a real, repeatable account flow without exposing any
 	// administrator capability.
-	demoMemberHash, err := auth.HashPassword("memberpass123", auth.DefaultArgon2Params)
-	if err != nil {
-		return fmt.Errorf("seed demo member password: %w", err)
-	}
-	if cfg.Database.Dialect == database.MySQL {
-		if err := seedExecMySQL(ctx, db,
-			`INSERT IGNORE INTO members (id,email,password_hash,active,email_verified_at,last_login_at,created_at,updated_at) VALUES (?,?,?,1,?,?,?,?)`,
+	if mods["members"] {
+		demoMemberHash, err := auth.HashPassword("memberpass123", auth.DefaultArgon2Params)
+		if err != nil {
+			return fmt.Errorf("seed demo member password: %w", err)
+		}
+		if cfg.Database.Dialect == database.MySQL {
+			if err := seedExecMySQL(ctx, db,
+				`INSERT IGNORE INTO members (id,email,password_hash,active,email_verified_at,last_login_at,created_at,updated_at) VALUES (?,?,?,1,?,?,?,?)`,
+				"demo-member-portal", "member@hydrogo.local", demoMemberHash, now, now, now, now); err != nil {
+				return fmt.Errorf("seed demo member: %w", err)
+			}
+		} else if err := seedExec(ctx, db, cfg.Database.Dialect,
+			`INSERT INTO members (id,email,password_hash,active,email_verified_at,last_login_at,created_at,updated_at) VALUES ($1,$2,$3,TRUE,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING`,
+			`INSERT OR IGNORE INTO members (id,email,password_hash,active,email_verified_at,last_login_at,created_at,updated_at) VALUES (?,?,?,1,?,?,?,?)`,
 			"demo-member-portal", "member@hydrogo.local", demoMemberHash, now, now, now, now); err != nil {
 			return fmt.Errorf("seed demo member: %w", err)
 		}
-	} else if err := seedExec(ctx, db, cfg.Database.Dialect,
-		`INSERT INTO members (id,email,password_hash,active,email_verified_at,last_login_at,created_at,updated_at) VALUES ($1,$2,$3,TRUE,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING`,
-		`INSERT OR IGNORE INTO members (id,email,password_hash,active,email_verified_at,last_login_at,created_at,updated_at) VALUES (?,?,?,1,?,?,?,?)`,
-		"demo-member-portal", "member@hydrogo.local", demoMemberHash, now, now, now, now); err != nil {
-		return fmt.Errorf("seed demo member: %w", err)
 	}
 
 	if err := os.MkdirAll(cfg.Media.Dir, 0o750); err != nil {
@@ -292,9 +295,13 @@ func seedDemo(args []string, stdout, stderr io.Writer) (retErr error) {
 		{"demo-media-prod-7", "hydro-backpack.png", 400, 300, 79, 70, 229},
 		{"demo-media-prod-8", "hydro-edge-hub.png", 400, 300, 16, 185, 129},
 	}
-	for _, mf := range mediaFixtures {
-		if err := seedMedia(mf.id, mf.filename, mf.w, mf.h, mf.r, mf.g, mf.b); err != nil {
-			return fmt.Errorf("seed media %s: %w", mf.id, err)
+	seededMedia := 0
+	if mods["media"] {
+		for _, mf := range mediaFixtures {
+			if err := seedMedia(mf.id, mf.filename, mf.w, mf.h, mf.r, mf.g, mf.b); err != nil {
+				return fmt.Errorf("seed media %s: %w", mf.id, err)
+			}
+			seededMedia++
 		}
 	}
 
@@ -338,14 +345,18 @@ func seedDemo(args []string, stdout, stderr io.Writer) (retErr error) {
 	showcaseBlocks := `[{"type":"hero","payload":{"title":"HydroGo bileşen örnekleri","subtitle":"Bu sayfa, kurulumla gelen örnek blokların bir vitrini; ticari teklif, müşteri yorumu veya hizmet taahhüdü değildir.","media_asset_id":"demo-media-hero-showcase","button_text":"Mağaza örneğini incele →","button_url":"/shop"}},{"type":"faq","payload":{"items":[{"question":"Bu sayfa neyi gösterir?","answer":"Hero, CTA ve SSS gibi yayınlanabilir sayfa bloklarının tema tarafından nasıl sunulduğunu gösterir."},{"question":"Fiyatlar veya hizmet koşulları burada tanımlı mı?","answer":"Hayır. Ticari fiyat, sözleşme, SLA ve hukuki koşullar ilgili işletme tarafından ayrıca yayınlanmalıdır."},{"question":"Özel bloklar nasıl eklenir?","answer":"Tema slotları ve sürümlü modül sözleşmeleri üzerinden, proje gereksinimine göre geliştirilir."}]}},{"type":"cta","payload":{"title":"Yayınlanan içerik örneklerini inceleyin","button_text":"Haberlere göz at →","button_url":"/public/news/tr/html"}}]`
 	aboutBlocks := `[{"type":"hero","payload":{"title":"HydroGo Vizyonu ve Mimari Felsefesi","subtitle":"Modüler içerik ve ticaret ihtiyaçları için yapılandırılabilir bir uygulama çekirdeği.","media_asset_id":"demo-media-hero-about","button_text":"Haber Merkezini Gör →","button_url":"/public/news/tr/html"}},{"type":"faq","payload":{"items":[{"question":"Modüler CMS + Commerce yaklaşımı nedir?","answer":"HydroCore temel sözleşmeleri tanımlar. Pages, News ve Commerce modülleri gerektiğinde etkinleştirilebilir."},{"question":"Güvenlik nasıl ele alınır?","answer":"Kimlik, oturum, CSRF ve içerik güvenliği kontrolleri yapılandırılan modüllerde uygulanır. Canlıya çıkmadan önce ortam ve entegrasyon doğrulaması yapılmalıdır."},{"question":"Headless ve API desteği var mı?","answer":"Etkin API modülleri REST ve GraphQL uç noktaları sunar; kullanılabilirlik kurulum yapılandırmasına bağlıdır."}]}},{"type":"cta","payload":{"title":"Geliştirici veya İçerik Yöneticisi misiniz?","button_text":"Studio Çalışma Alanı →","button_url":"/admin"}}]`
 
-	if err := seedPage("demo-home", "demo", "HydroGo Platformu", "HydroGo kurumsal içerik yönetim ve e-ticaret platformuna hoş geldiniz.", homeBlocks); err != nil {
-		return fmt.Errorf("seed demo home: %w", err)
-	}
-	if err := seedPage("demo-showcase", "showcase", "HydroGo Showcase", "Tüm blok tiplerini ve mimari yetenekleri keşfedin.", showcaseBlocks); err != nil {
-		return fmt.Errorf("seed demo showcase: %w", err)
-	}
-	if err := seedPage("demo-about", "about", "HydroGo Hakkında", "HydroCore, modüller ve Client Edition yaklaşımı.", aboutBlocks); err != nil {
-		return fmt.Errorf("seed demo about: %w", err)
+	seededPages := 0
+	if mods["pages"] {
+		if err := seedPage("demo-home", "demo", "HydroGo Platformu", "HydroGo kurumsal içerik yönetim ve e-ticaret platformuna hoş geldiniz.", homeBlocks); err != nil {
+			return fmt.Errorf("seed demo home: %w", err)
+		}
+		if err := seedPage("demo-showcase", "showcase", "HydroGo Showcase", "Tüm blok tiplerini ve mimari yetenekleri keşfedin.", showcaseBlocks); err != nil {
+			return fmt.Errorf("seed demo showcase: %w", err)
+		}
+		if err := seedPage("demo-about", "about", "HydroGo Hakkında", "HydroCore, modüller ve Client Edition yaklaşımı.", aboutBlocks); err != nil {
+			return fmt.Errorf("seed demo about: %w", err)
+		}
+		seededPages = 3
 	}
 
 	newsList := []demoNewsSeed{
@@ -474,48 +485,57 @@ func seedDemo(args []string, stdout, stderr io.Writer) (retErr error) {
 		}
 	}
 
-	for _, item := range newsList {
-		featuredInt := 0
-		if item.featured {
-			featuredInt = 1
-		}
-		var featuredValue any = featuredInt
-		if cfg.Database.Dialect == database.Postgres {
-			featuredValue = item.featured
-		}
-		if cfg.Database.Dialect == database.MySQL {
-			if err := seedExecMySQL(ctx, db, `INSERT IGNORE INTO news_items (id,locale,slug,title,excerpt,key_takeaways,category,author_name,cover_media_id,featured,tags,body,status,version,revision,published_revision,schedule_generation,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'published',1,1,1,0,?,?)`, item.id, demoLocale, item.slug, item.title, item.excerpt, item.takeaways, item.category, item.author, item.coverMediaID, featuredValue, item.tags, item.body, now, now); err != nil {
+	seededNews := 0
+	if mods["news"] {
+		for _, item := range newsList {
+			if !mods["media"] {
+				item.coverMediaID = ""
+			}
+			featuredInt := 0
+			if item.featured {
+				featuredInt = 1
+			}
+			var featuredValue any = featuredInt
+			if cfg.Database.Dialect == database.Postgres {
+				featuredValue = item.featured
+			}
+			if cfg.Database.Dialect == database.MySQL {
+				if err := seedExecMySQL(ctx, db, `INSERT IGNORE INTO news_items (id,locale,slug,title,excerpt,key_takeaways,category,author_name,cover_media_id,featured,tags,body,status,version,revision,published_revision,schedule_generation,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'published',1,1,1,0,?,?)`, item.id, demoLocale, item.slug, item.title, item.excerpt, item.takeaways, item.category, item.author, item.coverMediaID, featuredValue, item.tags, item.body, now, now); err != nil {
+					return fmt.Errorf("seed news %s: %w", item.id, err)
+				}
+			} else if err := seedExec(ctx, db, cfg.Database.Dialect, `INSERT INTO news_items (id,locale,slug,title,excerpt,key_takeaways,category,author_name,cover_media_id,featured,tags,body,status,version,revision,published_revision,schedule_generation,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'published',1,1,1,0,$13,$13) ON CONFLICT (id) DO NOTHING`, `INSERT OR IGNORE INTO news_items (id,locale,slug,title,excerpt,key_takeaways,category,author_name,cover_media_id,featured,tags,body,status,version,revision,published_revision,schedule_generation,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,'published',1,1,1,0,?13,?13)`, item.id, demoLocale, item.slug, item.title, item.excerpt, item.takeaways, item.category, item.author, item.coverMediaID, featuredValue, item.tags, item.body, now); err != nil {
 				return fmt.Errorf("seed news %s: %w", item.id, err)
 			}
-		} else if err := seedExec(ctx, db, cfg.Database.Dialect, `INSERT INTO news_items (id,locale,slug,title,excerpt,key_takeaways,category,author_name,cover_media_id,featured,tags,body,status,version,revision,published_revision,schedule_generation,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'published',1,1,1,0,$13,$13) ON CONFLICT (id) DO NOTHING`, `INSERT OR IGNORE INTO news_items (id,locale,slug,title,excerpt,key_takeaways,category,author_name,cover_media_id,featured,tags,body,status,version,revision,published_revision,schedule_generation,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,'published',1,1,1,0,?13,?13)`, item.id, demoLocale, item.slug, item.title, item.excerpt, item.takeaways, item.category, item.author, item.coverMediaID, featuredValue, item.tags, item.body, now); err != nil {
-			return fmt.Errorf("seed news %s: %w", item.id, err)
-		}
-		if cfg.Database.Dialect == database.MySQL {
-			if err := seedExecMySQL(ctx, db, `UPDATE news_items SET locale=?,slug=?,title=?,excerpt=?,key_takeaways=?,category=?,author_name=?,cover_media_id=?,featured=?,tags=?,body=?,status='published',published_revision=revision WHERE id=?`, demoLocale, item.slug, item.title, item.excerpt, item.takeaways, item.category, item.author, item.coverMediaID, featuredValue, item.tags, item.body, item.id); err != nil {
-				return err
+			if cfg.Database.Dialect == database.MySQL {
+				if err := seedExecMySQL(ctx, db, `UPDATE news_items SET locale=?,slug=?,title=?,excerpt=?,key_takeaways=?,category=?,author_name=?,cover_media_id=?,featured=?,tags=?,body=?,status='published',published_revision=revision WHERE id=?`, demoLocale, item.slug, item.title, item.excerpt, item.takeaways, item.category, item.author, item.coverMediaID, featuredValue, item.tags, item.body, item.id); err != nil {
+					return err
+				}
+			} else if err := seedExec(ctx, db, cfg.Database.Dialect, `UPDATE news_items SET locale=$1,slug=$2,title=$3,excerpt=$4,key_takeaways=$5,category=$6,author_name=$7,cover_media_id=$8,featured=$9,tags=$10,body=$11,status='published',published_revision=revision WHERE id=$12`, `UPDATE news_items SET locale=?1,slug=?2,title=?3,excerpt=?4,key_takeaways=?5,category=?6,author_name=?7,cover_media_id=?8,featured=?9,tags=?10,body=?11,status='published',published_revision=revision WHERE id=?12`, demoLocale, item.slug, item.title, item.excerpt, item.takeaways, item.category, item.author, item.coverMediaID, featuredValue, item.tags, item.body, item.id); err != nil {
+				return fmt.Errorf("publish news %s: %w", item.id, err)
 			}
-		} else if err := seedExec(ctx, db, cfg.Database.Dialect, `UPDATE news_items SET locale=$1,slug=$2,title=$3,excerpt=$4,key_takeaways=$5,category=$6,author_name=$7,cover_media_id=$8,featured=$9,tags=$10,body=$11,status='published',published_revision=revision WHERE id=$12`, `UPDATE news_items SET locale=?1,slug=?2,title=?3,excerpt=?4,key_takeaways=?5,category=?6,author_name=?7,cover_media_id=?8,featured=?9,tags=?10,body=?11,status='published',published_revision=revision WHERE id=?12`, demoLocale, item.slug, item.title, item.excerpt, item.takeaways, item.category, item.author, item.coverMediaID, featuredValue, item.tags, item.body, item.id); err != nil {
-			return fmt.Errorf("publish news %s: %w", item.id, err)
+			seededNews++
+		}
+		if err := seedDemoTaxonomy(ctx, db, cfg.Database.Dialect, newsList); err != nil {
+			return fmt.Errorf("seed demo categories: %w", err)
 		}
 	}
-	if err := seedDemoTaxonomy(ctx, db, cfg.Database.Dialect, newsList); err != nil {
-		return fmt.Errorf("seed demo categories: %w", err)
-	}
-	if cfg.Database.Dialect == database.MySQL {
-		if err := seedExecMySQL(ctx, db, `INSERT IGNORE INTO site_settings (`+"`key`"+`,`+"`value`"+`,is_public,updated_at) VALUES (?,?,1,?)`, "site.title", "HydroGo Demo", now); err != nil {
+	if mods["site"] {
+		if cfg.Database.Dialect == database.MySQL {
+			if err := seedExecMySQL(ctx, db, `INSERT IGNORE INTO site_settings (`+"`key`"+`,`+"`value`"+`,is_public,updated_at) VALUES (?,?,1,?)`, "site.title", "HydroGo Demo", now); err != nil {
+				return fmt.Errorf("seed setting: %w", err)
+			}
+		} else if err := seedExec(ctx, db, cfg.Database.Dialect, `INSERT INTO site_settings (key,value,is_public,updated_at) VALUES ($1,$2,TRUE,$3) ON CONFLICT (tenant_id,key) DO NOTHING`, `INSERT OR IGNORE INTO site_settings (key,value,is_public,updated_at) VALUES (?,?,1,?)`, "site.title", "HydroGo Demo", now); err != nil {
 			return fmt.Errorf("seed setting: %w", err)
 		}
-	} else if err := seedExec(ctx, db, cfg.Database.Dialect, `INSERT INTO site_settings (key,value,is_public,updated_at) VALUES ($1,$2,TRUE,$3) ON CONFLICT (tenant_id,key) DO NOTHING`, `INSERT OR IGNORE INTO site_settings (key,value,is_public,updated_at) VALUES (?,?,1,?)`, "site.title", "HydroGo Demo", now); err != nil {
-		return fmt.Errorf("seed setting: %w", err)
-	}
-	if cfg.Database.Dialect == database.MySQL {
-		if err := seedExecMySQL(ctx, db, `DELETE FROM navigation_items WHERE id LIKE ?`, "demo-nav-%"); err != nil {
+		if cfg.Database.Dialect == database.MySQL {
+			if err := seedExecMySQL(ctx, db, `DELETE FROM navigation_items WHERE id LIKE ?`, "demo-nav-%"); err != nil {
+				return fmt.Errorf("remove legacy demo navigation: %w", err)
+			}
+		} else if err := seedExec(ctx, db, cfg.Database.Dialect, `DELETE FROM navigation_items WHERE id LIKE $1`, `DELETE FROM navigation_items WHERE id LIKE ?`, "demo-nav-%"); err != nil {
 			return fmt.Errorf("remove legacy demo navigation: %w", err)
 		}
-	} else if err := seedExec(ctx, db, cfg.Database.Dialect, `DELETE FROM navigation_items WHERE id LIKE $1`, `DELETE FROM navigation_items WHERE id LIKE ?`, "demo-nav-%"); err != nil {
-		return fmt.Errorf("remove legacy demo navigation: %w", err)
 	}
-	_, err = fmt.Fprintf(stdout, "demo-seeded pages=%d news=%d media=%d locale=%s navigation=0\n", 3, len(newsList), len(mediaFixtures), demoLocale)
+	_, err = fmt.Fprintf(stdout, "demo-seeded pages=%d news=%d media=%d locale=%s navigation=0\n", seededPages, seededNews, seededMedia, demoLocale)
 	return err
 }
 
@@ -541,6 +561,7 @@ func cleanDemoCommand(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	mods := enabledModuleSet(cfg.Modules)
 	budget, err := capacity.Defaults(cfg.Profile)
 	if err != nil {
 		return err
@@ -554,10 +575,10 @@ func cleanDemoCommand(args []string, stdout, stderr io.Writer) error {
 	if err := db.PingContext(ctx); err != nil {
 		return err
 	}
-	if err := database.CheckCompatibilityForModules(ctx, db, cfg.Database.Dialect, migrations.FS, enabledModuleSet(cfg.Modules)); err != nil {
+	if err := database.CheckCompatibilityForModules(ctx, db, cfg.Database.Dialect, migrations.FS, mods); err != nil {
 		return err
 	}
-	if err := cleanDemoData(ctx, db, cfg.Database.Dialect, cfg.Media.Dir); err != nil {
+	if err := cleanDemoData(ctx, db, cfg.Database.Dialect, cfg.Media.Dir, mods); err != nil {
 		return fmt.Errorf("clean demo data: %w", err)
 	}
 	_, err = fmt.Fprintln(stdout, "demo-data-cleaned")
@@ -573,48 +594,54 @@ func isProductionEnvironment() bool {
 	return false
 }
 
-func cleanDemoData(ctx context.Context, db *sql.DB, dialect database.Dialect, mediaDir string) error {
+func cleanDemoData(ctx context.Context, db *sql.DB, dialect database.Dialect, mediaDir string, mods map[string]bool) error {
 	if db == nil {
 		return errors.New("database is required")
 	}
-	query := `SELECT storage_key FROM media_assets WHERE id LIKE 'demo-media-%'`
-	rows, err := db.QueryContext(ctx, query)
-	if err != nil {
-		return err
-	}
-	var keys []string
-	for rows.Next() {
-		var key string
-		if err := rows.Scan(&key); err != nil {
+	if mods["media"] {
+		rows, err := db.QueryContext(ctx, `SELECT storage_key FROM media_assets WHERE id LIKE 'demo-media-%'`)
+		if err != nil {
+			return err
+		}
+		var keys []string
+		for rows.Next() {
+			var key string
+			if err := rows.Scan(&key); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			keys = append(keys, key)
+		}
+		if err := rows.Err(); err != nil {
 			_ = rows.Close()
 			return err
 		}
-		keys = append(keys, key)
-	}
-	if err := rows.Err(); err != nil {
 		_ = rows.Close()
-		return err
-	}
-	_ = rows.Close()
-	for _, key := range keys {
-		if filepath.Base(key) != key {
-			return errors.New("unsafe demo media storage key")
-		}
-		if err := os.Remove(filepath.Join(mediaDir, key)); err != nil && !os.IsNotExist(err) {
-			return err
+		for _, key := range keys {
+			if filepath.Base(key) != key {
+				return errors.New("unsafe demo media storage key")
+			}
+			if err := os.Remove(filepath.Join(mediaDir, key)); err != nil && !os.IsNotExist(err) {
+				return err
+			}
 		}
 	}
-	for _, statement := range []string{
-		`DELETE FROM page_revisions WHERE page_id LIKE 'demo-%'`,
-		`DELETE FROM news_taxonomy_relations WHERE content_id LIKE 'demo-news-%'`,
-		`DELETE FROM news_items WHERE id LIKE 'demo-news-%'`,
-		`DELETE FROM news_taxonomy_terms WHERE id LIKE 'demo-category-%'`,
-		`DELETE FROM pages WHERE id LIKE 'demo-%'`,
-		`DELETE FROM members WHERE id='demo-member-portal'`,
-		`DELETE FROM media_assets WHERE id LIKE 'demo-media-%'`,
-		`DELETE FROM navigation_items WHERE id LIKE 'demo-nav-%'`,
-	} {
-		if _, err := db.ExecContext(ctx, statement); err != nil {
+	type modStmt struct{ mod, sql string }
+	stmts := []modStmt{
+		{"pages", `DELETE FROM page_revisions WHERE page_id LIKE 'demo-%'`},
+		{"news", `DELETE FROM news_taxonomy_relations WHERE content_id LIKE 'demo-news-%'`},
+		{"news", `DELETE FROM news_items WHERE id LIKE 'demo-news-%'`},
+		{"news", `DELETE FROM news_taxonomy_terms WHERE id LIKE 'demo-category-%'`},
+		{"pages", `DELETE FROM pages WHERE id LIKE 'demo-%'`},
+		{"members", `DELETE FROM members WHERE id='demo-member-portal'`},
+		{"media", `DELETE FROM media_assets WHERE id LIKE 'demo-media-%'`},
+		{"site", `DELETE FROM navigation_items WHERE id LIKE 'demo-nav-%'`},
+	}
+	for _, s := range stmts {
+		if !mods[s.mod] {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, s.sql); err != nil {
 			return err
 		}
 	}

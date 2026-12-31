@@ -4,6 +4,7 @@ package backup
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"io"
@@ -56,6 +57,12 @@ func NewS3Dispatcher(cfg S3Config) (*S3Dispatcher, error) {
 
 // UploadSnapshot streams a gzip tar archive from disk to object storage.
 func (d *S3Dispatcher) UploadSnapshot(ctx context.Context, snapshotDir, objectName string) error {
+	return d.UploadSignedSnapshot(ctx, snapshotDir, objectName, nil)
+}
+
+// UploadSignedSnapshot streams a gzip tar archive to object storage, signing
+// the manifest with signingKey when a valid Ed25519 private key is provided.
+func (d *S3Dispatcher) UploadSignedSnapshot(ctx context.Context, snapshotDir, objectName string, signingKey ed25519.PrivateKey) error {
 	if d == nil || d.client == nil {
 		return errors.New("backup S3 dispatcher unavailable")
 	}
@@ -64,7 +71,15 @@ func (d *S3Dispatcher) UploadSnapshot(ctx context.Context, snapshotDir, objectNa
 	}
 	reader, writer := io.Pipe()
 	key := d.prefix + objectName
-	go func() { err := WriteSnapshotArchive(ctx, writer, snapshotDir); _ = writer.CloseWithError(err) }()
+	go func() {
+		var err error
+		if len(signingKey) == ed25519.PrivateKeySize {
+			err = WriteSignedSnapshotArchive(ctx, writer, snapshotDir, signingKey)
+		} else {
+			err = WriteSnapshotArchive(ctx, writer, snapshotDir)
+		}
+		_ = writer.CloseWithError(err)
+	}()
 	_, err := d.client.PutObject(ctx, d.bucket, key, reader, -1, minio.PutObjectOptions{ContentType: "application/gzip", ServerSideEncryption: encrypt.NewSSE()})
 	_ = reader.Close()
 	if err != nil {

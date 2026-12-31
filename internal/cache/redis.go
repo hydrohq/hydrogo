@@ -24,7 +24,9 @@ func (r RedisJSONRemote[T]) Get(key string) (T, bool, error) {
 	if r.Client == nil {
 		return zero, false, errors.New("redis cache client is required")
 	}
-	value, err := r.Client.Get(context.Background(), r.Prefix+key).Bytes()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	value, err := r.Client.Get(ctx, r.Prefix+key).Bytes()
 	if errors.Is(err, redis.Nil) {
 		return zero, false, nil
 	}
@@ -46,5 +48,7 @@ func (r RedisJSONRemote[T]) Set(key string, value T) error {
 	if err != nil {
 		return err
 	}
-	return r.Client.Set(context.Background(), r.Prefix+key, payload, r.TTL).Err()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return r.Client.Set(ctx, r.Prefix+key, payload, r.TTL).Err()
 }

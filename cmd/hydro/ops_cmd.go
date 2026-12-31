@@ -205,16 +205,21 @@ func doctor(args []string, stdout, stderr io.Writer) error {
 				warnings = append(warnings, "PostgreSQL role has SUPERUSER or BYPASSRLS (use NOSUPERUSER NOBYPASSRLS for RLS)")
 			}
 		}
+	} else if cfg.Database.Dialect == database.MySQL {
+		if _, err := backupstore.LocateMySQLTools(); err != nil {
+			return fmt.Errorf("MySQL backup tools: %w", err)
+		}
+		backupTools = "mysqldump,mysql"
 	}
 	if isProductionEnvironment() && strings.TrimSpace(cfg.HTTP.PublicOrigin) != "" && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(cfg.HTTP.PublicOrigin)), "https://") {
 		warnings = append(warnings, "http.public_origin should use https:// in production")
 	}
-	deadLetteredLiteral := "0"
+	deadLetteredLiteral := "1"
 	if cfg.Database.Dialect == database.Postgres {
 		deadLetteredLiteral = "TRUE"
 	}
 	var deadLetteredJobs int64
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM jobs WHERE dead_lettered = "+deadLetteredLiteral).Scan(&deadLetteredJobs); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM jobs WHERE dead_lettered = "+deadLetteredLiteral+" AND type <> 'ext_cron'").Scan(&deadLetteredJobs); err != nil {
 		return fmt.Errorf("job diagnostics: %w", err)
 	}
 	alarmSnap := ops.Snapshot{

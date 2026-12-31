@@ -106,6 +106,19 @@ func (a *serveApp) filterDashboardForUser(ctx context.Context, user *auth.User, 
 		if dateField != "" && dateField != "created_at" && dateField != "updated_at" && !dashboardUserCanReadField(user, def, dateField) {
 			continue
 		}
+		filtersAllowed := true
+		for filterField := range w.Filters {
+			if filterField == "id" || filterField == "status" || filterField == "locale" || filterField == "created_at" || filterField == "updated_at" {
+				continue
+			}
+			if !dashboardUserCanReadField(user, def, filterField) {
+				filtersAllowed = false
+				break
+			}
+		}
+		if !filtersAllowed {
+			continue
+		}
 		filtered.Widgets = append(filtered.Widgets, w)
 	}
 	return filtered, true, len(filtered.Widgets) > 0
@@ -132,6 +145,15 @@ func dashboardUserCanReadCollection(user *auth.User, def contenttypes.Definition
 func dashboardUserCanReadField(user *auth.User, def contenttypes.Definition, fieldID string) bool {
 	if user == nil || !user.Active {
 		return false
+	}
+	for _, f := range def.Fields {
+		if f.Kind == "lines" {
+			if fieldID == f.RollupField || fieldID == f.NetRollupField || fieldID == f.TaxRollupField || fieldID == f.WithholdingRollupField {
+				if (f.Permission != "" && !auth.Can(user, f.Permission)) || (f.ReadPermission != "" && !auth.Can(user, f.ReadPermission)) {
+					return false
+				}
+			}
+		}
 	}
 	for _, f := range def.Fields {
 		if f.ID != fieldID {

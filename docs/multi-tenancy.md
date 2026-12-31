@@ -26,8 +26,9 @@ tenancy:
     customer-b.example.com: "tenant-b"
 ```
 
-The tenant for a request is resolved **only** from this operator-configured
-`hosts` map, matched against the request's `Host` header -- never from a
+The tenant for a request is resolved from this operator-configured
+`hosts` map (with a database-backed `tenants` domain lookup fallback when
+enabled), matched against the request's `Host` header -- never from a
 client-supplied header or query parameter, so a request can't claim a
 tenant it doesn't belong to. See `internal/tenant.HostResolver`.
 
@@ -85,7 +86,7 @@ tenant id; always run it with `--dry-run` first.
 
 ## Platform Orchestrator & Resource Governor
 
-> **Hosted Overlay Note:** The REST endpoints for orchestrator provisioning, onboarding, billing, and the AI copilot described below belong to the optional hosted platform overlay (built with `-tags hydrocloud`). In standard open-core builds, `cmd/hydro/cloud_stubs.go` returns `404` for those routes, while the underlying resource governor, tenant lifecycle checks, and tenant-scoped storage live in core.
+> **Hosted Overlay Note:** The REST endpoints for orchestrator provisioning, onboarding, and billing described below belong to the optional hosted platform overlay (built with the hosted platform build tag). In standard open-core builds, `cmd/hydro/cloud_stubs.go` returns `404` for those routes, while the underlying resource governor, tenant lifecycle checks, AI copilot, and tenant-scoped storage live in core.
 
 When built with the hosted platform overlay (see [ADR 0029](decisions/0029-platform-orchestrator-and-resource-governor.md)):
 

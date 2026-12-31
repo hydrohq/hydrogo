@@ -32,12 +32,12 @@ func (a *serveApp) evaluateOperationalAlarms(ctx context.Context, readinessFaile
 		}
 	}
 	if a.db != nil {
-		deadLetteredLiteral := "0"
+		deadLetteredLiteral := "1"
 		if a.cfg.Database.Dialect == database.Postgres {
 			deadLetteredLiteral = "TRUE"
 		}
 		var count int64
-		if err := a.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM jobs WHERE dead_lettered = "+deadLetteredLiteral).Scan(&count); err == nil {
+		if err := a.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM jobs WHERE dead_lettered = "+deadLetteredLiteral+" AND type <> 'ext_cron'").Scan(&count); err == nil {
 			snap.DeadLettered = count
 		}
 	}

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/api"
@@ -41,18 +43,32 @@ func (a *serveApp) adminBackupStatusHandler(w http.ResponseWriter, r *http.Reque
 		status.PublicKey = hex.EncodeToString(signingKey[32:])
 	}
 	if cfg.Backup.Enabled {
-		dispatcher, err := backupstore.NewS3Dispatcher(backupstore.S3Config{Endpoint: cfg.Media.S3Endpoint, Bucket: cfg.Media.S3Bucket, Region: cfg.Media.S3Region, AccessKey: cfg.Media.S3AccessKey, SecretKey: cfg.Media.S3SecretKey, Prefix: cfg.Backup.Prefix, Secure: cfg.Media.S3UseSSL, ForcePathStyle: cfg.Media.S3ForcePathStyle})
-		var snapshots []backupstore.SnapshotSummary
-		if err == nil {
-			listCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			snapshots, err = dispatcher.ListRecent(listCtx, 12)
-			cancel()
+		hasS3 := strings.TrimSpace(cfg.Media.S3Endpoint) != "" && strings.TrimSpace(cfg.Media.S3Bucket) != ""
+		if hasS3 {
+			dispatcher, err := backupstore.NewS3Dispatcher(backupstore.S3Config{Endpoint: cfg.Media.S3Endpoint, Bucket: cfg.Media.S3Bucket, Region: cfg.Media.S3Region, AccessKey: cfg.Media.S3AccessKey, SecretKey: cfg.Media.S3SecretKey, Prefix: cfg.Backup.Prefix, Secure: cfg.Media.S3UseSSL, ForcePathStyle: cfg.Media.S3ForcePathStyle})
+			var snapshots []backupstore.SnapshotSummary
+			if err == nil {
+				listCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+				snapshots, err = dispatcher.ListRecent(listCtx, 12)
+				cancel()
+			}
+			if err != nil {
+				slog.Error("admin backup history unavailable", "error", err)
+			}
+			for _, snapshot := range snapshots {
+				status.Recent = append(status.Recent, adminBackupItem{Name: snapshot.Name, CreatedAt: snapshot.CreatedAt, Bytes: snapshot.Bytes})
+			}
 		}
-		if err != nil {
-			slog.Error("admin backup history unavailable", "error", err)
+		localDir := strings.TrimSpace(cfg.Backup.LocalDir)
+		if localDir == "" && !hasS3 {
+			localDir = "data/backups"
 		}
-		for _, snapshot := range snapshots {
-			status.Recent = append(status.Recent, adminBackupItem{Name: snapshot.Name, CreatedAt: snapshot.CreatedAt, Bytes: snapshot.Bytes})
+		if localDir != "" {
+			status.Recent = append(status.Recent, listLocalBackupSnapshots(localDir, 12)...)
+			sort.Slice(status.Recent, func(i, j int) bool { return status.Recent[i].CreatedAt.After(status.Recent[j].CreatedAt) })
+			if len(status.Recent) > 12 {
+				status.Recent = status.Recent[:12]
+			}
 		}
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
@@ -136,4 +152,38 @@ func (a *serveApp) adminBackupDownloadHandler(limiter security.RateLimiter) http
 			slog.Error("admin backup archive stream failed", "error", err)
 		}
 	}
+}
+
+func listLocalBackupSnapshots(root string, limit int) []adminBackupItem {
+	entries, err := os.ReadDir(root)
+	if err != nil || limit < 1 {
+		return nil
+	}
+	var items []adminBackupItem
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		snapDir := filepath.Join(root, entry.Name())
+		manifest, err := backupstore.ReadManifest(filepath.Join(snapDir, "manifest.json"))
+		if err != nil {
+			continue
+		}
+		var totalBytes int64
+		_ = filepath.WalkDir(snapDir, func(_ string, d os.DirEntry, walkErr error) error {
+			if walkErr != nil || d.IsDir() {
+				return nil
+			}
+			if info, statErr := d.Info(); statErr == nil {
+				totalBytes += info.Size()
+			}
+			return nil
+		})
+		items = append(items, adminBackupItem{Name: entry.Name(), CreatedAt: manifest.CreatedAt.UTC(), Bytes: totalBytes})
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].CreatedAt.After(items[j].CreatedAt) })
+	if len(items) > limit {
+		items = items[:limit]
+	}
+	return items
 }

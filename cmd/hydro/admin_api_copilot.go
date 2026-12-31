@@ -100,15 +100,6 @@ func (a *serveApp) adminAICopilotHandler(w http.ResponseWriter, r *http.Request)
 	schemasSnapshot, recordsSnapshot := a.buildCopilotWorkspaceContext(r.Context(), defs)
 
 	plan, tokensUsed, err := a.generateWorkspaceCopilotPlan(r.Context(), gov, prompt, defs, schemasSnapshot, recordsSnapshot)
-	if err != nil {
-		api.WriteError(w, r, http.StatusBadGateway, fmt.Sprintf("AI Copilot generation failed: %v", err), nil)
-		return
-	}
-	if err := validateCopilotOperations(plan.Operations, defs); err != nil {
-		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-
 	if a.db != nil && tokensUsed > 0 {
 		updatedGov, consumeErr := tenant.ConsumeAITokens(r.Context(), a.db, dialect, tenantID, tokensUsed)
 		if consumeErr != nil {
@@ -120,6 +111,14 @@ func (a *serveApp) adminAICopilotHandler(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		gov = updatedGov
+	}
+	if err != nil {
+		api.WriteError(w, r, http.StatusBadGateway, fmt.Sprintf("AI Copilot generation failed: %v", err), nil)
+		return
+	}
+	if err := validateCopilotOperations(plan.Operations, defs); err != nil {
+		api.WriteError(w, r, http.StatusBadRequest, err.Error(), nil)
+		return
 	}
 
 	executedOps, execErr := a.executeCopilotOperations(r.Context(), plan.Operations)
@@ -708,6 +707,13 @@ func (a *serveApp) undoCopilotOperations(ctx context.Context, ops []aicore.Copil
 				}
 			}
 		case "delete":
+			if op.RecordID != "" {
+				if _, err := a.collectionService.RestoreTrashedRecord(ctx, op.CollectionID, op.RecordID); err == nil {
+					continue
+				} else if !errors.Is(err, collections.ErrTrashNotFound) {
+					return err
+				}
+			}
 			if op.BeforeData != nil {
 				data := cloneMap(op.BeforeData)
 				if hasDef {
@@ -721,7 +727,7 @@ func (a *serveApp) undoCopilotOperations(ctx context.Context, ops []aicore.Copil
 						return err
 					}
 				}
-				if _, err := a.collectionService.Repository.SaveRecord(ctx, op.CollectionID, op.RecordID, data, nil, 0); err != nil {
+				if _, err := a.collectionService.CreateRecord(ctx, op.CollectionID, data); err != nil {
 					return err
 				}
 			}
@@ -731,7 +737,7 @@ func (a *serveApp) undoCopilotOperations(ctx context.Context, ops []aicore.Copil
 }
 
 func (a *serveApp) loadCopilotActionLogs(ctx context.Context, tenantID string) []aicore.CopilotActionLog {
-	if a.db != nil {
+	if a.modules["site"] && a.db != nil {
 		if setting, found, err := a.siteStore.GetSetting(ctx, a.db, copilotActionsSettingKey); err == nil && found && strings.TrimSpace(setting.Value) != "" {
 			var logs []aicore.CopilotActionLog
 			if jsonErr := json.Unmarshal([]byte(setting.Value), &logs); jsonErr == nil {
@@ -762,7 +768,7 @@ func (a *serveApp) saveCopilotActionLogs(ctx context.Context, tenantID string, l
 	a.copilotLogs[tenantID] = cp
 	a.stateMu.Unlock()
 
-	if a.db != nil {
+	if a.modules["site"] && a.db != nil {
 		if raw, err := json.Marshal(logs); err == nil {
 			_ = a.siteStore.UpsertSetting(ctx, a.db, site.Setting{
 				Key:       copilotActionsSettingKey,

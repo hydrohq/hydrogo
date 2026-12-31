@@ -486,6 +486,9 @@ func countableBuild(version string) bool {
 
 // SendPing transmits a single anonymous ping payload to endpoint.
 func SendPing(ctx context.Context, client *http.Client, endpoint string, payload PingPayload) error {
+	if Disabled() {
+		return nil
+	}
 	if client == nil {
 		client = &http.Client{Timeout: 5 * time.Second}
 	}

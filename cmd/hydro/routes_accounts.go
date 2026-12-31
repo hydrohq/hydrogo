@@ -43,7 +43,19 @@ func (a *serveApp) memberRoutes() []router.Route {
 	}
 	routes := a.memberHTTP.Routes()
 	if a.memberOAuthHTTP != nil {
-		routes = append(routes, a.memberOAuthHTTP.Routes()...)
+		for _, route := range a.memberOAuthHTTP.Routes() {
+			if strings.HasPrefix(route.Pattern, "GET /member/oauth/") {
+				next := route.Handler
+				route.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if !a.isOAuthProviderEnabled(r.Context(), r.PathValue("provider")) {
+						http.NotFound(w, r)
+						return
+					}
+					next.ServeHTTP(w, r)
+				})
+			}
+			routes = append(routes, route)
+		}
 	}
 	return routes
 }

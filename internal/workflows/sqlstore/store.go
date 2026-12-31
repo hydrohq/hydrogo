@@ -47,17 +47,14 @@ func (s Store) nullableTime(t *time.Time) any {
 }
 
 func (s Store) tenantID(ctx context.Context) (string, error) {
-	if s.RequireTenantScope {
-		scope, err := tenant.Require(ctx)
-		if err != nil {
-			return "", err
-		}
-		return scope.TenantID, nil
+	if !s.RequireTenantScope {
+		return "", nil
 	}
-	if scope, err := tenant.FromContext(ctx); err == nil {
-		return scope.TenantID, nil
+	scope, err := tenant.Require(ctx)
+	if err != nil {
+		return "", err
 	}
-	return "", nil
+	return scope.TenantID, nil
 }
 
 func (s Store) within(ctx context.Context, fn func(database.Executor) error) error {

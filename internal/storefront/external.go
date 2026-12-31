@@ -132,10 +132,11 @@ func NewExternalStorefront(cfg config.ExternalStorefrontConfig, logger *slog.Log
 		if origHost == "" {
 			origHost = req.Header.Get("Host")
 		}
-		if req.Header.Get("X-Forwarded-Host") == "" && origHost != "" {
+		isLoopback := isLoopbackRemote(req.RemoteAddr)
+		if (!isLoopback || req.Header.Get("X-Forwarded-Host") == "") && origHost != "" {
 			req.Header.Set("X-Forwarded-Host", origHost)
 		}
-		if req.Header.Get("X-Forwarded-Proto") == "" {
+		if !isLoopback || req.Header.Get("X-Forwarded-Proto") == "" {
 			if req.TLS != nil {
 				req.Header.Set("X-Forwarded-Proto", "https")
 			} else {
@@ -167,6 +168,15 @@ func NewExternalStorefront(cfg config.ExternalStorefrontConfig, logger *slog.Log
 	return es, nil
 }
 
+func isLoopbackRemote(remoteAddr string) bool {
+	host, _, err := net.SplitHostPort(strings.TrimSpace(remoteAddr))
+	if err != nil {
+		host = strings.TrimSpace(remoteAddr)
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 // ServeHTTP handles storefront requests: static files are served directly with
 // ultra-low latency and caching; dynamic page requests are proxied to Upstream.
 func (s *ExternalStorefront) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -177,7 +187,7 @@ func (s *ExternalStorefront) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			// If no upstream proxy is configured, serve index.html for SPA page routes
-			if s.proxy == nil || strings.TrimSpace(s.cfg.Upstream) == "" {
+			if s.proxy == nil {
 				if !strings.HasPrefix(r.URL.Path, "/_app/") && !strings.HasPrefix(r.URL.Path, "/assets/") {
 					if stat, err := root.Stat("index.html"); err == nil && !stat.IsDir() {
 						if s.routes != nil && !s.routes.known(r.Context(), r.URL.Path) {
@@ -197,7 +207,7 @@ func (s *ExternalStorefront) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-	} else if (r.Method == http.MethodGet || r.Method == http.MethodHead) && (s.proxy == nil || strings.TrimSpace(s.cfg.Upstream) == "") {
+	} else if (r.Method == http.MethodGet || r.Method == http.MethodHead) && s.proxy == nil {
 		if s.tryServeEmbedded(w, r) {
 			return
 		}
@@ -208,7 +218,7 @@ func (s *ExternalStorefront) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if s.proxy != nil && strings.TrimSpace(s.cfg.Upstream) != "" {
+	if s.proxy != nil {
 		s.proxy.ServeHTTP(w, r)
 		return
 	}
@@ -485,10 +495,40 @@ func (s *ExternalStorefront) runChildProcess(ctx context.Context) error {
 }
 
 func (s *ExternalStorefront) streamLogs(r io.Reader, stream string) {
-	scanner := bufio.NewScanner(r)
-	for scanner.Scan() {
-		line := scanner.Text()
-		s.logger.Info(line, "source", "storefront", "stream", stream)
+	const maxLogLineBytes = 16 << 10
+	reader := bufio.NewReaderSize(r, 8<<10)
+	var line []byte
+	truncated := false
+	for {
+		chunk, isPrefix, err := reader.ReadLine()
+		if len(chunk) > 0 {
+			if len(line) < maxLogLineBytes {
+				remain := maxLogLineBytes - len(line)
+				if len(chunk) > remain {
+					line = append(line, chunk[:remain]...)
+					truncated = true
+				} else {
+					line = append(line, chunk...)
+				}
+			} else {
+				truncated = true
+			}
+		}
+		if !isPrefix && (len(line) > 0 || err == nil) {
+			text := string(line)
+			if truncated {
+				text += "... [truncated]"
+			}
+			s.logger.Info(text, "source", "storefront", "stream", stream)
+			line = line[:0]
+			truncated = false
+		}
+		if err != nil {
+			if len(line) > 0 {
+				s.logger.Info(string(line), "source", "storefront", "stream", stream)
+			}
+			return
+		}
 	}
 }
 

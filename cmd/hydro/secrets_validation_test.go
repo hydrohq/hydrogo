@@ -17,12 +17,6 @@ func TestValidateSecretsInProduction(t *testing.T) {
 	}
 
 	validLookup := func(key string) (string, bool) {
-		switch key {
-		case "HYDRO_JWT_SECRET":
-			return "super-secure-random-jwt-secret-at-least-32-chars", true
-		case "RECOVER_SECRET":
-			return "super-secure-recover-secret-value", true
-		}
 		return "", false
 	}
 
@@ -31,29 +25,36 @@ func TestValidateSecretsInProduction(t *testing.T) {
 		t.Fatalf("expected valid secrets to pass in production, got: %v", err)
 	}
 
-	// 2. Missing or CHANGE_ME HYDRO_JWT_SECRET in production: must fail
-	badJWTLookup := func(key string) (string, bool) {
-		if key == "HYDRO_JWT_SECRET" {
+	// 2. Explicit insecure HYDRO_OAUTH_STATE_KEY in production: must fail
+	badOAuthLookup := func(key string) (string, bool) {
+		if key == "HYDRO_OAUTH_STATE_KEY" {
 			return "CHANGE_ME", true
 		}
 		return validLookup(key)
 	}
-	if err := validateSecrets(validCfg, badJWTLookup, true, nil); err == nil || !strings.Contains(err.Error(), "HYDRO_JWT_SECRET") {
-		t.Fatalf("expected error for CHANGE_ME HYDRO_JWT_SECRET, got: %v", err)
+	if err := validateSecrets(validCfg, badOAuthLookup, true, nil); err == nil || !strings.Contains(err.Error(), "HYDRO_OAUTH_STATE_KEY") {
+		t.Fatalf("expected error for CHANGE_ME HYDRO_OAUTH_STATE_KEY, got: %v", err)
 	}
 
-	// 3. Missing RECOVER_SECRET in production: must fail
-	badRecoverLookup := func(key string) (string, bool) {
-		if key == "RECOVER_SECRET" {
-			return "", true
+	// 3. Explicit short HYDRO_OAUTH_STATE_KEY in production: must fail
+	shortOAuthLookup := func(key string) (string, bool) {
+		if key == "HYDRO_OAUTH_STATE_KEY" {
+			return "too-short", true
 		}
 		return validLookup(key)
 	}
-	if err := validateSecrets(validCfg, badRecoverLookup, true, nil); err == nil || !strings.Contains(err.Error(), "RECOVER_SECRET") {
-		t.Fatalf("expected error for empty RECOVER_SECRET, got: %v", err)
+	if err := validateSecrets(validCfg, shortOAuthLookup, true, nil); err == nil || !strings.Contains(err.Error(), "HYDRO_OAUTH_STATE_KEY") {
+		t.Fatalf("expected error for short HYDRO_OAUTH_STATE_KEY, got: %v", err)
 	}
 
-	// 4. Insecure webhook secret in production: must fail
+	// 4. Explicit insecure preview_signing_key in production: must fail
+	badPreviewCfg := validCfg
+	badPreviewCfg.Security.PreviewSigningKey = "CHANGE_ME"
+	if err := validateSecrets(badPreviewCfg, validLookup, true, nil); err == nil || !strings.Contains(err.Error(), "preview_signing_key") {
+		t.Fatalf("expected error for CHANGE_ME preview_signing_key, got: %v", err)
+	}
+
+	// 5. Insecure webhook secret in production: must fail
 	badWebhookCfg := validCfg
 	badWebhookCfg.Webhooks = []config.Webhook{
 		{URL: "https://hook.example.com", Secret: "change_me"},
@@ -62,7 +63,7 @@ func TestValidateSecretsInProduction(t *testing.T) {
 		t.Fatalf("expected error for CHANGE_ME webhook secret, got: %v", err)
 	}
 
-	// 5. Analytics local-dev-key in production: must fail
+	// 6. Analytics local-dev-key in production: must fail
 	badAnalyticsCfg := validCfg
 	badAnalyticsCfg.Analytics = config.Analytics{
 		NoCookieEnabled: true,
@@ -81,6 +82,9 @@ func TestValidateSecretsInDevelopmentWarnsInsteadOfFailing(t *testing.T) {
 	}
 
 	emptyLookup := func(key string) (string, bool) {
+		if key == "HYDRO_OAUTH_STATE_KEY" {
+			return "CHANGE_ME", true
+		}
 		return "", false
 	}
 
@@ -94,7 +98,7 @@ func TestValidateSecretsInDevelopmentWarnsInsteadOfFailing(t *testing.T) {
 	}
 
 	logOutput := buf.String()
-	if !strings.Contains(logOutput, "HYDRO_JWT_SECRET") || !strings.Contains(logOutput, "RECOVER_SECRET") {
+	if !strings.Contains(logOutput, "webhooks[0]") || !strings.Contains(logOutput, "HYDRO_OAUTH_STATE_KEY") {
 		t.Fatalf("expected warning log about insecure secrets, got: %s", logOutput)
 	}
 }

@@ -290,7 +290,9 @@ func (s Store) RecordApprovalDecision(ctx context.Context, params workflows.Reco
 			shouldCancelRun = true
 		} else {
 			nextApprovedCount++
-			approvalComment = trimmedComment
+			if trimmedComment != "" {
+				approvalComment = trimmedComment
+			}
 			if nextApprovedCount >= approval.MinApprovals {
 				nextStatus = workflows.ApprovalApproved
 				decidedBy = params.Principal.UserID

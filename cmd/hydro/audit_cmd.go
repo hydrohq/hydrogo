@@ -72,12 +72,30 @@ func auditCommand(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("the audit chain is not available (is audit.chain on and the database migrated?): %w", err)
 	}
 	if action == "relink" {
+		tenantIDs := make([]string, 0, len(heads))
+		seenTenants := make(map[string]bool)
+		if rows, qErr := db.QueryContext(ctx, "SELECT DISTINCT tenant_id FROM audit_events ORDER BY tenant_id"); qErr == nil {
+			for rows.Next() {
+				var tid string
+				if err := rows.Scan(&tid); err == nil && !seenTenants[tid] {
+					seenTenants[tid] = true
+					tenantIDs = append(tenantIDs, tid)
+				}
+			}
+			_ = rows.Close()
+		}
 		for _, head := range heads {
-			linked, err := store.Relink(ctx, db, head.TenantID)
+			if !seenTenants[head.TenantID] {
+				seenTenants[head.TenantID] = true
+				tenantIDs = append(tenantIDs, head.TenantID)
+			}
+		}
+		for _, tid := range tenantIDs {
+			linked, err := store.Relink(ctx, db, tid)
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(stdout, "tenant %q: linked %d event(s)\n", head.TenantID, linked)
+			fmt.Fprintf(stdout, "tenant %q: linked %d event(s)\n", tid, linked)
 		}
 		return nil
 	}
@@ -87,14 +105,19 @@ func auditCommand(args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	if len(heads) == 0 {
+		if anchor != nil {
+			return fmt.Errorf("audit chain verification failed: anchor %d:%s missing (chain is empty)", anchor.Seq, anchor.Hash)
+		}
 		fmt.Fprintln(stdout, "No audit chain yet: nothing has been chained (turn on audit.chain).")
 		return nil
 	}
 	broken := 0
+	anchorChecked := false
 	for _, head := range heads {
 		var tenantAnchor *auditstore.ChainHead
 		if anchor != nil && anchor.TenantID == head.TenantID {
 			tenantAnchor = anchor
+			anchorChecked = true
 		}
 		report, err := store.VerifyChain(ctx, db, head.TenantID, tenantAnchor)
 		if err != nil {
@@ -113,6 +136,9 @@ func auditCommand(args []string, stdout, stderr io.Writer) error {
 		for _, problem := range report.Problems {
 			fmt.Fprintf(stdout, "  - %s\n", problem)
 		}
+	}
+	if anchor != nil && !anchorChecked {
+		return fmt.Errorf("audit chain verification failed: anchor for tenant %q is missing", anchor.TenantID)
 	}
 	if broken > 0 {
 		return fmt.Errorf("audit chain verification failed for %d tenant(s)", broken)
