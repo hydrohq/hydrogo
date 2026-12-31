@@ -173,6 +173,21 @@ func AuditProject(opts ProjectOptions) (StaticReport, []contenttypes.Definition,
 					addFinding(SeverityError, "dashboard.non_numeric_metric", dash.ID+"."+w.ID, fmt.Sprintf("metric %q requires a number field, got %q (%s)", w.Metric, f.ID, f.Kind))
 				}
 			}
+			if w.GroupBy != "" {
+				if _, found := findField(def, w.GroupBy); !found {
+					addFinding(SeverityError, "dashboard.unknown_field", dash.ID+"."+w.ID+".group_by", fmt.Sprintf("references unknown field %q on %q", w.GroupBy, def.ID))
+				}
+			}
+			if w.DateField != "" && w.DateField != "created_at" && w.DateField != "updated_at" {
+				if _, found := findField(def, w.DateField); !found {
+					addFinding(SeverityError, "dashboard.unknown_field", dash.ID+"."+w.ID+".date_field", fmt.Sprintf("references unknown field %q on %q", w.DateField, def.ID))
+				}
+			}
+			for fk := range w.Filters {
+				if _, found := findField(def, fk); !found && (def.States == nil || def.States.Field != fk) && fk != "status" {
+					addFinding(SeverityError, "dashboard.unknown_field", dash.ID+"."+w.ID+".filters."+fk, fmt.Sprintf("references unknown filter field %q on %q", fk, def.ID))
+				}
+			}
 		}
 	}
 
@@ -195,8 +210,8 @@ func AuditProject(opts ProjectOptions) (StaticReport, []contenttypes.Definition,
 		}
 		if def.States != nil {
 			for _, tr := range def.States.Transitions {
-				if tr.Style == "danger" && tr.Confirm != nil && !tr.Confirm.Enabled {
-					addFinding(SeverityWarn, "ux.danger_without_confirm", def.ID+".states."+tr.From+"_to_"+tr.To, "danger state transition explicitly disables confirm")
+				if tr.Style == "danger" && (tr.Confirm == nil || !tr.Confirm.Enabled) {
+					addFinding(SeverityWarn, "ux.danger_without_confirm", def.ID+".states."+tr.From+"_to_"+tr.To, "danger state transition declares no confirm prompt")
 				}
 			}
 			checkUnreachableStates(def, addFinding)

@@ -154,6 +154,32 @@ func (s Store) PurgeTrashedRecord(ctx context.Context, collectionID, id string) 
 	})
 }
 
+// PurgeExpiredTrash deletes soft-deleted snapshots older than before.
+func (s Store) PurgeExpiredTrash(ctx context.Context, before time.Time) (int64, error) {
+	var deleted int64
+	err := s.within(ctx, func(tx Store) error {
+		tenantID, err := tx.scope(ctx)
+		if err != nil {
+			return err
+		}
+		var cutoffArg any = before.UTC().Format("2006-01-02T15:04:05.000000000Z")
+		if tx.Dialect == "postgres" {
+			cutoffArg = before.UTC()
+		}
+		res, err := tx.exec(ctx, `DELETE FROM hydro_collection_trash WHERE tenant_id=`+tx.p(1)+` AND deleted_at < `+tx.p(2), tenantID, cutoffArg)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		deleted = n
+		return nil
+	})
+	return deleted, err
+}
+
 func parseAnyTime(raw any) time.Time {
 	switch v := raw.(type) {
 	case time.Time:

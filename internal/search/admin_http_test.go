@@ -69,7 +69,7 @@ func TestAdminSearchReturnsCategorizedContentWithoutSettingsValues(t *testing.T)
 	settingsRequest = settingsRequest.WithContext(auth.WithUser(settingsRequest.Context(), &auth.User{ID: "admin", Role: auth.RoleAdmin, Active: true}))
 	settingsResponse := httptest.NewRecorder()
 	handler.ServeHTTP(settingsResponse, settingsRequest)
-	if !strings.Contains(settingsResponse.Body.String(), `"badge":"Ayar"`) || strings.Contains(settingsResponse.Body.String(), "PRIVATE SETTING VALUE") {
+	if !strings.Contains(settingsResponse.Body.String(), `"badge":"Setting"`) || strings.Contains(settingsResponse.Body.String(), "PRIVATE SETTING VALUE") {
 		t.Fatalf("settings search was not key-only: %s", settingsResponse.Body.String())
 	}
 	if got := rec.Header().Get("Cache-Control"); got != "private, no-store" {

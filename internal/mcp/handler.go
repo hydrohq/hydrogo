@@ -215,11 +215,11 @@ func (h *Handler) handleToolsList(ctx context.Context, w http.ResponseWriter, re
 							"type": "object",
 							"properties": map[string]any{
 								"id":       map[string]any{"type": "string"},
-								"name":     map[string]any{"type": "string"},
+								"label":    map[string]any{"type": "string"},
 								"kind":     map[string]any{"type": "string"},
 								"required": map[string]any{"type": "boolean"},
 							},
-							"required": []string{"id", "name", "kind"},
+							"required": []string{"id", "label", "kind"},
 						},
 					},
 					"definition_yaml": map[string]any{"type": "string", "description": "Raw YAML definition string (alternative to structured fields)"},

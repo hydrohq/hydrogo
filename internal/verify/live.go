@@ -150,14 +150,24 @@ func RunLive(defs []contenttypes.Definition, opts LiveOptions) LiveReport {
 			}
 
 			// Negative validation: wrong type / out-of-bounds per field.
-			lineRollups := map[string]bool{}
+			serverManaged := map[string]bool{}
 			for _, lf := range def.Fields {
-				if lf.Kind == "lines" && lf.RollupField != "" {
-					lineRollups[lf.RollupField] = true
+				if lf.Kind == "lines" {
+					for _, target := range []string{lf.RollupField, lf.NetRollupField, lf.TaxRollupField, lf.WithholdingRollupField} {
+						if target != "" {
+							serverManaged[target] = true
+						}
+					}
 				}
 			}
+			if def.FXLock != nil && def.FXLock.BaseAmountField != "" {
+				serverManaged[def.FXLock.BaseAmountField] = true
+			}
+			if def.States != nil && def.States.Amend != nil && def.States.Amend.AmendedFromField != "" {
+				serverManaged[def.States.Amend.AmendedFromField] = true
+			}
 			for _, f := range def.Fields {
-				if f.Sequence != nil || f.Computed != "" || f.Rollup != nil || f.ReadOnly || lineRollups[f.ID] {
+				if f.Sequence != nil || f.Computed != "" || f.Rollup != nil || f.ReadOnly || serverManaged[f.ID] {
 					continue
 				}
 				if def.States != nil && f.ID == def.States.Field {
@@ -365,15 +375,25 @@ func topoSort(defs []contenttypes.Definition) []contenttypes.Definition {
 }
 
 func synthesizePayload(def contenttypes.Definition, seeded map[string]string, suffix string) (map[string]any, bool) {
-	lineRollups := map[string]bool{}
+	serverManaged := map[string]bool{}
 	for _, lf := range def.Fields {
-		if lf.Kind == "lines" && lf.RollupField != "" {
-			lineRollups[lf.RollupField] = true
+		if lf.Kind == "lines" {
+			for _, target := range []string{lf.RollupField, lf.NetRollupField, lf.TaxRollupField, lf.WithholdingRollupField} {
+				if target != "" {
+					serverManaged[target] = true
+				}
+			}
 		}
+	}
+	if def.FXLock != nil && def.FXLock.BaseAmountField != "" {
+		serverManaged[def.FXLock.BaseAmountField] = true
+	}
+	if def.States != nil && def.States.Amend != nil && def.States.Amend.AmendedFromField != "" {
+		serverManaged[def.States.Amend.AmendedFromField] = true
 	}
 	out := map[string]any{}
 	for _, f := range def.Fields {
-		if f.Sequence != nil || f.Computed != "" || f.Rollup != nil || f.ReadOnly || lineRollups[f.ID] {
+		if f.Sequence != nil || f.Computed != "" || f.Rollup != nil || f.ReadOnly || serverManaged[f.ID] {
 			continue
 		}
 		if def.States != nil && f.ID == def.States.Field {
@@ -452,7 +472,7 @@ func sampleFieldValue(f contenttypes.Field, seeded map[string]string, suffix str
 	case "lines":
 		row := map[string]any{}
 		for _, cell := range f.Fields {
-			if cell.ID == f.TotalField {
+			if cell.ID == f.TotalField || cell.ID == f.NetTotalField || cell.ID == f.TaxTotalField {
 				continue
 			}
 			cv, ok := sampleFieldValue(cell, seeded, suffix)

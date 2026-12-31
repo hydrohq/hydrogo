@@ -17,10 +17,10 @@ import (
 var errUnsupportedTemplateFormat = errors.New("unsupported template format")
 
 func isImportableField(definition Definition, field Field) bool {
-	if field.Computed != "" || field.Sequence != nil || field.Rollup != nil {
+	if field.ReadOnly || isBulkServerManagedField(definition, field) {
 		return false
 	}
-	if definition.States != nil && definition.States.Field == field.ID {
+	if definition.States != nil && definition.States.Amend != nil && definition.States.Amend.AmendedFromField == field.ID {
 		return false
 	}
 	return true
@@ -29,7 +29,7 @@ func isImportableField(definition Definition, field Field) bool {
 func (a AdminAPI) importColumns(r *http.Request, definition Definition) []Field {
 	columns := make([]Field, 0, len(definition.Fields))
 	for _, field := range definition.Fields {
-		if isImportableField(definition, field) && a.fieldReadable(r, field) {
+		if isImportableField(definition, field) && a.fieldReadable(r, field) && a.fieldWritable(r, field) {
 			columns = append(columns, field)
 		}
 	}

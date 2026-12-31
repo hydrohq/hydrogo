@@ -161,6 +161,9 @@ func (a AdminAPI) applyPatch(w http.ResponseWriter, r *http.Request, definition 
 		if pErr := txAPI.guardPeriod(r, definition, id, merged); pErr != nil {
 			return pErr
 		}
+		if _, lErr := txAPI.checkLineWritePermissions(r, definition, id, merged); lErr != nil {
+			return lErr
+		}
 		if roErr := a.checkConditionalReadOnly(r, definition, stored.Data, merged); roErr != nil {
 			return roErr
 		}

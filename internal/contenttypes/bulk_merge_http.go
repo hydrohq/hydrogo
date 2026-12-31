@@ -113,9 +113,7 @@ func (a AdminAPI) bulkUpdate(w http.ResponseWriter, r *http.Request) {
 			}
 			txAPI := a
 			txAPI.Service = tx
-			if pErr := txAPI.guardPeriod(r, definition, id, nil); pErr != nil {
-				return pErr
-			}
+			normalized := toStorage(schema, input.Fields)
 			merged := maps.Clone(stored.Data)
 			if merged == nil {
 				merged = make(map[string]any)
@@ -123,9 +121,17 @@ func (a AdminAPI) bulkUpdate(w http.ResponseWriter, r *http.Request) {
 			for k, v := range input.Fields {
 				if v == nil {
 					delete(merged, k)
+				} else if nv, ok := normalized[k]; ok {
+					merged[k] = nv
 				} else {
 					merged[k] = v
 				}
+			}
+			if pErr := txAPI.guardPeriod(r, definition, id, merged); pErr != nil {
+				return pErr
+			}
+			if _, lErr := txAPI.checkLineWritePermissions(r, definition, id, merged); lErr != nil {
+				return lErr
 			}
 			if roErr := a.checkConditionalReadOnly(r, definition, stored.Data, merged); roErr != nil {
 				return roErr
@@ -209,11 +215,10 @@ func (a AdminAPI) mergeRecords(w http.ResponseWriter, r *http.Request) {
 	var finalPrimary collections.Record
 	totalRepointed := 0
 	err := a.Service.InTransaction(r.Context(), func(tx collections.Service) error {
-		if subject, restricted := a.restriction(r, definition); restricted && !a.owns(r.Context(), definition, subject, primaryID) {
+		txAPI := a
+		txAPI.Service = tx
+		if subject, restricted := a.restriction(r, definition); restricted && !txAPI.owns(r.Context(), definition, subject, primaryID) {
 			return collections.ErrRecordNotFound
-		}
-		if pErr := a.guardPeriod(r, definition, primaryID, nil); pErr != nil {
-			return pErr
 		}
 		primary, gErr := tx.GetRecord(r.Context(), definition.ID, primaryID)
 		if gErr != nil {
@@ -226,10 +231,10 @@ func (a AdminAPI) mergeRecords(w http.ResponseWriter, r *http.Request) {
 			return collections.ErrVersionConflict
 		}
 		for _, secID := range secondaryIDs {
-			if subject, restricted := a.restriction(r, definition); restricted && !a.owns(r.Context(), definition, subject, secID) {
+			if subject, restricted := a.restriction(r, definition); restricted && !txAPI.owns(r.Context(), definition, subject, secID) {
 				return collections.ErrRecordNotFound
 			}
-			if pErr := a.guardPeriod(r, definition, secID, nil); pErr != nil {
+			if pErr := txAPI.guardPeriod(r, definition, secID, nil); pErr != nil {
 				return pErr
 			}
 			if _, gErr := tx.GetRecord(r.Context(), definition.ID, secID); gErr != nil {
@@ -239,6 +244,7 @@ func (a AdminAPI) mergeRecords(w http.ResponseWriter, r *http.Request) {
 
 		finalPrimary = primary
 		if len(input.Fields) > 0 {
+			normalized := toStorage(schema, input.Fields)
 			merged := maps.Clone(primary.Data)
 			if merged == nil {
 				merged = make(map[string]any)
@@ -246,9 +252,17 @@ func (a AdminAPI) mergeRecords(w http.ResponseWriter, r *http.Request) {
 			for k, v := range input.Fields {
 				if v == nil {
 					delete(merged, k)
+				} else if nv, ok := normalized[k]; ok {
+					merged[k] = nv
 				} else {
 					merged[k] = v
 				}
+			}
+			if pErr := txAPI.guardPeriod(r, definition, primaryID, merged); pErr != nil {
+				return pErr
+			}
+			if _, lErr := txAPI.checkLineWritePermissions(r, definition, primaryID, merged); lErr != nil {
+				return lErr
 			}
 			if roErr := a.checkConditionalReadOnly(r, definition, primary.Data, merged); roErr != nil {
 				return roErr
@@ -258,6 +272,8 @@ func (a AdminAPI) mergeRecords(w http.ResponseWriter, r *http.Request) {
 				return uErr
 			}
 			finalPrimary = updated
+		} else if pErr := txAPI.guardPeriod(r, definition, primaryID, nil); pErr != nil {
+			return pErr
 		}
 
 		for _, secID := range secondaryIDs {
@@ -321,16 +337,15 @@ func (a AdminAPI) checkConditionalReadOnly(_ *http.Request, definition Definitio
 		if strings.TrimSpace(f.ReadOnlyWhen) == "" {
 			continue
 		}
-		expr, err := collections.ParseExpr(f.ReadOnlyWhen)
+		locked, err := collections.EvalCondition(f.ReadOnlyWhen, stored)
 		if err != nil {
+			return &hookError{status: http.StatusUnprocessableEntity, message: f.ID + " is read-only"}
+		}
+		if !locked {
 			continue
 		}
-		locked, err := expr.EvalBool(func(name string) collections.Value { return stored[name] })
-		if err != nil || !locked {
-			continue
-		}
-		if !sameValue(stored[f.ID], next[f.ID]) {
-			return errFieldWriteForbidden
+		if !sameConditionalValue(stored[f.ID], next[f.ID]) {
+			return &hookError{status: http.StatusUnprocessableEntity, message: f.ID + " is read-only"}
 		}
 	}
 	return nil

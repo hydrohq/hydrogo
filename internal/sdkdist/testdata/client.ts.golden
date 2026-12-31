@@ -1312,11 +1312,21 @@ export class HydroClient {
     return this.transport.request<BatchResponse>(path, buildRequestInit("POST", options, body));
   }
 
-  deleteProduct(id: string, options?: HydroMutationOptions): Promise<void> {
+  deleteProduct(id: string, options?: HydroMutationOptions): Promise<{
+  "data": {
+  "deleted"?: boolean;
+  "id"?: string;
+};
+}> {
     const params = new URLSearchParams();
     const base = "/api/v1/content/product/" + encodeURIComponent(id);
     const path = base + (params.size ? "?" + params.toString() : "");
-    return this.transport.request<void>(path, buildRequestInit("DELETE", options));
+    return this.transport.request<{
+  "data": {
+  "deleted"?: boolean;
+  "id"?: string;
+};
+}>(path, buildRequestInit("DELETE", options));
   }
 
   getProduct(id: string, expand?: string, locale?: string, options?: HydroRequestOptions): Promise<{

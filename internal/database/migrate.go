@@ -114,15 +114,22 @@ func applyMigrationsOnConnection(ctx context.Context, conn *sql.Conn, dialect Di
 	}
 	existingMap := make(map[string]string)
 	rows, err := conn.QueryContext(ctx, "SELECT id, checksum FROM schema_migrations")
-	if err == nil {
-		for rows.Next() {
-			var id, checksum string
-			if err := rows.Scan(&id, &checksum); err == nil {
-				existingMap[id] = checksum
-			}
-		}
-		_ = rows.Close()
+	if err != nil {
+		return fmt.Errorf("read schema_migrations: %w", err)
 	}
+	for rows.Next() {
+		var id, checksum string
+		if err := rows.Scan(&id, &checksum); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scan schema_migrations: %w", err)
+		}
+		existingMap[id] = checksum
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("iterate schema_migrations: %w", err)
+	}
+	_ = rows.Close()
 	var pending []string
 	pendingChecksums := make(map[string]string)
 	for _, migrationID := range migrations {
