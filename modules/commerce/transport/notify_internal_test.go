@@ -16,6 +16,9 @@ func TestGoNotificationRecoversPanic(t *testing.T) {
 	if !after.Load() {
 		t.Fatal("notification after a panic did not run")
 	}
+	if len(notificationSem) != 0 {
+		t.Fatalf("expected all notification semaphore slots released after WaitNotifications, got %d in use", len(notificationSem))
+	}
 }
 
 func TestWaitNotificationsTimeoutAndBoundedConcurrency(t *testing.T) {
