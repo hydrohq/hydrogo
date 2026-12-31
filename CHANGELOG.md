@@ -6,6 +6,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-31
+
+### Exact Line-Item Tax/Discount/Withholding & Multi-Currency FX Locking (`#267`, closes `#199`)
+- **Exact `*big.Rat` Line-Item Calculations (`#267`):** Added optional `discount_pct_field`, `tax_rate_field`, `withholding_rate_field`, derived read-only row totals (`net_total_field`, `tax_total_field`, `total_field`), and parent rollups (`net_rollup_field`, `tax_rollup_field`, `withholding_rollup_field`, `rollup_field`) across `internal/collections`, `internal/contenttypes`, `internal/adminstudio`, and the embedded admin UI (`LinesField.svelte`). Enforces `[0, 100]` rate validation, hides/protects derived cells under field permissions, and strips computed values on submit.
+- **State-Based FX Locking (`#267`):** Added `fx_lock` (`FXLockConfig`, `ErrFXLocked`) performing exact `*big.Rat` `BaseAmountField = AmountField * FXRateField` conversion with positive rate enforcement and immutability locking in configured `LockStates` (creating an unlocked draft via `Amend`).
+
+### Live Operational Alarms, `hydro doctor` Hardening & Architecture Diagrams (`#265`)
+- **Live Operational Alarms & `hydro doctor` (`#265`):** Activated `internal/ops` alarms (`postgres_bypass_rls`, `errors_5xx_spike`) inside `/api/v1/admin/system/health`, added a 5-minute deduplicated operational alarm watcher (`cmd/hydro/ops_alarms.go`), and hardened `hydro doctor` checks (`NOBYPASSRLS`, production `https://`, disk free space, and live alarms).
+- **Architecture Diagrams, Package Docs & Cleanup (`#265`):** Removed 4 unused legacy packages (`internal/hooks`, `internal/modules`, `internal/query`, `internal/taxonomy`), added `docs/architecture/DIAGRAMS.md` with 5 Mermaid system diagrams, and documented 100% of Go packages (`MISSING_COMMENTS=0` across `CODEMAP.md` and `codegraph.html`).
+
+### Privacy-First Telemetry v2 (`#264`)
+- **Telemetry Enrichment & Anti-Noise Guards (`#264`, ADR 0042):** Added `env`, `tenancy`, allowlisted built-in `modules`, and `uptime_bucket` fields, plus a 45-second startup delay, CI environment detection, and temp-directory skip rules to eliminate short-lived test/CI noise.
+
+### Core Security, Resilience & Verification Hardening (`#257`–`#263`, `#266`)
+- **Core Hardening (`#263`):** Added mobile token revocation and rate limiting on member self-delete, bounded HTTP clients across `bffproxy`, `updater`, and `healthcheck`, Telegram response size caps, and bounded commerce notification draining.
+- **Expanded Risk-Coverage Gates & QA (`#258`–`#260`, `#266`):** Expanded `scripts/risk-coverage.{sh,ps1}` from 13 to 22 packages (`internal/verify`, `internal/trash/transport`, `modules/ledger/transport`, `modules/site/repository/sqlstore`, `modules/news/repository/sqlstore`, `modules/pages/transport`), fixed the SQLite OAuth scan path (`#259`), guarded heavy `cmd/hydro` tests in PR race runs (`#258`), and added nightly `k6` cached-read benchmarks plus admin `axe-core` accessibility audits (`#260`).
+- **Security & Dependency Updates (`#250`, `#252`–`#254`, `#256`–`#257`, `#261`–`#262`):** Upgraded `gosec` to `2.31.0` with 17 reviewed annotations (`#257`), updated `pgx/v5`, `maxminddb-golang/v2`, `svelte`, `svelte-check`, `vite`, and TypeScript client tooling, and clarified copyright ownership (`#250`).
+
 ## [0.23.1] - 2026-12-27
 
 ### Core Reliability, Security & Durability Hardening (`#246`–`#248`)
