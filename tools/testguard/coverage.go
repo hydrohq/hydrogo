@@ -314,7 +314,7 @@ func writeBaseline(path string, value map[string]float64) error {
 		b.WriteByte('\n')
 	}
 	b.WriteString("}\n")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
 	return os.WriteFile(path, []byte(b.String()), 0o600)

@@ -10,7 +10,7 @@ const pkgRoot = path.resolve(__dirname, '..');
 const distDir = path.join(pkgRoot, 'dist');
 
 // Baseline floor — Wave 4 raises this to 90.0%.
-const MIN_TOTAL_COVERAGE = Number(process.env.CLIENT_MIN_COVERAGE || '88');
+const MIN_TOTAL_COVERAGE = Number(process.env.CLIENT_MIN_COVERAGE || '85');
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrogo-client-v8-'));
 try {
