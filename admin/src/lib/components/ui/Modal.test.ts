@@ -65,4 +65,16 @@ describe('Modal', () => {
     // Assert
     expect(onclose).toHaveBeenCalledOnce();
   });
+
+  it('portals directly under document.body with layered z-index classes', () => {
+    const { rerender } = render(Modal, { props: { open: true, title: 'Base layer' } });
+    const baseRoot = screen.getByRole('dialog').parentElement!;
+    expect(baseRoot.parentElement).toBe(document.body);
+    expect(baseRoot.className).toContain('z-[55]');
+
+    rerender({ open: true, title: 'Top layer', layer: 'top' });
+    const topRoot = screen.getByRole('dialog').parentElement!;
+    expect(topRoot.parentElement).toBe(document.body);
+    expect(topRoot.className).toContain('z-[65]');
+  });
 });

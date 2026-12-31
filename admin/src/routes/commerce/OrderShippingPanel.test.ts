@@ -192,4 +192,26 @@ describe('OrderShippingPanel', () => {
     });
     expect(onupdated).toHaveBeenCalledWith(shipped);
   });
+
+  it('hides carrier creation inputs on unpaid orders', async () => {
+    get.mockResolvedValue({
+      data: {
+        configured: true,
+        default_carrier: 'manual',
+        carriers: [{ key: 'manual', supports_offers: false, supports_cancel: false }],
+      },
+    });
+    render(OrderShippingPanel, {
+      props: {
+        order: makeOrder({ payment_status: 'pending', fulfillment_status: 'unfulfilled' }),
+        canWrite: true,
+        onupdated: vi.fn(),
+        onfeedback: vi.fn(),
+      },
+    });
+
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Hand to carrier' })).toBeNull();
+    expect(screen.queryByLabelText('Tracking number (for carriers booked outside)')).toBeNull();
+  });
 });

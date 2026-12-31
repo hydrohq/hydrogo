@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { api } from '$lib/api/client';
 import type { Collection } from '$lib/api/types';
 import { auth } from '$lib/stores/auth.svelte';
@@ -49,7 +49,7 @@ describe('TableCalculateFooter', () => {
     const table = document.createElement('table');
     document.body.appendChild(table);
 
-    const { getByLabelText, getByTestId, queryByLabelText, getByRole, queryByRole } = render(TableCalculateFooter, {
+    const { getByLabelText, getByTestId, queryByLabelText } = render(TableCalculateFooter, {
       target: table,
       props: {
         collection: col,
@@ -64,17 +64,18 @@ describe('TableCalculateFooter', () => {
     // Private fields omit selector
     expect(queryByLabelText('Calculate Secret')).toBeNull();
 
-    // Text column only shows Count option
+    // Text column only shows Count option (portaled directly to document.body)
     await fireEvent.click(getByLabelText('Calculate Code'));
-    expect(getByRole('menuitemradio', { name: 'Count' })).toBeTruthy();
-    expect(queryByRole('menuitemradio', { name: 'Sum' })).toBeNull();
+    const countItem = screen.getByRole('menuitemradio', { name: 'Count' });
+    expect(countItem.closest('[data-calc-popover]')?.parentElement).toBe(document.body);
+    expect(screen.queryByRole('menuitemradio', { name: 'Sum' })).toBeNull();
 
     // Switch to numeric column popover -> offers Count, Sum, Average, Min, Max
     await fireEvent.click(getByLabelText('Calculate Amount'));
-    expect(getByRole('menuitemradio', { name: 'Sum' })).toBeTruthy();
-    expect(getByRole('menuitemradio', { name: 'Average' })).toBeTruthy();
+    expect(screen.getByRole('menuitemradio', { name: 'Sum' })).toBeTruthy();
+    expect(screen.getByRole('menuitemradio', { name: 'Average' })).toBeTruthy();
 
-    await fireEvent.click(getByRole('menuitemradio', { name: 'Sum' }));
+    await fireEvent.click(screen.getByRole('menuitemradio', { name: 'Sum' }));
 
     await waitFor(() => {
       expect(getByTestId('calc-result-amount').textContent).toBe('1,234.56');
@@ -90,7 +91,7 @@ describe('TableCalculateFooter', () => {
     // Clearing selection removes result without calling API again
     vi.mocked(api.get).mockClear();
     await fireEvent.click(getByLabelText('Calculate Amount'));
-    await fireEvent.click(getByRole('menuitem', { name: 'Clear' }));
+    await fireEvent.click(screen.getByRole('menuitem', { name: 'Clear' }));
     expect(() => getByTestId('calc-result-amount')).toThrow();
     expect(vi.mocked(api.get)).not.toHaveBeenCalled();
 
@@ -103,7 +104,7 @@ describe('TableCalculateFooter', () => {
     const table = document.createElement('table');
     document.body.appendChild(table);
 
-    const { getByLabelText, getByRole, getByTestId } = render(TableCalculateFooter, {
+    const { getByLabelText, getByTestId } = render(TableCalculateFooter, {
       target: table,
       props: {
         collection: col,
@@ -116,7 +117,7 @@ describe('TableCalculateFooter', () => {
     });
 
     await fireEvent.click(getByLabelText('Calculate Code'));
-    await fireEvent.click(getByRole('menuitemradio', { name: 'Count' }));
+    await fireEvent.click(screen.getByRole('menuitemradio', { name: 'Count' }));
     await waitFor(() => {
       expect(getByTestId('calc-result-code').textContent).toBe('—');
     });

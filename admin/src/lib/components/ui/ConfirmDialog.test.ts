@@ -44,5 +44,9 @@ describe('ConfirmDialog', () => {
     const reopenedInput = screen.getByTestId('confirm-require-input') as HTMLInputElement;
     expect(reopenedInput.value).toBe('');
     expect((screen.getByRole('button', { name: 'Void Invoice' }) as HTMLButtonElement).disabled).toBe(true);
+
+    const dialogRoot = screen.getByRole('alertdialog').parentElement!;
+    expect(dialogRoot.parentElement).toBe(document.body);
+    expect(dialogRoot.className).toContain('z-[75]');
   });
 });

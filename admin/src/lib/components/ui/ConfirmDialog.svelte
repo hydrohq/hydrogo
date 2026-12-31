@@ -1,5 +1,6 @@
 ﻿<script lang="ts">
   import { t } from '$lib/i18n/index.svelte';
+  import { portal } from '$lib/actions/portal';
   interface Props {
     open: boolean;
     title: string;
@@ -52,8 +53,8 @@
 <svelte:window onkeydowncapture={handleKeydown} />
 
 {#if open}
-  <!-- z-[70]: a confirm must always sit above any Modal/drawer (z-50) that opened it. -->
-  <div class="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-0">
+  <!-- z-[75]: a confirm must always sit above any Modal/drawer (z-[55]/z-[65]) that opened it. -->
+  <div use:portal class="fixed inset-0 z-[75] flex items-center justify-center p-4 sm:p-0">
     <!-- Backdrop with smooth blur -->
     <div
       class="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in"

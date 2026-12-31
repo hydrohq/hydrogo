@@ -3,6 +3,7 @@
   import { confirmAction } from '$lib/confirm';
   import { dashboardTabLabel, type DashboardTabConfig } from '$lib/stores/dashboardLayout.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { portal } from '$lib/actions/portal';
 
   interface Props {
     tabs: DashboardTabConfig[];
@@ -356,6 +357,7 @@
 
 {#if menuTab}
   <div
+    use:portal
     bind:this={menuEl}
     role="menu"
     aria-label={t('dashboard.studio.tabOptions')}
@@ -417,7 +419,7 @@
 {/if}
 
 {#if confirmResetOpen}
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
+  <div use:portal class="fixed inset-0 z-[55] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
     <div
       bind:this={resetDialogEl}
       role="dialog"

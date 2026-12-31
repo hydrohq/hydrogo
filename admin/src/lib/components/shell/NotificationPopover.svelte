@@ -1,6 +1,7 @@
 <script lang="ts">
   import { schema } from '$lib/stores/schema.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { portal } from '$lib/actions/portal';
   import { onMount } from 'svelte';
   import { api } from '$lib/api/client';
   import { router } from '$lib/router.svelte';
@@ -311,8 +312,9 @@
 
 {#if liveToast}
   <div
+    use:portal
     role="status"
-    class="fixed bottom-4 right-4 z-50 w-80 rounded-xl border border-border bg-card p-3.5 shadow-xl animate-toast-in flex items-start gap-3"
+    class="fixed bottom-4 right-4 z-[80] w-80 rounded-xl border border-border bg-card p-3.5 shadow-xl animate-toast-in flex items-start gap-3"
   >
     <div class="size-2 rounded-full mt-1.5 shrink-0 bg-emerald-500"></div>
     <button

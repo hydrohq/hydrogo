@@ -88,7 +88,10 @@ describe('Header', () => {
     await fireEvent.click(screen.getByTitle('Quick search (⌘K or Ctrl+K)'));
 
     // Assert
-    expect(screen.getByRole('dialog')).toBeTruthy();
+    const dialogRoot = screen.getByRole('dialog').parentElement!;
+    expect(dialogRoot.parentElement).toBe(document.body);
+    expect(dialogRoot.className).toContain('z-[55]');
+    expect(document.querySelector('header')!.className).toContain('z-20');
   });
 
   it('toggles the theme when the theme button is clicked', async () => {
