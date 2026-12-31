@@ -241,7 +241,7 @@ func (g GeminiAdapter) Generate(ctx context.Context, req ChatRequest) (ChatRespo
 	if baseURL == "" {
 		baseURL = "https://generativelanguage.googleapis.com/v1beta"
 	}
-	endpoint := fmt.Sprintf("%s/models/%s:generateContent?key=%s", baseURL, model, g.APIKey)
+	endpoint := fmt.Sprintf("%s/models/%s:generateContent", baseURL, url.PathEscape(model))
 
 	type part struct {
 		Text string `json:"text"`
@@ -288,10 +288,11 @@ func (g GeminiAdapter) Generate(ctx context.Context, req ChatRequest) (ChatRespo
 		return ChatResponse{}, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("x-goog-api-key", g.APIKey)
 
 	client := g.Client
 	if client == nil {
-		client = &http.Client{Timeout: 25 * time.Second}
+		client = security.NewSSRFProtectedClient(25*time.Second, false)
 	}
 	resp, err := client.Do(httpReq)
 	if err != nil {

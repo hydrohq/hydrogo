@@ -164,9 +164,17 @@ func (h Handler) publicRecordView(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, r, http.StatusBadRequest, "slug is required", nil)
 		return
 	}
+	if len(slug) > 200 {
+		api.WriteError(w, r, http.StatusBadRequest, "slug is too long", nil)
+		return
+	}
 	contentType := strings.TrimSpace(in.Type)
 	if contentType == "" {
 		contentType = "news"
+	}
+	if contentType != "news" && contentType != "page" {
+		api.WriteError(w, r, http.StatusBadRequest, "invalid content type", nil)
+		return
 	}
 	tenantID := "default"
 	if scope, err := tenant.FromContext(r.Context()); err == nil {
@@ -209,11 +217,15 @@ func (h Handler) publicGetViews(w http.ResponseWriter, r *http.Request) {
 	slugsParam := strings.TrimSpace(r.URL.Query().Get("slugs"))
 	if slugsParam != "" {
 		rawList := strings.Split(slugsParam, ",")
-		slugs := make([]string, 0, len(rawList))
+		slugs := make([]string, 0, min(len(rawList), 50))
 		for _, s := range rawList {
 			trimmed := strings.TrimSpace(s)
-			if trimmed != "" {
-				slugs = append(slugs, trimmed)
+			if trimmed == "" || len(trimmed) > 200 {
+				continue
+			}
+			slugs = append(slugs, trimmed)
+			if len(slugs) >= 50 {
+				break
 			}
 		}
 		result := make(map[string]int64, len(slugs))

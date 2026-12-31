@@ -562,6 +562,44 @@ func (s Store) Publish(ctx context.Context, tx database.Executor, pageID string,
 	return nil
 }
 
+// Retract unpublishes a page by clearing its published projection and
+// published tags while keeping its draft content and revision history intact.
+func (s Store) Retract(ctx context.Context, tx database.Executor, pageID string, expectedVersion int) error {
+	if err := database.RequireExecutor(tx); err != nil {
+		return err
+	}
+	now := s.storedTime(time.Now().UTC())
+	filter, scopeID, err := s.tenantFilter(ctx, 4)
+	if err != nil {
+		return err
+	}
+	args := []any{now, pageID, expectedVersion}
+	if filter != "" {
+		args = append(args, scopeID)
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE pages SET status = 'draft', published_revision = NULL, published_locale = NULL, published_slug = NULL, published_title = NULL, published_body = NULL, published_blocks = NULL, publication_generation = publication_generation + 1, version = version + 1, updated_at = `+s.placeholder(1)+` WHERE id = `+s.placeholder(2)+` AND version = `+s.placeholder(3)+` AND status = 'published' AND deleted_at IS NULL`+filter, args...)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed != 1 {
+		return pages.ErrConflict
+	}
+	tagFilter, tagScope, err := s.tenantFilter(ctx, 2)
+	if err != nil {
+		return err
+	}
+	deleteArgs := []any{pageID}
+	if tagFilter != "" {
+		deleteArgs = append(deleteArgs, tagScope)
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM page_published_tags WHERE page_id = `+s.placeholder(1)+tagFilter, deleteArgs...)
+	return err
+}
+
 func (s Store) replacePageTags(ctx context.Context, tx database.Executor, pageID string, tags []string, relation string) error {
 	if relation != "page_tags" && relation != "page_published_tags" {
 		return errors.New("invalid page tag relation")

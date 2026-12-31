@@ -126,13 +126,16 @@ func (a *serveApp) authorizeRealtimeRequestFiltered(w http.ResponseWriter, r *ht
 			return false
 		}
 		if principal.IsStaff {
-			if !principal.IsAdmin && def.Access != nil && (staffUser == nil || !auth.Can(staffUser, def.Access.All)) {
+			if staffUser == nil || !auth.Can(staffUser, auth.PermissionContentRead) {
+				return false
+			}
+			if !principal.IsAdmin && def.Access != nil && !auth.Can(staffUser, def.Access.All) {
 				var payload contenttypes.RealtimePayload
 				if err := json.Unmarshal(event.Data, &payload); err != nil || payload.Record == nil {
 					return false
 				}
 				owner, _ := payload.Record[def.Access.Owner].(string)
-				return staffUser != nil && staffUser.Email != "" && owner == staffUser.Email
+				return staffUser.Email != "" && owner == staffUser.Email
 			}
 			return true
 		}
@@ -181,9 +184,26 @@ func (a *serveApp) resolveRealtimePrincipalWithUser(r *http.Request) (realtime.C
 		}, user, ""
 	}
 	if a.authSvc != nil {
-		if credential, isToken := auth.APITokenFromRequest(r); isToken {
+		credential, isToken := auth.APITokenFromRequest(r)
+		if !isToken {
+			for _, raw := range strings.Split(r.Header.Get("Sec-WebSocket-Protocol"), ",") {
+				trimmed := strings.TrimSpace(raw)
+				if strings.HasPrefix(trimmed, "hydrogo.bearer.") {
+					cand := strings.TrimPrefix(trimmed, "hydrogo.bearer.")
+					if cand != "" {
+						credential = cand
+						isToken = true
+						break
+					}
+				}
+			}
+		}
+		if isToken {
 			if user, token, err := a.authSvc.ValidateAPIToken(r.Context(), credential); err == nil && user != nil && user.Active {
 				isAdmin := token.Kind != auth.APITokenKey && user.Role == auth.RoleAdmin
+				if token.Kind == auth.APITokenKey {
+					user = auth.APIKeyUser(user)
+				}
 				return realtime.ChannelPrincipal{
 					Authenticated: true,
 					IsAdmin:       isAdmin,

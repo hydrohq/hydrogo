@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hydrohq/hydrogo/internal/tenant"
 	xhtml "golang.org/x/net/html"
 )
 
@@ -31,20 +32,23 @@ type Discovery struct {
 
 type DiscoveryProvider func(context.Context) (Discovery, error)
 
-type DiscoveryCache struct {
-	mu         sync.Mutex
-	generation uint64
+type discoveryCacheEntry struct {
 	validUntil time.Time
 	index      []byte
 	full       []byte
+}
+
+type DiscoveryCache struct {
+	mu         sync.Mutex
+	generation uint64
+	entries    map[string]discoveryCacheEntry
 	TTL        time.Duration
 }
 
 func (c *DiscoveryCache) Invalidate() {
 	c.mu.Lock()
 	c.generation++
-	c.validUntil = time.Time{}
-	c.index, c.full = nil, nil
+	c.entries = nil
 	c.mu.Unlock()
 }
 
@@ -52,13 +56,17 @@ func (c *DiscoveryCache) Get(ctx context.Context, provider DiscoveryProvider, fu
 	if provider == nil {
 		return nil, fmt.Errorf("discovery provider is required")
 	}
+	tenantKey := ""
+	if scope, err := tenant.FromContext(ctx); err == nil {
+		tenantKey = scope.TenantID
+	}
 	now := time.Now()
 	c.mu.Lock()
 	generation := c.generation
-	if now.Before(c.validUntil) {
-		cached := c.index
+	if entry, ok := c.entries[tenantKey]; ok && now.Before(entry.validUntil) {
+		cached := entry.index
 		if full {
-			cached = c.full
+			cached = entry.full
 		}
 		if cached != nil {
 			result := append([]byte(nil), cached...)
@@ -81,7 +89,17 @@ func (c *DiscoveryCache) Get(ctx context.Context, provider DiscoveryProvider, fu
 	}
 	c.mu.Lock()
 	if c.generation == generation {
-		c.index, c.full, c.validUntil = append([]byte(nil), index...), append([]byte(nil), complete...), now.Add(ttl)
+		if c.entries == nil {
+			c.entries = make(map[string]discoveryCacheEntry)
+		}
+		if len(c.entries) >= 256 {
+			clear(c.entries)
+		}
+		c.entries[tenantKey] = discoveryCacheEntry{
+			validUntil: now.Add(ttl),
+			index:      append([]byte(nil), index...),
+			full:       append([]byte(nil), complete...),
+		}
 	}
 	result := index
 	if full {

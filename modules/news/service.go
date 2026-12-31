@@ -18,6 +18,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/guards"
 	"github.com/hydrohq/hydrogo/internal/i18n"
 	"github.com/hydrohq/hydrogo/internal/realtime"
+	"github.com/hydrohq/hydrogo/internal/tenant"
 )
 
 type Repository interface {
@@ -126,8 +127,12 @@ func (s Service) GetPublishedByRoute(ctx context.Context, db database.Executor, 
 		}
 		locales = chain
 	}
+	tenantKey := ""
+	if scope, tErr := tenant.FromContext(ctx); tErr == nil {
+		tenantKey = scope.TenantID
+	}
 	for _, candidate := range locales {
-		key := candidate + ":" + slug
+		key := tenantKey + ":" + candidate + ":" + slug
 		load := func() (Item, error) { return s.Repository.GetPublishedByRoute(ctx, db, candidate, slug) }
 		var item Item
 		var err error

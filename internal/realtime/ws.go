@@ -74,9 +74,17 @@ func ServeAuthorizedWebSocketFiltered(w http.ResponseWriter, r *http.Request, hu
 	defer conn.Close()
 
 	accept := computeWebSocketAccept(key)
+	protoHeader := ""
+	for _, raw := range strings.Split(r.Header.Get("Sec-WebSocket-Protocol"), ",") {
+		if strings.TrimSpace(raw) == "hydrogo.realtime.v1" {
+			protoHeader = "Sec-WebSocket-Protocol: hydrogo.realtime.v1\r\n"
+			break
+		}
+	}
 	handshake := "HTTP/1.1 101 Switching Protocols\r\n" +
 		"Upgrade: websocket\r\n" +
 		"Connection: Upgrade\r\n" +
+		protoHeader +
 		"Sec-WebSocket-Accept: " + accept + "\r\n\r\n"
 
 	_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
@@ -195,6 +203,9 @@ func wsOriginAllowed(r *http.Request, allowedOrigins []string) bool {
 		return false
 	}
 	if strings.EqualFold(parsedOrigin.Host, strings.TrimSpace(r.Host)) {
+		if r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
+			return strings.EqualFold(parsedOrigin.Scheme, "https")
+		}
 		return true
 	}
 	normalized := strings.TrimRight(strings.ToLower(parsedOrigin.Scheme+"://"+parsedOrigin.Host), "/")
@@ -256,6 +267,7 @@ func readClientFrame(r *bufio.Reader) (byte, []byte, error) {
 	if _, err := io.ReadFull(r, head[:]); err != nil {
 		return 0, nil, err
 	}
+	fin := (head[0] & 0x80) != 0
 	opcode := head[0] & 0x0F
 	masked := (head[1] & 0x80) != 0
 	if !masked {
@@ -275,6 +287,9 @@ func readClientFrame(r *bufio.Reader) (byte, []byte, error) {
 			return 0, nil, err
 		}
 		length = binary.BigEndian.Uint64(ext[:])
+	}
+	if opcode >= 0x8 && (!fin || length > 125) {
+		return 0, nil, errors.New("invalid websocket control frame")
 	}
 	if length > wsMaxClientFrameSize {
 		return 0, nil, errors.New("websocket client frame too large")

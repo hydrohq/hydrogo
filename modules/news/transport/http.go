@@ -54,7 +54,7 @@ const (
 	maxJSONBodyBytes = 1 << 20
 	// maxAdminListFetch is the repository's admin list ceiling; the list
 	// endpoint filters and pages within the most recent items.
-	maxAdminListFetch = 100
+	maxAdminListFetch = 1000
 )
 
 func (h Handler) defaultLocale() string {

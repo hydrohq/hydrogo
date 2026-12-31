@@ -69,12 +69,13 @@ func (s Service) PostJournal(ctx context.Context, in PostJournalInput) (Journal,
 	if err != nil {
 		return Journal{}, false, err
 	}
+	fingerprint := ComputeJournalFingerprint(clean)
 	if clean.PostedAt.IsZero() {
 		clean.PostedAt = s.now()
 	} else {
 		clean.PostedAt = clean.PostedAt.UTC()
 	}
-	return s.Repository.PostJournal(ctx, clean, ComputeJournalFingerprint(clean))
+	return s.Repository.PostJournal(ctx, clean, fingerprint)
 }
 
 func (s Service) GetJournal(ctx context.Context, id string) (Journal, error) {

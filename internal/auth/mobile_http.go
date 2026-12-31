@@ -291,9 +291,11 @@ func (h MobileHTTPHandler) verifyMFA(w http.ResponseWriter, r *http.Request, use
 		return false
 	}
 	if err := h.MFA.Verify(r.Context(), h.MFADB, user.ID, code); err != nil {
-		h.record(r, "mobile_auth.mfa_failed", user.ID)
-		writeMobileError(w, http.StatusUnauthorized, "MFA_REQUIRED", "A valid MFA code is required.")
-		return false
+		if rErr := h.MFA.ConsumeRecoveryCode(r.Context(), h.MFADB, user.ID, code); rErr != nil {
+			h.record(r, "mobile_auth.mfa_failed", user.ID)
+			writeMobileError(w, http.StatusUnauthorized, "MFA_REQUIRED", "A valid MFA code is required.")
+			return false
+		}
 	}
 	return true
 }

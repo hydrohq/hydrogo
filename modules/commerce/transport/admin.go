@@ -309,7 +309,9 @@ func (h Handler) refundOrder(w http.ResponseWriter, r *http.Request) {
 		AllowShipped bool `json:"allow_shipped"`
 	}
 	if r.Body != nil && r.ContentLength > 0 {
-		_ = api.DecodeJSON(w, r, &req, api.DefaultMaxBodyBytes)
+		if !api.DecodeJSON(w, r, &req, api.DefaultMaxBodyBytes) {
+			return
+		}
 	}
 	var opts []commerce.RefundOption
 	if req.AllowShipped {
@@ -318,6 +320,10 @@ func (h Handler) refundOrder(w http.ResponseWriter, r *http.Request) {
 	order, err := h.Service.RefundOrder(r.Context(), h.Refunder, r.PathValue("id"), opts...)
 	if err != nil {
 		if errors.Is(err, commerce.ErrOrderShippedRequiresApproval) {
+			api.WriteError(w, r, http.StatusConflict, err.Error(), nil)
+			return
+		}
+		if errors.Is(err, commerce.ErrRefundAlreadyInProgress) {
 			api.WriteError(w, r, http.StatusConflict, err.Error(), nil)
 			return
 		}
@@ -374,7 +380,9 @@ type resolveRefundRequest struct {
 func (h Handler) resolveRefundRequired(w http.ResponseWriter, r *http.Request) {
 	var input resolveRefundRequest
 	if r.Body != nil && r.ContentLength > 0 {
-		_ = api.DecodeJSON(w, r, &input, api.DefaultMaxBodyBytes)
+		if !api.DecodeJSON(w, r, &input, api.DefaultMaxBodyBytes) {
+			return
+		}
 	}
 	id := r.PathValue("id")
 	if strings.TrimSpace(id) == "" {

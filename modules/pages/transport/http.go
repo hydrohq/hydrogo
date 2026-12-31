@@ -94,6 +94,7 @@ func (h Handler) Routes() []Route {
 		{Pattern: "GET " + adminBase + "/{id}", Handler: http.HandlerFunc(h.adminGet), Protected: true},
 		{Pattern: "PUT " + adminBase + "/{id}", Handler: http.HandlerFunc(h.adminUpdate), Protected: true},
 		{Pattern: "POST " + adminBase + "/{id}/publish", Handler: http.HandlerFunc(h.adminPublish), Protected: true},
+		{Pattern: "POST " + adminBase + "/{id}/retract", Handler: http.HandlerFunc(h.adminRetract), Protected: true},
 		{Pattern: "POST " + adminBase + "/{id}/translate", Handler: http.HandlerFunc(h.adminTranslate), Protected: true},
 		{Pattern: "GET " + adminBase + "/{id}/revisions", Handler: http.HandlerFunc(h.adminRevisions), Protected: true},
 		{Pattern: "GET " + adminBase + "/{id}/revisions/{revision}", Handler: http.HandlerFunc(h.adminRevision), Protected: true},
@@ -188,7 +189,11 @@ func (h Handler) openGraphImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	if strings.TrimSpace(r.URL.Query().Get("v")) != "" || strings.TrimSpace(r.URL.Query().Get("hash")) != "" {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=300, stale-while-revalidate=600")
+	}
 	_, _ = w.Write(data) // #nosec G705 -- PNG bytes rendered by the server and sent as image/png (nosniff is set)
 }
 

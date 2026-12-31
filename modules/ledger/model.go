@@ -213,11 +213,16 @@ func AddInt64Checked(a, b int64) (int64, error) {
 
 func ComputeJournalFingerprint(in PostJournalInput) string {
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%s|%s|%s|%s\n",
+	posted := ""
+	if !in.PostedAt.IsZero() {
+		posted = in.PostedAt.UTC().Format(time.RFC3339Nano)
+	}
+	_, _ = fmt.Fprintf(h, "%s|%s|%s|%s|%s\n",
 		strings.ToUpper(strings.TrimSpace(in.Currency)),
 		strings.TrimSpace(in.ReferenceType),
 		strings.TrimSpace(in.ReferenceID),
 		strings.TrimSpace(in.Memo),
+		posted,
 	)
 	for _, line := range in.Lines {
 		_, _ = fmt.Fprintf(h, "%s:%d:%d:%s\n",

@@ -359,7 +359,7 @@ func (s Store) ListPublishedFiltered(ctx context.Context, db database.Executor, 
 	if s.Dialect == database.Postgres {
 		catFilter = ` AND LOWER(category) = LOWER(` + s.p(2) + `)`
 	} else {
-		catFilter = ` AND category = ` + s.p(2) + ` COLLATE NOCASE`
+		catFilter = ` AND LOWER(category) = LOWER(` + s.p(2) + `)`
 	}
 	query := `SELECT id,locale,slug,title,body,cover_media_id,excerpt,key_takeaways,category,author_name,featured,tags,seo_title,seo_description,status,version,revision,published_revision,schedule_generation,scheduled_at,expires_at,created_at,updated_at FROM news_items WHERE locale = ` + s.p(1) + catFilter + ` AND status='published' AND published_revision IS NOT NULL AND deleted_at IS NULL` + s.expiryFilter() + filter + ` ORDER BY updated_at DESC, id ASC LIMIT ` + s.p(3)
 	args := []any{locale, category, limit}
@@ -443,9 +443,12 @@ func (s Store) ListRelatedPublished(ctx context.Context, db database.Executor, c
 	if err != nil {
 		return nil, err
 	}
-	query := `SELECT n.id,n.locale,n.slug,n.title,n.category,n.cover_media_id,n.excerpt,n.updated_at,COUNT(rel.term_id) AS relevance FROM news_items n JOIN news_taxonomy_relations rel ON rel.content_id=n.id WHERE rel.term_id IN (SELECT term_id FROM news_taxonomy_relations WHERE content_id=$1) AND n.id<>$1 AND n.locale=$2 AND n.status='published' AND n.published_revision IS NOT NULL AND n.deleted_at IS NULL` + s.expiryFilterPrefixed("n") + filter + ` GROUP BY n.id,n.locale,n.slug,n.title,n.category,n.cover_media_id,n.excerpt,n.updated_at ORDER BY relevance DESC,n.updated_at DESC,n.id ASC LIMIT $3`
+	if filter != "" {
+		filter = " AND n.tenant_id = " + s.p(4)
+	}
+	query := `SELECT n.id,n.locale,n.slug,n.title,n.category,n.cover_media_id,n.excerpt,n.updated_at,COUNT(rel.term_id) AS relevance FROM news_items n JOIN news_taxonomy_relations rel ON rel.content_id=n.id AND rel.tenant_id=n.tenant_id WHERE rel.term_id IN (SELECT term_id FROM news_taxonomy_relations WHERE content_id=$1 AND tenant_id=n.tenant_id) AND n.id<>$1 AND n.locale=$2 AND n.status='published' AND n.published_revision IS NOT NULL AND n.deleted_at IS NULL` + s.expiryFilterPrefixed("n") + filter + ` GROUP BY n.id,n.locale,n.slug,n.title,n.category,n.cover_media_id,n.excerpt,n.updated_at ORDER BY relevance DESC,n.updated_at DESC,n.id ASC LIMIT $3`
 	if s.Dialect == database.SQLite || s.Dialect == database.MySQL {
-		query = `SELECT n.id,n.locale,n.slug,n.title,n.category,n.cover_media_id,n.excerpt,n.updated_at,COUNT(rel.term_id) AS relevance FROM news_items n JOIN news_taxonomy_relations rel ON rel.content_id=n.id WHERE rel.term_id IN (SELECT term_id FROM news_taxonomy_relations WHERE content_id=?) AND n.id<>? AND n.locale=? AND n.status='published' AND n.published_revision IS NOT NULL AND n.deleted_at IS NULL` + s.expiryFilterPrefixed("n") + filter + ` GROUP BY n.id,n.locale,n.slug,n.title,n.category,n.cover_media_id,n.excerpt,n.updated_at ORDER BY relevance DESC,n.updated_at DESC,n.id ASC LIMIT ?`
+		query = `SELECT n.id,n.locale,n.slug,n.title,n.category,n.cover_media_id,n.excerpt,n.updated_at,COUNT(rel.term_id) AS relevance FROM news_items n JOIN news_taxonomy_relations rel ON rel.content_id=n.id AND rel.tenant_id=n.tenant_id WHERE rel.term_id IN (SELECT term_id FROM news_taxonomy_relations WHERE content_id=? AND tenant_id=n.tenant_id) AND n.id<>? AND n.locale=? AND n.status='published' AND n.published_revision IS NOT NULL AND n.deleted_at IS NULL` + s.expiryFilterPrefixed("n") + filter + ` GROUP BY n.id,n.locale,n.slug,n.title,n.category,n.cover_media_id,n.excerpt,n.updated_at ORDER BY relevance DESC,n.updated_at DESC,n.id ASC LIMIT ?`
 	}
 	args := []any{contentID, locale, limit}
 	if s.Dialect == database.SQLite || s.Dialect == database.MySQL {
@@ -481,7 +484,7 @@ func (s Store) ListRelatedPublished(ctx context.Context, db database.Executor, c
 // ListAdmin returns bounded editorial summaries for the protected Studio list.
 // Unlike ListPublished it may include drafts, but never returns body content.
 func (s Store) ListAdmin(ctx context.Context, db database.Executor, limit int) ([]news.Item, error) {
-	if limit < 1 || limit > 100 {
+	if limit < 1 || limit > 1000 {
 		return nil, ErrInvalidListLimit
 	}
 	if err := database.RequireExecutor(db); err != nil {

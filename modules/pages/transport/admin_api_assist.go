@@ -27,6 +27,10 @@ type aiSuggestInput struct {
 
 // GET /api/v1/admin/pages/ai/status reports whether the AI assistant is configured and active.
 func (h Handler) adminAIStatus(w http.ResponseWriter, r *http.Request) {
+	if !contentReadAllowed(r) {
+		writeForbidden(w, r)
+		return
+	}
 	api.WriteData(w, http.StatusOK, map[string]any{
 		"enabled": h.assistantEnabled(),
 	}, nil)

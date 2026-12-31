@@ -244,7 +244,7 @@ func (h *Hub) EventsSince(tenantID string, topics []string, lastEventID string) 
 
 	idx := -1
 	for i, be := range h.history {
-		if be.event.ID == lastEventID {
+		if be.event.ID == lastEventID && be.tenantID == tenantID {
 			idx = i
 			break
 		}

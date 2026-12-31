@@ -162,7 +162,7 @@ func scanMemberOAuthRow(row interface{ Scan(...any) error }) (*members.Member, e
 func newMemberOAuthID() string {
 	raw, _, err := auth.GenerateSessionToken()
 	if err != nil {
-		return "member-oauth-id-unavailable"
+		panic("members: crypto/rand failed generating oauth member id: " + err.Error())
 	}
 	return raw[:32]
 }
