@@ -180,7 +180,7 @@ func exampleCellValue(field Field, sampleIndex int) string {
 func exampleLineRow(field Field, sampleIndex int) map[string]any {
 	row := make(map[string]any, len(field.Fields))
 	for _, cell := range field.Fields {
-		if cell.ID == field.TotalField {
+		if isLineDerivedCell(field, cell.ID) {
 			continue
 		}
 		row[cell.ID] = exampleLineCellValue(cell, sampleIndex)

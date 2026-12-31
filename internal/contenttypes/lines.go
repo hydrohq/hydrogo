@@ -120,11 +120,37 @@ func copyRows(rows []map[string]any) []map[string]any {
 //
 // Fail-closed: a source that is not defined counts as unreadable, because a
 // total cannot be attributed to cells the caller is allowed to see.
+func isLineRollupTarget(field Field, fieldID string) bool {
+	if fieldID == "" {
+		return false
+	}
+	return field.RollupField == fieldID ||
+		field.NetRollupField == fieldID ||
+		field.TaxRollupField == fieldID ||
+		field.WithholdingRollupField == fieldID
+}
+
+func isLineDerivedCell(field Field, cellID string) bool {
+	if cellID == "" {
+		return false
+	}
+	return cellID == field.TotalField || cellID == field.NetTotalField || cellID == field.TaxTotalField
+}
+
 func (a AdminAPI) lineDerivedUnreadable(r *http.Request, field Field) bool {
 	if field.TotalField == "" {
 		return false
 	}
-	for _, id := range []string{field.QuantityField, field.UnitPriceField, field.TotalField} {
+	for _, id := range []string{
+		field.QuantityField,
+		field.UnitPriceField,
+		field.DiscountPctField,
+		field.TaxRateField,
+		field.WithholdingRateField,
+		field.NetTotalField,
+		field.TaxTotalField,
+		field.TotalField,
+	} {
 		if id == "" {
 			continue
 		}
@@ -142,7 +168,7 @@ func (a AdminAPI) lineDerivedUnreadable(r *http.Request, field Field) bool {
 // one of those paths rejects it.
 func (a AdminAPI) lineRollupHidden(r *http.Request, definition Definition, fieldID string) bool {
 	for _, field := range lineFields(definition) {
-		if field.RollupField != "" && field.RollupField == fieldID && a.lineDerivedUnreadable(r, field) {
+		if isLineRollupTarget(field, fieldID) && a.lineDerivedUnreadable(r, field) {
 			return true
 		}
 	}
@@ -176,7 +202,7 @@ func (a AdminAPI) filterLineCells(r *http.Request, definition Definition, record
 				if known && !a.fieldReadable(r, cell) {
 					continue
 				}
-				if hideDerived && key == field.TotalField {
+				if hideDerived && isLineDerivedCell(field, key) {
 					continue
 				}
 				cells[key] = value
@@ -184,8 +210,12 @@ func (a AdminAPI) filterLineCells(r *http.Request, definition Definition, record
 			filtered = append(filtered, cells)
 		}
 		record[field.ID] = rowsValue(filtered)
-		if hideDerived && field.RollupField != "" {
-			delete(record, field.RollupField)
+		if hideDerived {
+			for _, rID := range []string{field.RollupField, field.NetRollupField, field.TaxRollupField, field.WithholdingRollupField} {
+				if rID != "" {
+					delete(record, rID)
+				}
+			}
 		}
 	}
 }

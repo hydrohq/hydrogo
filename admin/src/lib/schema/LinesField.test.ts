@@ -63,4 +63,31 @@ describe('LinesField', () => {
     expect(container.querySelectorAll('tbody tr')).toHaveLength(2);
     expect((addBtn as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('treats net_total_field and tax_total_field as read-only server-computed cells', () => {
+    const taxField: Field = {
+      ...invoiceLinesField,
+      net_total_field: 'net_total',
+      tax_total_field: 'tax_total',
+      fields: [
+        ...(invoiceLinesField.fields ?? []),
+        { id: 'net_total', label: 'Net', kind: 'number' },
+        { id: 'tax_total', label: 'VAT', kind: 'number' },
+      ],
+    };
+    const cleaned = sanitizeLinesRows(
+      [{ description: 'S', quantity: 1, unit_price: 100, net_total: 999, tax_total: 888, line_total: 777 }],
+      taxField
+    );
+    expect(cleaned).toEqual([{ description: 'S', quantity: 1, unit_price: 100 }]);
+
+    const { container } = render(LinesField, {
+      props: {
+        field: taxField,
+        value: [{ description: 'S', quantity: 1, unit_price: 100, net_total: 100, tax_total: 20, line_total: 120 }],
+      },
+    });
+    expect(container.querySelector('[data-lines-readonly-cell="net_total"]')?.textContent?.trim()).toBe('100');
+    expect(container.querySelector('[data-lines-readonly-cell="tax_total"]')?.textContent?.trim()).toBe('20');
+  });
 });

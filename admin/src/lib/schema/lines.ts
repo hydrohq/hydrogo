@@ -2,12 +2,21 @@ import type { Field } from '$lib/api/types';
 
 export type LineRow = Record<string, unknown>;
 
+export function isComputedLineCell(field: Field, cellId: string): boolean {
+  if (!cellId) return false;
+  return (
+    cellId === field.total_field ||
+    cellId === field.net_total_field ||
+    cellId === field.tax_total_field
+  );
+}
+
 export function emptyLineRow(field: Field): LineRow {
   const row: LineRow = {};
   for (const cell of field.fields ?? []) {
     const key = cell.id || cell.name || '';
     if (!key) continue;
-    if (cell.id === field.total_field || cell.read_only) continue;
+    if (isComputedLineCell(field, key) || cell.read_only) continue;
     if (cell.kind === 'boolean') row[key] = false;
     else row[key] = '';
   }
@@ -45,7 +54,7 @@ export function sanitizeLinesRows(rawRows: unknown, field: Field): LineRow[] {
       for (const cell of cells) {
         const key = cell.id || cell.name || '';
         if (!key) continue;
-        if (key === field.total_field || cell.read_only) {
+        if (isComputedLineCell(field, key) || cell.read_only) {
           continue;
         }
         const val = item[key];

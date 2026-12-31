@@ -148,9 +148,17 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 	}
 	lineRollups := map[string]bool{}
 	for _, field := range d.Fields {
-		if field.Kind == "lines" && field.RollupField != "" {
-			lineRollups[field.RollupField] = true
+		if field.Kind != "lines" {
+			continue
 		}
+		for _, rID := range []string{field.RollupField, field.NetRollupField, field.TaxRollupField, field.WithholdingRollupField} {
+			if rID != "" {
+				lineRollups[rID] = true
+			}
+		}
+	}
+	if d.FXLock != nil && d.FXLock.BaseAmountField != "" {
+		lineRollups[d.FXLock.BaseAmountField] = true
 	}
 	for _, field := range d.Fields {
 		readPerm := field.ReadPermission

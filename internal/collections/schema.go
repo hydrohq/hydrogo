@@ -128,14 +128,23 @@ type Field struct {
 	MinRows *int `json:"min_rows,omitempty"`
 	MaxRows *int `json:"max_rows,omitempty"`
 	// TotalField names the nested number field that receives the exact
-	// quantity * unit price line total. QuantityField and UnitPriceField name
-	// the nested number fields it reads; all three are set together.
+	// line total. QuantityField and UnitPriceField name the nested number
+	// fields it reads; all three are set together.
 	TotalField     string `json:"total_field,omitempty"`
 	QuantityField  string `json:"quantity_field,omitempty"`
 	UnitPriceField string `json:"unit_price_field,omitempty"`
+	// Optional exact *big.Rat discount/VAT/withholding line inputs and outputs.
+	DiscountPctField     string `json:"discount_pct_field,omitempty"`
+	TaxRateField         string `json:"tax_rate_field,omitempty"`
+	WithholdingRateField string `json:"withholding_rate_field,omitempty"`
+	NetTotalField        string `json:"net_total_field,omitempty"`
+	TaxTotalField        string `json:"tax_total_field,omitempty"`
 	// RollupField names a number field on the same record that receives the
 	// exact sum of the row totals (or the row count without a total field).
-	RollupField string `json:"rollup_field,omitempty"`
+	RollupField            string `json:"rollup_field,omitempty"`
+	NetRollupField         string `json:"net_rollup_field,omitempty"`
+	TaxRollupField         string `json:"tax_rollup_field,omitempty"`
+	WithholdingRollupField string `json:"withholding_rollup_field,omitempty"`
 }
 
 type Schema struct {
@@ -162,6 +171,9 @@ type Schema struct {
 	// and refuses a write that overlaps another record (see calendar.go). Set
 	// by the loader of the types (contenttypes.Schemas), not written by hand.
 	Calendar *CalendarGuard `json:"calendar,omitempty"`
+	// FXLock configures optional multi-currency conversion and state-based FX
+	// rate locking (see fx.go).
+	FXLock *FXLockConfig `json:"fx_lock,omitempty" yaml:"fx_lock,omitempty"`
 }
 
 var identifier = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
@@ -256,6 +268,9 @@ func (s Schema) Validate() error {
 	if err := s.validateActions(); err != nil {
 		return err
 	}
+	if err := s.validateFXLock(); err != nil {
+		return err
+	}
 	return s.validateRulesAndStates()
 }
 
@@ -274,8 +289,12 @@ func (s Schema) ValidateRecord(data map[string]any) (map[string]any, error) {
 	}
 	clean := make(map[string]any, len(data))
 	linesRollup := s.lineRollupFields()
+	fxBaseField := ""
+	if s.FXLock != nil {
+		fxBaseField = s.FXLock.BaseAmountField
+	}
 	for _, field := range s.Fields {
-		if field.Sequence != nil || field.Computed != "" || field.Rollup != nil || linesRollup[field.ID] || (s.States != nil && s.States.Field == field.ID) {
+		if field.Sequence != nil || field.Computed != "" || field.Rollup != nil || linesRollup[field.ID] || (fxBaseField != "" && field.ID == fxBaseField) || (s.States != nil && s.States.Field == field.ID) {
 			// Numbered by the server on create (Service.saveRecord) or
 			// calculated below.
 			continue
@@ -301,6 +320,9 @@ func (s Schema) ValidateRecord(data map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	if err := s.applyComputed(clean); err != nil {
+		return nil, err
+	}
+	if err := s.applyFXConversion(clean); err != nil {
 		return nil, err
 	}
 	encoded, err := json.Marshal(clean)

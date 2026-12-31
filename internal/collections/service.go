@@ -328,7 +328,7 @@ func (s Service) saveChecked(ctx context.Context, schema Schema, id string, data
 		return Record{}, err
 	}
 	var stored *Record
-	if id != "" && (len(schema.sequenceFields()) > 0 || schema.States != nil || schema.hasReadonlyRules() || len(schema.rollupFields()) > 0) {
+	if id != "" && (len(schema.sequenceFields()) > 0 || schema.States != nil || schema.hasReadonlyRules() || len(schema.rollupFields()) > 0 || schema.FXLock != nil) {
 		record, err := s.Repository.GetRecord(ctx, collectionID, id)
 		if err != nil {
 			return Record{}, err
@@ -341,6 +341,9 @@ func (s Service) saveChecked(ctx context.Context, schema Schema, id string, data
 		}
 		stored = &record
 		if err := schema.checkReadonly(record.Data); err != nil {
+			return Record{}, err
+		}
+		if err := schema.checkFXLock(record.Data, clean); err != nil {
 			return Record{}, err
 		}
 	}

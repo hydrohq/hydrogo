@@ -305,8 +305,11 @@ func isBulkServerManagedField(d Definition, f Field) bool {
 	if d.States != nil && d.States.Field == f.ID {
 		return true
 	}
+	if d.FXLock != nil && d.FXLock.BaseAmountField == f.ID {
+		return true
+	}
 	for _, other := range d.Fields {
-		if other.Kind == "lines" && other.RollupField == f.ID {
+		if other.Kind == "lines" && isLineRollupTarget(other, f.ID) {
 			return true
 		}
 	}
