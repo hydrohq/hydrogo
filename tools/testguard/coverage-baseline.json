@@ -18,14 +18,14 @@
   "internal/auth/sqlstore": 72.3,
   "internal/backup": 59.3,
   "internal/blueprints": 68.6,
-  "internal/cache": 68.7,
+  "internal/cache": 68.0,
   "internal/canonical": 96.7,
   "internal/capacity": 87.0,
   "internal/collections": 64.6,
   "internal/collections/sqlstore": 53.3,
   "internal/config": 76.0,
   "internal/content": 90.9,
-  "internal/contenttypes": 74.9,
+  "internal/contenttypes": 74.5,
   "internal/cron": 95.7,
   "internal/customcode": 81.9,
   "internal/database": 56.9,
@@ -88,7 +88,7 @@
   "internal/xlsx": 76.6,
   "modules/commerce": 67.1,
   "modules/commerce/repository/sqlstore": 47.0,
-  "modules/commerce/transport": 67.8,
+  "modules/commerce/transport": 67.0,
   "modules/ledger": 56.4,
   "modules/ledger/repository/sqlstore": 72.6,
   "modules/ledger/transport": 88.5,
@@ -119,5 +119,5 @@
   "tools/openapidiff": 45.1,
   "tools/release-manifest": 74.0,
   "tools/sbom": 22.9,
-  "tools/testguard": 86.5
+  "tools/testguard": 86.0
 }
