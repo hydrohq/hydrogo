@@ -216,6 +216,9 @@ func applyLinesAdminMetadata(field Field, admin *adminstudio.Field) {
 	admin.NetTotalField = field.NetTotalField
 	admin.TaxTotalField = field.TaxTotalField
 	admin.RollupField = field.RollupField
+	admin.NetRollupField = field.NetRollupField
+	admin.TaxRollupField = field.TaxRollupField
+	admin.WithholdingRollupField = field.WithholdingRollupField
 	cells := make([]adminstudio.Field, 0, len(field.Fields))
 	for _, cell := range field.Fields {
 		readPerm := cell.ReadPermission

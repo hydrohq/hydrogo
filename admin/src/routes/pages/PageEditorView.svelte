@@ -1,8 +1,10 @@
 <script lang="ts">
   import { statusLabel } from '$lib/i18n/labels';
   import { t } from '$lib/i18n/index.svelte';
+  import { confirmAction } from '$lib/confirm';
+  import { schema } from '$lib/stores/schema.svelte';
   import { onMount, onDestroy } from 'svelte';
-  import { api } from '$lib/api/client';
+  import { api, ApiClientError } from '$lib/api/client';
   import { router } from '$lib/router.svelte';
   import type { ApiResponse } from '$lib/api/types';
   import Input from '$lib/components/ui/Input.svelte';
@@ -36,7 +38,7 @@
   let formData = $state<PageData>({
     title: '',
     slug: '',
-    locale: 'en',
+    locale: schema.defaultLocale || 'en',
     body: '',
     blocks: [],
     layout_template: 'default',
@@ -44,6 +46,7 @@
   });
 
   let saving = $state(false);
+  let aiEnabled = $state(false);
   let activeEditorTab = $state<'content' | 'blocks'>('content');
   let revisionsOpen = $state(false);
   let aiModalOpen = $state(false);
@@ -96,7 +99,7 @@
         formData = {
           title: res.data.title || '',
           slug: res.data.slug || '',
-          locale: res.data.locale || 'en',
+          locale: res.data.locale || schema.defaultLocale || 'en',
           body: res.data.body || '',
           blocks: res.data.blocks || [],
           layout_template: res.data.layout_template || 'default',
@@ -170,20 +173,46 @@
         router.setDirty(false);
         successMsg = t('pages.editor.published');
       } else {
-        // Saving a page draft in the backend resets the draft state
-        await handleSaveDraft();
+        const ok = await confirmAction({
+          title: t('news.editor.retract'),
+          description: t('pages.editor.setDraft'),
+          confirmLabel: t('news.editor.retract'),
+          variant: 'destructive',
+        });
+        if (!ok) {
+          saving = false;
+          return;
+        }
+        const res = await api.post<ApiResponse<PageData>>(`/api/v1/admin/pages/${id}/retract`, {
+          version: formData.version || 1,
+        });
+        if (res?.data?.version) {
+          formData.version = res.data.version;
+        } else {
+          formData.version = (formData.version || 1) + 1;
+        }
+        formData.status = 'draft';
+        captureSnapshot();
+        router.setDirty(false);
         successMsg = t('pages.editor.setDraft');
       }
       setTimeout(() => { successMsg = null; }, 3000);
     } catch (e: any) {
-      errorMsg = e.message || t('news.editor.actionFailed', { action });
+      const reqId = e instanceof ApiClientError && e.requestId ? ` (${e.requestId})` : '';
+      errorMsg = (e.message || t('news.editor.actionFailed', { action })) + reqId;
     } finally {
       saving = false;
     }
   }
 
-  onMount(() => {
-    loadPage();
+  onMount(async () => {
+    await loadPage();
+    try {
+      const res = await api.get<ApiResponse<{ enabled?: boolean }>>('/api/v1/admin/pages/ai/status');
+      aiEnabled = Boolean(res?.data?.enabled);
+    } catch {
+      aiEnabled = false;
+    }
   });
 </script>
 
@@ -241,18 +270,17 @@
         </div>
 
         <div class="flex items-center gap-2">
-          {#if !isNew}
+          {#if !isNew && aiEnabled}
             <button
               type="button"
-              disabled
-              aria-disabled="true"
               onclick={() => { aiModalOpen = true; }}
-              class="h-8 px-2.5 rounded-md border border-border bg-muted/40 text-xs font-medium text-muted-foreground opacity-75 cursor-not-allowed shadow-xs flex items-center gap-1.5"
-              title={`${t('ai.assist')} (${t('common.soon')})`}
+              class="h-8 px-2.5 rounded-md border border-input bg-background hover:bg-accent text-xs font-medium text-foreground transition-colors cursor-pointer shadow-xs flex items-center gap-1.5"
+              title={t('ai.assist')}
             >
               <span>{t('ai.assist')}</span>
-              <span class="rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">{t('common.soon')}</span>
             </button>
+          {/if}
+          {#if !isNew}
             <button
               type="button"
               onclick={() => { revisionsOpen = true; }}

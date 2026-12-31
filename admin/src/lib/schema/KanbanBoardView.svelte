@@ -1,7 +1,8 @@
 <script lang="ts">
   import { api, ApiClientError } from '$lib/api/client';
-  import type { ApiResponse, Collection, ContentItem, KanbanView } from '$lib/api/types';
+  import type { ActionInput, ApiResponse, Collection, ContentItem, KanbanView } from '$lib/api/types';
   import { t } from '$lib/i18n/index.svelte';
+  import ActionInputModal from './ActionInputModal.svelte';
   import { kanbanCardTitle, kanbanColumns } from './views';
   import { makeIdempotencyKey } from './calendar';
   import { formatFieldCell } from './format';
@@ -29,6 +30,7 @@
   let optimisticState = $state<Record<string, string>>({});
   let movingId = $state<string | null>(null);
   let moveError = $state<string | null>(null);
+  let pendingInput = $state<{ item: ContentItem; targetCol: string; title: string; inputs: ActionInput[] } | null>(null);
 
   function itemColumn(item: ContentItem): string {
     const id = String(item.id);
@@ -41,25 +43,35 @@
     return items.filter((it) => itemColumn(it) === col);
   }
 
-  async function moveCard(item: ContentItem, targetCol: string) {
+  async function moveCard(item: ContentItem, targetCol: string, inputs?: Record<string, unknown>) {
     if (!kanban || !targetCol) return;
     const id = String(item.id);
     const currentCol = itemColumn(item);
     if (currentCol === targetCol) return;
+
+    const usesStateMachine = collection.state_machine?.field === kanban.field;
+    if (usesStateMachine && !inputs) {
+      const step = collection.state_machine?.transitions.find((tr) => tr.from === currentCol && tr.to === targetCol);
+      if (step?.inputs?.length) {
+        pendingInput = { item, targetCol, title: step.label || colLabel(targetCol), inputs: step.inputs };
+        draggedId = null;
+        dragOverCol = null;
+        return;
+      }
+    }
 
     moveError = null;
     movingId = id;
     optimisticState = { ...optimisticState, [id]: targetCol };
 
     const version = Number(item.version) || 0;
-    const usesStateMachine = collection.state_machine?.field === kanban.field;
 
     try {
       const headers = { 'Idempotency-Key': makeIdempotencyKey() };
       if (usesStateMachine) {
         await api.post<ApiResponse<Record<string, unknown>>>(
           `${endpoint}/${encodeURIComponent(id)}/state`,
-          { to: targetCol, version },
+          { to: targetCol, version, ...(inputs ? { inputs } : {}) },
           { headers }
         );
       } else {
@@ -204,3 +216,18 @@
     {/each}
   </div>
 </div>
+
+{#if pendingInput}
+  <ActionInputModal
+    open={true}
+    title={pendingInput.title}
+    inputs={pendingInput.inputs}
+    submitting={movingId !== null}
+    onclose={() => { pendingInput = null; }}
+    onsubmit={(values) => {
+      const pending = pendingInput!;
+      pendingInput = null;
+      void moveCard(pending.item, pending.targetCol, values);
+    }}
+  />
+{/if}

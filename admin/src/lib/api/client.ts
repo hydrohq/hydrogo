@@ -28,6 +28,13 @@ class ApiClientError extends Error {
 
 export { ApiClientError };
 
+export function formatApiClientError(err: unknown, fallback: string): string {
+  if (err instanceof ApiClientError) {
+    return err.requestId ? `${err.message || fallback} (${err.requestId})` : (err.message || fallback);
+  }
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
 let csrfToken: string | null = null;
 
 export function setCsrfToken(token: string | null) {

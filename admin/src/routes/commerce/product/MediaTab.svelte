@@ -45,7 +45,7 @@
       items = mediaRes.data ?? [];
       colors = [...new Set((variantRes.data ?? []).map((v) => normColor(v.color)).filter(Boolean))];
     } catch (e) {
-      error = msg(e, 'Media could not be uploaded.');
+      error = msg(e, t('commerce.media.uploadFailed'));
     } finally {
       loading = false;
     }
@@ -101,7 +101,7 @@
       }
       await load();
     } catch (err) {
-      error = msg(err, 'Kaydedilemedi.');
+      error = msg(err, t('commerce.media.saveFailed'));
     } finally {
       busy = false;
     }
@@ -118,7 +118,7 @@
       await api.put(`${API}/${item.id}`, body({ ...item, is_cover: turnOn }));
       await load();
     } catch (err) {
-      error = msg(err, 'The cover could not be changed.');
+      error = msg(err, t('commerce.media.coverFailed'));
     } finally {
       busy = false;
     }
@@ -140,7 +140,7 @@
       }
       await load();
     } catch (err) {
-      error = msg(err, 'The order could not be changed.');
+      error = msg(err, t('commerce.media.orderFailed'));
     } finally {
       busy = false;
     }
@@ -160,7 +160,7 @@
       await api.delete(`${API}/${item.id}`);
       await load();
     } catch (err) {
-      error = msg(err, 'Silinemedi.');
+      error = msg(err, t('commerce.media.deleteFailed'));
     } finally {
       busy = false;
     }
@@ -178,7 +178,7 @@
       <p class="mt-1 text-xs text-muted-foreground">{t('commerce.media.help')}</p>
     </div>
 
-    <div class="flex flex-wrap gap-2" role="tablist" aria-label="Renk">
+    <div class="flex flex-wrap gap-2" role="tablist" aria-label={t('commerce.media.colorFilter')}>
       {#each ['', ...colors] as c (c)}
         <button type="button" role="tab" aria-selected={scope === c} onclick={() => (scope = c)} class="h-8 rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer {scope === c ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:text-foreground'}">
           {c || t('commerce.media.allColors')}<span class="ml-1.5 opacity-70">{items.filter((i) => normColor(i.variant_color).toLocaleLowerCase() === c.toLocaleLowerCase()).length}</span>

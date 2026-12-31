@@ -284,7 +284,7 @@
   const currentState = $derived(machine ? String(formData[machine.field] || machine.initial) : '');
   const stateSteps = $derived(machine && !isNew ? machine.transitions.filter((s) => s.from === currentState) : []);
 
-  async function changeState(to: string) {
+  async function changeState(to: string, inputs?: Record<string, unknown>) {
     if (!collection || !recordId) return;
     const step = machine?.transitions.find((tr) => tr.from === currentState && tr.to === to);
     const prompt = resolveConfirmPrompt(step?.confirm, {
@@ -299,7 +299,7 @@
     try {
       const res = await api.post<ApiResponse<Record<string, any>>>(
         `${endpoint}/${encodeURIComponent(recordId)}/state`,
-        { to, version: Number(formData.version) || 0 }
+        { to, version: Number(formData.version) || 0, ...(inputs ? { inputs } : {}) }
       );
       if (res?.data) {
         formData = initFormData(res.data, false);

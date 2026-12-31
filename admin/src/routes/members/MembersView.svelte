@@ -1,7 +1,7 @@
 ﻿<script lang="ts">
   import { t } from '$lib/i18n/index.svelte';
   import { onMount } from 'svelte';
-  import { api } from '$lib/api/client';
+  import { api, formatApiClientError } from '$lib/api/client';
   import type { ApiResponse } from '$lib/api/types';
   import Button from '$lib/components/ui/Button.svelte';
   import Badge from '$lib/components/ui/Badge.svelte';
@@ -67,7 +67,7 @@
         members = Array.isArray(res.data) ? res.data : [];
       }
     } catch (e) {
-      console.warn('Members load error:', e);
+      feedbackMessage = { type: 'error', text: formatApiClientError(e, t('api.error.requestFailed')) };
       members = [];
     } finally {
       loading = false;
@@ -88,7 +88,7 @@
       member.active = !member.active;
       toggleTarget = null;
     } catch (err: any) {
-      console.error('Update status failed:', err);
+      feedbackMessage = { type: 'error', text: formatApiClientError(err, t('api.error.requestFailed')) };
     } finally {
       actionLoading = false;
     }

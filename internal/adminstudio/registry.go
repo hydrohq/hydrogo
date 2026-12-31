@@ -47,50 +47,53 @@ func (r FieldRegistry) Supports(kind FieldKind) bool {
 }
 
 type Field struct {
-	ID                   string                       `json:"id"`
-	Label                string                       `json:"label"`
-	Labels               map[string]string            `json:"labels,omitempty"`
-	Help                 string                       `json:"help,omitempty"`
-	Helps                map[string]string            `json:"helps,omitempty"`
-	Placeholder          string                       `json:"placeholder,omitempty"`
-	Placeholders         map[string]string            `json:"placeholders,omitempty"`
-	Default              any                          `json:"default,omitempty"`
-	Kind                 FieldKind                    `json:"kind"`
-	Widget               string                       `json:"widget,omitempty"`
-	Format               string                       `json:"format,omitempty"`
-	Currency             string                       `json:"currency,omitempty"`
-	CurrencyField        string                       `json:"currency_field,omitempty"`
-	Required             bool                         `json:"required"`
-	ReadOnly             bool                         `json:"read_only,omitempty"`
-	ReadOnlyWhen         string                       `json:"read_only_when,omitempty"`
-	Private              bool                         `json:"private,omitempty"`
-	Localized            bool                         `json:"localized,omitempty"`
-	VisibleInList        bool                         `json:"visible_in_list"`
-	Searchable           bool                         `json:"searchable,omitempty"`
-	Filterable           bool                         `json:"filterable,omitempty"`
-	Encrypted            bool                         `json:"encrypted,omitempty"`
-	BlindIndex           bool                         `json:"blind_index,omitempty"`
-	ExactMatchOnly       bool                         `json:"exact_match_only,omitempty"`
-	NonSortable          bool                         `json:"non_sortable,omitempty"`
-	Options              []string                     `json:"options,omitempty"`
-	OptionLabels         map[string]map[string]string `json:"option_labels,omitempty"`
-	Relation             *RelationRef                 `json:"relation,omitempty"`
-	ReadPermission       string                       `json:"read_permission,omitempty"`
-	WritePermission      string                       `json:"write_permission,omitempty"`
-	ConditionalField     string                       `json:"conditional_field,omitempty"`
-	ConditionalValue     any                          `json:"conditional_value,omitempty"`
-	Fields               []Field                      `json:"fields,omitempty"`
-	MinRows              *int                         `json:"min_rows,omitempty"`
-	MaxRows              *int                         `json:"max_rows,omitempty"`
-	TotalField           string                       `json:"total_field,omitempty"`
-	QuantityField        string                       `json:"quantity_field,omitempty"`
-	UnitPriceField       string                       `json:"unit_price_field,omitempty"`
-	DiscountPctField     string                       `json:"discount_pct_field,omitempty"`
-	TaxRateField         string                       `json:"tax_rate_field,omitempty"`
-	WithholdingRateField string                       `json:"withholding_rate_field,omitempty"`
-	NetTotalField        string                       `json:"net_total_field,omitempty"`
-	TaxTotalField        string                       `json:"tax_total_field,omitempty"`
-	RollupField          string                       `json:"rollup_field,omitempty"`
+	ID                     string                       `json:"id"`
+	Label                  string                       `json:"label"`
+	Labels                 map[string]string            `json:"labels,omitempty"`
+	Help                   string                       `json:"help,omitempty"`
+	Helps                  map[string]string            `json:"helps,omitempty"`
+	Placeholder            string                       `json:"placeholder,omitempty"`
+	Placeholders           map[string]string            `json:"placeholders,omitempty"`
+	Default                any                          `json:"default,omitempty"`
+	Kind                   FieldKind                    `json:"kind"`
+	Widget                 string                       `json:"widget,omitempty"`
+	Format                 string                       `json:"format,omitempty"`
+	Currency               string                       `json:"currency,omitempty"`
+	CurrencyField          string                       `json:"currency_field,omitempty"`
+	Required               bool                         `json:"required"`
+	ReadOnly               bool                         `json:"read_only,omitempty"`
+	ReadOnlyWhen           string                       `json:"read_only_when,omitempty"`
+	Private                bool                         `json:"private,omitempty"`
+	Localized              bool                         `json:"localized,omitempty"`
+	VisibleInList          bool                         `json:"visible_in_list"`
+	Searchable             bool                         `json:"searchable,omitempty"`
+	Filterable             bool                         `json:"filterable,omitempty"`
+	Encrypted              bool                         `json:"encrypted,omitempty"`
+	BlindIndex             bool                         `json:"blind_index,omitempty"`
+	ExactMatchOnly         bool                         `json:"exact_match_only,omitempty"`
+	NonSortable            bool                         `json:"non_sortable,omitempty"`
+	Options                []string                     `json:"options,omitempty"`
+	OptionLabels           map[string]map[string]string `json:"option_labels,omitempty"`
+	Relation               *RelationRef                 `json:"relation,omitempty"`
+	ReadPermission         string                       `json:"read_permission,omitempty"`
+	WritePermission        string                       `json:"write_permission,omitempty"`
+	ConditionalField       string                       `json:"conditional_field,omitempty"`
+	ConditionalValue       any                          `json:"conditional_value,omitempty"`
+	Fields                 []Field                      `json:"fields,omitempty"`
+	MinRows                *int                         `json:"min_rows,omitempty"`
+	MaxRows                *int                         `json:"max_rows,omitempty"`
+	TotalField             string                       `json:"total_field,omitempty"`
+	QuantityField          string                       `json:"quantity_field,omitempty"`
+	UnitPriceField         string                       `json:"unit_price_field,omitempty"`
+	DiscountPctField       string                       `json:"discount_pct_field,omitempty"`
+	TaxRateField           string                       `json:"tax_rate_field,omitempty"`
+	WithholdingRateField   string                       `json:"withholding_rate_field,omitempty"`
+	NetTotalField          string                       `json:"net_total_field,omitempty"`
+	TaxTotalField          string                       `json:"tax_total_field,omitempty"`
+	RollupField            string                       `json:"rollup_field,omitempty"`
+	NetRollupField         string                       `json:"net_rollup_field,omitempty"`
+	TaxRollupField         string                       `json:"tax_rollup_field,omitempty"`
+	WithholdingRollupField string                       `json:"withholding_rollup_field,omitempty"`
 }
 
 type RelationRef struct {
@@ -177,6 +180,7 @@ type Collection struct {
 	// StateMachine describes a state machine on one select field; the admin
 	// offers the allowed steps as buttons (POST <api_path>/<id>/state).
 	StateMachine *StateMachine `json:"state_machine,omitempty"`
+	FXLock       *FXLock       `json:"fx_lock,omitempty"`
 	// Views declares the list's saved filter tabs and an optional Kanban
 	// board, when the collection has them.
 	Views       *Views       `json:"views,omitempty"`
@@ -205,6 +209,15 @@ type Conversion struct {
 type AmendPolicy struct {
 	CancelState string `json:"cancel_state"`
 	Permission  string `json:"permission,omitempty"`
+}
+
+// FXLock exposes multi-currency conversion and lock states to the admin UI.
+type FXLock struct {
+	CurrencyField   string   `json:"currency_field"`
+	FXRateField     string   `json:"fx_rate_field"`
+	AmountField     string   `json:"amount_field,omitempty"`
+	BaseAmountField string   `json:"base_amount_field,omitempty"`
+	LockStates      []string `json:"lock_states,omitempty"`
 }
 
 // StateMachine is the admin's view of a type's states: the select field that

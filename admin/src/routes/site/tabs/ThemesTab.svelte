@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { t, i18n } from '$lib/i18n/index.svelte';
   import { api } from '$lib/api/client';
+  import { confirmAction } from '$lib/confirm';
   import type { ApiResponse } from '$lib/api/types';
   import Button from '$lib/components/ui/Button.svelte';
   import ConfigLockBadge from '$lib/components/ui/ConfigLockBadge.svelte';
@@ -189,7 +190,14 @@
   let applyingBlocks = $state(false);
   let blocksStatus = $state<string | null>(null);
 
-  function resetTokens() {
+  async function resetTokens() {
+    const ok = await confirmAction({
+      title: t('site.themes.resetDefaults'),
+      description: t('site.themes.tokensTitle'),
+      confirmLabel: t('site.themes.resetDefaults'),
+      variant: 'destructive',
+    });
+    if (!ok) return;
     tokens = { ...activeManifest.default_tokens };
     settings['storefront.theme_tokens'] = '';
   }
@@ -213,8 +221,8 @@
       case 'carousel':
         return {
           slides: [
-            { src: '/media/lookbook-1.jpg', alt: isTr ? 'Vitrin Görseli 1' : 'Showcase 1', caption: isTr ? 'Öne Çıkan Seri' : 'Featured Drop' },
-            { src: '/media/lookbook-2.jpg', alt: isTr ? 'Vitrin Görseli 2' : 'Showcase 2', caption: isTr ? 'Yeni Gelenler' : 'New Arrivals' },
+            { src: '', alt: isTr ? 'Vitrin Görseli 1' : 'Showcase 1', caption: isTr ? 'Öne Çıkan Seri' : 'Featured Drop' },
+            { src: '', alt: isTr ? 'Vitrin Görseli 2' : 'Showcase 2', caption: isTr ? 'Yeni Gelenler' : 'New Arrivals' },
           ],
         };
       case 'testimonials':
@@ -277,13 +285,19 @@
   }
 
   async function applyThemeBlocksToHomePage() {
+    const ok = await confirmAction({
+      title: t('site.themes.applyBlocks'),
+      description: t('site.themes.subtitle'),
+      confirmLabel: t('site.themes.applyBlocks'),
+    });
+    if (!ok) return;
     applyingBlocks = true;
     blocksStatus = null;
     try {
       const listRes = await api.get<ApiResponse<any[]>>('/api/v1/admin/pages', { params: { limit: 50 } });
       const pagesList = Array.isArray(listRes?.data) ? listRes.data : [];
-      const home = pagesList.find((p) => p.slug === 'home' || p.slug === '/' || p.slug === '') ?? pagesList[0];
-      const isTr = (home?.locale || i18n.locale) === 'tr';
+      const homeSummary = pagesList.find((p) => p.slug === 'home' || p.slug === '/' || p.slug === '');
+      const isTr = (homeSummary?.locale || i18n.locale) === 'tr';
       const nextBlocks = activeManifest.default_blocks.map((b) => {
         const starter = buildStarterPayload(b, isTr);
         return {
@@ -293,9 +307,11 @@
           ...(Array.isArray(starter.items) ? { items: starter.items } : {}),
         };
       });
-      if (home?.id) {
-        await api.put(`/api/v1/admin/pages/${home.id}`, {
-          ...home,
+      if (homeSummary?.id) {
+        const fullRes = await api.get<ApiResponse<any>>(`/api/v1/admin/pages/${homeSummary.id}`);
+        const fullHome = fullRes?.data ?? homeSummary;
+        await api.put(`/api/v1/admin/pages/${homeSummary.id}`, {
+          ...fullHome,
           layout_template: activeManifest.recommended_layout,
           blocks: nextBlocks,
         });
@@ -303,7 +319,7 @@
         await api.post('/api/v1/admin/pages', {
           title: 'Home',
           slug: 'home',
-          locale: 'en',
+          locale: i18n.locale || 'en',
           layout_template: activeManifest.recommended_layout,
           blocks: nextBlocks,
         });
@@ -521,9 +537,10 @@
       <label class="space-y-1.5 text-xs font-medium text-foreground">
         <span>{t('site.themes.radius')}</span>
         <select
+          disabled={isLocked('storefront.theme_tokens')}
           value={tokens.radius}
           onchange={(e) => updateToken('radius', (e.currentTarget as HTMLSelectElement).value)}
-          class="w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground"
+          class="w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground disabled:opacity-60"
         >
           <option value="none">{t('site.themes.radiusNone')}</option>
           <option value="sm">{t('site.themes.radiusSm')}</option>
@@ -535,9 +552,10 @@
       <label class="space-y-1.5 text-xs font-medium text-foreground">
         <span>{t('site.themes.fontDisplay')}</span>
         <select
+          disabled={isLocked('storefront.theme_tokens')}
           value={tokens.font_display}
           onchange={(e) => updateToken('font_display', (e.currentTarget as HTMLSelectElement).value)}
-          class="w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground"
+          class="w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground disabled:opacity-60"
         >
           <option value="sans">Sans</option>
           <option value="serif">Serif</option>
@@ -549,9 +567,10 @@
       <label class="space-y-1.5 text-xs font-medium text-foreground">
         <span>{t('site.themes.headerVariant')}</span>
         <select
+          disabled={isLocked('storefront.theme_tokens')}
           value={tokens.header_variant}
           onchange={(e) => updateToken('header_variant', (e.currentTarget as HTMLSelectElement).value)}
-          class="w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground"
+          class="w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground disabled:opacity-60"
         >
           <option value="split">{t('site.themes.headerSplit')}</option>
           <option value="centered">{t('site.themes.headerCentered')}</option>

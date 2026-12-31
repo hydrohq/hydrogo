@@ -9,6 +9,7 @@
   import { clampColumnWidth, loadColumnWidths, saveColumnWidths } from './columnWidths';
   import InlineEditableCell from './InlineEditableCell.svelte';
   import { usesDrafts } from './publication';
+  import { isFieldReadOnly } from './fieldConditions';
   import { canInlineEditField, fieldGlyph, fieldKeyOf } from './semanticFormats';
   import TableCalculateFooter from './TableCalculateFooter.svelte';
 
@@ -84,8 +85,9 @@
     editingCell = null;
   });
 
-  function isCellEditable(field: Field): boolean {
+  function isCellEditable(field: Field, item?: ContentItem): boolean {
     if (!onInlinePatch) return false;
+    if (item && isFieldReadOnly(field, item)) return false;
     return canInlineEditField(collection, field, (perm) => auth.hasPermission(perm));
   }
 
@@ -107,7 +109,7 @@
     let c = colIdx + step;
     while (r >= 0 && r < items.length) {
       while (c >= 0 && c < fields.length) {
-        if (isCellEditable(fields[c])) {
+        if (isCellEditable(fields[c], items[r])) {
           focusGridCell(r, c);
           editingCell = { rowId: String(items[r].id), fieldKey: fieldKeyOf(fields[c]) };
           return;
@@ -151,7 +153,7 @@
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
       focusGridCell(rowIdx, colIdx - 1);
-    } else if ((e.key === 'Enter' || e.key === 'F2') && isCellEditable(field)) {
+    } else if ((e.key === 'Enter' || e.key === 'F2') && isCellEditable(field, item)) {
       e.preventDefault();
       e.stopPropagation();
       editingCell = { rowId: String(item.id), fieldKey: key };
@@ -261,7 +263,7 @@
           {/if}
           {#each fields as field, colIdx (fieldKeyOf(field))}
             {@const key = fieldKeyOf(field)}
-            {@const editable = isCellEditable(field)}
+            {@const editable = isCellEditable(field, item)}
             {@const isEditing = editingCell?.rowId === String(item.id) && editingCell?.fieldKey === key}
             {@const isSaving = savingCell?.rowId === String(item.id) && savingCell?.fieldKey === key}
             {@const isActive = activeCell?.row === rowIdx && activeCell?.col === colIdx}

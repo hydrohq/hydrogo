@@ -1,8 +1,11 @@
 <script lang="ts">
   import PageSpinner from '$lib/components/ui/PageSpinner.svelte';
+  import { statusLabel } from '$lib/i18n/labels';
+  import { confirmAction } from '$lib/confirm';
+  import { schema } from '$lib/stores/schema.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { onMount, onDestroy } from 'svelte';
-  import { api } from '$lib/api/client';
+  import { api, ApiClientError } from '$lib/api/client';
   import { router } from '$lib/router.svelte';
   import type { ApiResponse } from '$lib/api/types';
   import Input from '$lib/components/ui/Input.svelte';
@@ -117,7 +120,7 @@
         formData = {
           title: item.title || '',
           slug: item.slug || '',
-          locale: item.locale || 'en',
+          locale: item.locale || schema.defaultLocale || 'en',
           excerpt: item.excerpt || '',
           body: item.body || '',
           cover_media_id: item.cover_media_id || '',
@@ -151,7 +154,7 @@
       const payload: Record<string, any> = {
         title: formData.title,
         slug: formData.slug,
-        locale: formData.locale || 'en',
+        locale: formData.locale || schema.defaultLocale || 'en',
         excerpt: formData.excerpt,
         body: formData.body,
         cover_media_id: formData.cover_media_id,
@@ -210,6 +213,16 @@
         router.setDirty(false);
         successMsg = t('news.editor.published');
       } else if (action === 'retract') {
+        const ok = await confirmAction({
+          title: t('news.editor.retract'),
+          description: t('news.editor.retracted'),
+          confirmLabel: t('news.editor.retract'),
+          variant: 'destructive',
+        });
+        if (!ok) {
+          saving = false;
+          return;
+        }
         const res = await api.post<ApiResponse<any>>(`/api/v1/admin/news/${id}/retract`, {
           version: version || 1,
         });
@@ -239,7 +252,8 @@
       }
       setTimeout(() => { successMsg = null; }, 3000);
     } catch (e: any) {
-      errorMsg = e.message || t('news.editor.actionFailed', { action });
+      const reqId = e instanceof ApiClientError && e.requestId ? ` (${e.requestId})` : '';
+      errorMsg = (e.message || t('news.editor.actionFailed', { action })) + reqId;
     } finally {
       saving = false;
     }
@@ -281,7 +295,7 @@
             </span>
             {#if !isNew}
               <Badge variant={status === 'published' ? 'success' : status === 'scheduled' ? 'secondary' : status === 'retracted' ? 'destructive' : 'outline'} size="sm">
-                {status}
+                {statusLabel(status)}
               </Badge>
               <DocumentPresence {presence} mode="pill" />
             {/if}

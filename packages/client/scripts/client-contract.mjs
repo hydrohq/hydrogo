@@ -886,3 +886,58 @@ await parityClient.forms.delete("f1");
 const adminCount = parityUrls.filter((x) => x.url.includes("/api/v1/admin/")).length;
 assert.ok(adminCount >= 18, `expected admin module calls, got ${adminCount}`);
 console.log("PASS: v0.16 nested errors, aggregates, batch, attachments, mobile devices/orders, modules");
+
+// v0.24.1 SDK hardening contracts: WS subprotocol bearer auth, authStore injection,
+// downloadAttachment error JSON + x-request-id, ledger statements, stock params & themes.
+let wsCapturedUrl = "";
+let wsCapturedProtocols = [];
+class MockWS {
+  constructor(url, protocols) {
+    wsCapturedUrl = url;
+    wsCapturedProtocols = protocols;
+  }
+  close() {}
+}
+const unsubWS = parityClient.realtime.subscribe("staff:orders", () => {}, {
+  transport: "ws",
+  WebSocketImpl: MockWS,
+});
+assert.ok(!wsCapturedUrl.includes("token="), "WS URL must not leak bearer token");
+assert.deepEqual(wsCapturedProtocols, ["hydrogo.realtime.v1", "hydrogo.bearer.member_addr_token"]);
+unsubWS();
+
+await parityClient.getContent("leads", "l1");
+assert.equal(parityUrls.at(-1).headers.get("authorization"), "Bearer member_addr_token");
+await parityClient.batchContent([{ op: "create", type: "leads", fields: { title: "a" } }]);
+assert.equal(parityUrls.at(-1).headers.get("authorization"), "Bearer member_addr_token");
+await parityClient.listAttachments("leads", "l1");
+assert.equal(parityUrls.at(-1).headers.get("authorization"), "Bearer member_addr_token");
+
+const errClient = createHydroGoClient({
+  origin: "https://cms.example.test",
+  authStore: new MemoryAuthStore("att_tok"),
+  fetch: async () => new Response(JSON.stringify({ code: "forbidden", message: "denied" }), {
+    status: 403,
+    headers: { "x-request-id": "req_att_403" },
+  }),
+});
+await assert.rejects(
+  () => errClient.downloadAttachment("leads", "l1", "att_1"),
+  (err) => err instanceof HydroGoError && err.status === 403 && err.code === "forbidden" && err.message === "denied" && err.requestId === "req_att_403",
+);
+
+await parityClient.ledger.reconcile({ account_id: "acc1", date: "2026-12-31" });
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/admin/ledger/reconcile?account_id=acc1&date=2026-12-31"));
+await parityClient.ledger.trialBalance({ currency: "USD" });
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/admin/ledger/reports/trial-balance?currency=USD"));
+await parityClient.ledger.aging({ kind: "ar", currency: "USD" });
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/admin/ledger/reports/aging?kind=ar&currency=USD"));
+await parityClient.commerce.listStock(["v1", "v2"]);
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/admin/commerce/stock?variant_ids=v1%2Cv2"));
+await parityClient.commerce.lowStock({ threshold: 3 });
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/admin/commerce/stock/low?threshold=3"));
+await parityClient.commerce.stockMovements("v1", { limit: 10 });
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/admin/commerce/stock/v1/movements?limit=10"));
+await parityClient.getThemes({ themePreview: "editorial" });
+assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/site/themes?theme_preview=editorial"));
+console.log("PASS: v0.24.1 WS subprotocol auth, authStore injection, downloadAttachment errors, ledger/stock/themes");

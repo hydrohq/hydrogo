@@ -245,6 +245,13 @@
 
   async function restoreVersion(version: number) {
     if (!detail || readOnly) return;
+    const ok = await confirmAction({
+      title: t('workflows.restoreVersion'),
+      description: `v${version}`,
+      confirmLabel: t('workflows.restoreVersion'),
+      cancelLabel: t('common.cancel'),
+    });
+    if (!ok) return;
     try {
       const res = await api.post<ApiResponse<WorkflowDetail>>(
         `/api/v1/admin/workflows/${encodeURIComponent(detail.workflow.id)}/versions/${version}/restore`,
@@ -253,6 +260,7 @@
       detail = res.data;
       draft = clonePlain(res.data.draft);
       dirty = false;
+      router.setDirty(false);
       activeTab = 'editor';
     } catch (err: any) {
       errorMessage = err?.message || t('workflows.errorAction');

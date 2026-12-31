@@ -155,6 +155,9 @@ export interface Field {
   net_total_field?: string;
   tax_total_field?: string;
   rollup_field?: string;
+  net_rollup_field?: string;
+  tax_rollup_field?: string;
+  withholding_rollup_field?: string;
   options?: (SelectOption | string)[];
   option_labels?: Record<string, Record<string, string>>;
   relation?: FieldRelation;
@@ -203,6 +206,14 @@ export interface CollectionStateTransition {
   confirm?: ConfirmPrompt;
   permission?: string;
   inputs?: ActionInput[];
+}
+
+export interface CollectionFXLock {
+  currency_field: string;
+  fx_rate_field: string;
+  amount_field?: string;
+  base_amount_field?: string;
+  lock_states?: string[];
 }
 
 export interface CollectionStateMachine {
@@ -270,6 +281,7 @@ export interface Collection {
   localization?: boolean;
   workflow?: CollectionWorkflow;
   state_machine?: CollectionStateMachine;
+  fx_lock?: CollectionFXLock;
   fields: Field[];
   actions?: CollectionAction[];
   bulk_actions?: CollectionAction[];

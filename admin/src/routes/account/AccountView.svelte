@@ -3,7 +3,7 @@
   import { t, i18n, LOCALES, getLocaleInfo, type Locale } from '$lib/i18n/index.svelte';
   import { onMount } from 'svelte';
   import { auth } from '$lib/stores/auth.svelte';
-  import { api } from '$lib/api/client';
+  import { api, formatApiClientError } from '$lib/api/client';
   import { confirmAction } from '$lib/confirm';
   import type { ApiResponse } from '$lib/api/types';
   import Button from '$lib/components/ui/Button.svelte';
@@ -202,7 +202,7 @@
           : [];
       sessions = rawList.map(normalizeSession);
     } catch (e) {
-      console.warn('Load sessions failed:', e);
+      tokenError = formatApiClientError(e, t('api.error.requestFailed'));
       sessions = [];
     } finally {
       loadingSessions = false;
@@ -225,7 +225,7 @@
       revokeSuccess = t('account.sessionsRevoked');
       await loadSessions();
     } catch (e: any) {
-      console.warn('Revoke sessions failed:', e);
+      tokenError = formatApiClientError(e, t('api.error.requestFailed'));
     } finally {
       revokingSessions = false;
     }
@@ -241,7 +241,7 @@
         tokens = [];
       }
     } catch (e) {
-      console.warn('Load tokens failed:', e);
+      tokenError = formatApiClientError(e, t('api.error.requestFailed'));
       tokens = [];
     } finally {
       loadingTokens = false;
@@ -261,7 +261,7 @@
       issuedTokenValue = res?.data?.token || res?.data?.key || null;
       await loadTokens();
     } catch (err: any) {
-      tokenError = err.message || t('account.tokenIssueFailed');
+      tokenError = formatApiClientError(err, t('account.tokenIssueFailed'));
     } finally {
       creatingToken = false;
     }
@@ -275,7 +275,7 @@
       deleteTokenTarget = null;
       await loadTokens();
     } catch (e) {
-      console.warn('Revoke token failed:', e);
+      tokenError = formatApiClientError(e, t('api.error.requestFailed'));
     } finally {
       revokingToken = false;
     }
@@ -293,7 +293,7 @@
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      console.error('Data export failed:', e);
+      tokenError = formatApiClientError(e, t('api.error.requestFailed'));
     } finally {
       exporting = false;
     }

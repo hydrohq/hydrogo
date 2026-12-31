@@ -2,7 +2,7 @@
   import PageSpinner from '$lib/components/ui/PageSpinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { onMount } from 'svelte';
-  import { api, fetchCsrfToken, getCsrfToken, setCsrfToken } from '$lib/api/client';
+  import { api, fetchCsrfToken, getCsrfToken, setCsrfToken, formatApiClientError } from '$lib/api/client';
   import type { ApiResponse } from '$lib/api/types';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
@@ -64,7 +64,7 @@
         backupStatus = res.data;
       }
     } catch (e) {
-      console.warn('Load backups failed:', e);
+      backupError = formatApiClientError(e, t('system.backup.failed'));
     } finally {
       loadingBackups = false;
     }
@@ -80,7 +80,7 @@
         ipBans = [];
       }
     } catch (e) {
-      console.warn('Load IP bans failed:', e);
+      banError = formatApiClientError(e, t('system.ban.failed'));
       ipBans = [];
     } finally {
       loadingBans = false;
@@ -132,13 +132,15 @@
 
       if (!res.ok) {
         let errMsg = t('system.backup.failed');
+        let reqId = res.headers.get('X-Request-Id') || '';
         try {
           const errData = await res.json();
           errMsg = errData.message || errMsg;
+          reqId = errData.request_id || reqId;
         } catch {
           // not json
         }
-        throw new Error(errMsg);
+        throw new Error(reqId ? `${errMsg} (${reqId})` : errMsg);
       }
 
       const blob = await res.blob();
@@ -200,7 +202,7 @@
       unbanTarget = null;
       await loadBans();
     } catch (e) {
-      console.warn('Unban IP failed:', e);
+      banError = formatApiClientError(e, t('system.ban.failed'));
     } finally {
       unbanning = false;
     }

@@ -2967,5 +2967,10 @@
   "site.marketing.tokenHelp": "Sent only in Authorization headers to Meta Graph API and never stored inside outbox payloads.",
   "site.marketing.outboxPending": "Pending outbox events: {count}",
   "site.marketing.sendTest": "Enviar evento de prueba",
-  "site.marketing.save": "Guardar ajustes de Meta"
+  "site.marketing.save": "Guardar ajustes de Meta",
+  "commerce.media.saveFailed": "No se pudo guardar el archivo multimedia.",
+  "commerce.media.coverFailed": "No se pudo cambiar la portada.",
+  "commerce.media.orderFailed": "No se pudo cambiar el orden.",
+  "commerce.media.deleteFailed": "No se pudo eliminar el archivo multimedia.",
+  "commerce.media.colorFilter": "Color"
 }

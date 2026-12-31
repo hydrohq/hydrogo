@@ -2,6 +2,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { api } from '$lib/api/client';
+  import { confirmAction } from '$lib/confirm';
   import type { ApiResponse } from '$lib/api/types';
   import Badge from '$lib/components/ui/Badge.svelte';
   import Button from '$lib/components/ui/Button.svelte';
@@ -200,6 +201,15 @@
 
   async function saveTelemetry(enabled: boolean, deletePast = false) {
     if (telemetryBusy) return;
+    if (deletePast) {
+      const ok = await confirmAction({
+        title: t('system.telemetry.disableAndDelete'),
+        description: t('system.telemetry.policyNote'),
+        confirmLabel: t('system.telemetry.disableAndDelete'),
+        variant: 'destructive',
+      });
+      if (!ok) return;
+    }
     telemetryBusy = true;
     telemetryError = null;
     telemetryMessage = null;
@@ -250,6 +260,12 @@
 
   async function applySelfUpdate() {
     if (!updates?.update_available || !updates?.can_self_update || updating) return;
+    const ok = await confirmAction({
+      title: t('system.updatingTo', { version: updates.latest_version }),
+      description: t('system.updates.availableTitle', { version: updates.latest_version }),
+      confirmLabel: t('common.yes'),
+    });
+    if (!ok) return;
     updating = true;
     updateError = null;
     updateMessage = t('system.updatingTo', { version: updates.latest_version });

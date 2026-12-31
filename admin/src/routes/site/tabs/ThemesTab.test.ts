@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import ThemesTab from './ThemesTab.svelte';
+
+vi.mock('$lib/confirm', () => ({
+  confirmAction: vi.fn().mockResolvedValue(true),
+}));
 
 describe('ThemesTab', () => {
   it('renders all 4 built-in themes and switches active selection', async () => {
@@ -51,6 +56,8 @@ describe('ThemesTab', () => {
 
     const resetBtn = screen.getByRole('button', { name: /Reset to theme defaults|Tema varsayılanlarına dön/i });
     await fireEvent.click(resetBtn);
+    await tick();
+    await Promise.resolve();
     expect(settings['storefront.theme_tokens']).toBe('');
   });
 });
