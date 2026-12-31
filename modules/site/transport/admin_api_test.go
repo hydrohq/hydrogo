@@ -155,6 +155,7 @@ func TestAdminTranslationsOverrideAndReset(t *testing.T) {
 	mux := adminMux(t, handler, siteAdmin)
 	rows := i18n.CatalogRows("", "en")
 	if len(rows) == 0 {
+		// testguard:allow-skip guards empty catalog fixture
 		t.Skip("no catalog keys")
 	}
 	key := rows[0].Key

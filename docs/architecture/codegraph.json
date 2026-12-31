@@ -2443,6 +2443,16 @@
       "fan_out": 0,
       "imports": [],
       "imported_by": []
+    },
+    {
+      "id": "tools/testguard",
+      "layer": "tools",
+      "doc": "Command testguard enforces HydroGo's permanent test-with-feature and coverage-ratchet rules across Go, Admin SPA, Client SDK, and E2E suites.",
+      "files": 4,
+      "fan_in": 0,
+      "fan_out": 0,
+      "imports": [],
+      "imported_by": []
     }
   ],
   "external": [

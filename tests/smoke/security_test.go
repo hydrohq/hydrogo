@@ -231,6 +231,7 @@ func TestSecurityBasics(t *testing.T) {
 		p.run("Staff-Parola-2026-Test!\n", "create-user", "--email", "staff@smoke.test", "--role", "viewer", "--permissions", "admin.site.manage", "--password-stdin", "--config", p.config)
 		admin, res := p.login("admin@smoke.test", "Quartz-Meadow-4417-Lantern")
 		if res.status >= 300 {
+			// testguard:allow-skip earlier smoke subtests may exhaust sign-in rate limit quota
 			t.Skipf("sign-in is rate limited by now (%d); the earlier subtests already used its quota", res.status)
 		}
 		var id string

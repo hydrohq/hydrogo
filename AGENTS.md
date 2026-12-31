@@ -97,6 +97,13 @@ search/filters, drafts, revisions and per-locale (`localized`) fields (see
     or headings. Use clean typography or monochromatic SVG line icons (14–16px, 1.5–2px stroke).
     Keep interfaces alive through editorial rhythm, typography contrast, reading indicators,
     and micro-interactions rather than cheap visual noise.
+14. **Mandatory Tests & Coverage Ratchet.**
+    Every new feature or bug fix ships with tests in the same change.
+    `tools/testguard` enforces three gates locally and in CI:
+    - `-antiskip`: rejects unguarded `t.Skip`, `.skip`, `.only`, `xit`, `fit`, `fdescribe`.
+    - `-diff-base origin/main`: requires tests alongside changed Go, Admin SPA, and Client SDK production code, and requires `>= 80%` statement coverage on newly added/changed executable Go lines.
+    - `-coverage`: enforces the per-package floor ratchet in `tools/testguard/coverage-baseline.json` (and `>= 75%` for any brand-new Go package).
+    Run `go run ./tools/check -coverage` before opening a PR. After raising Go coverage, update floors with `go run ./tools/testguard -coverage -update` (never lower a floor without `-allow-decrease` and an explicit reason in the PR).
 
 ## Admin UI work
 

@@ -593,6 +593,7 @@ func TestDevCommandRejectsUnexpectedArgumentsBeforeProcessStart(t *testing.T) {
 	}
 	root := filepath.Join(wd, "..", "..")
 	if !isCoreCheckout(root) {
+		// testguard:allow-skip only applies when run inside a full Core checkout
 		t.Skip("repository root does not look like a Core checkout in this environment")
 	}
 	if chdirErr := os.Chdir(root); chdirErr != nil {

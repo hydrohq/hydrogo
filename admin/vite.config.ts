@@ -46,6 +46,27 @@ export default defineConfig({
     // `// @vitest-environment jsdom` comment at the top of the file.
     environment: 'node',
     setupFiles: ['./vitest-setup.ts'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json-summary'],
+      include: ['src/**/*.{ts,svelte}'],
+      exclude: [
+        'src/**/*.test.ts',
+        'src/**/*.d.ts',
+        'src/lib/api/types.ts',
+        'src/lib/demo/**',
+        'src/lib/i18n/messages/**',
+        'src/main.ts',
+        'src/lib/components/shell/LazyViewTest*.svelte',
+      ],
+      // Baseline ratchet — Wave 4 raises these to >= 80%.
+      thresholds: {
+        statements: 60,
+        branches: 41.5,
+        functions: 61.5,
+        lines: 58,
+      },
+    },
   },
   server: {
     host: '127.0.0.1',

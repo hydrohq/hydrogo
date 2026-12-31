@@ -17,6 +17,6 @@
   },
   "files": ["dist", "README.md"],
   "sideEffects": false,
-  "scripts": { "build": "tsc -p tsconfig.json", "check": "tsc --noEmit -p tsconfig.json", "test": "npm run build && node scripts/client-contract.mjs", "demo": "node dist/demo.js", "prepublishOnly": "npm test" },
+  "scripts": { "build": "tsc -p tsconfig.json", "check": "tsc --noEmit -p tsconfig.json", "test": "npm run build && node scripts/client-contract.mjs", "test:coverage": "npm run build && node scripts/check-coverage.mjs", "demo": "node dist/demo.js", "prepublishOnly": "npm test" },
   "devDependencies": { "typescript": "7.1.2" }
 }
