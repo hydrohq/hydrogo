@@ -82,6 +82,7 @@ var layerPurpose = map[string]string{
 	"extension": "Public extension SDK.",
 	"tools":     "Repository guards and developer tooling.",
 	"tests":     "Contract and end-to-end tests.",
+	"other":     "Embedded assets, migrations, benchmarks, and public test harness.",
 	"examples":  "Runnable examples.",
 }
 

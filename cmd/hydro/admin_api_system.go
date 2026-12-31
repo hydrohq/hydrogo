@@ -182,10 +182,12 @@ func (a *serveApp) adminSystemHealthHandler(ready func(context.Context) error) h
 			return
 		}
 		status := map[string]any{"ok": true, "checked_at": time.Now().UTC()}
+		readinessFailed := false
 		if ready != nil {
 			checkCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 			defer cancel()
 			if err := ready(checkCtx); err != nil {
+				readinessFailed = true
 				status["ok"] = false
 				status["error"] = err.Error()
 			}
@@ -199,6 +201,7 @@ func (a *serveApp) adminSystemHealthHandler(ready func(context.Context) error) h
 			}
 			res, err := service.VerifyAuditChain(r.Context(), tenantID)
 			if err != nil || !res.Valid {
+				readinessFailed = true
 				status["ok"] = false
 				status["audit_chain"] = map[string]any{
 					"valid":    false,
@@ -211,6 +214,7 @@ func (a *serveApp) adminSystemHealthHandler(ready func(context.Context) error) h
 				}
 			}
 		}
+		status["alarms"] = a.evaluateOperationalAlarms(r.Context(), readinessFailed)
 		w.Header().Set("Cache-Control", "no-store")
 		api.WriteData(w, http.StatusOK, status, nil)
 	}

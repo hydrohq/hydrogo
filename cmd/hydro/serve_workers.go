@@ -240,6 +240,9 @@ func (a *serveApp) startWorkers() {
 		if _, _, _, enabled := resolveUpdateConfigWith(a.cfg.Update); enabled {
 			a.spawn(func() { a.runAutoUpdateLoop(ctx) })
 		}
+		if notifier := a.operationalNotifier(); notifier != nil {
+			a.spawn(func() { a.runOperationalAlarmWatcher(ctx, notifier, defaultAlarmWatchInterval, nil) })
+		}
 	}
 }
 

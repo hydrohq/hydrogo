@@ -31,9 +31,10 @@
     {
       "id": "cmd/hydro",
       "layer": "cmd",
-      "files": 106,
+      "doc": "Command hydro is the HydroGo single-binary CMS server, CLI toolkit, and admin runtime.",
+      "files": 108,
       "fan_in": 0,
-      "fan_out": 96,
+      "fan_out": 97,
       "imports": [
         ".",
         "content-types",
@@ -78,6 +79,7 @@
         "internal/notify",
         "internal/observability",
         "internal/openapi",
+        "internal/ops",
         "internal/outbox/sqlstore",
         "internal/pack",
         "internal/pathguard",
@@ -164,12 +166,11 @@
       "layer": "extension",
       "doc": "Package extension contains the experimental v0 surface available to Client Editions.",
       "files": 2,
-      "fan_in": 2,
+      "fan_in": 1,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
-        "extension/v1",
-        "internal/modules"
+        "extension/v1"
       ]
     },
     {
@@ -222,7 +223,8 @@
     {
       "id": "internal/adminstudio/sqlstore",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package sqlstore persists Admin Studio dashboard views, tabs, and UI preferences.",
+      "files": 2,
       "fan_in": 2,
       "fan_out": 3,
       "imports": [
@@ -238,7 +240,8 @@
     {
       "id": "internal/adminui",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package adminui embeds the compiled Svelte 5 Admin Studio SPA assets into the binary.",
+      "files": 2,
       "fan_in": 1,
       "fan_out": 1,
       "imports": [
@@ -268,7 +271,8 @@
     {
       "id": "internal/ai/prompts",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package prompts stores structured prompt templates for opt-in AI content assistance.",
+      "files": 2,
       "fan_in": 2,
       "fan_out": 0,
       "imports": [],
@@ -280,7 +284,8 @@
     {
       "id": "internal/analytics",
       "layer": "internal",
-      "files": 5,
+      "doc": "Package analytics provides privacy-safe, cookieless page view aggregation and reporting.",
+      "files": 6,
       "fan_in": 3,
       "fan_out": 6,
       "imports": [
@@ -317,7 +322,8 @@
     {
       "id": "internal/api",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package api provides JSON response envelopes, error writers, pagination, and request decoding helpers.",
+      "files": 2,
       "fan_in": 15,
       "fan_out": 1,
       "imports": [
@@ -357,7 +363,8 @@
     {
       "id": "internal/audit",
       "layer": "internal",
-      "files": 3,
+      "doc": "Package audit defines tamper-evident audit events and hash-chain verification.",
+      "files": 4,
       "fan_in": 7,
       "fan_out": 5,
       "imports": [
@@ -380,7 +387,8 @@
     {
       "id": "internal/audit/sqlstore",
       "layer": "internal",
-      "files": 3,
+      "doc": "Package sqlstore persists and verifies hash-chained audit logs in SQL databases.",
+      "files": 4,
       "fan_in": 3,
       "fan_out": 5,
       "imports": [
@@ -399,7 +407,8 @@
     {
       "id": "internal/auth",
       "layer": "internal",
-      "files": 27,
+      "doc": "Package auth handles staff sessions, RBAC, MFA/TOTP, OAuth sign-in, API keys, and mobile tokens.",
+      "files": 28,
       "fan_in": 21,
       "fan_out": 10,
       "imports": [
@@ -441,7 +450,8 @@
     {
       "id": "internal/auth/sqlstore",
       "layer": "internal",
-      "files": 12,
+      "doc": "Package sqlstore persists staff users, roles, sessions, invitations, OAuth links, and mobile tokens.",
+      "files": 13,
       "fan_in": 3,
       "fan_out": 3,
       "imports": [
@@ -474,7 +484,8 @@
     {
       "id": "internal/blueprints",
       "layer": "internal",
-      "files": 7,
+      "doc": "Package blueprints defines reusable site and schema starter blueprints for onboarding.",
+      "files": 8,
       "fan_in": 1,
       "fan_out": 3,
       "imports": [
@@ -489,7 +500,8 @@
     {
       "id": "internal/cache",
       "layer": "internal",
-      "files": 5,
+      "doc": "Package cache implements bounded in-memory and optional Redis response caching.",
+      "files": 6,
       "fan_in": 3,
       "fan_out": 3,
       "imports": [
@@ -506,8 +518,9 @@
     {
       "id": "internal/canonical",
       "layer": "internal",
-      "files": 1,
-      "fan_in": 14,
+      "doc": "Package canonical provides canonical slug, URL, and text normalization helpers.",
+      "files": 2,
+      "fan_in": 13,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
@@ -517,7 +530,6 @@
         "internal/contenttypes",
         "internal/i18n",
         "internal/search",
-        "internal/taxonomy",
         "modules/news",
         "modules/news/transport",
         "modules/pages/service",
@@ -581,7 +593,8 @@
     {
       "id": "internal/config",
       "layer": "internal",
-      "files": 11,
+      "doc": "Package config loads, merges, and validates YAML and environment-based HydroGo configuration.",
+      "files": 12,
       "fan_in": 3,
       "fan_out": 7,
       "imports": [
@@ -602,7 +615,8 @@
     {
       "id": "internal/content",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package content defines shared content status and publication primitives.",
+      "files": 2,
       "fan_in": 1,
       "fan_out": 0,
       "imports": [],
@@ -690,8 +704,9 @@
     {
       "id": "internal/database",
       "layer": "internal",
-      "files": 16,
-      "fan_in": 56,
+      "doc": "Package database manages SQLite, PostgreSQL (with RLS scoping), and MySQL connections and migrations.",
+      "files": 17,
+      "fan_in": 55,
       "fan_out": 3,
       "imports": [
         "internal/storage/sqlite",
@@ -726,7 +741,6 @@
         "internal/outbox/sqlstore",
         "internal/portable",
         "internal/push/sqlstore",
-        "internal/query",
         "internal/search",
         "internal/security/sqlstore",
         "internal/testdb",
@@ -822,7 +836,8 @@
     {
       "id": "internal/forms/sqlstore",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package sqlstore persists form definitions and submissions in SQL databases.",
+      "files": 2,
       "fan_in": 2,
       "fan_out": 3,
       "imports": [
@@ -855,7 +870,7 @@
       "layer": "internal",
       "doc": "Package guards contains small boundary checks shared by infrastructure and domain adapters.",
       "files": 1,
-      "fan_in": 14,
+      "fan_in": 13,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
@@ -863,7 +878,6 @@
         "internal/cache",
         "internal/mailer",
         "internal/media",
-        "internal/modules",
         "internal/router",
         "internal/security",
         "modules/members",
@@ -876,19 +890,10 @@
       ]
     },
     {
-      "id": "internal/hooks",
-      "layer": "internal",
-      "doc": "Package hooks defines the small, dialect-free event hook contract shared by Core modules and Editions.",
-      "files": 1,
-      "fan_in": 0,
-      "fan_out": 0,
-      "imports": [],
-      "imported_by": []
-    },
-    {
       "id": "internal/i18n",
       "layer": "internal",
-      "files": 2,
+      "doc": "Package i18n manages locale resolution, admin cookie preferences, and translation catalogs.",
+      "files": 3,
       "fan_in": 5,
       "fan_out": 1,
       "imports": [
@@ -966,7 +971,8 @@
     {
       "id": "internal/mailer/sqlstore",
       "layer": "internal",
-      "files": 2,
+      "doc": "Package sqlstore implements the durable SQL-backed outbound email queue.",
+      "files": 3,
       "fan_in": 1,
       "fan_out": 3,
       "imports": [
@@ -981,7 +987,8 @@
     {
       "id": "internal/mcp",
       "layer": "internal",
-      "files": 7,
+      "doc": "Package mcp exposes scoped Model Context Protocol tools for AI coding and operations agents.",
+      "files": 8,
       "fan_in": 1,
       "fan_out": 9,
       "imports": [
@@ -1002,7 +1009,8 @@
     {
       "id": "internal/media",
       "layer": "internal",
-      "files": 23,
+      "doc": "Package media validates, transforms, and stores uploaded images and assets locally or on S3.",
+      "files": 24,
       "fan_in": 5,
       "fan_out": 7,
       "imports": [
@@ -1025,7 +1033,8 @@
     {
       "id": "internal/media/sqlstore",
       "layer": "internal",
-      "files": 4,
+      "doc": "Package sqlstore persists media asset metadata and folder structures in SQL databases.",
+      "files": 5,
       "fan_in": 1,
       "fan_out": 4,
       "imports": [
@@ -1037,19 +1046,6 @@
       "imported_by": [
         "cmd/hydro"
       ]
-    },
-    {
-      "id": "internal/modules",
-      "layer": "internal",
-      "files": 2,
-      "fan_in": 0,
-      "fan_out": 3,
-      "imports": [
-        "extension",
-        "internal/guards",
-        "internal/router"
-      ],
-      "imported_by": []
     },
     {
       "id": "internal/notify",
@@ -1092,7 +1088,8 @@
     {
       "id": "internal/openapi",
       "layer": "internal",
-      "files": 3,
+      "doc": "Package openapi builds and serves dynamic OpenAPI specifications from declared content types.",
+      "files": 4,
       "fan_in": 2,
       "fan_out": 1,
       "imports": [
@@ -1108,15 +1105,18 @@
       "layer": "internal",
       "doc": "Package ops contains deterministic operational alarm evaluation.",
       "files": 2,
-      "fan_in": 0,
+      "fan_in": 1,
       "fan_out": 0,
       "imports": [],
-      "imported_by": []
+      "imported_by": [
+        "cmd/hydro"
+      ]
     },
     {
       "id": "internal/outbox",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package outbox defines transactional event records delivered asynchronously to workers.",
+      "files": 2,
       "fan_in": 2,
       "fan_out": 0,
       "imports": [],
@@ -1128,7 +1128,8 @@
     {
       "id": "internal/outbox/sqlstore",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package sqlstore persists, claims, and retries transactional outbox events in SQL.",
+      "files": 2,
       "fan_in": 1,
       "fan_out": 4,
       "imports": [
@@ -1191,7 +1192,8 @@
     {
       "id": "internal/preview",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package preview issues and verifies signed draft-preview tokens.",
+      "files": 2,
       "fan_in": 3,
       "fan_out": 0,
       "imports": [],
@@ -1239,7 +1241,8 @@
     {
       "id": "internal/push/sqlstore",
       "layer": "internal",
-      "files": 2,
+      "doc": "Package sqlstore persists Web Push and FCM device subscriptions.",
+      "files": 3,
       "fan_in": 1,
       "fan_out": 3,
       "imports": [
@@ -1252,21 +1255,10 @@
       ]
     },
     {
-      "id": "internal/query",
-      "layer": "internal",
-      "doc": "Package query defines the bounded, provider-neutral query contract used by generated transports.",
-      "files": 1,
-      "fan_in": 0,
-      "fan_out": 1,
-      "imports": [
-        "internal/database"
-      ],
-      "imported_by": []
-    },
-    {
       "id": "internal/realtime",
       "layer": "internal",
-      "files": 6,
+      "doc": "Package realtime broadcasts auth- and tenant-scoped events over SSE and WebSockets.",
+      "files": 7,
       "fan_in": 8,
       "fan_out": 2,
       "imports": [
@@ -1341,8 +1333,9 @@
     {
       "id": "internal/router",
       "layer": "internal",
-      "files": 1,
-      "fan_in": 9,
+      "doc": "Package router registers typed HTTP routes with middleware composition.",
+      "files": 2,
+      "fan_in": 8,
       "fan_out": 2,
       "imports": [
         "internal/api",
@@ -1353,7 +1346,6 @@
         "internal/adminui",
         "internal/auth",
         "internal/contenttypes",
-        "internal/modules",
         "internal/push",
         "internal/server",
         "internal/trash/transport",
@@ -1377,7 +1369,8 @@
     {
       "id": "internal/sdkdist",
       "layer": "internal",
-      "files": 6,
+      "doc": "Package sdkdist serves embedded TypeScript client SDK metadata and distribution artifacts.",
+      "files": 7,
       "fan_in": 1,
       "fan_out": 0,
       "imports": [],
@@ -1408,7 +1401,8 @@
     {
       "id": "internal/security",
       "layer": "internal",
-      "files": 26,
+      "doc": "Package security provides rate limiting, CSRF/origin checks, SSRF guards, and encryption primitives.",
+      "files": 27,
       "fan_in": 19,
       "fan_out": 3,
       "imports": [
@@ -1479,7 +1473,8 @@
     {
       "id": "internal/security/sqlstore",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package sqlstore persists security rate-limit, blocklist, and anomaly records.",
+      "files": 2,
       "fan_in": 1,
       "fan_out": 2,
       "imports": [
@@ -1493,7 +1488,8 @@
     {
       "id": "internal/server",
       "layer": "internal",
-      "files": 11,
+      "doc": "Package server configures the production HTTP listener, middleware stack, compression, and graceful shutdown.",
+      "files": 12,
       "fan_in": 1,
       "fan_out": 10,
       "imports": [
@@ -1528,7 +1524,8 @@
     {
       "id": "internal/storage/sqlite",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package sqlite provides low-level SQLite file and WAL durability helpers.",
+      "files": 2,
       "fan_in": 2,
       "fan_out": 0,
       "imports": [],
@@ -1540,7 +1537,8 @@
     {
       "id": "internal/storefront",
       "layer": "internal",
-      "files": 4,
+      "doc": "Package storefront supervises and proxies optional external storefront processes.",
+      "files": 5,
       "fan_in": 1,
       "fan_out": 1,
       "imports": [
@@ -1549,18 +1547,6 @@
       "imported_by": [
         "cmd/hydro"
       ]
-    },
-    {
-      "id": "internal/taxonomy",
-      "layer": "internal",
-      "doc": "Package taxonomy contains the provider-neutral taxonomy contract.",
-      "files": 1,
-      "fan_in": 0,
-      "fan_out": 1,
-      "imports": [
-        "internal/canonical"
-      ],
-      "imported_by": []
     },
     {
       "id": "internal/telemetry",
@@ -1694,7 +1680,8 @@
     {
       "id": "internal/trash",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package trash implements soft-delete retention, restore, and permanent purge contracts.",
+      "files": 2,
       "fan_in": 3,
       "fan_out": 2,
       "imports": [
@@ -1710,7 +1697,8 @@
     {
       "id": "internal/trash/sqlstore",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package sqlstore persists soft-deleted trash entries across dialects.",
+      "files": 2,
       "fan_in": 1,
       "fan_out": 3,
       "imports": [
@@ -1725,7 +1713,8 @@
     {
       "id": "internal/trash/transport",
       "layer": "internal",
-      "files": 1,
+      "doc": "Package transport exposes HTTP endpoints for listing, restoring, and purging trashed items.",
+      "files": 2,
       "fan_in": 1,
       "fan_out": 4,
       "imports": [
@@ -1810,7 +1799,8 @@
     {
       "id": "internal/workflows/sqlstore",
       "layer": "internal",
-      "files": 3,
+      "doc": "Package sqlstore persists durable workflow runs, steps, delays, and retry state.",
+      "files": 4,
       "fan_in": 1,
       "fan_out": 3,
       "imports": [
@@ -1839,7 +1829,8 @@
     {
       "id": "migrations",
       "layer": "other",
-      "files": 1,
+      "doc": "Package migrations embeds versioned SQLite, PostgreSQL, and MySQL schema migrations.",
+      "files": 2,
       "fan_in": 4,
       "fan_out": 0,
       "imports": [],
@@ -1920,7 +1911,8 @@
     {
       "id": "modules/ledger/repository/sqlstore",
       "layer": "modules",
-      "files": 2,
+      "doc": "Package sqlstore persists double-entry ledger accounts and journal entries.",
+      "files": 3,
       "fan_in": 1,
       "fan_out": 3,
       "imports": [
@@ -1935,7 +1927,8 @@
     {
       "id": "modules/ledger/transport",
       "layer": "modules",
-      "files": 2,
+      "doc": "Package transport exposes HTTP APIs for double-entry ledger accounts and postings.",
+      "files": 3,
       "fan_in": 1,
       "fan_out": 2,
       "imports": [
@@ -1949,7 +1942,8 @@
     {
       "id": "modules/members",
       "layer": "modules",
-      "files": 4,
+      "doc": "Package members implements storefront member accounts, profiles, and lifecycle rules.",
+      "files": 5,
       "fan_in": 3,
       "fan_out": 4,
       "imports": [
@@ -1967,7 +1961,8 @@
     {
       "id": "modules/members/sqlstore",
       "layer": "modules",
-      "files": 3,
+      "doc": "Package sqlstore persists storefront members, sessions, and verification tokens.",
+      "files": 4,
       "fan_in": 1,
       "fan_out": 4,
       "imports": [
@@ -1983,7 +1978,8 @@
     {
       "id": "modules/members/transport",
       "layer": "modules",
-      "files": 4,
+      "doc": "Package transport exposes public, mobile, and admin HTTP routes for storefront members.",
+      "files": 5,
       "fan_in": 1,
       "fan_out": 10,
       "imports": [
@@ -2005,7 +2001,8 @@
     {
       "id": "modules/news",
       "layer": "modules",
-      "files": 3,
+      "doc": "Package news implements editorial articles, taxonomy, scheduling, and RSS/discovery rules.",
+      "files": 4,
       "fan_in": 3,
       "fan_out": 13,
       "imports": [
@@ -2032,7 +2029,8 @@
     {
       "id": "modules/news/repository/sqlstore",
       "layer": "modules",
-      "files": 2,
+      "doc": "Package sqlstore persists news articles, revisions, and tenant-scoped taxonomy terms.",
+      "files": 3,
       "fan_in": 1,
       "fan_out": 4,
       "imports": [
@@ -2048,7 +2046,8 @@
     {
       "id": "modules/news/transport",
       "layer": "modules",
-      "files": 5,
+      "doc": "Package transport exposes public and admin HTTP routes for editorial news.",
+      "files": 6,
       "fan_in": 1,
       "fan_out": 12,
       "imports": [
@@ -2072,7 +2071,8 @@
     {
       "id": "modules/pages",
       "layer": "modules",
-      "files": 3,
+      "doc": "Package pages defines static/CMS page models, blocks, and publication states.",
+      "files": 4,
       "fan_in": 4,
       "fan_out": 0,
       "imports": [],
@@ -2086,7 +2086,8 @@
     {
       "id": "modules/pages/repository/sqlstore",
       "layer": "modules",
-      "files": 3,
+      "doc": "Package sqlstore persists CMS pages, slugs, redirects, and locale variants.",
+      "files": 4,
       "fan_in": 1,
       "fan_out": 4,
       "imports": [
@@ -2102,7 +2103,8 @@
     {
       "id": "modules/pages/service",
       "layer": "modules",
-      "files": 2,
+      "doc": "Package service coordinates page validation, publishing, redirects, and cache invalidation.",
+      "files": 3,
       "fan_in": 2,
       "fan_out": 8,
       "imports": [
@@ -2123,7 +2125,8 @@
     {
       "id": "modules/pages/transport",
       "layer": "modules",
-      "files": 8,
+      "doc": "Package transport exposes public and admin HTTP routes for CMS pages.",
+      "files": 9,
       "fan_in": 1,
       "fan_out": 18,
       "imports": [
@@ -2166,7 +2169,8 @@
     {
       "id": "modules/site",
       "layer": "modules",
-      "files": 8,
+      "doc": "Package site manages site settings, navigation menus, redirects, and branding configuration.",
+      "files": 9,
       "fan_in": 4,
       "fan_out": 6,
       "imports": [
@@ -2187,7 +2191,8 @@
     {
       "id": "modules/site/repository/sqlstore",
       "layer": "modules",
-      "files": 6,
+      "doc": "Package sqlstore persists site settings, navigation, and redirects.",
+      "files": 7,
       "fan_in": 1,
       "fan_out": 4,
       "imports": [
@@ -2203,7 +2208,8 @@
     {
       "id": "modules/site/transport",
       "layer": "modules",
-      "files": 7,
+      "doc": "Package transport exposes public and admin HTTP routes for site configuration.",
+      "files": 8,
       "fan_in": 1,
       "fan_out": 18,
       "imports": [
@@ -2261,7 +2267,8 @@
     {
       "id": "tests/e2e/support/totp-code",
       "layer": "tests",
-      "files": 1,
+      "doc": "Command totp-code generates deterministic TOTP codes for browser E2E authentication tests.",
+      "files": 2,
       "fan_in": 0,
       "fan_out": 0,
       "imports": [],
@@ -2376,7 +2383,8 @@
     {
       "id": "tools/migrationguard",
       "layer": "tools",
-      "files": 1,
+      "doc": "Command migrationguard validates migration ordering, checksums, and cross-dialect parity.",
+      "files": 2,
       "fan_in": 0,
       "fan_out": 2,
       "imports": [
@@ -2398,7 +2406,8 @@
     {
       "id": "tools/openapidiff",
       "layer": "tools",
-      "files": 1,
+      "doc": "Command openapidiff detects breaking changes between OpenAPI baselines and generated specs.",
+      "files": 2,
       "fan_in": 0,
       "fan_out": 0,
       "imports": [],

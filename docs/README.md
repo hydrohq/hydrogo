@@ -1,6 +1,6 @@
 # Documentation
 
-Complete index of all 58 Markdown documents under `docs/`.
+Complete index of Markdown documents under `docs/`.
 
 ## Guides & reference
 
@@ -32,6 +32,7 @@ Complete index of all 58 Markdown documents under `docs/`.
 | Document | Contents |
 |---|---|
 | [architecture/CODEMAP.md](architecture/CODEMAP.md) | Code map |
+| [architecture/DIAGRAMS.md](architecture/DIAGRAMS.md) | Architecture diagrams (Mermaid) |
 | [architecture/CONFIG_PRECEDENCE.md](architecture/CONFIG_PRECEDENCE.md) | Configuration and settings precedence |
 | [architecture/MASTER_BRIEF.md](architecture/MASTER_BRIEF.md) | HydroGo Core Master Architecture Brief & Delivery Charter |
 
@@ -76,6 +77,7 @@ Complete index of all 58 Markdown documents under `docs/`.
 | [decisions/0039-go-extensibility-api.md](decisions/0039-go-extensibility-api.md) | ADR 0039: Public Go Extensibility API (`github.com/hydrohq/hydrogo`) |
 | [decisions/0040-durable-workflows.md](decisions/0040-durable-workflows.md) | ADR 0040: Declarative Durable Workflows |
 | [decisions/0041-admin-extension-integrity.md](decisions/0041-admin-extension-integrity.md) | 0041: Optional SHA-256 pinning for Admin extension assets |
+| [decisions/0042-telemetry-usage-and-environment.md](decisions/0042-telemetry-usage-and-environment.md) | 0042: Telemetry environment tagging, built-in module usage, and anti-noise rules |
 | [decisions/README.md](decisions/README.md) | Decision records |
 
 ## Other

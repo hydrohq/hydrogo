@@ -35,3 +35,30 @@ func TestEvaluateClearsReadinessAlarmAfterRecovery(t *testing.T) {
 		t.Fatalf("recovered readiness alarms = %#v", alarms)
 	}
 }
+
+func TestEvaluatePostgresBypassRLSAnd5xxSpike(t *testing.T) {
+	now := time.Now().UTC()
+
+	rls := Evaluate(Snapshot{Now: now, PostgresBypassRLS: true})
+	if len(rls) != 1 || rls[0].Code != "postgres_bypass_rls" || rls[0].Severity != "critical" {
+		t.Fatalf("postgres_bypass_rls alarms = %#v", rls)
+	}
+
+	// Below minimum request count (20), 5xx spike must not fire.
+	lowTraffic := Evaluate(Snapshot{Now: now, Requests: 19, Errors5xx: 5, Error5xxRatioThreshold: 0.05})
+	if len(lowTraffic) != 0 {
+		t.Fatalf("expected no spike alarm below min requests, got %#v", lowTraffic)
+	}
+
+	// At 20 requests with 1 error (5% >= 5%), spike alarm must fire.
+	spike := Evaluate(Snapshot{Now: now, Requests: 20, Errors5xx: 1, Error5xxRatioThreshold: 0.05})
+	if len(spike) != 1 || spike[0].Code != "errors_5xx_spike" || spike[0].Severity != "critical" {
+		t.Fatalf("errors_5xx_spike alarms = %#v", spike)
+	}
+
+	// Below threshold (1 / 25 = 4% < 5%), must not fire.
+	healthy := Evaluate(Snapshot{Now: now, Requests: 25, Errors5xx: 1, Error5xxRatioThreshold: 0.05})
+	if len(healthy) != 0 {
+		t.Fatalf("expected no spike alarm below threshold, got %#v", healthy)
+	}
+}
