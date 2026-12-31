@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -40,11 +41,35 @@ func (m shadowMetadata) spec() storagesqlite.ShadowMigration {
 }
 
 func main() {
-	root := flag.String("root", "migrations", "migration root")
-	flag.Parse()
-	entries, err := os.ReadDir(*root)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("migrationguard", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	root := fs.String("root", "migrations", "migration root")
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+	count, failures, err := checkMigrations(*root)
 	if err != nil {
-		fail(err)
+		fmt.Fprintln(stderr, "migrationguard:", err)
+		return 1
+	}
+	if len(failures) > 0 {
+		for _, failure := range failures {
+			fmt.Fprintln(stderr, "migrationguard:", failure)
+		}
+		return 1
+	}
+	fmt.Fprintf(stdout, "migrationguard: OK migrations=%d\n", count)
+	return 0
+}
+
+func checkMigrations(root string) (int, []string, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return 0, nil, err
 	}
 	known := map[string]bool{}
 	for _, entry := range entries {
@@ -54,7 +79,7 @@ func main() {
 	}
 	var failures []string
 	for id := range known {
-		data, err := os.ReadFile(filepath.Join(*root, id, "migration.yaml")) // #nosec G304 -- developer tool reading the migration directory it was pointed at
+		data, err := os.ReadFile(filepath.Join(root, id, "migration.yaml")) // #nosec G304 -- developer tool reading the migration directory it was pointed at
 		if err != nil {
 			failures = append(failures, fmt.Sprintf("%s: metadata: %v", id, err))
 			continue
@@ -88,7 +113,7 @@ func main() {
 		if _, ok := m.Transactional["postgres"]; !ok {
 			failures = append(failures, fmt.Sprintf("%s: transactional.postgres is required", id))
 		}
-		if _, err := os.Stat(filepath.Join(*root, id, "mysql.sql")); err == nil {
+		if _, err := os.Stat(filepath.Join(root, id, "mysql.sql")); err == nil {
 			if m.Checksums["mysql"] == "" {
 				failures = append(failures, fmt.Sprintf("%s: mysql checksum is required", id))
 			}
@@ -109,19 +134,11 @@ func main() {
 			}
 		}
 	}
-	if _, err := os.Stat(filepath.Join(*root, "baseline")); err == nil {
-		for _, problem := range baselinegen.VerifyManifest(os.DirFS(*root), os.DirFS(filepath.Join(*root, "baseline"))) {
+	if _, err := os.Stat(filepath.Join(root, "baseline")); err == nil {
+		for _, problem := range baselinegen.VerifyManifest(os.DirFS(root), os.DirFS(filepath.Join(root, "baseline"))) {
 			failures = append(failures, "baseline: "+problem)
 		}
 	}
 	sort.Strings(failures)
-	if len(failures) > 0 {
-		for _, failure := range failures {
-			fmt.Fprintln(os.Stderr, "migrationguard:", failure)
-		}
-		os.Exit(1)
-	}
-	fmt.Printf("migrationguard: OK migrations=%d\n", len(known))
+	return len(known), failures, nil
 }
-
-func fail(err error) { fmt.Fprintln(os.Stderr, "migrationguard:", err); os.Exit(1) }
