@@ -390,7 +390,7 @@
       </div>
     {/if}
   </div>
-{:else if canWrite}
+{:else if canWrite && canShip}
   <div class="space-y-3">
     {#if hasOffers && hasOtherCarrier}
       <div class="inline-flex h-8 items-center rounded-lg bg-muted p-1 text-muted-foreground">

@@ -136,6 +136,19 @@ test.describe("admin: users and e-mailed links", () => {
 
     await admin.getByRole("button", { name: "New Object" }).click();
     const dialog = admin.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    // Verify modals portal above the sticky header (never trapped by ancestor stacking contexts).
+    const headerHit = await admin.evaluate(() => {
+      const header = document.querySelector("header");
+      if (!header) return "no-header";
+      const r = header.getBoundingClientRect();
+      const topEl = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!topEl) return "no-element";
+      return header.contains(topEl) ? "header-on-top" : "overlay-on-top";
+    });
+    expect(headerHit).toBe("overlay-on-top");
+
     await dialog.getByPlaceholder(/Testimonials/i).fill("Playbooks");
     await dialog.getByRole("button", { name: "+ select" }).click();
     await dialog.getByPlaceholder(/Comma-separated options/i).fill("Onboarding, Support");

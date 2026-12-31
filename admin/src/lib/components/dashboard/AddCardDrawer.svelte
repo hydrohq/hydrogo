@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { portal } from '$lib/actions/portal';
   import {
     DASHBOARD_CARD_CATALOG,
     type CardCategory,
@@ -90,7 +91,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 {#if open}
-  <div class="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]" role="dialog" aria-modal="true" aria-label={t('dashboard.studio.drawerTitle')}>
+  <div use:portal class="fixed inset-0 z-[55] flex justify-end bg-black/40 backdrop-blur-[1px]" role="dialog" aria-modal="true" aria-label={t('dashboard.studio.drawerTitle')}>
     <button type="button" class="flex-1 cursor-default" tabindex="-1" aria-label={t('dashboard.studio.cancel')} onclick={onClose}></button>
     <aside bind:this={drawerPanelEl} class="flex h-full w-full max-w-md flex-col border-l border-border bg-background text-foreground shadow-2xl">
       <div class="flex items-start justify-between border-b border-border px-5 py-4">

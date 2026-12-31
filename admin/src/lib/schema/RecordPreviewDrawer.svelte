@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from '$lib/i18n/index.svelte';
+  import { portal } from '$lib/actions/portal';
   import type { Collection, ContentItem, Field } from '$lib/api/types';
   import Badge from '$lib/components/ui/Badge.svelte';
   import StatusPill from './StatusPill.svelte';
@@ -44,7 +45,7 @@
 <svelte:window onkeydown={handleWindowKey} />
 
 {#if open && item}
-  <div class="fixed inset-0 z-50 flex justify-end" data-testid="record-preview-drawer">
+  <div use:portal class="fixed inset-0 z-[55] flex justify-end" data-testid="record-preview-drawer">
     <button
       type="button"
       aria-label={t('schema.drawer.close')}

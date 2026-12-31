@@ -1,5 +1,6 @@
 <script lang="ts">
   import { i18n, t } from '$lib/i18n/index.svelte';
+  import { portal } from '$lib/actions/portal';
   import { collectionLabel } from '$lib/i18n/labels';
   import { tick } from 'svelte';
   import { router } from '$lib/router.svelte';
@@ -316,7 +317,7 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 {#if open}
-  <div class="fixed inset-0 z-50 flex items-start justify-center p-4 pt-16 sm:pt-24">
+  <div use:portal class="fixed inset-0 z-[55] flex items-start justify-center p-4 pt-16 sm:pt-24">
     <!-- Backdrop button -->
     <button
       type="button"

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, ApiClientError } from '$lib/api/client';
+  import { portal } from '$lib/actions/portal';
   import type { CopilotActionLog, TenantGovernance } from '$lib/api/types';
   import { t, i18n, getLocaleInfo } from '$lib/i18n/index.svelte';
   import Button from '$lib/components/ui/Button.svelte';
@@ -116,7 +117,7 @@
 </script>
 
 {#if open}
-  <div class="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm">
+  <div use:portal class="fixed inset-0 z-[55] flex justify-end bg-black/40 backdrop-blur-sm">
     <div
       role="dialog"
       aria-modal="true"

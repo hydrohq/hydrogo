@@ -4,6 +4,7 @@
   import type { ApiResponse, Collection, Field } from '$lib/api/types';
   import { auth } from '$lib/stores/auth.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { portal } from '$lib/actions/portal';
   import { formatExactDecimal } from '$lib/formatExactDecimal';
   import { fieldKey, type AggregatePayload, type CalcMetric } from './aggregateQuery';
 
@@ -227,6 +228,7 @@
   {#if activeField}
     {@const activeMetric = selectedMetric[openField] ?? ''}
     <div
+      use:portal
       role="menu"
       data-calc-popover
       aria-label={`${t('schema.calc.label')} ${activeField.label || openField}`}

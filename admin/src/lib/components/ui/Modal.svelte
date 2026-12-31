@@ -1,5 +1,6 @@
 ﻿<script lang="ts">
   import { t } from '$lib/i18n/index.svelte';
+  import { portal } from '$lib/actions/portal';
   import type { Snippet } from 'svelte';
   import Button from './Button.svelte';
 
@@ -55,7 +56,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 {#if open}
-  <div class="fixed inset-0 {layer === 'top' ? 'z-[60]' : 'z-50'} flex items-center justify-center p-4">
+  <div use:portal class="fixed inset-0 {layer === 'top' ? 'z-[65]' : 'z-[55]'} flex items-center justify-center p-4">
     <button
       type="button"
       class="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity duration-150 cursor-default"

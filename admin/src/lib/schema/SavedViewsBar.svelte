@@ -4,6 +4,7 @@
   import { confirmAction } from '$lib/confirm';
   import type { ApiResponse } from '$lib/api/types';
   import { t } from '$lib/i18n/index.svelte';
+  import { portal } from '$lib/actions/portal';
   import type { SavedView, SavedViewConfig } from './filterRules';
   import FavoritePinButton from './FavoritePinButton.svelte';
 
@@ -54,6 +55,8 @@
 
   function handleWindowClick(e: MouseEvent) {
     if ((!saveOpen && !editOpen) || !containerEl) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest?.('[data-saved-view-popover]')) return;
     if (!containerEl.contains(e.target as Node)) {
       saveOpen = false;
       editOpen = false;
@@ -246,6 +249,8 @@
 
       {#if editOpen}
         <div
+          use:portal
+          data-saved-view-popover
           role="dialog"
           aria-label={t('schema.savedViews.manage')}
           style={popoverPos ? `left:${popoverPos.left}px;top:${popoverPos.top}px` : ''}
@@ -321,6 +326,8 @@
 
     {#if saveOpen}
       <div
+        use:portal
+        data-saved-view-popover
         role="dialog"
         aria-label={t('schema.savedViews.save')}
         style={popoverPos ? `left:${popoverPos.left}px;top:${popoverPos.top}px` : ''}

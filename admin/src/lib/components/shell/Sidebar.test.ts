@@ -377,4 +377,14 @@ describe('Sidebar', () => {
     expect(screen.queryByTitle(t('nav.settings'))).toBeNull();
     expect(screen.getByTitle(t('nav.orders'))).toBeTruthy();
   });
+
+  it('keeps the desktop sidebar rail above the header so collapsed popovers never clip', () => {
+    schema.schema = { modules: {}, resources: [] } as any;
+    auth.user = { role: 'admin' } as any;
+
+    const { container } = render(Sidebar, { props: {} });
+    const aside = container.querySelector('aside')!;
+    expect(aside.className).toContain('md:z-30');
+    expect(aside.className).toContain('z-[45]');
+  });
 });
