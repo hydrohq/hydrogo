@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,6 +84,25 @@ sqlite_shadow:
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing expected failure %q in:\n%s", want, joined)
 		}
+	}
+
+	// Exercise CLI run() wrapper on valid, failing, missing, and bad-flag inputs.
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"-root", filepath.Join("..", "..", "migrations")}, &out, &errBuf); code != 0 || !strings.Contains(out.String(), "OK") {
+		t.Fatalf("run(repo) code=%d out=%q err=%q", code, out.String(), errBuf.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"-root", dir}, &out, &errBuf); code != 1 || errBuf.Len() == 0 {
+		t.Fatalf("run(invalid) code=%d err=%q", code, errBuf.String())
+	}
+	errBuf.Reset()
+	if code := run([]string{"-root", filepath.Join(t.TempDir(), "missing")}, &out, &errBuf); code != 1 {
+		t.Fatalf("run(missing) code=%d", code)
+	}
+	errBuf.Reset()
+	if code := run([]string{"-unknown-flag"}, &out, &errBuf); code != 1 {
+		t.Fatalf("run(bad-flag) code=%d", code)
 	}
 
 	// Valid shadowMetadata spec().

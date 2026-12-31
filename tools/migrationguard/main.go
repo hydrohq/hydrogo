@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -40,19 +41,29 @@ func (m shadowMetadata) spec() storagesqlite.ShadowMigration {
 }
 
 func main() {
-	root := flag.String("root", "migrations", "migration root")
-	flag.Parse()
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("migrationguard", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	root := fs.String("root", "migrations", "migration root")
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
 	count, failures, err := checkMigrations(*root)
 	if err != nil {
-		fail(err)
+		fmt.Fprintln(stderr, "migrationguard:", err)
+		return 1
 	}
 	if len(failures) > 0 {
 		for _, failure := range failures {
-			fmt.Fprintln(os.Stderr, "migrationguard:", failure)
+			fmt.Fprintln(stderr, "migrationguard:", failure)
 		}
-		os.Exit(1)
+		return 1
 	}
-	fmt.Printf("migrationguard: OK migrations=%d\n", count)
+	fmt.Fprintf(stdout, "migrationguard: OK migrations=%d\n", count)
+	return 0
 }
 
 func checkMigrations(root string) (int, []string, error) {
@@ -131,5 +142,3 @@ func checkMigrations(root string) (int, []string, error) {
 	sort.Strings(failures)
 	return len(known), failures, nil
 }
-
-func fail(err error) { fmt.Fprintln(os.Stderr, "migrationguard:", err); os.Exit(1) }
