@@ -328,7 +328,7 @@ func (s Store) UpdateEmail(ctx context.Context, id, email string) error {
 	if clause != "" {
 		args = append(args, scopeID)
 	}
-	result, err := s.exec(ctx, "UPDATE members SET email = "+s.ph(1)+", updated_at = "+s.ph(2)+" WHERE id = "+s.ph(3)+clause, args...)
+	result, err := s.exec(ctx, "UPDATE members SET email = "+s.ph(1)+", email_verified_at = NULL, updated_at = "+s.ph(2)+" WHERE id = "+s.ph(3)+clause, args...)
 	if err != nil {
 		if database.IsUniqueViolation(err) {
 			return members.ErrMemberExists
@@ -344,7 +344,15 @@ func (s Store) UpdateEmail(ctx context.Context, id, email string) error {
 	if s.Dialect == database.SQLite {
 		now = time.Now().UTC().Format(time.RFC3339Nano)
 	}
-	_, err = s.exec(ctx, "UPDATE member_email_verification_tokens SET consumed_at = "+s.ph(1)+" WHERE member_id = "+s.ph(2)+" AND consumed_at IS NULL", now, id)
+	tokenClause, tokenScopeID, tErr := s.tenantClause(ctx, 3)
+	if tErr != nil {
+		return tErr
+	}
+	tokenArgs := []any{now, id}
+	if tokenClause != "" {
+		tokenArgs = append(tokenArgs, tokenScopeID)
+	}
+	_, err = s.exec(ctx, "UPDATE member_email_verification_tokens SET consumed_at = "+s.ph(1)+" WHERE member_id = "+s.ph(2)+tokenClause+" AND consumed_at IS NULL", tokenArgs...)
 	return err
 }
 
@@ -377,7 +385,6 @@ func (s Store) Delete(ctx context.Context, id string) error {
 	if clause != "" {
 		args = append(args, scopeID)
 	}
-	_, _ = s.exec(ctx, "DELETE FROM member_sessions WHERE member_id = "+s.ph(1), id)
 	result, err := s.exec(ctx, "DELETE FROM members WHERE id = "+s.ph(1)+clause, args...)
 	if err != nil {
 		return err
@@ -386,6 +393,7 @@ func (s Store) Delete(ctx context.Context, id string) error {
 	if n != 1 {
 		return members.ErrMemberNotFound
 	}
+	_, _ = s.exec(ctx, "DELETE FROM member_sessions WHERE member_id = "+s.ph(1)+clause, args...)
 	return nil
 }
 
@@ -690,9 +698,14 @@ func parseTimeString(str string) *time.Time {
 	if str == "" {
 		return nil
 	}
+	if idx := strings.Index(str, " m="); idx > 0 {
+		str = str[:idx]
+	}
 	formats := []string{
 		time.RFC3339Nano,
 		time.RFC3339,
+		"2006-01-02 15:04:05.999999999 -0700 MST",
+		"2006-01-02 15:04:05 -0700 MST",
 		"2006-01-02 15:04:05.999999999-07:00",
 		"2006-01-02 15:04:05-07:00",
 		"2006-01-02 15:04:05.999999999",

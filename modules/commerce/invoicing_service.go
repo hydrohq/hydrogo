@@ -78,7 +78,7 @@ func (s Service) IssueOrderInvoice(ctx context.Context, provider InvoiceProvider
 		}
 	}
 
-	doc, err := BuildInvoiceDocument(order, items, s.Pricing, taxInfo, hasTaxInfo, now)
+	doc, err := BuildInvoiceDocument(order, items, s.EffectivePricing(ctx), taxInfo, hasTaxInfo, now)
 	if err != nil {
 		s.failInvoiceClaimed(ctx, order.ID, now, err.Error())
 		return Order{}, err

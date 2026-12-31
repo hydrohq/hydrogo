@@ -111,7 +111,11 @@ func (s Store) DeleteRedirectRule(ctx context.Context, tx database.Executor, id 
 		return err
 	}
 	query := `DELETE FROM seo_redirect_rules WHERE id = ` + s.p(1) + filter
-	result, err := tx.ExecContext(ctx, query, id, tenantID)
+	args := []any{id}
+	if tenantID != nil {
+		args = append(args, tenantID)
+	}
+	result, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -188,7 +192,11 @@ func (s Store) deleteLegacyRedirect(ctx context.Context, tx database.Executor, s
 		return err
 	}
 	query := `DELETE FROM page_redirects WHERE source_path = ` + s.p(1) + filter
-	result, err := tx.ExecContext(ctx, query, source, tenantID)
+	args := []any{source}
+	if tenantID != nil {
+		args = append(args, tenantID)
+	}
+	result, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}

@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/hydrohq/hydrogo/internal/security"
 )
 
 type OAuthProviderConfig struct {
@@ -136,7 +138,17 @@ func DiscoverOIDCProvider(ctx context.Context, name, issuerURL, clientID, client
 		ctx = context.Background()
 	}
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Second}
+		ssrfClient := security.NewSSRFProtectedClient(5*time.Second, allowLocal)
+		ssrfClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return errors.New("too many redirects")
+			}
+			if !validOAuthURL(req.URL.String(), allowLocal) {
+				return errors.New("redirect to disallowed OIDC URL")
+			}
+			return nil
+		}
+		client = ssrfClient
 	}
 	discoveryURL := issuer + "/.well-known/openid-configuration"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, discoveryURL, nil)
@@ -201,7 +213,7 @@ func (h SocialOAuthHandler) callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "social login could not be completed", http.StatusUnauthorized)
 		return
 	}
-	if user.Role != RoleAdmin && user.Role != RoleEditor {
+	if user.Role != RoleAdmin && user.Role != RoleEditor && user.Role != RoleViewer {
 		http.Error(w, "social login could not be completed", http.StatusUnauthorized)
 		return
 	}
@@ -531,7 +543,7 @@ func (f OAuthFlow) provider(name string) (OAuthProviderConfig, bool) {
 func (f OAuthFlow) client() *http.Client {
 	client := f.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Second}
+		client = security.NewSSRFProtectedClient(5*time.Second, false)
 	}
 	copy := *client
 	copy.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

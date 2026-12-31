@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/hydrohq/hydrogo/internal/security"
 )
 
 // Telegram sends a message through a Telegram bot's sendMessage API --
@@ -39,8 +41,9 @@ func (t Telegram) httpClient() *http.Client {
 	return defaultHTTPClient
 }
 
-// defaultHTTPClient bounds every call; http.DefaultClient has no timeout.
-var defaultHTTPClient = &http.Client{Timeout: 10 * time.Second}
+// defaultHTTPClient bounds every call and blocks SSRF/private targets;
+// http.DefaultClient has no timeout.
+var defaultHTTPClient = security.NewSSRFProtectedClient(10*time.Second, true)
 
 const maxTelegramResponseBytes = 64 << 10
 

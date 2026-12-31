@@ -11,6 +11,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/api"
 	"github.com/hydrohq/hydrogo/internal/mailer"
 	"github.com/hydrohq/hydrogo/internal/security"
+	"github.com/hydrohq/hydrogo/internal/tenant"
 	"github.com/hydrohq/hydrogo/modules/commerce"
 )
 
@@ -71,21 +72,25 @@ func (h Handler) checkout(w http.ResponseWriter, r *http.Request) {
 		if maxPending <= 0 {
 			maxPending = 25
 		}
-		if h.PendingTracker.CountPending(r.Context(), ip, h.Service, time.Now().UTC(), 30*time.Minute) >= maxPending {
+		trackerKey := ip
+		if scope, sErr := tenant.FromContext(r.Context()); sErr == nil && scope.TenantID != "" {
+			trackerKey = scope.TenantID + "|" + ip
+		}
+		if h.PendingTracker.CountPending(r.Context(), trackerKey, h.Service, time.Now().UTC(), 30*time.Minute) >= maxPending {
 			slog.WarnContext(r.Context(), "checkout rejected", "reason", "too_many_pending_orders", "client_ip", ip)
-			security.WriteRateLimitedResponse(w, "too many open pending checkouts", 30*time.Minute)
+			security.WriteRateLimitedForRequest(w, r, "too many open pending checkouts", 30*time.Minute)
 			return
 		}
 		var reserved bool
-		reservation, reserved = h.PendingTracker.TryReserve(ip, maxPending)
+		reservation, reserved = h.PendingTracker.TryReserve(trackerKey, maxPending)
 		if !reserved {
 			slog.WarnContext(r.Context(), "checkout rejected", "reason", "too_many_pending_orders", "client_ip", ip)
-			security.WriteRateLimitedResponse(w, "too many open pending checkouts", 30*time.Minute)
+			security.WriteRateLimitedForRequest(w, r, "too many open pending checkouts", 30*time.Minute)
 			return
 		}
 		defer func() {
 			if !keepReservation {
-				h.PendingTracker.Release(ip, reservation)
+				h.PendingTracker.Release(trackerKey, reservation)
 			}
 		}()
 	}

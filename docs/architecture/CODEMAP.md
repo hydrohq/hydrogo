@@ -32,7 +32,7 @@ flowchart LR
   internal -->|2| extension
   internal -->|3| other
   modules -->|3| extension
-  modules -->|103| internal
+  modules -->|106| internal
   other -->|1| root
   root -->|3| internal
   tests -->|6| internal
@@ -47,9 +47,9 @@ Changing one of these touches the most code.
 | Package | Imported by | Imports |
 |---|---:|---:|
 | `internal/database` | 55 | 3 |
-| `internal/tenant` | 43 | 0 |
+| `internal/tenant` | 46 | 0 |
 | `internal/auth` | 21 | 10 |
-| `internal/security` | 19 | 3 |
+| `internal/security` | 20 | 3 |
 | `internal/api` | 15 | 1 |
 | `internal/canonical` | 13 | 0 |
 | `internal/guards` | 13 | 0 |
@@ -143,7 +143,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/mcp`: Package mcp exposes scoped Model Context Protocol tools for AI coding and operations agents. (in 1, out 9)
 - `internal/media`: Package media validates, transforms, and stores uploaded images and assets locally or on S3. (in 5, out 7)
 - `internal/media/sqlstore`: Package sqlstore persists media asset metadata and folder structures in SQL databases. (in 1, out 4)
-- `internal/notify`: Package notify sends short operational alerts (a new order, a reconciliation drift finding) to wherever an operator actually watches -- a chat app, not email... (in 4, out 2)
+- `internal/notify`: Package notify sends short operational alerts (a new order, a reconciliation drift finding) to wherever an operator actually watches -- a chat app, not email... (in 4, out 3)
 - `internal/observability`: Package observability contains bounded, process-local operational signals. (in 6, out 2)
 - `internal/openapi`: Package openapi builds and serves dynamic OpenAPI specifications from declared content types. (in 2, out 1)
 - `internal/ops`: Package ops contains deterministic operational alarm evaluation. (in 1, out 0)
@@ -164,7 +164,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/scaffold`: Package scaffold creates the files of a new HydroGo project: a config, the content types of a chosen preset, a .gitignore and a short README. (in 1, out 1)
 - `internal/sdkdist`: Package sdkdist serves embedded TypeScript client SDK metadata and distribution artifacts. (in 1, out 0)
 - `internal/search`: Package search defines the provider-neutral search boundary. (in 1, out 7)
-- `internal/security`: Package security provides rate limiting, CSRF/origin checks, SSRF guards, and encryption primitives. (in 19, out 3)
+- `internal/security`: Package security provides rate limiting, CSRF/origin checks, SSRF guards, and encryption primitives. (in 20, out 3)
 - `internal/security/bffpolicy`: Package bffpolicy contains the narrow request boundary a separate web BFF must apply before calling HydroGo. (in 1, out 0)
 - `internal/security/bffproxy`: Package bffproxy provides a deliberately small server-side BFF adapter. (in 0, out 3)
 - `internal/security/bffsession`: Package bffsession contains a bounded reference session adapter for a web BFF. (in 1, out 0)
@@ -174,7 +174,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `internal/storage/sqlite`: Package sqlite provides low-level SQLite file and WAL durability helpers. (in 2, out 0)
 - `internal/storefront`: Package storefront supervises and proxies optional external storefront processes. (in 1, out 1)
 - `internal/telemetry`: Package telemetry contains dependency-light tracing primitives usable by low-level packages without importing HTTP/auth observability middleware. (in 2, out 0)
-- `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 43, out 0)
+- `internal/tenant`: Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters. (in 46, out 0)
 - `internal/testdb`: Package testdb gives tests a SQLite database with the project's schema already in place. (in 0, out 2)
 - `internal/testgen`: Package testgen turns content-type definitions into Playwright specs that prove every admin role gets exactly the read/write access its declared permissions ... (in 1, out 1)
 - `internal/testhttp`: Package testhttp contains in-memory HTTP transports for tests that do not need to exercise socket behavior. (in 0, out 0)
@@ -194,7 +194,7 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 
 - `modules/commerce`: Package commerce is the cart, checkout and order lifecycle module. (in 3, out 3)
 - `modules/commerce/repository/sqlstore`: Package sqlstore is modules/commerce's persistence layer: stock reservation, carts and orders. (in 1, out 3)
-- `modules/commerce/transport`: Package transport exposes modules/commerce over HTTP: a public cart and checkout API (an anonymous visitor needs no account, see identity) and protected admi... (in 1, out 6)
+- `modules/commerce/transport`: Package transport exposes modules/commerce over HTTP: a public cart and checkout API (an anonymous visitor needs no account, see identity) and protected admi... (in 1, out 7)
 - `modules/ledger`: Package ledger implements an opt-in double-entry general ledger and customer/cash-register account balance primitive using exact integer minor units. (in 3, out 0)
 - `modules/ledger/repository/sqlstore`: Package sqlstore persists double-entry ledger accounts and journal entries. (in 1, out 3)
 - `modules/ledger/transport`: Package transport exposes HTTP APIs for double-entry ledger accounts and postings. (in 1, out 2)
@@ -206,9 +206,9 @@ Each line: package, one-sentence purpose (its package comment), imported by / im
 - `modules/news/transport`: Package transport exposes public and admin HTTP routes for editorial news. (in 1, out 12)
 - `modules/pages`: Package pages defines static/CMS page models, blocks, and publication states. (in 4, out 0)
 - `modules/pages/repository/sqlstore`: Package sqlstore persists CMS pages, slugs, redirects, and locale variants. (in 1, out 4)
-- `modules/pages/service`: Package service coordinates page validation, publishing, redirects, and cache invalidation. (in 2, out 8)
+- `modules/pages/service`: Package service coordinates page validation, publishing, redirects, and cache invalidation. (in 2, out 9)
 - `modules/pages/transport`: Package transport exposes public and admin HTTP routes for CMS pages. (in 1, out 18)
-- `modules/seo`: Package seo contains provider-neutral public discovery and social metadata. (in 2, out 0)
+- `modules/seo`: Package seo contains provider-neutral public discovery and social metadata. (in 2, out 1)
 - `modules/site`: Package site manages site settings, navigation menus, redirects, and branding configuration. (in 4, out 6)
 - `modules/site/repository/sqlstore`: Package sqlstore persists site settings, navigation, and redirects. (in 1, out 4)
 - `modules/site/transport`: Package transport exposes public and admin HTTP routes for site configuration. (in 1, out 18)

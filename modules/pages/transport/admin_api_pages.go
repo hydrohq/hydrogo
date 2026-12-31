@@ -327,6 +327,27 @@ func (h Handler) adminPublish(w http.ResponseWriter, r *http.Request) {
 	h.writePage(w, r, id, http.StatusOK)
 }
 
+// POST /api/v1/admin/pages/{id}/retract unpublishes a live page back to draft.
+func (h Handler) adminRetract(w http.ResponseWriter, r *http.Request) {
+	if !editorAllowed(r) {
+		writeForbidden(w, r)
+		return
+	}
+	var input versionInput
+	if !api.DecodeJSON(w, r, &input, maxJSONBodyBytes) {
+		return
+	}
+	id := r.PathValue("id")
+	if err := h.Content.Retract(r.Context(), id, input.Version); err != nil {
+		writePageError(w, r, err)
+		return
+	}
+	if h.DiscoveryCache != nil {
+		h.DiscoveryCache.Invalidate()
+	}
+	h.writePage(w, r, id, http.StatusOK)
+}
+
 func (h Handler) recordPublishedSlugChange(ctx context.Context, previous pages.Page, locale, slug string) error {
 	if h.RecordSlugRedirect == nil || previous.Status != pages.StatusPublished || previous.Slug == slug {
 		return nil
@@ -461,10 +482,22 @@ func (h Handler) adminBulk(w http.ResponseWriter, r *http.Request) {
 	_ = out.Write([]string{"locale", "slug", "title", "status"})
 	for _, item := range items {
 		if _, selected := ids[item.ID]; selected {
-			_ = out.Write([]string{item.Locale, item.Slug, item.Title, string(item.Status)})
+			_ = out.Write([]string{csvSafeCell(item.Locale), csvSafeCell(item.Slug), csvSafeCell(item.Title), csvSafeCell(string(item.Status))})
 		}
 	}
 	out.Flush()
+}
+
+func csvSafeCell(value string) string {
+	if value == "" {
+		return ""
+	}
+	switch value[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + value
+	default:
+		return value
+	}
 }
 
 func normalizeBulkIDs(raw []string) (map[string]struct{}, bool) {

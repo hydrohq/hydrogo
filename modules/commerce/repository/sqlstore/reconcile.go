@@ -132,7 +132,7 @@ func (s Store) StockReservationDrift(ctx context.Context, db database.Executor, 
 	expected := map[string]int{}
 	{
 		query := `SELECT oi.variant_id, SUM(oi.quantity) FROM commerce_customer_order_items oi` +
-			` JOIN commerce_customer_orders o ON o.id = oi.order_id` +
+			` JOIN commerce_customer_orders o ON o.id = oi.order_id AND oi.tenant_id = o.tenant_id` +
 			` WHERE o.payment_status = 'pending'`
 		var args []any
 		if s.RequireTenantScope {

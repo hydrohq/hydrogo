@@ -113,6 +113,9 @@ func Authorizer(roles ...Role) router.Authorizer {
 // must not read the member list, the audit log or user accounts just
 // because its owner may. Overrides only ever narrow: a permission the owner
 // was explicitly denied stays denied.
+// APIKeyUser returns the read-only bounded user projection applied to API keys.
+func APIKeyUser(owner *User) *User { return apiKeyUser(owner) }
+
 func apiKeyUser(owner *User) *User {
 	if owner == nil {
 		return nil

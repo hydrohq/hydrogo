@@ -198,8 +198,9 @@ func (s OutboxStore) RetryByRecord(ctx context.Context, db *sql.DB, collectionID
 	now := s.dbTime(time.Now().UTC())
 	return database.NewTenantTransactor(db, s.Dialect, s.RequireTenantScope).Within(ctx, func(tx database.Executor) error {
 		updateSQL := `UPDATE notification_outbox SET attempts = 0, next_attempt_at = ` + s.p(1) + `, last_error = ''
-			WHERE id = ` + s.p(2) + ` AND tenant_id = ` + s.p(3) + ` AND collection_id = ` + s.p(4) + ` AND record_id = ` + s.p(5) + ` AND sent_at IS NULL AND last_error <> ''`
-		res, eErr := tx.ExecContext(ctx, updateSQL, now, id, tid, collectionID, recordID)
+			WHERE id = ` + s.p(2) + ` AND tenant_id = ` + s.p(3) + ` AND collection_id = ` + s.p(4) + ` AND record_id = ` + s.p(5) + `
+			AND sent_at IS NULL AND last_error <> '' AND next_attempt_at <= ` + s.p(6) + ` AND LOWER(last_error) NOT LIKE '%consent denied%'`
+		res, eErr := tx.ExecContext(ctx, updateSQL, now, id, tid, collectionID, recordID, now)
 		if eErr != nil {
 			return eErr
 		}

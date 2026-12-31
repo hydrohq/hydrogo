@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hydrohq/hydrogo/internal/security"
@@ -281,6 +282,17 @@ func rejectInternalHost(hostname string) error {
 // Redirects are a second URL boundary and must receive the same validation as
 // the configured endpoint. Socket-level dialer controls enforce that resolved
 // IPs cannot bypass SSRF protections via DNS rebinding.
+type safeClientKey struct {
+	base          *http.Transport
+	allowInternal bool
+}
+
+var (
+	sharedExternalTransport = security.NewSSRFProtectedTransport(false)
+	sharedInternalTransport = security.NewSSRFProtectedTransport(true)
+	sharedClonedTransports  sync.Map
+)
+
 func safeClient(client *http.Client, allowInternal bool) *http.Client {
 	copy := *client
 	previous := copy.CheckRedirect
@@ -293,12 +305,22 @@ func safeClient(client *http.Client, allowInternal bool) *http.Client {
 		return validateURL(req.URL.String(), allowInternal)
 	}
 	if copy.Transport == nil {
-		copy.Transport = security.NewSSRFProtectedTransport(allowInternal)
+		if allowInternal {
+			copy.Transport = sharedInternalTransport
+		} else {
+			copy.Transport = sharedExternalTransport
+		}
 	} else if t, ok := copy.Transport.(*http.Transport); ok {
-		cloned := t.Clone()
-		dialer := security.NewSSRFDialer(allowInternal)
-		cloned.DialContext = dialer.DialContext
-		copy.Transport = cloned
+		key := safeClientKey{base: t, allowInternal: allowInternal}
+		if cached, ok := sharedClonedTransports.Load(key); ok {
+			copy.Transport = cached.(*http.Transport)
+		} else {
+			cloned := t.Clone()
+			dialer := security.NewSSRFDialer(allowInternal)
+			cloned.DialContext = dialer.DialContext
+			actual, _ := sharedClonedTransports.LoadOrStore(key, cloned)
+			copy.Transport = actual.(*http.Transport)
+		}
 	}
 	return &copy
 }

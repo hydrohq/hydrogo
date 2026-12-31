@@ -230,7 +230,7 @@ func (h Handler) adminImport(w http.ResponseWriter, r *http.Request) {
 	for _, item := range existing {
 		seen[canonical.Locale(item.Locale)+"\x00"+item.Slug] = true
 	}
-	valid, duplicates, invalid := planImport(rows[1:], columns, seen)
+	valid, duplicates, invalid := planImport(rows[1:], columns, seen, h.DefaultLocale)
 	if r.FormValue("action") != "import" {
 		api.WriteData(w, http.StatusOK, map[string]any{"step": "preview", "valid": len(valid), "duplicates": duplicates, "invalid": invalid}, nil)
 		return
@@ -247,7 +247,10 @@ func (h Handler) adminImport(w http.ResponseWriter, r *http.Request) {
 	api.WriteData(w, http.StatusOK, map[string]any{"step": "done", "created": created, "skipped": skipped}, nil)
 }
 
-func planImport(rows [][]string, columns map[string]int, existing map[string]bool) ([]pages.Page, int, int) {
+func planImport(rows [][]string, columns map[string]int, existing map[string]bool, defaultLocale string) ([]pages.Page, int, int) {
+	if strings.TrimSpace(defaultLocale) == "" {
+		defaultLocale = "en"
+	}
 	valid := make([]pages.Page, 0, len(rows))
 	duplicates, invalid := 0, 0
 	seen := make(map[string]bool, len(existing))
@@ -261,7 +264,7 @@ func planImport(rows [][]string, columns map[string]int, existing map[string]boo
 			}
 			return fallback
 		}
-		locale := canonical.Locale(value("locale", "tr"))
+		locale := canonical.Locale(value("locale", defaultLocale))
 		slug, err := canonical.Path(value("slug", ""))
 		title, body := value("title", ""), value("body", "")
 		if err != nil || locale == "" || len(locale) > 16 || slug == "" || len(slug) > 256 || title == "" || len(title) > 256 || body == "" || len(body) > 1<<20 {

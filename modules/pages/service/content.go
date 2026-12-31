@@ -15,6 +15,7 @@ import (
 	"github.com/hydrohq/hydrogo/internal/guards"
 	"github.com/hydrohq/hydrogo/internal/i18n"
 	"github.com/hydrohq/hydrogo/internal/realtime"
+	"github.com/hydrohq/hydrogo/internal/tenant"
 	"github.com/hydrohq/hydrogo/modules/pages"
 )
 
@@ -130,8 +131,12 @@ func (s ContentService) GetPublished(ctx context.Context, db database.Executor, 
 		}
 		locales = chain
 	}
+	tenantKey := ""
+	if scope, tErr := tenant.FromContext(ctx); tErr == nil {
+		tenantKey = scope.TenantID
+	}
 	for _, locale := range locales {
-		key := locale + ":" + normalSlug
+		key := tenantKey + ":" + locale + ":" + normalSlug
 		load := func() (pages.Page, error) {
 			return s.Pages.GetPublishedByRoute(ctx, db, locale, normalSlug)
 		}
@@ -264,6 +269,60 @@ func (s ContentService) Publish(ctx context.Context, pageID string, expectedVers
 	}
 	if err == nil {
 		s.publishEvent(ctx, pageID, "published", expectedVersion+1)
+	}
+	return err
+}
+
+// Retract unpublishes a live page back to draft by clearing its published
+// projection and invalidating caches after commit.
+func (s ContentService) Retract(ctx context.Context, pageID string, expectedVersion int) error {
+	if strings.TrimSpace(pageID) == "" || expectedVersion <= 0 {
+		return ErrInvalidPage
+	}
+	if err := s.requireMutationDependencies(); err != nil {
+		return err
+	}
+	retractor, ok := s.Pages.(interface {
+		Retract(context.Context, database.Executor, string, int) error
+	})
+	if !ok {
+		return ErrDependencyRequired
+	}
+	oldLocale, oldSlug := "", ""
+	err := s.Transactions.Within(ctx, func(tx database.Executor) error {
+		page, err := s.Pages.GetContent(ctx, tx, pageID)
+		if err != nil {
+			return err
+		}
+		if page.PublishedRevision != nil {
+			if reader, ok := s.Pages.(interface {
+				GetRevisionSlug(context.Context, database.Executor, string, int) (string, string, error)
+			}); ok {
+				oldLocale, oldSlug, err = reader.GetRevisionSlug(ctx, tx, pageID, *page.PublishedRevision)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if err := retractor.Retract(ctx, tx, pageID, expectedVersion); err != nil {
+			return err
+		}
+		if err := audit.RecordVersion(ctx, tx, s.Audit, "audit-retract-"+pageID+"-"+fmt.Sprint(expectedVersion+1), "page.retracted", pageID, expectedVersion, expectedVersion+1); err != nil {
+			return err
+		}
+		return s.Outbox.Enqueue(ctx, tx, "outbox-retract-"+pageID+"-"+fmt.Sprint(expectedVersion+1), "page.retracted", pageID, 1)
+	})
+	if errors.Is(err, pages.ErrConflict) {
+		return ErrConflict
+	}
+	if err == nil && s.PublicCache != nil {
+		s.PublicCache.Clear()
+	}
+	if err == nil && s.PublicRoutePurge != nil && oldLocale != "" && oldSlug != "" {
+		s.PublicRoutePurge(oldLocale, oldSlug)
+	}
+	if err == nil {
+		s.publishEvent(ctx, pageID, "retracted", expectedVersion+1)
 	}
 	return err
 }

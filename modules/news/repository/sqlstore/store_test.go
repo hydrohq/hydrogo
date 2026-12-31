@@ -17,6 +17,8 @@ func TestListRejectsUnboundedLimitsBeforeDatabaseAccess(t *testing.T) {
 		if _, err := store.ListPublished(context.Background(), nil, "tr", limit); err != ErrInvalidListLimit {
 			t.Fatalf("published limit %d error = %v", limit, err)
 		}
+	}
+	for _, limit := range []int{0, -1, 1001, 5000} {
 		if _, err := store.ListAdmin(context.Background(), nil, limit); err != ErrInvalidListLimit {
 			t.Fatalf("admin limit %d error = %v", limit, err)
 		}

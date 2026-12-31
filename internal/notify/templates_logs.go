@@ -126,9 +126,15 @@ type MemoryDeliveryLogger struct {
 	entries []DeliveryLog
 }
 
+const maxMemoryDeliveryLogs = 1000
+
 func (l *MemoryDeliveryLogger) RecordDelivery(_ context.Context, entry DeliveryLog) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if len(l.entries) >= maxMemoryDeliveryLogs {
+		copy(l.entries, l.entries[len(l.entries)-maxMemoryDeliveryLogs+1:])
+		l.entries = l.entries[:maxMemoryDeliveryLogs-1]
+	}
 	l.entries = append(l.entries, entry)
 	return nil
 }

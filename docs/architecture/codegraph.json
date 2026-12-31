@@ -1053,9 +1053,10 @@
       "doc": "Package notify sends short operational alerts (a new order, a reconciliation drift finding) to wherever an operator actually watches -- a chat app, not email...",
       "files": 10,
       "fan_in": 4,
-      "fan_out": 2,
+      "fan_out": 3,
       "imports": [
         "internal/database",
+        "internal/security",
         "internal/tenant"
       ],
       "imported_by": [
@@ -1403,7 +1404,7 @@
       "layer": "internal",
       "doc": "Package security provides rate limiting, CSRF/origin checks, SSRF guards, and encryption primitives.",
       "files": 27,
-      "fan_in": 19,
+      "fan_in": 20,
       "fan_out": 3,
       "imports": [
         "internal/guards",
@@ -1418,6 +1419,7 @@
         "internal/audit/sqlstore",
         "internal/auth",
         "internal/contenttypes",
+        "internal/notify",
         "internal/observability",
         "internal/push",
         "internal/security/sqlstore",
@@ -1566,7 +1568,7 @@
       "layer": "internal",
       "doc": "Package tenant contains the opt-in tenant-scope primitives used by shared multi-tenant adapters.",
       "files": 10,
-      "fan_in": 43,
+      "fan_in": 46,
       "fan_out": 0,
       "imports": [],
       "imported_by": [
@@ -1602,6 +1604,7 @@
         "internal/webhooks",
         "internal/workflows/sqlstore",
         "modules/commerce/repository/sqlstore",
+        "modules/commerce/transport",
         "modules/ledger/repository/sqlstore",
         "modules/members",
         "modules/members/sqlstore",
@@ -1609,7 +1612,9 @@
         "modules/news/repository/sqlstore",
         "modules/news/transport",
         "modules/pages/repository/sqlstore",
+        "modules/pages/service",
         "modules/pages/transport",
+        "modules/seo",
         "modules/site",
         "modules/site/repository/sqlstore",
         "modules/site/transport"
@@ -1881,13 +1886,14 @@
       "doc": "Package transport exposes modules/commerce over HTTP: a public cart and checkout API (an anonymous visitor needs no account, see identity) and protected admi...",
       "files": 9,
       "fan_in": 1,
-      "fan_out": 6,
+      "fan_out": 7,
       "imports": [
         "internal/api",
         "internal/mailer",
         "internal/notify",
         "internal/requestmeta",
         "internal/security",
+        "internal/tenant",
         "modules/commerce"
       ],
       "imported_by": [
@@ -2106,7 +2112,7 @@
       "doc": "Package service coordinates page validation, publishing, redirects, and cache invalidation.",
       "files": 3,
       "fan_in": 2,
-      "fan_out": 8,
+      "fan_out": 9,
       "imports": [
         "internal/audit",
         "internal/cache",
@@ -2115,6 +2121,7 @@
         "internal/guards",
         "internal/i18n",
         "internal/realtime",
+        "internal/tenant",
         "modules/pages"
       ],
       "imported_by": [
@@ -2159,8 +2166,10 @@
       "doc": "Package seo contains provider-neutral public discovery and social metadata.",
       "files": 2,
       "fan_in": 2,
-      "fan_out": 0,
-      "imports": [],
+      "fan_out": 1,
+      "imports": [
+        "internal/tenant"
+      ],
       "imported_by": [
         "cmd/hydro",
         "modules/pages/transport"

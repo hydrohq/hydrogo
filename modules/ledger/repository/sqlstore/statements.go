@@ -30,7 +30,8 @@ func (s Store) TrialBalance(ctx context.Context, asOf time.Time, currency string
 	err = s.withinQuery(ctx, func(qe database.QueryExecutor) error {
 		args := []any{s.dbTime(asOf), tenantID}
 		q := `SELECT a.id, a.code, a.name, a.type, a.currency,
-			COALESCE(SUM(l.debit_minor), 0), COALESCE(SUM(l.credit_minor), 0)
+			COALESCE(SUM(CASE WHEN j.id IS NOT NULL THEN l.debit_minor ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN j.id IS NOT NULL THEN l.credit_minor ELSE 0 END), 0)
 			FROM ledger_accounts a
 			LEFT JOIN ledger_lines l ON l.account_id = a.id AND l.tenant_id = a.tenant_id
 			LEFT JOIN ledger_journals j ON j.id = l.journal_id AND j.tenant_id = a.tenant_id AND j.posted_at <= ` + s.p(1) + `
@@ -111,7 +112,7 @@ func (s Store) AgingReport(ctx context.Context, kind ledger.AgingKind, asOf time
 			FROM ledger_accounts a
 			JOIN ledger_lines l ON l.account_id = a.id AND l.tenant_id = a.tenant_id
 			JOIN ledger_journals j ON j.id = l.journal_id AND j.tenant_id = a.tenant_id
-			WHERE a.tenant_id = ` + s.p(1) + ` AND j.posted_at <= ` + s.p(2)
+			WHERE a.tenant_id = ` + s.p(1) + ` AND j.posted_at <= ` + s.p(2) + ` AND j.reversed_by IS NULL AND j.reverses_id IS NULL`
 		if currency != "" {
 			q += ` AND a.currency = ` + s.p(3)
 			args = append(args, currency)
@@ -180,8 +181,34 @@ func (s Store) AgingReport(ctx context.Context, kind ledger.AgingKind, asOf time
 		}
 		for _, id := range order {
 			r := *byAccount[id]
-			if r.TotalMinor == 0 && r.Current0To30Minor == 0 && r.Days31To60Minor == 0 && r.Days61To90Minor == 0 && r.DaysOver90Minor == 0 {
+			if r.TotalMinor == 0 {
 				continue
+			}
+			// Net contra-side credits FIFO against oldest open buckets so settled
+			// invoices do not stay stranded in aged windows.
+			buckets := []*int64{&r.DaysOver90Minor, &r.Days61To90Minor, &r.Days31To60Minor, &r.Current0To30Minor}
+			if r.TotalMinor > 0 {
+				var offset int64
+				for _, b := range buckets {
+					if *b < 0 {
+						offset += -(*b)
+						*b = 0
+					}
+				}
+				for _, b := range buckets {
+					if offset == 0 {
+						break
+					}
+					if *b > 0 {
+						if *b >= offset {
+							*b -= offset
+							offset = 0
+						} else {
+							offset -= *b
+							*b = 0
+						}
+					}
+				}
 			}
 			r.Current0To30Decimal = ledger.FormatMinorExact(r.Current0To30Minor)
 			r.Days31To60Decimal = ledger.FormatMinorExact(r.Days31To60Minor)
@@ -214,8 +241,10 @@ func parseLedgerTime(raw any) (time.Time, error) {
 		return v.UTC(), nil
 	case string:
 		trimmed := strings.TrimSpace(v)
-		if t, err := time.Parse(time.RFC3339Nano, trimmed); err == nil {
-			return t.UTC(), nil
+		for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05.999999999", "2006-01-02 15:04:05"} {
+			if t, err := time.Parse(layout, trimmed); err == nil {
+				return t.UTC(), nil
+			}
 		}
 		return time.Parse(time.RFC3339, trimmed)
 	case []byte:

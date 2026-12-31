@@ -399,7 +399,7 @@ func (s Service) AdminCreateMember(ctx context.Context, email, password string, 
 func newID() string {
 	raw, _, err := auth.GenerateSessionToken()
 	if err != nil {
-		return "member-id-unavailable"
+		panic("members: crypto/rand failed generating member id: " + err.Error())
 	}
 	return raw[:32]
 }

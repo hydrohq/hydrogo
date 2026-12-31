@@ -82,7 +82,8 @@ func (h Handler) postJournal(w http.ResponseWriter, r *http.Request) {
 	if headerKey := strings.TrimSpace(r.Header.Get("Idempotency-Key")); headerKey != "" && in.IdempotencyKey == "" {
 		in.IdempotencyKey = headerKey
 	}
-	if in.CreatedBy == "" && h.AdminActorID != nil {
+	in.CreatedBy = ""
+	if h.AdminActorID != nil {
 		in.CreatedBy = h.AdminActorID(r)
 	}
 	j, created, err := h.Service.PostJournal(r.Context(), in)
