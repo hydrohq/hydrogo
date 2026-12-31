@@ -2967,5 +2967,10 @@
   "site.marketing.tokenHelp": "Sent only in Authorization headers to Meta Graph API and never stored inside outbox payloads.",
   "site.marketing.outboxPending": "Pending outbox events: {count}",
   "site.marketing.sendTest": "テストイベント送信",
-  "site.marketing.save": "Meta設定を保存"
+  "site.marketing.save": "Meta設定を保存",
+  "commerce.media.saveFailed": "メディアを保存できませんでした。",
+  "commerce.media.coverFailed": "カバーを変更できませんでした。",
+  "commerce.media.orderFailed": "順序を変更できませんでした。",
+  "commerce.media.deleteFailed": "メディアを削除できませんでした。",
+  "commerce.media.colorFilter": "カラー"
 }

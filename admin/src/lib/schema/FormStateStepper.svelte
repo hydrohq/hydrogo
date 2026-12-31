@@ -2,17 +2,19 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { statusLabel } from '$lib/i18n/labels';
-  import type { CollectionStateMachine, Field } from '$lib/api/types';
+  import ActionInputModal from './ActionInputModal.svelte';
+  import type { ActionInput, CollectionStateMachine, Field } from '$lib/api/types';
 
   interface Props {
     machine: CollectionStateMachine;
     fields: Field[];
     currentState: string;
     saving?: boolean;
-    onChangeState: (to: string) => void;
+    onChangeState: (to: string, inputs?: Record<string, unknown>) => void;
   }
 
   let { machine, fields, currentState, saving = false, onChangeState }: Props = $props();
+  let pendingInput = $state<{ to: string; title: string; inputs: ActionInput[] } | null>(null);
 
   const stateField = $derived(fields.find((f) => (f.id || f.name) === machine.field));
 
@@ -78,10 +80,10 @@
   });
 
   const allowedMap = $derived.by(() => {
-    const map = new Map<string, { permission?: string; label?: string; style?: string }>();
+    const map = new Map<string, { permission?: string; label?: string; style?: string; inputs?: ActionInput[] }>();
     for (const tr of machine.transitions) {
       if (tr.from === currentState) {
-        map.set(tr.to, { permission: tr.permission, label: tr.label, style: tr.style });
+        map.set(tr.to, { permission: tr.permission, label: tr.label, style: tr.style, inputs: tr.inputs });
       }
     }
     return map;
@@ -125,7 +127,14 @@
           data-stage={stage}
           data-current={isCurrent ? 'true' : undefined}
           title={canClick ? t('schema.moveTo', { state: stageText }) : undefined}
-          onclick={() => { if (canClick) onChangeState(stage); }}
+          onclick={() => {
+            if (!canClick) return;
+            if (allowed?.inputs?.length) {
+              pendingInput = { to: stage, title: stageText, inputs: allowed.inputs };
+            } else {
+              onChangeState(stage);
+            }
+          }}
           class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors border {isCurrent
             ? stageIsCancel
               ? 'border-destructive/40 bg-destructive/10 text-destructive shadow-xs'
@@ -160,4 +169,19 @@
       {/each}
     </div>
   </div>
+{/if}
+
+{#if pendingInput}
+  <ActionInputModal
+    open={true}
+    title={pendingInput.title}
+    inputs={pendingInput.inputs}
+    submitting={saving}
+    onclose={() => { pendingInput = null; }}
+    onsubmit={(values) => {
+      const target = pendingInput!.to;
+      pendingInput = null;
+      onChangeState(target, values);
+    }}
+  />
 {/if}

@@ -2,7 +2,7 @@
   import { statusLabel } from '$lib/i18n/labels';
   import { t } from '$lib/i18n/index.svelte';
   import { onMount } from 'svelte';
-  import { api } from '$lib/api/client';
+  import { api, ApiClientError } from '$lib/api/client';
   import { router } from '$lib/router.svelte';
   import type { ApiResponse } from '$lib/api/types';
   import Badge from '$lib/components/ui/Badge.svelte';
@@ -19,8 +19,12 @@
     updated_at: string;
   }
 
+  const PAGE_SIZE = 25;
   let pages = $state<PageRow[]>([]);
+  let total = $state(0);
+  let offset = $state(0);
   let loading = $state(true);
+  let loadError = $state<string | null>(null);
   let search = $state('');
   let statusFilter = $state('');
 
@@ -36,17 +40,22 @@
     return list;
   });
 
-  async function loadPages() {
+  async function loadPages(nextOffset = offset) {
     loading = true;
+    loadError = null;
     try {
       const res = await api.get<ApiResponse<PageRow[]>>('/api/v1/admin/pages', {
-        params: { limit: 100 },
+        params: { limit: PAGE_SIZE, offset: nextOffset },
       });
       if (res && res.data) {
         pages = Array.isArray(res.data) ? res.data : [];
+        offset = nextOffset;
+        const metaTotal = res.metadata?.total ?? res.meta?.total;
+        total = typeof metaTotal === 'number' ? metaTotal : Math.max(nextOffset + pages.length, pages.length);
       }
-    } catch (e) {
-      console.warn('Pages load error:', e);
+    } catch (e: any) {
+      const reqId = e instanceof ApiClientError && e.requestId ? ` (${e.requestId})` : '';
+      loadError = (e?.message || t('pages.list.loading')) + reqId;
       pages = [];
     } finally {
       loading = false;
@@ -69,7 +78,8 @@
       deletePageTarget = null;
       await loadPages();
     } catch (err: any) {
-      console.error('Delete failed:', err);
+      const reqId = err instanceof ApiClientError && err.requestId ? ` (${err.requestId})` : '';
+      loadError = (err?.message || t('common.delete')) + reqId;
     } finally {
       deleteLoading = false;
     }
@@ -141,6 +151,11 @@
 
       <!-- Table Container -->
       <div class="">
+        {#if loadError}
+          <div class="mb-3 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs" role="alert">
+            {loadError}
+          </div>
+        {/if}
         <div class="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
           {#if loading}
             <div class="p-12 text-center text-xs text-muted-foreground">
@@ -164,7 +179,6 @@
                   <tr>
                     <th class="h-10 px-4 font-medium">{t('common.title')}</th>
                     <th class="h-10 px-4 font-medium">{t('pages.list.path')}</th>
-                    <th class="h-10 px-4 font-medium">{t('pages.list.template')}</th>
                     <th class="h-10 px-4 font-medium">{t('common.status')}</th>
                     <th class="h-10 px-4 font-medium">{t('pages.list.updated')}</th>
                     <th class="h-10 w-24 px-4 font-medium text-right">{t('common.actions')}</th>
@@ -181,9 +195,6 @@
                       </td>
                       <td class="px-4 py-3 font-mono text-xs text-muted-foreground">
                         /{page.slug}
-                      </td>
-                      <td class="px-4 py-3 text-xs text-muted-foreground">
-                        {page.layout_template || t('pages.list.defaultTemplate')}
                       </td>
                       <td class="px-4 py-3">
                         <Badge variant={page.status === 'published' ? 'success' : 'outline'} size="sm">
@@ -221,19 +232,21 @@
 
             <!-- Footer Pagination / Stats -->
             <div class="flex items-center justify-between px-4 py-3 border-t border-border text-xs text-muted-foreground">
-              <span>{t('pages.list.showing', { shown: filteredPages.length, total: pages.length })}</span>
+              <span>{t('pages.list.showing', { shown: filteredPages.length, total })}</span>
               <div class="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled
-                  class="h-7 px-2.5 rounded-md border border-input bg-background text-xs font-medium opacity-50 cursor-not-allowed"
+                  disabled={offset === 0 || loading}
+                  onclick={() => loadPages(Math.max(0, offset - PAGE_SIZE))}
+                  class="h-7 px-2.5 rounded-md border border-input bg-background text-xs font-medium hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {t('common.previous')}
                 </button>
                 <button
                   type="button"
-                  disabled
-                  class="h-7 px-2.5 rounded-md border border-input bg-background text-xs font-medium opacity-50 cursor-not-allowed"
+                  disabled={offset + pages.length >= total || pages.length < PAGE_SIZE || loading}
+                  onclick={() => loadPages(offset + PAGE_SIZE)}
+                  class="h-7 px-2.5 rounded-md border border-input bg-background text-xs font-medium hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {t('common.next')}
                 </button>

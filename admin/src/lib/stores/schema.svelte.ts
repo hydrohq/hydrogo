@@ -36,7 +36,13 @@ function localizeField(field: Field, locale: string): Field {
         return Boolean(field.option_labels?.[val]?.[locale]);
       }),
   );
-  if (!nextLabel && !nextHelp && !nextPlaceholder && !hasOptionLabels) return field;
+  let childFieldsChanged = false;
+  const nextChildFields = field.fields?.map((child) => {
+    const localizedChild = localizeField(child, locale);
+    if (localizedChild !== child) childFieldsChanged = true;
+    return localizedChild;
+  });
+  if (!nextLabel && !nextHelp && !nextPlaceholder && !hasOptionLabels && !childFieldsChanged) return field;
   const nextOptions = hasOptionLabels
     ? field.options!.map((opt) => {
         const val = typeof opt === 'string' ? opt : String(opt.value);
@@ -51,6 +57,7 @@ function localizeField(field: Field, locale: string): Field {
     ...(nextHelp ? { help: nextHelp } : {}),
     ...(nextPlaceholder ? { placeholder: nextPlaceholder } : {}),
     ...(hasOptionLabels ? { options: nextOptions } : {}),
+    ...(childFieldsChanged ? { fields: nextChildFields } : {}),
   };
 }
 

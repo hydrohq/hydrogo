@@ -68,7 +68,16 @@ export function isServerManagedField(collection: Collection | undefined, field: 
   if (!key) return true;
   if (field.read_only) return true;
   if (collection?.state_machine?.field && collection.state_machine.field === key) return true;
-  if (collection?.fields?.some((other) => other.kind === 'lines' && other.rollup_field === key)) {
+  if (
+    collection?.fields?.some(
+      (other) =>
+        (other.kind === 'lines' || other.widget === 'lines') &&
+        (other.rollup_field === key ||
+          other.net_rollup_field === key ||
+          other.tax_rollup_field === key ||
+          other.withholding_rollup_field === key)
+    )
+  ) {
     return true;
   }
   return false;
@@ -107,7 +116,7 @@ export function isCellLocked(field: Field, _item: ContentItem): boolean {
 
 export function fieldGlyph(field: Field): string {
   if (field.format === 'email') return '@';
-  if (field.format === 'phone') return '☎';
+  if (field.format === 'phone') return 'P';
   if (field.format === 'url') return '↗';
   if (field.format === 'currency') return '¤';
   if (field.format === 'percent') return '%';
@@ -118,7 +127,7 @@ export function fieldGlyph(field: Field): string {
     case 'select':
       return '◎';
     case 'boolean':
-      return '☑';
+      return '✓';
     case 'date':
     case 'datetime':
       return '◷';

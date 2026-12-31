@@ -160,6 +160,23 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 	if d.FXLock != nil && d.FXLock.BaseAmountField != "" {
 		lineRollups[d.FXLock.BaseAmountField] = true
 	}
+	var fxLockReadOnlyWhen string
+	if d.FXLock != nil {
+		collection.FXLock = &adminstudio.FXLock{
+			CurrencyField:   d.FXLock.CurrencyField,
+			FXRateField:     d.FXLock.FXRateField,
+			AmountField:     d.FXLock.AmountField,
+			BaseAmountField: d.FXLock.BaseAmountField,
+			LockStates:      append([]string(nil), d.FXLock.LockStates...),
+		}
+		if d.States != nil && d.States.Field != "" && len(d.FXLock.LockStates) > 0 {
+			parts := make([]string, 0, len(d.FXLock.LockStates))
+			for _, st := range d.FXLock.LockStates {
+				parts = append(parts, fmt.Sprintf("%s == '%s'", d.States.Field, st))
+			}
+			fxLockReadOnlyWhen = strings.Join(parts, " || ")
+		}
+	}
 	for _, field := range d.Fields {
 		readPerm := field.ReadPermission
 		if readPerm == "" {
@@ -168,6 +185,10 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 		writePerm := field.WritePermission
 		if writePerm == "" {
 			writePerm = field.Permission
+		}
+		readOnlyWhen := field.ReadOnlyWhen
+		if readOnlyWhen == "" && fxLockReadOnlyWhen != "" && d.FXLock != nil && (field.ID == d.FXLock.CurrencyField || field.ID == d.FXLock.FXRateField) {
+			readOnlyWhen = fxLockReadOnlyWhen
 		}
 		admin := adminstudio.Field{
 			ID: field.ID, Label: field.Label, Labels: field.Labels,
@@ -180,7 +201,7 @@ func (d Definition) AdminCollection() adminstudio.Collection {
 			Encrypted: field.Encrypted, BlindIndex: field.BlindIndex, ExactMatchOnly: field.Encrypted && field.BlindIndex, NonSortable: field.Encrypted,
 			Localized:        field.Localized,
 			ReadOnly:         field.ReadOnly || field.Sequence != nil || field.Computed != "" || field.Rollup != nil || lineRollups[field.ID] || (d.States != nil && d.States.Field == field.ID) || (amendedFromField != "" && field.ID == amendedFromField),
-			ReadOnlyWhen:     field.ReadOnlyWhen,
+			ReadOnlyWhen:     readOnlyWhen,
 			ReadPermission:   readPerm,
 			WritePermission:  writePerm,
 			ConditionalField: field.ConditionalField,

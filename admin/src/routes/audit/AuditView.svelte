@@ -3,7 +3,7 @@
   import PageSpinner from '$lib/components/ui/PageSpinner.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { onMount } from 'svelte';
-  import { api } from '$lib/api/client';
+  import { api, formatApiClientError } from '$lib/api/client';
   import { schema } from '$lib/stores/schema.svelte';
   import type { ApiResponse } from '$lib/api/types';
   import Badge from '$lib/components/ui/Badge.svelte';
@@ -117,7 +117,7 @@
         total = res.metadata?.total ?? res.meta?.total ?? 0;
       }
     } catch (err: any) {
-      console.warn('Failed to load audit logs:', err);
+      errorMessage = formatApiClientError(err, t('api.error.requestFailed'));
     } finally {
       loading = false;
     }
@@ -133,7 +133,7 @@
         notFoundHits = Array.isArray(res.data) ? res.data : [];
       }
     } catch (err: any) {
-      console.warn('Failed to load 404 probed routes:', err);
+      errorMessage = formatApiClientError(err, t('api.error.requestFailed'));
     } finally {
       notFoundLoading = false;
     }
@@ -144,7 +144,7 @@
       await api.post('/api/v1/admin/site/not-found/convert', { path, target: '/' });
       await loadNotFound();
     } catch (err: any) {
-      console.error('Failed to convert 404 into redirect:', err);
+      errorMessage = formatApiClientError(err, t('api.error.requestFailed'));
     }
   }
 
@@ -154,7 +154,7 @@
       await api.delete('/api/v1/admin/site/not-found', { body: JSON.stringify({ path }) });
       notFoundHits = notFoundHits.filter((h) => h.path !== path);
     } catch (err: any) {
-      console.error('Failed to dismiss not-found route:', err);
+      errorMessage = formatApiClientError(err, t('api.error.requestFailed'));
     }
   }
 
@@ -235,11 +235,18 @@
     loadLogs();
     loadNotFound();
   });
+  let errorMessage = $state<string | null>(null);
 </script>
 
 <div class="flex flex-1 flex-col font-sans select-text">
   <div class="@container/main flex flex-1 flex-col gap-2">
     <div class="flex flex-col gap-4 md:gap-6">
+      {#if errorMessage}
+        <div role="alert" class="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive flex items-center justify-between gap-2">
+          <span>{errorMessage}</span>
+          <button type="button" class="underline cursor-pointer" onclick={() => { errorMessage = null; }}>×</button>
+        </div>
+      {/if}
 
       <!-- Top Security Posture & Metrics Overview Cards -->
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

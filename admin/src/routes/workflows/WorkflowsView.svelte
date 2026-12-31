@@ -441,8 +441,8 @@
                 {/if}
                 <!-- Step-Icon Chain -->
                 <div class="flex flex-wrap items-center gap-1 pt-0.5">
-                  <span class="inline-flex size-5 items-center justify-center rounded border border-amber-500/30 bg-amber-500/10 text-[9px] font-bold text-amber-500" title={t('workflows.triggerBadge')}>
-                    ⚡
+                  <span class="inline-flex size-5 items-center justify-center rounded border border-amber-500/30 bg-amber-500/10 text-amber-500" title={t('workflows.triggerBadge')}>
+                    <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                   </span>
                   {#each (def.steps || []).slice(0, 5) as st (st.id)}
                     {@const meta = getActionMeta(st.action)}

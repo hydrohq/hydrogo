@@ -30,6 +30,7 @@
     widget?: string;
     format?: string;
     currency?: string;
+    currency_field?: string;
     private?: boolean;
     [key: string]: unknown;
   }
@@ -58,6 +59,7 @@
     widget: string;
     format: string;
     currency: string;
+    currency_field: string;
     required: boolean;
     list: boolean;
     searchable: boolean;
@@ -153,6 +155,7 @@
         widget: f.widget || '',
         format: f.format || '',
         currency: f.currency || '',
+        currency_field: f.currency_field || '',
         required: !!f.required,
         list: !!f.list,
         searchable: !!f.searchable,
@@ -195,6 +198,7 @@
           widget: '',
           format: '',
           currency: '',
+          currency_field: '',
           required: true,
           list: true,
           searchable: true,
@@ -235,6 +239,7 @@
         widget: '',
         format: '',
         currency: '',
+        currency_field: '',
         required: false,
         list: true,
         searchable: false,
@@ -261,6 +266,7 @@
         widget: '',
         format: '',
         currency: '',
+        currency_field: '',
         required: false,
         list: true,
         searchable: kind === 'text' || kind === 'richtext' || kind === 'textarea',
@@ -315,6 +321,10 @@
         if (out.kind === 'text') {
           if (f.widget) out.widget = f.widget;
           else delete out.widget;
+          if (!f.widget && f.format) out.format = f.format;
+          else delete out.format;
+          delete out.currency;
+          delete out.currency_field;
           if (f.widget === 'relation') {
             out.to = f.to.trim();
             if (f.many) out.many = true;
@@ -330,6 +340,7 @@
           delete out.widget;
           delete out.format;
           delete out.currency;
+          delete out.currency_field;
           delete out.value_field;
           out.to = f.to.trim();
           if (f.many) out.many = true;
@@ -338,17 +349,22 @@
           delete out.to;
           delete out.many;
           delete out.value_field;
-          if ((out.kind === 'text' && !f.widget) || out.kind === 'number') {
+          if (out.kind === 'number') {
             if (f.format) out.format = f.format;
             else delete out.format;
-            if (out.kind === 'number' && f.format === 'currency' && f.currency.trim()) {
-              out.currency = f.currency.trim().toUpperCase();
+            if (f.format === 'currency') {
+              if (f.currency.trim()) out.currency = f.currency.trim().toUpperCase();
+              else delete out.currency;
+              if (f.currency_field.trim()) out.currency_field = f.currency_field.trim();
+              else delete out.currency_field;
             } else {
               delete out.currency;
+              delete out.currency_field;
             }
           } else {
             delete out.format;
             delete out.currency;
+            delete out.currency_field;
           }
         }
         return out;
@@ -373,10 +389,10 @@
     payload.label = label.trim();
     payload.description = description.trim() || undefined;
     payload.group = group.trim() || undefined;
-    payload.title_field = titleField.trim() || cleanedFields[0].id;
+    payload.title_field = titleField.trim() || (editing ? '' : cleanedFields[0].id);
     payload.public = isPublic;
     payload.drafts = drafts;
-    payload.revisions = revisions || drafts;
+    payload.revisions = revisions;
     payload.realtime = realtime;
     payload.singleton = singleton || undefined;
     payload.access_rules = Object.keys(accessRules).length > 0 ? accessRules : undefined;
@@ -599,6 +615,8 @@
                 <option value="date">{t('ct.kind.date')}</option>
                 <option value="datetime">{t('ct.kind.datetime')}</option>
                 <option value="media">{t('ct.kind.media')}</option>
+                <option value="attachment">attachment</option>
+                <option value="lines">lines</option>
                 <option value="relation">{t('ct.kind.relation')}</option>
               </select>
             </div>
@@ -662,10 +680,20 @@
                   <input
                     bind:value={f.currency}
                     maxlength="3"
-                    placeholder="USD / EUR / TRY"
+                    placeholder="USD / EUR"
                     aria-label={t('schema.format.currencyCode')}
                     class="rounded-md border border-input bg-background px-2.5 py-1 text-xs font-mono uppercase text-foreground"
                   />
+                  <select
+                    bind:value={f.currency_field}
+                    aria-label="currency_field"
+                    class="rounded-md border border-input bg-background px-2.5 py-1 text-xs font-mono text-foreground"
+                  >
+                    <option value="">— currency_field —</option>
+                    {#each fields.filter((other) => other.id && other.id !== f.id && (other.kind === 'text' || other.kind === 'select')) as other}
+                      <option value={other.id}>{other.id}</option>
+                    {/each}
+                  </select>
                 {/if}
               </div>
             {:else if f.kind === 'relation'}
@@ -687,11 +715,11 @@
                   <span>{t('ct.showInTable')}</span>
                 </label>
                 <label class="flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" bind:checked={f.searchable} class="size-3.5 rounded text-primary" />
+                  <input type="checkbox" bind:checked={f.searchable} disabled={f.kind === 'lines' || f.kind === 'attachment' || f.kind === 'boolean'} class="size-3.5 rounded text-primary disabled:opacity-40" />
                   <span>{t('ct.searchable')}</span>
                 </label>
                 <label class="flex items-center gap-1.5 cursor-pointer">
-                  <input type="checkbox" bind:checked={f.filterable} class="size-3.5 rounded text-primary" />
+                  <input type="checkbox" bind:checked={f.filterable} disabled={f.kind === 'lines' || f.kind === 'attachment'} class="size-3.5 rounded text-primary disabled:opacity-40" />
                   <span>{t('ct.filterable')}</span>
                 </label>
                 {#if f.kind === 'relation' || (f.kind === 'text' && f.widget === 'relation')}

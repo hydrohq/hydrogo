@@ -1,7 +1,7 @@
 ﻿<script lang="ts">
   import { t } from '$lib/i18n/index.svelte';
   import { onMount } from 'svelte';
-  import { api } from '$lib/api/client';
+  import { api, formatApiClientError } from '$lib/api/client';
   import type { ApiResponse } from '$lib/api/types';
   import Button from '$lib/components/ui/Button.svelte';
   import Input from '$lib/components/ui/Input.svelte';
@@ -51,7 +51,7 @@
         folders = res.data;
       }
     } catch (e) {
-      console.warn('Folders load error:', e);
+      uploadError = formatApiClientError(e, t('api.error.requestFailed'));
     }
   }
 
@@ -70,7 +70,7 @@
         assets = Array.isArray(res.data) ? res.data : [];
       }
     } catch (e) {
-      console.warn('Assets load error:', e);
+      uploadError = formatApiClientError(e, t('api.error.requestFailed'));
       assets = [];
     } finally {
       loading = false;
@@ -93,8 +93,7 @@
       }
       await loadAssets();
     } catch (e: any) {
-      console.error('Upload failed:', e);
-      uploadError = e?.message ? `${t('media.upload.failed')} (${e.message})` : t('media.upload.failed');
+      uploadError = formatApiClientError(e, t('media.upload.failed'));
     } finally {
       uploading = false;
     }
@@ -109,7 +108,7 @@
       newFolderOpen = false;
       await loadFolders();
     } catch (e: any) {
-      console.error('Create folder failed:', e);
+      uploadError = formatApiClientError(e, t('api.error.requestFailed'));
     } finally {
       creatingFolder = false;
     }

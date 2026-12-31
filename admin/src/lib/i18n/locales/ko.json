@@ -2967,5 +2967,10 @@
   "site.marketing.tokenHelp": "Sent only in Authorization headers to Meta Graph API and never stored inside outbox payloads.",
   "site.marketing.outboxPending": "Pending outbox events: {count}",
   "site.marketing.sendTest": "테스트 이벤트 전송",
-  "site.marketing.save": "Meta 설정 저장"
+  "site.marketing.save": "Meta 설정 저장",
+  "commerce.media.saveFailed": "미디어를 저장할 수 없습니다.",
+  "commerce.media.coverFailed": "커버를 변경할 수 없습니다.",
+  "commerce.media.orderFailed": "순서를 변경할 수 없습니다.",
+  "commerce.media.deleteFailed": "미디어를 삭제할 수 없습니다.",
+  "commerce.media.colorFilter": "색상"
 }

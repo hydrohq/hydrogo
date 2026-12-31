@@ -1,7 +1,7 @@
 ﻿<script lang="ts">
   import { untrack } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { api } from '$lib/api/client';
+  import { api, formatApiClientError } from '$lib/api/client';
   import ContentImportModal from './ContentImportModal.svelte';
   import CollectionTrashModal from './CollectionTrashModal.svelte';
   import FavoritePinButton from './FavoritePinButton.svelte';
@@ -232,7 +232,7 @@
       tabCountsRefresh++;
       await loadItems();
     } catch (err) {
-      console.warn('Failed to change publication:', err);
+      bulkError = formatApiClientError(err, t('schema.err.saveItem'));
     } finally {
       actingId = null;
     }
@@ -298,7 +298,7 @@
         setRecordList(type, items.map((item) => String(item.id)));
       }
     } catch (e) {
-      console.warn('Failed to load items:', e);
+      bulkError = formatApiClientError(e, t('api.error.requestFailed'));
       items = [];
     } finally {
       loading = false;
@@ -379,7 +379,7 @@
       tabCountsRefresh++;
       await loadItems();
     } catch (err: any) {
-      console.error('Delete failed:', err);
+      bulkError = formatApiClientError(err, t('common.delete'));
     } finally {
       deleteLoading = false;
     }
