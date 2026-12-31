@@ -61,9 +61,14 @@ func TestUpdaterHelpersMax(t *testing.T) {
 		t.Fatal("expected error for missing src")
 	}
 
-	fileURL, _ := url.Parse("file:///tmp/test.json")
-	if p, err := fileURLToPath(fileURL); err != nil || p != "/tmp/test.json" {
-		t.Fatalf("fileURLToPath = %q err=%v", p, err)
+	absTestFile := filepath.Join(dir, "test.json")
+	urlPath := filepath.ToSlash(absTestFile)
+	if len(urlPath) >= 2 && urlPath[1] == ':' {
+		urlPath = "/" + urlPath
+	}
+	fileURL := &url.URL{Scheme: "file", Path: urlPath}
+	if p, err := fileURLToPath(fileURL); err != nil || filepath.Clean(p) != filepath.Clean(absTestFile) {
+		t.Fatalf("fileURLToPath(%s) = %q err=%v, want %q", fileURL, p, err, absTestFile)
 	}
 	httpURL, _ := url.Parse("https://example.com/a")
 	if _, err := fileURLToPath(httpURL); err == nil {

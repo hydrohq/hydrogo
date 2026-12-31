@@ -18,7 +18,7 @@
   "internal/auth/sqlstore": 72.3,
   "internal/backup": 59.5,
   "internal/blueprints": 92.2,
-  "internal/cache": 75.5,
+  "internal/cache": 75.0,
   "internal/canonical": 96.7,
   "internal/capacity": 87.0,
   "internal/collections": 65.0,

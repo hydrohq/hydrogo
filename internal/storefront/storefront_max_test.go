@@ -2,6 +2,7 @@ package storefront
 
 import (
 	"context"
+	"mime"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -19,7 +20,13 @@ func TestExternalStorefrontHelpersMax(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		s.setMimeType(rec, "asset"+ext)
-		if got := rec.Header().Get("Content-Type"); !strings.Contains(got, want) {
+		got := rec.Header().Get("Content-Type")
+		// Windows registry may override mime.TypeByExtension (e.g. .mjs -> text/plain).
+		if osMime := mime.TypeByExtension(ext); osMime != "" {
+			if got != osMime {
+				t.Fatalf("setMimeType(%s) = %q, want OS mime %q", ext, got, osMime)
+			}
+		} else if !strings.Contains(got, want) {
 			t.Fatalf("setMimeType(%s) = %q, want substring %q", ext, got, want)
 		}
 	}
