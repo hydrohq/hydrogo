@@ -9,8 +9,9 @@ const __dirname = path.dirname(__filename);
 const pkgRoot = path.resolve(__dirname, '..');
 const distDir = path.join(pkgRoot, 'dist');
 
-// Baseline floor — Wave 4 raises this to 90.0%.
-const MIN_TOTAL_COVERAGE = Number(process.env.CLIENT_MIN_COVERAGE || '85');
+// Strict floors after Wave 4 max-out (funcs 98.9% macOS, bytes 90.1% macOS with Linux Node 22 headroom).
+const MIN_TOTAL_COVERAGE = Number(process.env.CLIENT_MIN_COVERAGE || '87');
+const MIN_TOTAL_FN_COVERAGE = Number(process.env.CLIENT_MIN_FN_COVERAGE || '95');
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrogo-client-v8-'));
 try {
@@ -105,14 +106,18 @@ try {
 
   const totalFnPct = totalFns > 0 ? (hitFns * 100) / totalFns : 0;
   const totalBytePct = totalBytes > 0 ? (hitBytes * 100) / totalBytes : 0;
-  console.log(`TOTAL: funcs ${totalFnPct.toFixed(1)}% (${hitFns}/${totalFns})  bytes ${totalBytePct.toFixed(1)}% (floor ${MIN_TOTAL_COVERAGE.toFixed(1)}%)`);
+  console.log(`TOTAL: funcs ${totalFnPct.toFixed(1)}% (${hitFns}/${totalFns}, floor ${MIN_TOTAL_FN_COVERAGE.toFixed(1)}%)  bytes ${totalBytePct.toFixed(1)}% (floor ${MIN_TOTAL_COVERAGE.toFixed(1)}%)`);
 
   if (totalBytes === 0) {
     console.error('client coverage: no V8 coverage entries captured for dist/*.js');
     process.exit(1);
   }
   if (totalBytePct + 1e-9 < MIN_TOTAL_COVERAGE) {
-    console.error(`client coverage: ${totalBytePct.toFixed(1)}% is below floor ${MIN_TOTAL_COVERAGE.toFixed(1)}%`);
+    console.error(`client coverage: bytes ${totalBytePct.toFixed(1)}% is below floor ${MIN_TOTAL_COVERAGE.toFixed(1)}%`);
+    process.exit(1);
+  }
+  if (totalFnPct + 1e-9 < MIN_TOTAL_FN_COVERAGE) {
+    console.error(`client coverage: funcs ${totalFnPct.toFixed(1)}% is below floor ${MIN_TOTAL_FN_COVERAGE.toFixed(1)}%`);
     process.exit(1);
   }
 } finally {

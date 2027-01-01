@@ -122,10 +122,10 @@ search/filters, drafts, revisions and per-locale (`localized`) fields (see
   `window.matchMedia`, which jsdom doesn't implement but the `theme` store
   calls on construction.
   Every `lib/components/` file now has a test except
-  `shell/DashboardSkeleton` (pure decorative markup, not worth one). The 26
-  `routes/` views are still untested at this level — add a component test
-  alongside any of those you touch next, rather than leaving it for a
-  dedicated sweep.
+  `shell/DashboardSkeleton` (pure decorative markup, not worth one), and the
+  major `routes/` views and schema screens are covered by Vitest component
+  tests (thresholds locked in `admin/vite.config.ts`). Keep adding a test
+  alongside any new view or branch you touch.
 - Prefer the schema-driven screens: if a module's data fits
   `adminstudio.Collection`, let the generic list/edit components render it
   and add only the module-specific panels.

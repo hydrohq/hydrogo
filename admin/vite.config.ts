@@ -59,12 +59,12 @@ export default defineConfig({
         'src/main.ts',
         'src/lib/components/shell/LazyViewTest*.svelte',
       ],
-      // Baseline ratchet — Wave 4 raises these to >= 80%.
+      // Ratcheted after Wave 4 (~1.5-2% headroom for Linux Node 22 V8 rounding).
       thresholds: {
-        statements: 60,
-        branches: 41.5,
-        functions: 61.5,
-        lines: 58,
+        statements: 65.5,
+        branches: 48.5,
+        functions: 63.5,
+        lines: 66.5,
       },
     },
   },
