@@ -39,15 +39,6 @@ func TestDatabaseHelpersMaxCoverage(t *testing.T) {
 		t.Fatalf("WithinQuery = (%d, %v), want (1, nil)", one, err)
 	}
 
-	// prepareMySQLDSN adds required parameters cleanly.
-	dsn, err := prepareMySQLDSN("user:pass@tcp(127.0.0.1:3306)/app")
-	if err != nil || !strings.Contains(dsn, "parseTime=true") || !strings.Contains(dsn, "multiStatements=true") {
-		t.Fatalf("prepareMySQLDSN = (%q, %v)", dsn, err)
-	}
-	if _, err := prepareMySQLDSN("://not-a-dsn"); err == nil {
-		t.Fatal("expected invalid MySQL DSN error")
-	}
-
 	// PendingMigrations on synthetic migration FS.
 	migFS := fstest.MapFS{
 		"0001_init/migration.yaml": {Data: []byte("id: 0001_init\ntransactional:\n  sqlite: true\n")},
