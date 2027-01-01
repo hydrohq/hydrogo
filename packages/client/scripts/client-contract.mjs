@@ -9,6 +9,7 @@ import {
   newsListQueryOptions,
   newsItemQueryOptions,
 } from "../dist/query.js";
+import { themeTokensToCSSVars, themeTokensToStyleString } from "../dist/themes.js";
 
 assert.throws(() => createHydroGoClient({ origin: "https://hydrogo.example", timeoutMs: 0 }), RangeError);
 assert.throws(() => createHydroGoClient({ origin: "https://hydrogo.example", timeoutMs: 120001 }), RangeError);
@@ -941,3 +942,128 @@ assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/admin/commerce/stock/v1/moveme
 await parityClient.getThemes({ themePreview: "editorial" });
 assert.ok(parityUrls.at(-1).url.endsWith("/api/v1/site/themes?theme_preview=editorial"));
 console.log("PASS: v0.24.1 WS subprotocol auth, authStore injection, downloadAttachment errors, ledger/stock/themes");
+
+// Wave 4 MAX-OUT coverage: themes, query builders, LocalStorageAuthStore, remaining SDK methods.
+const cssVars = themeTokensToCSSVars({
+  bg: "#fff",
+  surface: "#f5f5f5",
+  fg: "#111",
+  muted: "#666",
+  accent: "#0055ff",
+  font_display: "serif",
+  font_body: "mono",
+  radius: "lg",
+  header_variant: "minimal",
+});
+assert.equal(cssVars["--hydro-accent"], "#0055ff");
+assert.equal(cssVars["--hydro-radius"], "0.75rem");
+const fallbackVars = themeTokensToCSSVars({
+  bg: "#000",
+  surface: "#111",
+  fg: "#fff",
+  muted: "#999",
+  accent: "#0f0",
+  font_display: "unknown",
+  font_body: "unknown",
+  radius: "unknown",
+  header_variant: "split",
+});
+assert.equal(fallbackVars["--hydro-radius"], "0.5rem");
+const styleStr = themeTokensToStyleString({
+  bg: "#fff",
+  surface: "#f5f5f5",
+  fg: "#111",
+  muted: "#666",
+  accent: "#0055ff",
+  font_display: "serif",
+  font_body: "mono",
+  radius: "lg",
+  header_variant: "minimal",
+});
+assert.ok(styleStr.includes("--hydro-bg: #fff"));
+
+const fakeStorage = new Map();
+globalThis.window = {
+  localStorage: {
+    getItem: (k) => (fakeStorage.has(k) ? fakeStorage.get(k) : null),
+    setItem: (k, v) => { fakeStorage.set(k, String(v)); },
+    removeItem: (k) => { fakeStorage.delete(k); },
+  },
+};
+const lsAuth = new LocalStorageAuthStore("wave4_auth");
+lsAuth.save("ls-tok", { id: "u1" });
+assert.equal(lsAuth.token, "ls-tok");
+assert.ok(fakeStorage.has("wave4_auth"));
+const lsReloaded = new LocalStorageAuthStore("wave4_auth");
+assert.equal(lsReloaded.token, "ls-tok");
+lsAuth.clear();
+assert.equal(fakeStorage.has("wave4_auth"), false);
+delete globalThis.window;
+
+const maxCalls = [];
+const maxClient = createHydroGoClient({
+  origin: "https://max.example.test",
+  authStore: new MemoryAuthStore("max-tok"),
+  fetch: async (url, init) => {
+    maxCalls.push({ url: String(url), method: init?.method || "GET" });
+    return new Response(JSON.stringify({ data: [], items: [], devices: [] }), { status: 200 });
+  },
+});
+let changeFired = 0;
+const unsubAuth = maxClient.auth.onChange(() => { changeFired++; });
+maxClient.auth.clear();
+assert.ok(changeFired >= 1);
+unsubAuth();
+
+await maxClient.getPage("tr", "hakkimizda");
+await maxClient.listPages("tr", 10);
+await maxClient.getNews("tr", "duyuru");
+await maxClient.push.listDevices("max-tok");
+await maxClient.memberRefresh("ref-tok");
+await maxClient.memberDevices("max-tok");
+await maxClient.approvals.get("ap-1");
+await maxClient.dashboards.current();
+await maxClient.ledger.createAccount({ code: "100", name: "Cash", type: "asset", currency: "USD" });
+await maxClient.ledger.getJournal("j-1");
+await maxClient.ledger.getBalance("acc-1");
+await maxClient.commerce.getOrder("o-1");
+await maxClient.commerce.cancelOrder("o-1", { reason: "customer" });
+await maxClient.commerce.refundsRequired();
+await maxClient.commerce.countRefundsRequired();
+await maxClient.commerce.resolveRefundRequired("r-1", { note: "done" });
+await maxClient.commerce.setStock({ variant_id: "v1", available: 10 });
+await maxClient.commerce.adjustStock({ variant_id: "v1", delta: -1 });
+await maxClient.commerce.listDiscountCodes();
+await maxClient.commerce.setDiscountCodeActive("dc-1", { active: true });
+await maxClient.commerce.shippingCarriers();
+await maxClient.commerce.shipmentOffers("o-1");
+await maxClient.commerce.createShipment("o-1", { carrier: "mock" });
+await maxClient.commerce.cancelShipment("o-1");
+await maxClient.commerce.issueInvoice("o-1");
+await maxClient.forms.get("f-1");
+
+const pOpts = pageQueryOptions(maxClient, "tr", "home");
+assert.deepEqual(pOpts.queryKey, ["hydrogo", "pages", "tr", "home"]);
+await pOpts.queryFn();
+const nlOpts = newsListQueryOptions(maxClient, "tr", 5, 0);
+assert.deepEqual(nlOpts.queryKey, ["hydrogo", "news", "list", "tr", 5, 0]);
+await nlOpts.queryFn();
+const niOpts = newsItemQueryOptions(maxClient, "tr", "hello");
+assert.deepEqual(niOpts.queryKey, ["hydrogo", "news", "item", "tr", "hello"]);
+await niOpts.queryFn();
+
+// Cover realtime WS onerror callback and auth.subscribe wrapper.
+let capturedWS = null;
+class ErrorMockWS {
+  constructor() { capturedWS = this; }
+  close() {}
+}
+const unsubErrWS = maxClient.realtime.subscribe("public:news", () => {}, {
+  transport: "ws",
+  WebSocketImpl: ErrorMockWS,
+});
+capturedWS?.onerror?.();
+unsubErrWS();
+
+assert.ok(maxCalls.length >= 25, `expected >=25 maxCalls, got ${maxCalls.length}`);
+console.log("PASS: Wave 4 max-out client SDK contract (themes, query, LocalStorageAuthStore, all remaining methods)");
