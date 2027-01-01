@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.2] - 2027-01-01
+
+### Reliability, Commerce/Admin Fixes, Full-Stack Testing Ratchet & CI Hardening (`#274`–`#280`)
+- **Commerce & Concurrency Bug Fixes (`#274`, `#280`):** Clamped negative/out-of-range discount values in `modules/commerce/discount.go` (`DiscountFor`, caught by the new `FuzzValidateOrderAndCoupon` fuzzer with a committed regression seed); fixed LIFO defer ordering and synchronization in `modules/commerce/transport/notify.go` (`WaitNotificationsTimeout`).
+- **Admin SPA Overlay Stacking & Unpaid Shipping Guard (`#275`):** Portaled fixed modals/dialogs/drawers via `use:portal` with unified z-index layers, removed `forwards` stacking-context traps from CSS animations, hid manual carrier/tracking inputs on unpaid orders in `OrderShippingPanel.svelte`, and rebuilt embedded `internal/adminui/dist`.
+- **Full-Stack Testing, Coverage Ratchet & Fuzzing (`#274`, `#276`–`#280`):** Added `tools/testguard` (`-antiskip`, `-coverage`, `-diff-base` with strict 90% diff / 85% new-package floors) and a 121-package Go coverage baseline; raised Go coverage across 63+ packages, `@hydrohq/client` to 98.9% function coverage, and Admin SPA to 160 test suites / 526 tests; added 6 Go native fuzzers, contract hardening invariants, and Playwright `modules-regression.spec.ts` wired into CI.
+- **CI, Build Tags & Nightly QA Reliability:** Fixed `-tags hydro_no_redis` (`internal/security/bffsession`) and `-tags hydro_compact` (`internal/database`) test compilation/assertions; expanded and stabilized `internal/telemetry` coverage across OSes; enabled Playwright `bypassCSP` for `a11y-audit`; configured `HYDRO_SECURITY_PUBLIC_CONTENT_RATE_PER_MINUTE` for nightly `k6-benchmark`; parallelized nightly `-race` runs (`-p 4`) to eliminate 45m timeouts.
+- **Client SDK (`@hydrohq/client` `0.24.2`):** Version bump aligned with `v0.24.2` release and expanded contract/coverage gates.
+
 ## [0.24.1] - 2026-12-31
 
 ### End-to-End Hardening & Audit Across Core, Modules, CLI, Admin SPA & SDK (`#269`–`#272`)

@@ -74,7 +74,7 @@
   "internal/storage": 93.2,
   "internal/storage/sqlite": 74.0,
   "internal/storefront": 73.1,
-  "internal/telemetry": 80.0,
+  "internal/telemetry": 88.0,
   "internal/tenant": 72.7,
   "internal/testgen": 89.6,
   "internal/trash": 100.0,

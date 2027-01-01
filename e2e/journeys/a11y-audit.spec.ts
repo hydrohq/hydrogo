@@ -52,6 +52,8 @@ async function signIn(page: Page) {
 }
 
 test.describe("Admin accessibility audit (axe-core)", () => {
+  test.use({ bypassCSP: true });
+
   test("login screen has no critical WCAG violations", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(hydro("/admin/login"));
