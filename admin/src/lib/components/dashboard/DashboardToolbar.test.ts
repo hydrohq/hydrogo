@@ -40,14 +40,17 @@ function renderToolbar(overrides: Partial<Record<string, unknown>> = {}) {
 describe('DashboardToolbar', () => {
   it('opens the tab menu outside the horizontal scroller and handles rename and Escape', async () => {
     const { props, unmount } = renderToolbar();
+    const nav = screen.getByRole('navigation');
     const trigger = screen.getByTestId('dashboard-tab-options');
-    const tab = screen.getByRole('tab', { name: /Overview|Genel/i });
+    const tab = screen.getByRole('button', { name: /Overview|Genel/i });
+    expect(nav.querySelector('[role="tablist"]')).toBeNull();
+    expect(tab.getAttribute('aria-current')).toBe('page');
     expect(tab.contains(trigger)).toBe(false);
 
     await fireEvent.click(trigger);
     await tick();
     const menu = screen.getByRole('menu');
-    expect(menu.closest('[role="tablist"]')).toBeNull();
+    expect(menu.closest('nav')).toBeNull();
     expect(menu.className).toContain('fixed');
     expect(document.activeElement).toBe(menu.querySelector('[role="menuitem"]'));
 
@@ -82,8 +85,10 @@ describe('DashboardToolbar', () => {
   it('shows a custom name for a renamed built-in tab', () => {
     const tabs = defaultTabs();
     tabs[0] = { ...tabs[0], name: 'Satış Panosu' };
-    const { unmount } = renderToolbar({ tabs });
-    expect(screen.getAllByRole('tab')[0].textContent).toContain('Satış Panosu');
+    const { container, unmount } = renderToolbar({ tabs });
+    const firstTab = container.querySelector('[data-dashboard-tab]');
+    expect(firstTab?.textContent).toContain('Satış Panosu');
+    expect(firstTab?.getAttribute('aria-current')).toBe('page');
     unmount();
   });
 

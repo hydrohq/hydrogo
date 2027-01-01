@@ -222,7 +222,7 @@
 
 <div class="flex flex-col gap-3">
   <div class="flex flex-col gap-2.5 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
-    <div class="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:pb-0" role="tablist" aria-label={t('nav.dashboard')}>
+    <nav class="flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:pb-0" aria-label={t('nav.dashboard')}>
       {#each tabs as tab (tab.id)}
         {@const active = tab.id === activeTabId}
         {#if renamingTabId === tab.id}
@@ -243,8 +243,7 @@
             : 'text-muted-foreground border border-transparent hover:bg-muted/60 hover:text-foreground'}">
             <button
               type="button"
-              role="tab"
-              aria-selected={active}
+              aria-current={active ? 'page' : undefined}
               data-dashboard-tab={tab.id}
               onclick={() => {
                 closeMenu();
@@ -314,7 +313,7 @@
           <span>{t('dashboard.studio.addDashboard')}</span>
         </button>
       {/if}
-    </div>
+    </nav>
 
     <div class="flex w-full shrink-0 items-center justify-between gap-2 sm:w-auto sm:justify-end">
       <button
