@@ -88,6 +88,15 @@ func TestBaselineRoundTrip(t *testing.T) {
 	}
 }
 
+func TestStrictDefaultThresholds(t *testing.T) {
+	if defaultDiffMinCover != 90.0 {
+		t.Fatalf("defaultDiffMinCover = %v, want 90.0", defaultDiffMinCover)
+	}
+	if defaultMinNewPkg != 85.0 {
+		t.Fatalf("defaultMinNewPkg = %v, want 85.0", defaultMinNewPkg)
+	}
+}
+
 func TestDiffParsingAndLineCoverage(t *testing.T) {
 	ns := parseNameStatus("M\tinternal/a/foo.go\nA\tadmin/src/lib/New.svelte\n")
 	if len(ns) != 2 || ns[0].status != "M" || ns[1].status != "A" {

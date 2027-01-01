@@ -6,9 +6,17 @@ const hydro = (path = "") => `${process.env.JOURNEY_HYDRO_URL}${path}`;
 test("core admin module routes render without console/page errors", async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
+  const serverErrors: string[] = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
+  page.on("response", (res) => {
+    if (res.status() >= 500) serverErrors.push(`${res.status()} ${res.url()}`);
+  });
   page.on("console", (msg) => {
-    if (msg.type() === "error") consoleErrors.push(msg.text());
+    if (msg.type() === "error") {
+      const text = msg.text();
+      // Optional disabled modules / favicon may return 404 in minimal journey fixtures.
+      if (!text.includes("status of 404")) consoleErrors.push(text);
+    }
   });
 
   await page.goto(hydro("/admin/login"));
@@ -38,5 +46,6 @@ test("core admin module routes render without console/page errors", async ({ pag
   }
 
   expect(pageErrors, `page errors: ${pageErrors.join("; ")}`).toEqual([]);
+  expect(serverErrors, `server 5xx errors: ${serverErrors.join("; ")}`).toEqual([]);
   expect(consoleErrors, `console errors: ${consoleErrors.join("; ")}`).toEqual([]);
 });
