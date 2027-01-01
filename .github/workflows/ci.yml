@@ -534,7 +534,7 @@ jobs:
           npx --prefix e2e playwright install --with-deps chromium
       - name: Run core browser journeys on Linux
         if: needs.changes.outputs.docs_only != 'true'
-        run: npm --prefix e2e run journeys -- admin.spec.ts multi_tenant.spec.ts cms-crm-erp-interactive.spec.ts
+        run: npm --prefix e2e run journeys -- admin.spec.ts multi_tenant.spec.ts cms-crm-erp-interactive.spec.ts modules-regression.spec.ts
       - name: Upload Playwright failure artifacts
         if: failure() && needs.changes.outputs.docs_only != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

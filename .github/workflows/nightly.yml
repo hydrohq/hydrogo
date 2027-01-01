@@ -138,6 +138,12 @@ jobs:
           go test ./internal/security -run '^$' -fuzz '^FuzzSafeReturnPath$' -fuzztime=5s
           go test ./internal/webhooks -run '^$' -fuzz '^FuzzValidateWebhookURL$' -fuzztime=5s
           go test ./internal/webhooks -run '^$' -fuzz '^FuzzWebhookSignature$' -fuzztime=5s
+          go test ./internal/contenttypes -run '^$' -fuzz '^FuzzParseDefinition$' -fuzztime=15s
+          go test ./internal/router -run '^$' -fuzz '^FuzzRouterMatch$' -fuzztime=15s
+          go test ./internal/xlsx -run '^$' -fuzz '^FuzzReadXLSX$' -fuzztime=15s
+          go test ./internal/search -run '^$' -fuzz '^FuzzSQLiteFTSQuery$' -fuzztime=15s
+          go test ./modules/commerce -run '^$' -fuzz '^FuzzValidateOrderAndCoupon$' -fuzztime=15s
+          go test ./internal/realtime -run '^$' -fuzz '^FuzzParseChannelsAndTopic$' -fuzztime=15s
       - name: Verify reproducible Linux binary build
         run: |
           set -euo pipefail
