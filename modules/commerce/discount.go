@@ -63,10 +63,18 @@ func (d DiscountCode) DiscountFor(subtotalCents int64, now time.Time) (int64, er
 		return 0, ErrDiscountCodeMinimum
 	}
 
+	if subtotalCents <= 0 || d.Value <= 0 {
+		return 0, nil
+	}
+
 	var amount int64
 	switch d.Kind {
 	case DiscountPercent:
-		amount = int64(math.Round(float64(subtotalCents) * float64(d.Value) / 100))
+		pct := d.Value
+		if pct > 100 {
+			pct = 100
+		}
+		amount = int64(math.Round(float64(subtotalCents) * float64(pct) / 100))
 	case DiscountFixed:
 		amount = d.Value
 	}

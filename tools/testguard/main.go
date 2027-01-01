@@ -17,8 +17,8 @@ import (
 
 const (
 	defaultBaselinePath = "tools/testguard/coverage-baseline.json"
-	defaultMinNewPkg    = 75.0
-	defaultDiffMinCover = 80.0
+	defaultMinNewPkg    = 85.0
+	defaultDiffMinCover = 90.0
 )
 
 func main() {
